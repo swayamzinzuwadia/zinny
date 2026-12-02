@@ -14,7 +14,7 @@ import bcrypt from "bcryptjs";
 import { and, eq, inArray, isNull, like, or } from "drizzle-orm";
 import type { SeedContext, SeedIds } from "../contracts/module";
 import { closeDb, systemDb } from "./client";
-import { batches, courses, departments, enrolments, roleAssignments, studentDepartments, universities, users } from "./schema";
+import { batches, courses, departments, enrolments, roleAssignments, studentDepartments, students as studentRecords, universities, users } from "./schema";
 import { drainEvents } from "../server/events-drain";
 import { seeds } from "../server/registry";
 import { loadActor, systemActorFor } from "../server/actor";
@@ -113,6 +113,31 @@ export async function seedDemo(): Promise<SeedContext> {
     const [u] = await db.select().from(users).where(eq(users.email, email));
     return u;
   };
+
+  // Student records: the import above gave everyone a student ID. A real institute's students
+  // come in several ways, so the demo shows each: from its website (with the website's own ID
+  // and what the sign-up form asked), added by staff, and with the joining code.
+  {
+    const fromWebsite: Record<string, { ref: string; guardian: string; guardianPhone: string; school: string; city: string; extra: Record<string, unknown> }> = {
+      "riya@demo.edu": { ref: "wp-1041", guardian: "Sunita Sharma", guardianPhone: "98200 11041", school: "St. Xavier's High School", city: "Mumbai", extra: { board: "CBSE", heard_from: "Instagram" } },
+      "kabir@demo.edu": { ref: "wp-1042", guardian: "Rajesh Mehta", guardianPhone: "98200 11042", school: "Podar International School", city: "Thane", extra: { board: "ICSE", heard_from: "A friend" } },
+      "aditi@demo.edu": { ref: "wp-1047", guardian: "Lakshmi Rao", guardianPhone: "98200 11047", school: "Kendriya Vidyalaya", city: "Pune", extra: { board: "CBSE" } },
+      "ishaan@demo.edu": { ref: "wp-1053", guardian: "Anil Gupta", guardianPhone: "98200 11053", school: "Delhi Public School", city: "Navi Mumbai", extra: { board: "CBSE", heard_from: "Google" } },
+    };
+    const other: Record<string, "staff" | "joining_code"> = {
+      "meera@demo.edu": "staff", "rohan@demo.edu": "staff", "sneha@demo.edu": "staff",
+      "arjun@demo.edu": "joining_code", "zoya@demo.edu": "joining_code",
+    };
+    for (const [email, w] of Object.entries(fromWebsite)) {
+      await db
+        .update(studentRecords)
+        .set({ source: "website", sourceRef: w.ref, guardianName: w.guardian, guardianPhone: w.guardianPhone, school: w.school, city: w.city, extra: w.extra })
+        .where(and(eq(studentRecords.universityId, uni.id), eq(studentRecords.userId, (await byEmail(email)).id)));
+    }
+    for (const [email, source] of Object.entries(other)) {
+      await db.update(studentRecords).set({ source }).where(and(eq(studentRecords.universityId, uni.id), eq(studentRecords.userId, (await byEmail(email)).id)));
+    }
+  }
   const actorFor = async (email: string): Promise<Actor> => loadActor((await byEmail(email)).id, uni.id);
   const hema = await actorFor("hema@demo.edu");
   const mehul = await actorFor("mehul@demo.edu");

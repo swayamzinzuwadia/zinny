@@ -2,9 +2,11 @@
 import { afterAll, describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
 import { closeDb, systemDb } from "@/db/client";
-import { invoices, orders, roleAssignments, users } from "@/db/schema";
+import { invoices, orders, roleAssignments, students, users } from "@/db/schema";
 import { loadActor } from "@/server/actor";
+import { updateStudent } from "@/server/core";
 import { confirmPayment } from "@/server/services/enrolment";
+import { addPerson } from "@/server/services/users";
 import { saveKyc } from "@/modules/onboarding/services/kyc";
 import { onbStudentKyc } from "@/modules/onboarding/schema";
 import { dpdpConsents, dpdpRequests } from "@/modules/privacy/schema";
@@ -70,6 +72,17 @@ describe("erasure", () => {
     // Their roles here have ended.
     const roles = await systemDb().select().from(roleAssignments).where(eq(roleAssignments.userId, student.userId));
     expect(roles.every((r) => r.revokedAt)).toBe(true);
+  });
+
+  it("clears the institute's own copy of their details too, and keeps the student ID", async () => {
+    const { admin, uni } = await paidStudentWithKyc();
+    const userId = await addPerson(admin, { name: "Record Rekha", email: `rekha.${Date.now()}@test.zinny`, role: "student" });
+    const [before] = await systemDb().select().from(students).where(eq(students.userId, userId));
+    await updateStudent(admin, before.id, { guardianName: "Mrs Rao", contactPhone: "9000000009", city: "Nagpur", sourceRef: "wp-31" });
+    const req = await fileRequest(await loadActor(userId, uni.id, { session: null }), { kind: "erasure", details: "" });
+    await decideRequest(admin, { requestId: req.id, status: "completed", response: "" });
+    const [after] = await systemDb().select().from(students).where(eq(students.userId, userId));
+    expect(after).toMatchObject({ studentNo: before.studentNo, displayName: ERASED_NAME, contactEmail: null, contactPhone: null, guardianName: null, city: null, sourceRef: null, status: "left" });
   });
 
   it("keeps the shared sign-in when the person still studies at another institute", async () => {

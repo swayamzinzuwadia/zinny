@@ -17,7 +17,7 @@ import { batchSlots, batches, courses, enrolments, invoices, orders, roleAssignm
 import { contentCourseProgress } from "@/modules/content-progress/schema";
 import { recordedOutline, type RecordedOutline } from "@/modules/content-progress/recorded";
 import { spacesFor } from "@/server/auth/session";
-import { audit, cancelHold, gstFor, holdRecordedSeat, loadActor, systemActorFor, todayIn, withTenant } from "@/server/core";
+import { audit, cancelHold, ensureStudentRecordTx, gstFor, holdRecordedSeat, loadActor, systemActorFor, todayIn, withTenant } from "@/server/core";
 import { expandSessions, findClashes, holdMarketplaceSeat, type Clash, type ScheduledBatch, type Slot } from "@/server/core";
 import { ForbiddenError, NotFoundError, ValidationError } from "@/server/errors";
 import { daysBetween, minutesNowIn, toMinutes } from "@/server/lib/dates";
@@ -485,6 +485,8 @@ async function joinAsBuyer(universityId: string, userId: string) {
       .values({ userId, role: "individual_learner", scopeType: "university", universityId, startsAt: new Date(), createdBy: userId })
       .returning({ id: roleAssignments.id });
     await audit(tx, sys, "marketplace.buyer_joined", "role_assignment", role.id, { userId });
+    // The seller's own record of this buyer, with a student ID.
+    await ensureStudentRecordTx(tx, sys, userId, { source: "marketplace" });
   });
 }
 

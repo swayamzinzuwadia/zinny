@@ -28,6 +28,10 @@ const CONTRACT_EXPORTS = [
   "cancelHold", "holdRecordedSeat", "holdMarketplaceSeat", "ensureRecordedBatch", "createLectureCourse",
   "gstFor", "splitGst", "nextInvoiceNumber", "gstEnabledFor", "setGstEnabled",
   "customRoleChoices", "listRoles", "roleDraft", "saveRole", "resetRole", "deleteRole", "parseRoleChoice",
+  // v2 first release, step 1: the student record and the student ID.
+  "ensureStudentRecordTx", "updateStudentTx", "updateStudent", "eraseStudentRecordTx",
+  "getStudent", "getStudentByNo", "getStudentBySourceRef", "getStudentOfUser", "studentOfUserTx", "listStudents",
+  "setStudentNoPrefix", "studentNoPrefix", "formatStudentNo",
 ];
 
 describe("contracts section 8: the core API facade", () => {

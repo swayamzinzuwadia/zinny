@@ -1,7 +1,8 @@
 /**
  * npm run db:push   — applies the current schema (core + every module's schema.ts) to the
  *                     dev database with `drizzle-kit push --force`, then row-level security
- *                     and grants from src/db/policies.sql.
+ *                     and grants from src/db/policies.sql, then the data repairs in
+ *                     src/db/backfill.sql (existing students get a record and a student ID).
  * npm run db:reset  — drops everything in that database first, then does the same. Use it
  *                     when push needs to ask about a renamed table or column (it can't ask
  *                     outside a terminal), or to start clean. Run db:seed afterwards.
@@ -18,6 +19,16 @@ export async function applyPolicies(url: string, cwd = process.cwd()) {
   const sql = postgres(url, { max: 1, onnotice: () => {} });
   try {
     await sql.unsafe(readFileSync(join(cwd, "src/db/policies.sql"), "utf8"));
+  } finally {
+    await sql.end();
+  }
+}
+
+/** Fills in what rows made by older code are missing (src/db/backfill.sql). Safe to run again. */
+export async function applyBackfill(url: string, cwd = process.cwd()) {
+  const sql = postgres(url, { max: 1, onnotice: () => {} });
+  try {
+    await sql.unsafe(readFileSync(join(cwd, "src/db/backfill.sql"), "utf8"));
   } finally {
     await sql.end();
   }
@@ -79,11 +90,12 @@ export async function verifyAppRole(url: string) {
   }
 }
 
-/** Push the schema and apply row-level security, optionally after wiping the database. */
+/** Push the schema, apply row-level security, then the data repairs, optionally after wiping the database. */
 export async function pushDatabase(url: string, opts: { reset?: boolean; cwd?: string } = {}) {
   if (opts.reset) await dropEverything(url);
   drizzlePush(url, opts.cwd);
   await applyPolicies(url, opts.cwd);
+  await applyBackfill(url, opts.cwd);
 }
 
 async function main() {

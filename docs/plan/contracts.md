@@ -88,6 +88,8 @@ export const handlers: EventHandler[] = [
 | `certificate.issued` | certificates | `{ certificateId, userId, courseId, code }` |
 | `xp.awarded` | gamification | `{ userId, points, reason, sourceEventId }` |
 | `enquiry.received` | website-builder | `{ enquiryId, name, email, phone }` (`phone` may be null) |
+| `student.created` | core (`ensureStudentRecordTx`: wherever a person becomes a student) | `{ studentId, userId, studentNo, source: "website" \| "staff" \| "import" \| "joining_code" \| "marketplace" }` |
+| `student.updated` | core (`updateStudent`, graduation) | `{ studentId, userId, changed }` (`changed` names the fields, never their values) |
 
 `payment.confirmed` and `enrolment.ended` have no consumer in this wave; they exist for later modules.
 
@@ -227,7 +229,28 @@ gstFor, splitGst, nextInvoiceNumber, gstEnabledFor, setGstEnabled   // GST follo
 customRoleChoices, listRoles, roleDraft, saveRole, resetRole, deleteRole, parseRoleChoice   // custom roles (Super Admin)
 ```
 
-Types: `Actor`, `Target`, `Action`, and `UniversityLite`, `PersonLite`, `CourseLite`, `BatchLite`, `StudentEnrolment`, `EnrolmentLite`, `CheckoutOrder` are exported from `@/server/core` too.
+### Added in v2 first release, step 1 (the base)
+
+```ts
+// The student record: the institute's own record of each student (core tables `students`, `student_no_counters`).
+// One per person per institute, made wherever a person becomes a student. The name and contact on it are the
+// institute's copy; nothing here ever writes `users`.
+ensureStudentRecordTx(tx, actor, userId, { source, sourceRef?, status?, details? }) → { student, created }
+                                                        // gives the student ID ("SCC/26/0042"); emits student.created once; no permission check
+ensureStudentRoleTx(tx, actor, userId, { source? })     // now also makes the record (source defaults to "staff")
+admitStudentTx(tx, actor, userId, departmentIds, { source? })
+updateStudent(actor, studentId, patch) → StudentRecord  // needs user.admit for one of the student's departments; emits student.updated
+updateStudentTx(tx, actor, studentId, patch)            // the same without the permission check
+eraseStudentRecordTx(tx, actor, userId, erasedName)     // privacy erasure: removes the personal fields, keeps the student ID
+getStudent(actor, studentId), getStudentByNo(actor, "SCC/26/0042"), getStudentBySourceRef(actor, websiteId) → StudentRecord
+getStudentOfUser(actor, userId) → StudentRecord | null  // each follows user.view reach, or it is the viewer's own; otherwise NotFoundError
+studentOfUserTx(tx, universityId, userId) → StudentRecord | null   // no permission check
+listStudents(actor, { status?, source?, search?, limit?, offset? }) → StudentRecord[]   // limited by reach(actor, "user.view")
+setStudentNoPrefix(actor, prefix)                       // needs settings.manage; 1 to 6 letters or digits; only new IDs change
+studentNoPrefix(tx, universityId), formatStudentNo(prefix, year, seq)
+```
+
+Types: `Actor`, `Target`, `Action`, and `StudentRecord`, `UniversityLite`, `PersonLite`, `CourseLite`, `BatchLite`, `StudentEnrolment`, `EnrolmentLite`, `CheckoutOrder` are exported from `@/server/core` too.
 
 ## 9. Permissions
 

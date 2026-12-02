@@ -75,7 +75,7 @@ describe("partners", () => {
     full = await getPartner(par, p.id);
     expect(full.partner).toMatchObject({ status: "active", ownerUserId: sa.userId });
     expect(full.notes.map((n) => n.body)).toEqual(["First call went well."]);
-    await expect(updatePartner(par, p.id, { name: "BrightPath Test", kind: "sponsor", status: "active", ownerUserId: qa.userId.replace(/.$/, "0") })).rejects.toThrow(/Zinny team/);
+    await expect(updatePartner(par, p.id, { name: "BrightPath Test", kind: "sponsor", status: "active", ownerUserId: qa.userId.replace(/.$/, (c) => (c === "0" ? "1" : "0")) })).rejects.toThrow(/Zinny team/);
   });
 });
 

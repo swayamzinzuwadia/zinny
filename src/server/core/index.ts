@@ -21,6 +21,23 @@ export { courseTarget } from "../services/courses";
 // Students
 export { batchStudentIds, studentEnrolments, enrolmentById } from "../services/lite";
 export { markEnrolmentCompleted } from "../services/core-api";
+// The institute's own record of each student, and the student ID (v2 step 1)
+export {
+  ensureStudentRecordTx,
+  updateStudentTx,
+  updateStudent,
+  eraseStudentRecordTx,
+  getStudent,
+  getStudentByNo,
+  getStudentBySourceRef,
+  getStudentOfUser,
+  studentOfUserTx,
+  listStudents,
+  setStudentNoPrefix,
+  studentNoPrefix,
+  formatStudentNo,
+} from "../services/student-records";
+export type { EnsureStudentInput, StudentDetails, StudentFilter, StudentPatch } from "../services/student-records";
 
 // Calendar
 export { scheduledBatches } from "../services/batches";
@@ -56,4 +73,4 @@ export { ZINNY_DEFAULTS, customRoleChoices, deleteRole, listRoles, parseRoleChoi
 export { assertPlatform, canPlatform } from "../authz/engine";
 
 // Shapes returned by the functions above
-export type { BatchLite, CheckoutOrder, CourseLite, EnrolmentLite, PersonLite, StudentEnrolment, UniversityLite } from "@/contracts/core";
+export type { BatchLite, CheckoutOrder, CourseLite, EnrolmentLite, PersonLite, StudentEnrolment, StudentRecord, UniversityLite } from "@/contracts/core";

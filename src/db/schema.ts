@@ -94,6 +94,9 @@ export const orderStatus = pgEnum("order_status", [
   "refunded",
 ]);
 export const overrideKind = pgEnum("override_kind", ["cancelled", "rescheduled", "extra"]);
+/** How a person became a student of an institute. */
+export const studentSource = pgEnum("student_source", ["website", "staff", "import", "joining_code", "marketplace"]);
+export const studentStatus = pgEnum("student_status", ["active", "left", "alumni"]);
 
 /* ─────────────────────────── Platform ─────────────────────────── */
 
@@ -115,8 +118,13 @@ export const universities = pgTable("universities", {
   status: text("status").notNull().default("active"),
   /** Self sign-ups: the free trial runs until this date ("YYYY-MM-DD", university time zone). Null for institutes the Zinny team set up. */
   trialEndsAt: date("trial_ends_at"),
+  /** The start of this institute's student IDs ("SCC" in SCC/26/0042). Null = use the invoice prefix. */
+  studentNoPrefix: text("student_no_prefix"),
   createdAt: createdAt(),
-}, (t) => [check("invoice_prefix_len", sql`char_length(${t.invoicePrefix}) between 1 and 4`)]);
+}, (t) => [
+  check("invoice_prefix_len", sql`char_length(${t.invoicePrefix}) between 1 and 4`),
+  check("student_no_prefix_shape", sql`${t.studentNoPrefix} is null or ${t.studentNoPrefix} ~ '^[A-Z0-9]{1,6}$'`),
+]);
 
 /** One identity per person across Zinny. What they can see is decided by role_assignments. */
 export const users = pgTable("users", {
@@ -349,6 +357,46 @@ export const batchPlanDays = pgTable("batch_plan_days", {
 
 /* ─────────────────────── Students ─────────────────────── */
 
+/**
+ * The institute's own record of a student: their student ID, the name and contact details as
+ * the institute holds them, and where they came from. One per person per institute. The name
+ * and contact here are the institute's copy: nothing written here ever changes `users`.
+ */
+export const students = pgTable("students", {
+  id: id(),
+  universityId: universityId(),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  /** The student ID, like "SCC/26/0042": prefix, two-digit year, running number. */
+  studentNo: text("student_no").notNull(),
+  displayName: text("display_name").notNull(),
+  contactEmail: text("contact_email"),
+  contactPhone: text("contact_phone"),
+  source: studentSource("source").notNull(),
+  /** The institute's website's own ID for this student. */
+  sourceRef: text("source_ref"),
+  status: studentStatus("status").notNull().default("active"),
+  guardianName: text("guardian_name"),
+  guardianPhone: text("guardian_phone"),
+  school: text("school"),
+  city: text("city"),
+  /** Anything else the website sent, kept as it came. */
+  extra: jsonb("extra").$type<Record<string, unknown>>().notNull().default({}),
+  createdAt: createdAt(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  uniqueIndex("students_user_uq").on(t.universityId, t.userId),
+  uniqueIndex("students_no_uq").on(t.universityId, t.studentNo),
+  uniqueIndex("students_source_ref_uq").on(t.universityId, t.sourceRef).where(sql`${t.sourceRef} is not null`),
+  index("students_uni_status_idx").on(t.universityId, t.status),
+]);
+
+/** The running number of student IDs, per institute and two-digit year (the pattern of invoice_counters). */
+export const studentNoCounters = pgTable("student_no_counters", {
+  universityId: universityId(),
+  year: text("year").notNull(), // e.g. "26"
+  lastSeq: integer("last_seq").notNull().default(0),
+}, (t) => [primaryKey({ columns: [t.universityId, t.year] })]);
+
 export const enrolments = pgTable("enrolments", {
   id: id(),
   universityId: universityId(),
@@ -529,4 +577,6 @@ export const domainEventDeliveries = pgTable("domain_event_deliveries", {
 }, (t) => [uniqueIndex("domain_event_deliveries_uq").on(t.eventId, t.handlerId)]);
 
 export type RoleName = (typeof roleName.enumValues)[number];
+export type StudentSource = (typeof studentSource.enumValues)[number];
+export type StudentStatus = (typeof studentStatus.enumValues)[number];
 export type ScopeType = (typeof scopeType.enumValues)[number];

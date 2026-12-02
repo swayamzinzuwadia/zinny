@@ -36,6 +36,10 @@ export type EventMap = {
   "certificate.issued": { certificateId: string; userId: string; courseId: string; code: string };
   "xp.awarded": { userId: string; points: number; reason: string; sourceEventId: string };
   "enquiry.received": { enquiryId: string; name: string; email: string; phone: string | null };
+  /** An institute's record of a student was made: the person became a student there, and has a student ID. */
+  "student.created": { studentId: string; userId: string; studentNo: string; source: "website" | "staff" | "import" | "joining_code" | "marketplace" };
+  /** The institute's own details of a student changed. `changed` names the fields, never their values. */
+  "student.updated": { studentId: string; userId: string; changed: string[] };
 };
 
 export type EventType = keyof EventMap;
@@ -58,6 +62,8 @@ export const EVENT_TYPES = [
   "certificate.issued",
   "xp.awarded",
   "enquiry.received",
+  "student.created",
+  "student.updated",
 ] as const satisfies readonly EventType[];
 
 // Compile-time check that EVENT_TYPES lists every key of EventMap.
