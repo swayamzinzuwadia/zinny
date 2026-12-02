@@ -6,17 +6,18 @@ Several agents build Zinny at the same time, each in its own git worktree. That 
 
 ## Stack (fixed — do not change or add alternatives)
 
-- Next.js 15 App Router, React 19, TypeScript (strict), server actions
+- Next.js 16 App Router (the request hook is `src/proxy.ts`), React 19, TypeScript (strict), server actions
 - Tailwind CSS v4 with the brand tokens in `src/app/globals.css`; font Lexend, with Playfair Display (variable) for h1 and h2 on public pages: landing, sign-in, marketplace, institute sites
 - PostgreSQL 16, Drizzle ORM; row-level security for tenant isolation
 - Own session auth (bcrypt + httpOnly cookie)
 - Razorpay for payments (mock gateway in dev)
 - Vitest against a real Postgres; Playwright for click-throughs
-- Hosting target: Vercel + Neon/Supabase Postgres (Mumbai)
+- Hosting: Vercel + Supabase (Postgres and S3-compatible files, Mumbai) now, AWS later. Supabase is used only as Postgres and a bucket, Vercel only to run the app and call job URLs; the rules are in `docs/v2/infrastructure.md` and bind every agent
 
 ## Commands
 
 ```bash
+npm run cloud:setup -- <agent> <port>   # in a cloud session: starts Postgres, installs packages, then runs agent:setup
 npm install
 npm run agent:setup -- <agent> <port>   # once per worktree: creates your own dev + test databases and .env.local
 npm run gen                             # rebuilds src/generated/registry.ts from src/modules/*/index.ts
