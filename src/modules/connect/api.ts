@@ -114,6 +114,7 @@ export const apiRoutes: ApiRoute[] = [
           student: { ref: r.student.ref, student_id: r.student.studentId },
           batch: r.batch,
           waiting: r.waiting,
+          ...(r.note ? { note: r.note } : {}),
         };
       }),
   },

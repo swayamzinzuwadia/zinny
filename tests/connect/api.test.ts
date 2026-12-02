@@ -422,6 +422,19 @@ describe("send an order", () => {
     expect(await systemDb().select().from(connCourses).where(eq(connCourses.externalId, fresh.id))).toHaveLength(0);
   });
 
+  it("with a test key answers for a student who was only sent with a test key", async () => {
+    const course = await matchedCourse(s);
+    const ref = uniq("wp");
+    await call(`students/${ref}`, { key: test, body: { name: "Only Tested", email: emailFor(ref) } });
+    const res = await call(`orders/${uniq("WC")}`, { key: test, body: orderBody(ref, course) });
+    expect(res.status).toBe(200);
+    expect(res.json!.data).toMatchObject({ status: "placed", student: { ref }, note: expect.stringContaining("a test key saves nothing") });
+    expect(await systemDb().select().from(students).where(eq(students.sourceRef, ref))).toHaveLength(0);
+    expect(await systemDb().select().from(users).where(eq(users.name, "A new student"))).toHaveLength(0);
+    // A live key still asks for the student first.
+    expect((await call(`orders/${uniq("WC")}`, { body: orderBody(ref, course) })).status).toBe(404);
+  });
+
   it("is for the website connection: an admin may call the service, a HOD may not", async () => {
     const { ref } = await signUp("Service Order");
     const input = { studentRef: ref, courseId: uniq("prod"), courseName: "By Service", amountPaise: FEE, paidAt: new Date("2026-12-01T10:15:00+05:30") };

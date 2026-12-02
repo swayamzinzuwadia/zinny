@@ -20,6 +20,7 @@
  * The same website order ID twice changes nothing and answers with how the order stands now.
  * Everything runs in one `withTenant`, so a test key's call is rolled back whole.
  */
+import { randomUUID } from "node:crypto";
 import { and, eq, sql } from "drizzle-orm";
 import type { Tx } from "@/db/client";
 import { batches, courses, orders } from "@/db/schema";
@@ -27,7 +28,7 @@ import { assertCan, audit, recordExternalOrderTx, withTenant, type Actor } from 
 import { AppError, ConflictError, ForbiddenError, ValidationError, isUniqueViolation } from "@/server/errors";
 import { logEventTx, rupees } from "./events";
 import { connCourses, connEvents, connOrders } from "./schema";
-import { cleanRef, studentByRefTx } from "./students";
+import { cleanRef, sendStudentTx, studentByRefTx } from "./students";
 
 function uni(actor: Actor) {
   if (!actor.universityId) throw new ForbiddenError("No institute selected.");
@@ -63,6 +64,8 @@ export type SendOrderResult = {
   batch: { id: string; name: string; course: string } | null;
   /** Why the student has no seat yet. They are in Arrivals for staff to place. */
   waiting: { reason: WaitReason; message: string } | null;
+  /** Only with a test key, when the answer stands for a student who isn't saved. */
+  note?: string;
 };
 
 /**
@@ -122,7 +125,16 @@ export async function sendOrderTx(tx: Tx, actor: Actor, rawRef: string, input: S
   if (!(input.paidAt instanceof Date) || Number.isNaN(input.paidAt.getTime())) throw new ValidationError("Send the date and time the order was paid.");
   if (input.paidAt.getTime() > Date.now() + 86_400_000) throw new ValidationError("The paid time is in the future. Send when the order was really paid.");
 
-  const student = await studentByRefTx(tx, uni(actor), studentRef);
+  let student = await studentByRefTx(tx, uni(actor), studentRef);
+  let note: string | undefined;
+  if (!student && actor.dryRun) {
+    // A student sent with a test key was not saved, so a test order would never find them.
+    // The answer then says what would happen to a student who had just signed up; the
+    // stand-in is rolled back with everything else this call does.
+    await sendStudentTx(tx, actor, studentRef, { name: "A new student", email: `test-${randomUUID()}@zinny.invalid` });
+    student = await studentByRefTx(tx, uni(actor), studentRef);
+    note = `There is no student ${studentRef} yet, because a test key saves nothing. This answer is for a student who has just signed up. With a live key, send the student first.`;
+  }
   if (!student) throw new AppError(`There is no student ${studentRef} yet. Send the student first (PUT /api/v1/students/${studentRef}), then the order.`, "student_not_found", 404);
   const who = { ref: studentRef, studentId: student.studentNo };
 
@@ -213,6 +225,7 @@ export async function sendOrderTx(tx: Tx, actor: Actor, rawRef: string, input: S
     student: who,
     batch: placedIn,
     waiting,
+    ...(note ? { note } : {}),
   };
 }
 
