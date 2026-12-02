@@ -249,6 +249,23 @@ export async function updateStudent(actor: Actor, studentId: string, patch: Stud
   });
 }
 
+/**
+ * Lets the institute's website sign this student in with a one-time link, inside an open
+ * transaction. Call it only where the person behind the login is known to be this student:
+ * the website's own call has just made the login (nobody else has ever used it), or the person
+ * is signed in as themselves and has opened this institute. Never for a login that already
+ * existed and has not done so: a link would then open somebody's account on the website's word.
+ */
+export async function allowWebsiteSignInTx(tx: Tx, actor: Actor, studentId: string) {
+  const [row] = await tx
+    .update(students)
+    .set({ websiteSignIn: true })
+    .where(and(eq(students.universityId, uni(actor)), eq(students.id, studentId), eq(students.websiteSignIn, false)))
+    .returning({ id: students.id, userId: students.userId });
+  if (row) await audit(tx, actor, "student.website_sign_in", "student", row.id, { userId: row.userId });
+  return !!row;
+}
+
 /** Sets the record's status inside an open transaction (graduation makes a student alumni). Permission is the caller's job. */
 export async function setStudentStatusTx(tx: Tx, actor: Actor, userId: string, status: StudentStatus) {
   const [before] = await tx.select().from(students).where(and(eq(students.universityId, uni(actor)), eq(students.userId, userId))).for("update");

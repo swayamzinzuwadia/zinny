@@ -28,7 +28,7 @@ import { assertCan, audit, recordExternalOrderTx, withTenant, type Actor } from 
 import { AppError, ConflictError, ForbiddenError, ValidationError, isUniqueViolation } from "@/server/errors";
 import { logEventTx, rupees } from "./events";
 import { connCourses, connEvents, connOrders } from "./schema";
-import { cleanRef, sendStudentTx, studentByRefTx } from "./students";
+import { SIGNED_UP, assertConnection, cleanRef, sendStudentTx, studentByRefTx } from "./students";
 
 function uni(actor: Actor) {
   if (!actor.universityId) throw new ForbiddenError("No institute selected.");
@@ -77,8 +77,6 @@ export function feeMatches(pricePaise: number, basePaise: number, totalPaise: nu
   return pricePaise === 0 || basePaise === pricePaise || totalPaise === pricePaise;
 }
 
-const SIGNED_UP = "{student} signed up. No order yet.";
-
 type CourseRow = typeof connCourses.$inferSelect;
 
 /** How a recorded order stands now: placed, or waiting with its reason. */
@@ -113,7 +111,8 @@ export async function sendOrderTx(tx: Tx, actor: Actor, rawRef: string, input: S
   const ref = cleanRef(rawRef, "order");
   const studentRef = cleanRef(input.studentRef, "student");
   const courseExternalId = cleanRef(input.courseId, "course");
-  const courseName = input.courseName.replace(/\s+/g, " ").trim().slice(0, 200);
+  // Braces would read as a placeholder in the sentence kept about this order.
+  const courseName = input.courseName.replace(/[{}]/g, "").replace(/\s+/g, " ").trim().slice(0, 200);
   if (courseName.length < 1) throw new ValidationError("Send the course's name as it appears on your website.");
   const total = input.amountPaise;
   const gst = input.taxPaise ?? 0;
@@ -208,11 +207,14 @@ export async function sendOrderTx(tx: Tx, actor: Actor, rawRef: string, input: S
     .where(and(eq(connEvents.universityId, uni(actor)), eq(connEvents.studentId, student.id), eq(connEvents.kind, "student"), eq(connEvents.sentence, SIGNED_UP)))
     .returning({ id: connEvents.id });
   const paid = signedUp.length > 0 ? `{student} signed up and paid ${rupees(total)} for ${courseName}.` : `{student} paid ${rupees(total)} for ${courseName}.`;
-  const outcome = placedIn ? `Placed in ${placedIn.course}, ${placedIn.name}.` : `Waiting in Arrivals: ${lowerFirst(waiting!.message)}`;
+  // Core's note for "already studies it" names the student; the sentence kept here never does.
+  const outcome = placedIn
+    ? `Placed in ${placedIn.course}, ${placedIn.name}.`
+    : `Waiting in Arrivals: ${waiting!.reason === "already_enrolled" ? `they already study ${matched?.course.title ?? "this course"}.` : lowerFirst(waiting!.message)}`;
   await logEventTx(tx, actor, {
     kind: "order",
     ok: true,
-    sentence: `${paid} ${outcome}`,
+    sentence: `${paid} ${outcome.replace(/[{}]/g, "")}`,
     studentId: student.id,
     payload: { ref, student_ref: studentRef, course_id: courseExternalId, course_name: courseName, amount_paise: total, tax_paise: gst, payment_ref: input.paymentRef ?? null, paid_at: input.paidAt.toISOString() },
   });
@@ -240,7 +242,7 @@ function lowerFirst(s: string) {
  * unique order ID: the one that lost runs once more and finds the other's order.
  */
 export async function sendOrder(actor: Actor, ref: string, input: SendOrderInput): Promise<SendOrderResult> {
-  assertCan(actor, "connection.manage", { universityId: uni(actor) });
+  assertConnection(actor);
   assertCan(actor, "finance.manage", { universityId: uni(actor) });
   const run = () => withTenant(actor, (tx) => sendOrderTx(tx, actor, ref, input));
   try {

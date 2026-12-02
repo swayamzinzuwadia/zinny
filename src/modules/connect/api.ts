@@ -10,7 +10,7 @@
  *
  * A key's actor passes every Institute Admin check, so each route is narrow: it validates
  * its input with a strict schema (an unknown field is an error, not ignored), does one thing,
- * and does it in one `withTenant`, which a test key rolls back whole.
+ * and calls one service that does its work in one `withTenant`, which a test key rolls back whole.
  *
  * A refused write is kept as a sentence for the settings page (`logRefusal`), in a short
  * transaction of its own because the handler's is gone by then. That row never holds the
@@ -19,14 +19,19 @@
 import { z } from "zod";
 import type { ApiContext, ApiRoute } from "@/contracts/module";
 import { ApiError, parse } from "@/server/api";
-import { assertCan, createSignInLinkTx, withTenant } from "@/server/core";
 import { AppError } from "@/server/errors";
 import { listWebsiteCourses } from "./catalogue";
-import { logEventTx, logRefusal } from "./events";
+import { logRefusal } from "./events";
 import { sendOrder } from "./orders";
-import { cleanRef, sendStudent, studentByRefTx } from "./students";
+import { sendStudent, signInLinkForRef } from "./students";
 
-const text = (max: number) => z.string().trim().max(max);
+/** Text with no control characters: Postgres can't store a NUL, and none belongs in a name. */
+const text = (max: number) =>
+  z
+    .string()
+    .trim()
+    .max(max)
+    .refine((v) => !/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(v), "Remove the control characters from this text.");
 const optionalText = (max: number) => text(max).nullish();
 
 const studentBody = z.strictObject({
@@ -37,7 +42,10 @@ const studentBody = z.strictObject({
   guardian_mobile: optionalText(30),
   school: optionalText(200),
   city: optionalText(120),
-  extra: z.record(z.string().max(100), z.unknown()).optional(),
+  extra: z
+    .record(z.string().max(100), z.unknown())
+    .refine((v) => !JSON.stringify(v).includes("\\u0000"), "Remove the NUL characters from extra.")
+    .optional(),
 });
 
 const paise = z.number("Send a whole number of paise.").int("Send a whole number of paise.").min(0).max(2_000_000_000);
@@ -59,14 +67,17 @@ function why(e: unknown) {
   return "something went wrong on Zinny's side";
 }
 
-/** Runs a write, and keeps a sentence about it if it was refused. */
-async function kept<T>(ctx: ApiContext, kind: "student" | "order", what: string, run: () => Promise<T>): Promise<T> {
+/**
+ * Runs a write, and keeps a sentence about it if it was refused. An order is named by its
+ * number, which staff will look for. A student's ID is left out: some websites use the email
+ * or the mobile number as the ID.
+ */
+async function kept<T>(ctx: ApiContext, kind: "student" | "order", run: () => Promise<T>): Promise<T> {
   try {
     return await run();
   } catch (e) {
-    // The ID in the address is the caller's own text: kept only if it is a sane ID.
-    const ref = /^[\w.:@/-]{1,100}$/.test(ctx.params.ref ?? "") ? ctx.params.ref : null;
-    await logRefusal(ctx.actor, { kind, sentence: `${what}${ref ? ` ${ref}` : ""} was refused: ${why(e)}.`, payload: ref ? { ref } : {} });
+    const ref = kind === "order" && /^[A-Za-z0-9._:-]{1,100}$/.test(ctx.params.ref ?? "") ? ctx.params.ref : null;
+    await logRefusal(ctx.actor, { kind, sentence: `${kind === "order" ? `Order${ref ? ` ${ref}` : ""}` : "A student"} was refused: ${why(e)}.`, payload: ref ? { ref } : {} });
     throw e;
   }
 }
@@ -76,7 +87,7 @@ export const apiRoutes: ApiRoute[] = [
     method: "PUT",
     path: "students/:ref",
     handle: (ctx) =>
-      kept(ctx, "student", "A student", async () => {
+      kept(ctx, "student", async () => {
         const input = parse(studentBody, ctx.body);
         const r = await sendStudent(ctx.actor, ctx.params.ref, {
           name: input.name,
@@ -95,7 +106,7 @@ export const apiRoutes: ApiRoute[] = [
     method: "PUT",
     path: "orders/:ref",
     handle: (ctx) =>
-      kept(ctx, "order", "An order", async () => {
+      kept(ctx, "order", async () => {
         const input = parse(orderBody, ctx.body);
         const r = await sendOrder(ctx.actor, ctx.params.ref, {
           studentRef: input.student_ref,
@@ -143,16 +154,8 @@ export const apiRoutes: ApiRoute[] = [
       if (ctx.body !== undefined && (typeof ctx.body !== "object" || ctx.body === null || Object.keys(ctx.body).length > 0)) {
         throw new ApiError(422, "invalid", "This call takes no body. The student is named in the address.");
       }
-      const universityId = ctx.university.id;
-      assertCan(ctx.actor, "connection.manage", { universityId });
-      const ref = cleanRef(ctx.params.ref, "student");
-      return withTenant(ctx.actor, async (tx) => {
-        const student = await studentByRefTx(tx, universityId, ref);
-        if (!student) throw new AppError(`There is no student ${ref} yet. Send the student first (PUT /api/v1/students/${ref}).`, "student_not_found", 404);
-        const link = await createSignInLinkTx(tx, ctx.actor, student.id);
-        await logEventTx(tx, ctx.actor, { kind: "link", ok: true, sentence: "{student} opened their classes from your website.", studentId: student.id, payload: { ref } });
-        return { url: link.url, expires_at: link.expiresAt.toISOString() };
-      });
+      const link = await signInLinkForRef(ctx.actor, ctx.params.ref);
+      return { url: link.url, expires_at: link.expiresAt.toISOString() };
     },
   },
 ];

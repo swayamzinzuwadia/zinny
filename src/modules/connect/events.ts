@@ -31,10 +31,9 @@ export function rupees(paise: number) {
 
 const PERSONAL = /mail|phone|mobile|contact|whats|guardian|parent|father|mother|address|birth|dob|aadhaar|aadhar|pan$|^pan|passport/i;
 
-/** "r•••@gmail.com" */
+/** "r•••": the first letter only. A domain can name a person as surely as the address does. */
 function maskEmailish(v: string) {
-  const at = v.indexOf("@");
-  return at > 0 ? `${v[0]}•••${v.slice(at)}` : "•••";
+  return v.indexOf("@") > 0 ? `${v[0]}•••` : "•••";
 }
 
 /** "•••127": the last three characters of a number, enough to tell two apart. */
@@ -129,7 +128,8 @@ export type HeardLine = { id: string; kind: ConnEventKind; ok: boolean; sentence
 
 /** The sentence with the student's name in place. A student who is gone reads as "A student". */
 export function fillSentence(sentence: string, name: string | null) {
-  const filled = sentence.replace(/\{student\}/g, name ?? "A student");
+  // A function, so "$&" and the like in a name are just text.
+  const filled = sentence.replace(/\{student\}/g, () => name ?? "A student");
   return filled.charAt(0).toUpperCase() + filled.slice(1);
 }
 
@@ -153,6 +153,7 @@ export const KEEP_EVENTS_DAYS = 90;
 
 /** Housekeeping (the module's daily job): rows older than KEEP_EVENTS_DAYS, for the actor's institute. */
 export async function pruneEvents(actor: Actor, now = new Date()): Promise<number> {
+  assertCan(actor, "connection.manage", { universityId: uni(actor) });
   const gone = await withTenant(actor, (tx) =>
     tx
       .delete(connEvents)

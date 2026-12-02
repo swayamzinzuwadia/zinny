@@ -384,6 +384,13 @@ export const students = pgTable("students", {
   city: text("city"),
   /** Anything else the website sent, kept as it came. */
   extra: jsonb("extra").$type<Record<string, unknown>>().notNull().default({}),
+  /**
+   * Whether the institute's website may sign this student in with a one-time link. True when
+   * the website's own call made the login, or once the person has opened this institute signed
+   * in as themselves. Until then a link only leads to Zinny's sign-in page, so a website can
+   * never open an account that somebody already had.
+   */
+  websiteSignIn: boolean("website_sign_in").notNull().default(false),
   createdAt: createdAt(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [

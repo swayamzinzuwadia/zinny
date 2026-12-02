@@ -34,6 +34,12 @@ export async function GET(_req: Request, ctx: { params: Promise<{ token: string 
     case "signed_in":
       // A relative address: the browser stays on the host it came in on.
       return new Response(null, { status: 303, headers: { location: r.home, "cache-control": "no-store", "referrer-policy": "no-referrer" } });
+    case "sign_in_first":
+      // They already had a Zinny account: they sign in to it themselves, then land on their classes.
+      return new Response(null, {
+        status: 303,
+        headers: { location: `/login?${new URLSearchParams({ uni: r.universitySlug, next: r.home })}`, "cache-control": "no-store", "referrer-policy": "no-referrer" },
+      });
     case "used":
       return plain(410, `This sign-in link has already been used. ${BACK}`);
     case "expired":

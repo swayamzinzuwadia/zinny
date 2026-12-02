@@ -6,11 +6,11 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { and, eq } from "drizzle-orm";
 import { closeDb, systemDb } from "@/db/client";
-import { apiIdempotency, auditLog, enrolments, orders, roleAssignments, signInLinks, students, users } from "@/db/schema";
+import { apiIdempotency, auditLog, enrolments, orders, roleAssignments, sessions, signInLinks, students, users } from "@/db/schema";
 import { handleApi } from "@/server/api/handler";
 import { redeemSignInLink } from "@/server/auth/sign-in-links";
 import { hashPassword } from "@/server/auth/passwords";
-import type { CookieJar } from "@/server/auth/session";
+import { createSession, sessionCookieName, type CookieJar } from "@/server/auth/session";
 import { createApiKey, systemActorFor } from "@/server/core";
 import { createBatch } from "@/server/services/batches";
 import { createCourse, updateCourse } from "@/server/services/courses";
@@ -209,10 +209,37 @@ describe("send a student", () => {
     expect(bad.json!.error.message).toContain("mobile");
     expect(await systemDb().select().from(students).where(eq(students.sourceRef, ref))).toHaveLength(0);
 
+    // Spaces inside an ID and control characters in text are refused, not stored one way and looked up another.
+    expect((await call("students/has%20space", { body: { name: "Riya Shah", email: emailFor(ref) } })).status).toBe(422);
+    expect((await call(`students/${ref}`, { body: { name: "Riya\u0000Shah", email: emailFor(ref) } })).status).toBe(422);
+    expect((await call(`students/${ref}`, { body: { name: "Riya Shah", email: emailFor(ref), extra: { note: "a\u0000b" } } })).status).toBe(422);
+
     const rows = await systemDb().select().from(connEvents).where(and(eq(connEvents.universityId, s.uni.id), eq(connEvents.ok, false)));
-    const mine = rows.filter((r) => r.sentence.includes(ref));
-    expect(mine.map((r) => r.sentence)).toEqual(expect.arrayContaining([`A student ${ref} was refused: some fields were missing or wrong.`]));
-    expect(JSON.stringify(mine)).not.toMatch(/not-an-email|11001|12345/);
+    expect(rows.map((r) => r.sentence)).toEqual(expect.arrayContaining(["A student was refused: some fields were missing or wrong."]));
+    // The student's ID is left out too: some websites use the email or the mobile as the ID.
+    expect(JSON.stringify(rows)).not.toMatch(new RegExp(`not-an-email|11001|12345|${ref}`));
+  });
+
+  it("two calls at once for the same student make one student", async () => {
+    const ref = uniq("wp");
+    const body = { name: "Race Rani", email: emailFor(ref), mobile: "9820088008" };
+    const both = await Promise.all([call(`students/${ref}`, { body }), call(`students/${ref}`, { body })]);
+    expect(both.map((r) => r.status)).toEqual([200, 200]);
+    expect(both.map((r) => r.json!.data.created).sort()).toEqual([false, true]);
+    const rows = await systemDb().select().from(students).where(and(eq(students.universityId, s.uni.id), eq(students.sourceRef, ref)));
+    expect(rows).toHaveLength(1);
+    expect(await systemDb().select().from(roleAssignments).where(and(eq(roleAssignments.userId, rows[0].userId), eq(roleAssignments.universityId, s.uni.id)))).toHaveLength(1);
+
+    // Two of their IDs with one email at once: one is the student, the other is told the email is in use.
+    const email = emailFor(uniq("shared"));
+    const [r1, r2] = [uniq("wp"), uniq("wp")];
+    const pair = await Promise.all([call(`students/${r1}`, { body: { name: "Shared One", email } }), call(`students/${r2}`, { body: { name: "Shared Two", email } })]);
+    expect(pair.map((r) => r.status).sort()).toEqual([200, 409]);
+    // The same ID with two emails at once: one student, never a server error.
+    const r3 = uniq("wp");
+    const split = await Promise.all([call(`students/${r3}`, { body: { name: "Split", email: emailFor(uniq("a")) } }), call(`students/${r3}`, { body: { name: "Split", email: emailFor(uniq("b")) } })]);
+    expect(split.map((r) => r.status)).toEqual([200, 200]);
+    expect(await systemDb().select().from(students).where(and(eq(students.universityId, s.uni.id), eq(students.sourceRef, r3)))).toHaveLength(1);
   });
 
   it("with a test key says what would happen and saves nothing", async () => {
@@ -248,6 +275,8 @@ describe("send a student", () => {
     await expect(sendStudent(s.admin, uniq("wp"), input)).resolves.toMatchObject({ created: true });
     await expect(sendStudent(s.hod, uniq("wp"), input)).rejects.toMatchObject({ code: "forbidden" });
     await expect(sendStudent(await s.student("Plain Student"), uniq("wp"), input)).rejects.toMatchObject({ code: "forbidden" });
+    // An admin in a session limited to one institute (a mobile code) can't make logins.
+    await expect(sendStudent({ ...s.admin, limitedSession: "phone" }, uniq("wp"), input)).rejects.toMatchObject({ code: "forbidden" });
   });
 });
 
@@ -350,6 +379,23 @@ describe("send an order", () => {
     expect(await seatOf(student.userId, shop.batch.id)).toBeUndefined();
   });
 
+  it("keeps no name in the sentence when the student already studies the course", async () => {
+    const course = await matchedCourse(s);
+    const { ref, student } = await signUp("Zubin Twice");
+    expect((await call(`orders/${uniq("WC")}`, { body: orderBody(ref, course) })).json!.data.status).toBe("placed");
+    const res = await call(`orders/${uniq("WC")}`, { body: orderBody(ref, course) });
+    expect(res.json!.data).toMatchObject({ status: "waiting", waiting: { reason: "already_enrolled" } });
+    const rows = await systemDb().select().from(connEvents).where(eq(connEvents.studentId, student.id));
+    expect(rows.map((r) => r.sentence)).toContain(`{student} paid ₹18,000 for ${course.name}. Waiting in Arrivals: they already study Data Analytics.`);
+    expect(JSON.stringify(rows)).not.toContain("Zubin");
+    // A course name can't smuggle the placeholder in.
+    const { ref: ref2, student: s2 } = await signUp("Brace Tester");
+    await call(`orders/${uniq("WC")}`, { body: orderBody(ref2, { id: uniq("prod"), name: "Maths {student} {x}" }) });
+    const [row] = await systemDb().select().from(connEvents).where(and(eq(connEvents.studentId, s2.id), eq(connEvents.kind, "order")));
+    expect(row.sentence.match(/\{student\}/g)).toHaveLength(1);
+    expect(row.sentence).toContain("for Maths student x.");
+  });
+
   it("the same order ID again changes nothing; with other details it is refused", async () => {
     const course = await matchedCourse(s);
     const { ref } = await signUp("Sent Twice");
@@ -400,6 +446,8 @@ describe("send an order", () => {
     const tax = await call(`orders/${uniq("WC")}`, { body: orderBody(ref, course, { amount_paise: 100, tax_paise: 200 }) });
     expect(tax.status).toBe(422);
     expect(tax.json!.error.message).toContain("tax");
+    const refused = await systemDb().select().from(connEvents).where(and(eq(connEvents.universityId, s.uni.id), eq(connEvents.ok, false), eq(connEvents.kind, "order")));
+    expect(refused.some((r) => /^Order WC-[\w-]+ was refused: student not found\.$/.test(r.sentence))).toBe(true);
     // Nothing of a refused order is kept, and the course doesn't appear.
     expect(await systemDb().select().from(connCourses).where(eq(connCourses.externalId, course.id))).toHaveLength(0);
   });
@@ -532,6 +580,39 @@ describe("get a sign-in link", () => {
     expect(await sentences(s)).not.toContain("Link Me opened their classes from your website.");
   });
 
+  it("never opens a login somebody already had: the link leads to their own sign-in", async () => {
+    const existing = await makeUser("Private Person");
+    await systemDb().update(users).set({ phone: "+919999900000", passwordHash: await hashPassword("their-own-password") }).where(eq(users.id, existing.id));
+    const ref = uniq("wp");
+    await call(`students/${ref}`, { body: { name: "Somebody Else", email: existing.email } });
+    // The API answers exactly as for any student.
+    const res = await call(`students/${ref}/sign-in-link`, { method: "POST" });
+    expect(res.status).toBe(200);
+    expect(res.json!.data).toEqual({ url: expect.stringMatching(/\/enter\/[A-Za-z0-9_-]{43}$/), expires_at: expect.any(String) });
+    const device = jar();
+    await expect(redeemSignInLink((res.json!.data.url as string).split("/enter/")[1], { jar: device, client })).resolves.toEqual({ status: "sign_in_first", universitySlug: s.uni.slug, home: `/${s.uni.slug}/learn` });
+    expect(device.all.size).toBe(0);
+    expect(await systemDb().select().from(sessions).where(eq(sessions.userId, existing.id))).toHaveLength(0);
+
+    // Signed in as themselves in this browser, the link just takes them to their classes.
+    const own = jar();
+    const { token } = await createSession(existing.id, "password", client);
+    own.set(sessionCookieName(), token, { httpOnly: true, sameSite: "lax", secure: false, path: "/" });
+    const second = await call(`students/${ref}/sign-in-link`, { method: "POST" });
+    await expect(redeemSignInLink((second.json!.data.url as string).split("/enter/")[1], { jar: own, client })).resolves.toMatchObject({ status: "signed_in", userId: existing.id });
+    expect(own.get(sessionCookieName())?.value).toBe(token);
+
+    // A login the website's own call made is opened by its link (the test above), and its record says so.
+    const fresh = await signUp("Made By Website");
+    expect(fresh.student.websiteSignIn).toBe(true);
+    expect((await systemDb().select().from(students).where(and(eq(students.universityId, s.uni.id), eq(students.userId, existing.id))))[0].websiteSignIn).toBe(false);
+    // So is not a student the institute already had, when the website ties its ID to them.
+    const email = emailFor(uniq("staff"));
+    const userId = await addPerson(s.admin, { name: "Added By Staff", email, role: "student" });
+    await call(`students/${uniq("wp")}`, { body: { name: "Added By Staff", email } });
+    expect((await systemDb().select().from(students).where(and(eq(students.universityId, s.uni.id), eq(students.userId, userId))))[0].websiteSignIn).toBe(false);
+  });
+
   it("refuses an unknown student, a student who has left, and a body", async () => {
     expect((await call("students/nobody-here/sign-in-link", { method: "POST" })).json!.error.code).toBe("student_not_found");
     const { ref, student } = await signUp("Has Left");
@@ -558,7 +639,7 @@ describe("what arrived, as sentences", () => {
     ).toEqual({
       ref: "wp-1",
       name: "R•••",
-      email: "r•••@gmail.com",
+      email: "r•••",
       mobile: "•••127",
       guardian_name: "•••",
       guardian_mobile: "•••002",
@@ -581,6 +662,7 @@ describe("what arrived, as sentences", () => {
     await systemDb().update(students).set({ displayName: "Erased student" }).where(eq(students.id, student.id));
     expect(await sentences(s)).toContain("Erased student signed up. No order yet.");
     expect(fillSentence("{student} signed up.", null)).toBe("A student signed up.");
+    expect(fillSentence("{student} signed up.", "A $& B")).toBe("A $& B signed up.");
     expect(rupees(1_800_000)).toBe("₹18,000");
     expect(rupees(1_800_050)).toBe("₹18,000.50");
   });
@@ -594,6 +676,7 @@ describe("what arrived, as sentences", () => {
 
   it("is for whoever manages the connection, and old sentences are cleared", async () => {
     await expect(listHeard(s.hod)).rejects.toMatchObject({ code: "forbidden" });
+    await expect(pruneEvents(s.hod)).rejects.toMatchObject({ code: "forbidden" });
     const shop = await setupCourse({ name: "Old News" });
     const old = new Date(Date.now() - 100 * 86_400_000);
     await systemDb().insert(connEvents).values([

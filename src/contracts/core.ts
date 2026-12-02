@@ -41,6 +41,8 @@ export type StudentRecord = {
   city: string | null;
   /** Anything else the website sent, as it came. */
   extra: Record<string, unknown>;
+  /** Whether the institute's website may sign this student in with a one-time link. */
+  websiteSignIn: boolean;
   createdAt: Date;
   updatedAt: Date;
 };

@@ -40,7 +40,7 @@ const CONTRACT_EXPORTS = [
   "createSignInLink",
   // v2 first release, step 2: the website connection does each call in one transaction.
   "recordExternalOrderTx", "placeExternalOrderTx", "createSignInLinkTx", "upsertPerson",
-  "seatsTaken", "lockStudentSeatsTx", "firmClashesTx", "describeSlots", "weeklyClashes",
+  "seatsTaken", "lockStudentSeatsTx", "firmClashesTx", "describeSlots", "weeklyClashes", "allowWebsiteSignInTx",
 ];
 
 describe("contracts section 8: the core API facade", () => {

@@ -8,6 +8,10 @@
  *  - Only its SHA-256 is stored. The link itself is returned to the caller and never logged.
  *  - Only the website connection makes one: an API key or a system job, never a person. A
  *    person holding the raw link could open it and act as the student.
+ *  - A link starts a session only for a login the website's own call made, or one whose
+ *    owner has since opened the institute signed in as themselves (`students.website_sign_in`).
+ *    For any other login it leads to Zinny's sign-in page: the website can't open an account
+ *    somebody already had, whatever email it sends.
  *  - Opening it starts a session limited to that institute (`scopeUniversityId`, the
  *    mechanism phone-code sessions use): the institute vouched for the student, so the
  *    session proves nothing anywhere else, carries no Zinny team role, and can't change how
@@ -88,9 +92,15 @@ export type RedeemResult =
   /** The link was good, but the person has left the institute or holds no learner role there now, or the institute isn't active. */
   | { status: "not_a_student" }
   /** This browser is signed in to Zinny as someone else. Nothing was changed and the link was not used up. */
-  | { status: "other_session" };
+  | { status: "other_session" }
+  /**
+   * The link was good, but the login is one the person already had, and they have not yet
+   * opened this institute signed in as themselves (`students.website_sign_in`). No session is
+   * started on the website's word: they sign in to Zinny the way they always do, and land here.
+   */
+  | { status: "sign_in_first"; universitySlug: string; home: string };
 
-type Claim = { status: "claimed"; linkId: string; userId: string; universityId: string; universitySlug: string; studentId: string; again: boolean };
+type Claim = { status: "claimed"; linkId: string; userId: string; universityId: string; universitySlug: string; studentId: string; again: boolean; vouched: boolean };
 
 /**
  * Opens a link: marks it used and signs this browser in as the student, limited to the
@@ -118,7 +128,7 @@ export async function redeemSignInLink(token: string, opts: { jar?: CookieJar; c
     if (!link) return { status: "invalid" };
     const sameAccount = !!existing && existing.userId === link.userId && !existing.impersonatorUserId && !parked;
     const [uni] = await tx.select({ slug: universities.slug, status: universities.status }).from(universities).where(eq(universities.id, link.universityId));
-    const base = { linkId: link.id, userId: link.userId, universityId: link.universityId, universitySlug: uni?.slug ?? "", studentId: link.studentId };
+    const base = { linkId: link.id, userId: link.userId, universityId: link.universityId, universitySlug: uni?.slug ?? "", studentId: link.studentId, vouched: true };
     if (link.usedAt) {
       // The browser this link signed in, coming back to it: nothing to do but go home.
       return sameAccount && uni && existing!.scopeUniversityId === link.universityId ? { status: "claimed", ...base, again: true } : { status: "used" };
@@ -129,7 +139,7 @@ export async function redeemSignInLink(token: string, opts: { jar?: CookieJar; c
     await tx.update(signInLinks).set({ usedAt: now }).where(eq(signInLinks.id, link.id));
 
     const [student] = await tx
-      .select({ status: students.status })
+      .select({ status: students.status, websiteSignIn: students.websiteSignIn })
       .from(students)
       .where(and(eq(students.id, link.studentId), eq(students.userId, link.userId), eq(students.universityId, link.universityId)));
     const roles = await tx
@@ -146,13 +156,16 @@ export async function redeemSignInLink(token: string, opts: { jar?: CookieJar; c
       )
       .limit(1);
     if (!student || student.status === "left" || !uni || uni.status !== "active" || roles.length === 0) return { status: "not_a_student" };
-    return { status: "claimed", ...base, again: false };
+    return { status: "claimed", ...base, again: false, vouched: student.websiteSignIn };
   });
   if (claimed.status !== "claimed") return claimed;
   const home = { status: "signed_in" as const, userId: claimed.userId, universityId: claimed.universityId, universitySlug: claimed.universitySlug, home: `/${claimed.universitySlug}/learn` };
   if (claimed.again) return home;
 
   const alreadyFull = !!existing && existing.userId === claimed.userId && !existing.scopeUniversityId;
+  // A login the person already had is theirs to open, not the website's. Signed in as
+  // themselves in this browser, they simply go on; otherwise they sign in first.
+  if (!claimed.vouched && !alreadyFull) return { status: "sign_in_first", universitySlug: claimed.universitySlug, home: home.home };
   if (!alreadyFull) {
     await startSession(claimed.userId, "website", { jar, client: opts.client ?? (await clientInfo()), now, scopeUniversityId: claimed.universityId });
   }

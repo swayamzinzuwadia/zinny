@@ -36,6 +36,7 @@ export {
   setStudentNoPrefix,
   studentNoPrefix,
   formatStudentNo,
+  allowWebsiteSignInTx,
 } from "../services/student-records";
 export type { EnsureStudentInput, StudentDetails, StudentFilter, StudentPatch } from "../services/student-records";
 

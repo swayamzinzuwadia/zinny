@@ -13,13 +13,16 @@
  *
  * Runs in one `withTenant`, so a test key's call is rolled back whole.
  */
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import type { Tx } from "@/db/client";
-import { students } from "@/db/schema";
-import { assertCan, audit, ensureStudentRoleTx, updateStudentTx, upsertPerson, withTenant, type Actor, type StudentDetails } from "@/server/core";
-import { ConflictError, ForbiddenError, ValidationError } from "@/server/errors";
+import { students, users } from "@/db/schema";
+import { allowWebsiteSignInTx, assertCan, audit, createSignInLinkTx, ensureStudentRoleTx, updateStudentTx, upsertPerson, withTenant, type Actor, type StudentDetails } from "@/server/core";
+import { AppError, ConflictError, ForbiddenError, ValidationError, isUniqueViolation } from "@/server/errors";
 import { normalizePhone } from "@/server/auth/phone";
 import { logEventTx } from "./events";
+
+/** The sentence kept when a student is first sent. The order that follows folds it into its own (orders.ts). */
+export const SIGNED_UP = "{student} signed up. No order yet.";
 
 function uni(actor: Actor) {
   if (!actor.universityId) throw new ForbiddenError("No institute selected.");
@@ -47,11 +50,25 @@ export type SendStudentResult = {
   status: "active" | "left" | "alumni";
 };
 
-/** The website's ID for a student or an order: 1 to 100 characters with no spaces around it. */
+/**
+ * The website's ID for a student, an order or a course: 1 to 100 letters, digits and
+ * `. _ : @ -`, with no spaces. Anything looser could be stored one way and looked up another.
+ */
 export function cleanRef(ref: string, what: "student" | "order" | "course"): string {
   const r = (ref ?? "").trim();
-  if (!r || r.length > 100 || /[\u0000-\u001f]/.test(r)) throw new ValidationError(`The ${what} ID from your website must be 1 to 100 characters.`);
+  if (!/^[A-Za-z0-9._:@-]{1,100}$/.test(r)) throw new ValidationError(`The ${what} ID from your website must be 1 to 100 letters, digits or . _ : @ - with no spaces.`);
   return r;
+}
+
+/** The connection's calls are made by the website's key or an Institute Admin signed in fully, never from a session limited to one institute. */
+export function assertConnection(actor: Actor) {
+  assertCan(actor, "connection.manage", { universityId: uni(actor) });
+  if (actor.limitedSession) throw new ForbiddenError("Sign in with your password to do this.");
+}
+
+/** One call at a time per website ID and per email, until the transaction ends, so two at once can't both make the student. */
+async function lockTx(tx: Tx, universityId: string, kind: "ref" | "email", value: string) {
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`connect:${universityId}:${kind}:${value}`}, 0))`);
 }
 
 /** A mobile number as sent, in E.164, or a refusal that says which field is wrong. */
@@ -81,6 +98,8 @@ export async function sendStudentTx(tx: Tx, actor: Actor, rawRef: string, input:
   if (input.city !== undefined) details.city = input.city;
   if (input.extra !== undefined) details.extra = input.extra;
 
+  await lockTx(tx, uni(actor), "ref", ref);
+  await lockTx(tx, uni(actor), "email", email);
   let student = await studentByRefTx(tx, uni(actor), ref);
   let created = false;
   if (student) {
@@ -88,34 +107,66 @@ export async function sendStudentTx(tx: Tx, actor: Actor, rawRef: string, input:
   } else {
     // Makes the login only when the email is new. An existing login is returned untouched.
     const userId = await upsertPerson(tx, email, input.name.trim(), null);
-    const [mine] = await tx.select().from(students).where(and(eq(students.universityId, uni(actor)), eq(students.userId, userId)));
-    if (mine?.sourceRef && mine.sourceRef !== ref) {
+    const mine = and(eq(students.universityId, uni(actor)), eq(students.userId, userId));
+    const [before] = await tx.select().from(students).where(mine);
+    if (before?.sourceRef && before.sourceRef !== ref) {
       // Their own student, under another of their own IDs: nothing about Zinny accounts is told here.
-      throw new ConflictError(`Your student ${mine.sourceRef} already uses this email. Each student needs their own email.`, "email_in_use");
+      throw new ConflictError(`Your student ${before.sourceRef} already uses this email. Each student needs their own email.`, "email_in_use");
     }
-    if (mine) {
+    if (before) {
       // Someone the institute already had (added by staff, or imported): now tied to the website's ID.
-      student = await updateStudentTx(tx, actor, mine.id, { ...details, sourceRef: ref });
+      student = await updateStudentTx(tx, actor, before.id, { ...details, sourceRef: ref });
     } else {
       // The record starts from what the website sent, never from the login's own details.
       await ensureStudentRoleTx(tx, actor, userId, { source: "website", sourceRef: ref, details: { contactPhone: null, ...details } });
-      [student] = await tx.select().from(students).where(and(eq(students.universityId, uni(actor)), eq(students.userId, userId)));
+      [student] = await tx.select().from(students).where(mine);
       created = true;
+      // A login this very call made has no owner but this student, so the website's link may
+      // open it. One that existed before is its owner's: the link won't open it until they
+      // have come in signed in as themselves (first-visit.ts). The answer is the same either way.
+      const [login] = await tx.select({ madeNow: sql<boolean>`${users.createdAt} = now()` }).from(users).where(eq(users.id, userId));
+      if (login?.madeNow) await allowWebsiteSignInTx(tx, actor, student.id);
     }
     await audit(tx, actor, "connect.student", "student", student.id, { ref, created });
   }
   await logEventTx(tx, actor, {
     kind: "student",
     ok: true,
-    sentence: created ? "{student} signed up. No order yet." : "{student}'s details were sent again and updated.",
+    sentence: created ? SIGNED_UP : "{student}'s details were sent again and updated.",
     studentId: student.id,
     payload: { ref, ...input },
   });
   return { ref, studentId: student.studentNo, created, name: student.displayName, status: student.status };
 }
 
-/** "Send a student". Needs `connection.manage` (the website's key, or an Institute Admin). */
+/**
+ * "Send a student". Needs `connection.manage` (the website's key, or an Institute Admin).
+ * Two calls at once for the same student wait for each other; if one still trips over the
+ * other (a unique ID taken in between), it runs once more and finds the student there.
+ */
 export async function sendStudent(actor: Actor, ref: string, input: SendStudentInput): Promise<SendStudentResult> {
-  assertCan(actor, "connection.manage", { universityId: uni(actor) });
-  return withTenant(actor, (tx) => sendStudentTx(tx, actor, ref, input));
+  assertConnection(actor);
+  const run = () => withTenant(actor, (tx) => sendStudentTx(tx, actor, ref, input));
+  try {
+    return await run();
+  } catch (err) {
+    if (!isUniqueViolation(err)) throw err;
+    return run();
+  }
+}
+
+/**
+ * "Get a sign-in link": the one-time link for the student with this website ID. Only the
+ * website's key may ask (core refuses a person). The link itself is never kept anywhere.
+ */
+export async function signInLinkForRef(actor: Actor, rawRef: string): Promise<{ url: string; expiresAt: Date }> {
+  assertConnection(actor);
+  const ref = cleanRef(rawRef, "student");
+  return withTenant(actor, async (tx) => {
+    const student = await studentByRefTx(tx, uni(actor), ref);
+    if (!student) throw new AppError(`There is no student ${ref} yet. Send the student first (PUT /api/v1/students/${ref}).`, "student_not_found", 404);
+    const link = await createSignInLinkTx(tx, actor, student.id);
+    await logEventTx(tx, actor, { kind: "link", ok: true, sentence: "{student} opened their classes from your website.", studentId: student.id });
+    return { url: link.url, expiresAt: link.expiresAt };
+  });
 }
