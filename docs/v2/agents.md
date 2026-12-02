@@ -1,5 +1,7 @@
 # Zinny v2 agent team and build cycle
 
+> **First release:** three builders work one after another, not this full team: `v2-base` (step 1), then the website connection (step 2), then managing students (step 3). Each is reviewed and tested before the next starts. See [first-release.md](first-release.md). The team below is for the stages after the first release.
+
 ## The agent team and how it builds
 
 The repository already builds this way: briefs in `.claude/agents/*.md` (with `model`, `effort` and `isolation: worktree` in the header), exclusive paths in `docs/plan/ownership.json`, shared rules in `docs/plan/contracts.md`, one database and port per agent from `npm run agent:setup`, and a handoff file per agent. v2 keeps the method and repairs it first (5.9).
