@@ -1,6 +1,6 @@
 # Zinny v2 master plan: three ways in, one platform
 
-Companion files: [feature map](feature-map.md), [agent team and build cycle](agents.md), [infrastructure: Supabase and Vercel now, AWS later](infrastructure.md), [connecting a direct institute's site](connection-playbook.md), [decisions needed](decisions-needed.md). The designed report is `Zinny_v2_Master_Plan.pdf`.
+Companion files: [feature map](feature-map.md), [agent team and build cycle](agents.md), [infrastructure: Supabase and Vercel now, AWS later](infrastructure.md), [how a direct institute is managed](management.md), [connecting a direct institute's site](connection-playbook.md), [decisions needed](decisions-needed.md). The designed report is `Zinny_v2_Master_Plan.pdf`.
 
 ## 1. Context
 
