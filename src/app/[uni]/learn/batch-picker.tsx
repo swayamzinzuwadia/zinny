@@ -18,9 +18,17 @@ function Go({ label, variant = "primary" }: { label: string; variant?: "primary"
 
 const fmtDate = (d: string) => new Intl.DateTimeFormat("en-IN", { timeZone: "UTC", day: "numeric", month: "short" }).format(new Date(`${d}T00:00:00Z`));
 
+/** "Physics, Morning", or several joined with "and": the batches a card's batch meets at the same time as. */
+function clashingWith(clashes: BatchOption["blockedBy"]) {
+  const names = [...new Set(clashes.map((c) => `${c.courseTitle}, ${c.batchName}`))];
+  return names.length <= 1 ? (names[0] ?? "") : `${names.slice(0, -1).join("; ")} and ${names[names.length - 1]}`;
+}
+
 /**
  * PRD page 5, "What the student sees": every open batch as a card with timings,
- * start date and seats left. Full batches are shown greyed out and can't be picked.
+ * start date and seats left. Full batches are shown greyed out and can't be picked. Nor
+ * can a batch whose weekly classes overlap one the student is already in: the card says
+ * which ("Clashes with Physics, Morning"). There is no way to join it anyway.
  */
 export function BatchPicker({
   uni,
@@ -43,7 +51,6 @@ export function BatchPicker({
   const [reason, setReason] = useState("");
   const [state, action] = useActionState<EnrolState, FormData>(mode === "enrol" ? enrolAction : requestSwitchAction, null);
   const pickable = mode === "switch" ? options.filter((o) => !o.mine) : options;
-  const clashes = state?.clashes && state.batchId === picked ? state.clashes : null;
   const pickedOption = pickable.find((o) => o.batchId === picked);
   const needsApproval = mode === "enrol" && !!pickedOption?.approvalRequired && picked !== acceptedBatchId;
   const goLabel =
@@ -61,7 +68,9 @@ export function BatchPicker({
       {enrolmentId && <input type="hidden" name="enrolmentId" value={enrolmentId} />}
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {pickable.map((o) => {
-          const disabled = o.full && o.batchId !== acceptedBatchId;
+          const full = o.full && o.batchId !== acceptedBatchId;
+          const clashing = o.blockedBy.length > 0;
+          const disabled = full || clashing;
           const selected = picked === o.batchId;
           return (
             <label
@@ -87,7 +96,7 @@ export function BatchPicker({
                 {o.startDate <= today ? `Started ${fmtDate(o.startDate)}, running now` : `Starts ${fmtDate(o.startDate)}`}
               </div>
               <div className={cx("mt-3 text-sm font-medium", disabled ? "text-muted" : "text-brand")}>
-                {disabled ? "Full" : `${o.seatsLeft} seat${o.seatsLeft === 1 ? "" : "s"} left`}
+                {full ? "Full" : `${o.seatsLeft} seat${o.seatsLeft === 1 ? "" : "s"} left`}
               </div>
               {o.faculty.length > 0 && <div className="mt-1 truncate text-xs text-faint">with {o.faculty.join(", ")}</div>}
               {o.batchId === acceptedBatchId && (
@@ -96,9 +105,14 @@ export function BatchPicker({
               {mode === "enrol" && o.approvalRequired && o.batchId !== acceptedBatchId && !o.mine && (
                 <div className="mt-2 text-xs text-muted">Faculty accept each student</div>
               )}
-              {o.clashes.length > 0 && !disabled && (
+              {clashing && (
                 <div className="mt-2 rounded-lg bg-warn-soft px-2 py-1 text-xs text-warn">
-                  Clashes with {clashLines(o.clashes).join("; ")}
+                  Clashes with {clashingWith(o.blockedBy)}. You can&apos;t be in two classes at once.
+                </div>
+              )}
+              {!clashing && !full && o.clashes.length > 0 && (
+                <div className="mt-2 rounded-lg bg-warn-soft px-2 py-1 text-xs text-warn">
+                  One class overlaps: {clashLines(o.clashes).join("; ")}
                 </div>
               )}
             </label>
@@ -117,28 +131,10 @@ export function BatchPicker({
         />
       )}
 
-      {clashes ? (
-        <div className="mt-5 rounded-2xl bg-warn-soft p-4 text-sm text-warn">
-          <div className="font-semibold">This batch clashes with your timetable</div>
-          <ul className="mt-1 list-disc pl-5">
-            {clashLines(clashes).map((line) => (
-              <li key={line}>{line}</li>
-            ))}
-          </ul>
-          <div className="mt-3 flex flex-wrap gap-2">
-            <input type="hidden" name="acknowledge" value="1" />
-            <Go label={mode === "enrol" ? (needsApproval ? "Ask anyway" : "Enrol anyway") : "Request anyway"} />
-            <button type="button" onClick={() => setPicked("")} className={buttonClass("secondary")}>
-              Pick another batch
-            </button>
-          </div>
-        </div>
-      ) : (
-        <div className="mt-5 flex flex-wrap items-center gap-3">
-          {picked && <Go label={goLabel} />}
-          {!picked && <span className="text-sm text-muted">Pick the batch that fits your schedule.</span>}
-        </div>
-      )}
+      <div className="mt-5 flex flex-wrap items-center gap-3">
+        {picked && <Go label={goLabel} />}
+        {!picked && <span className="text-sm text-muted">Pick the batch that fits your schedule.</span>}
+      </div>
       {state?.error && <p className="mt-3 rounded-xl bg-danger-soft px-3 py-2 text-sm text-danger">{state.error}</p>}
       {state?.ok && <p className="mt-3 rounded-xl bg-brand-soft px-3 py-2 text-sm text-brand-strong">{state.ok}</p>}
     </form>

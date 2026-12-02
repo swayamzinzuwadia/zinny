@@ -13,7 +13,8 @@ import { courses, universities } from "@/db/schema";
 import { gstFor } from "@/server/core";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "@/server/errors";
 import { mktCartItems, mktListings } from "./schema";
-import { liveListingsByIds, marketplaceAccess, ownedCourseIds, startPurchase, type CatalogItem } from "./service";
+import { clashSentence } from "@/server/lib/clashes";
+import { assertSeatFits, liveListingsByIds, marketplaceAccess, ownedCourseIds, seatClashes, startPurchase, type CatalogItem } from "./service";
 
 /** At most this many in a cart, so one payment stays a sensible size. */
 export const CART_LIMIT = 20;
@@ -39,9 +40,18 @@ export async function addToCart(userId: string, listingId: string) {
   if (!item) throw new NotFoundError("Listing");
   if ((await ownedCourseIds(userId, [item.courseId])).size) throw new ConflictError("This is already on your shelf.", "already_owned");
   if (item.live?.seatsLeft === 0) throw new ConflictError(`${item.live.batchName} is full, so it can't go in your cart.`, "batch_full");
+  // A live seat that meets at the same time as a batch they are in, or as a seat already in the cart, can't go in.
+  if (item.live) await assertSeatFits(userId, { batchId: item.batchId, name: item.live.batchName }, await liveBatchesInCart(userId, listingId));
   if ((await cartCount(userId)) >= CART_LIMIT) throw new ValidationError(`A cart holds up to ${CART_LIMIT} items. Check out what's in it first.`);
   await systemDb().insert(mktCartItems).values({ userId, listingId }).onConflictDoNothing();
   return { count: await cartCount(userId) };
+}
+
+/** The live batches already in the cart (other than `exceptListingId`'s). */
+async function liveBatchesInCart(userId: string, exceptListingId: string): Promise<string[]> {
+  const rows = await systemDb().select({ listingId: mktCartItems.listingId }).from(mktCartItems).where(eq(mktCartItems.userId, userId));
+  const items = await liveListingsByIds(rows.map((r) => r.listingId).filter((id) => id !== exceptListingId));
+  return items.filter((i) => i.live).map((i) => i.batchId);
 }
 
 export async function removeFromCart(userId: string, listingId: string) {
@@ -92,6 +102,14 @@ export async function cartView(userId: string): Promise<CartView> {
 export async function checkoutCart(userId: string, code?: string) {
   const { lines } = await cartView(userId);
   if (lines.length === 0) throw new ValidationError("Your cart is empty.");
+  // Before any seat is held: a live seat that clashes (with a batch they are in, or with
+  // another seat in this cart) stops the whole checkout, so nothing is half bought.
+  const live = lines.filter((l) => l.live);
+  const clashes = await seatClashes(userId, live.map((l) => l.batchId), { together: true });
+  const first = live.find((l) => clashes.has(l.batchId));
+  if (first) {
+    throw new ConflictError(`${clashSentence(clashes.get(first.batchId)!, first.live!.batchName)} You can't be in two classes at once. Take it out of your cart to check out.`, "clash");
+  }
   const orderIds: string[] = [];
   let codeApplied = 0;
   for (const line of lines) {

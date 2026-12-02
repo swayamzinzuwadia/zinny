@@ -419,7 +419,8 @@ export async function importPeople(actor: Actor, csv: string, opts: { commit: bo
 
     const errors = rows.filter((r) => !r.ok).length;
     let saved = 0;
-    let placed: { added: number; already: number; elsewhere: number; clashes: number; batchName: string } | null = null;
+    /** `leftOut`: students not put in the batch because it clashes with one they are already in, with that batch named. */
+    let placed: { added: number; already: number; elsewhere: number; clashes: number; leftOut: { name: string; clashesWith: string }[]; batchName: string } | null = null;
     if (opts.batchId && errors === 0 && !rows.some((r) => r.input?.role === "student")) {
       throw new ValidationError("The file has no students to put in the batch. Add student rows, or pick no batch.");
     }
@@ -439,11 +440,19 @@ export async function importPeople(actor: Actor, csv: string, opts: { commit: bo
         saved++;
       }
       // Every student in the file into one batch, in the same transaction: a full batch saves nothing.
-      // A file can't stop to ask about each clash, so the import adds them anyway and says how many clash.
+      // Students already in a batch at the same time are still imported as people, but left
+      // out of the batch and listed, because nobody can be in two classes at once.
       if (opts.batchId) {
         const { placeStudentsTx } = await import("./daily");
-        const p = await placeStudentsTx(tx, actor, opts.batchId, studentIds, { acknowledgeClash: true });
-        placed = { added: p.added.length, already: p.already.length, elsewhere: p.elsewhere.length, clashes: p.clashes.length, batchName: `${p.courseTitle}, ${p.batchName}` };
+        const p = await placeStudentsTx(tx, actor, opts.batchId, studentIds);
+        placed = {
+          added: p.added.length,
+          already: p.already.length,
+          elsewhere: p.elsewhere.length,
+          clashes: p.clashes.length,
+          leftOut: p.clashes.map((c) => ({ name: c.name, clashesWith: c.clashesWith })),
+          batchName: `${p.courseTitle}, ${p.batchName}`,
+        };
       }
       await audit(tx, actor, "user.import", "user", null, { rows: saved });
     }

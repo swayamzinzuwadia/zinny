@@ -148,6 +148,14 @@ export function LiveListing({
                       Their other live batches
                     </ActionLink>
                   </div>
+                ) : canShop && clashes?.some((c) => !c.date) ? (
+                  // Its weekly classes overlap a batch they are already in: the seat can't be bought or put in the cart.
+                  <div className="space-y-3">
+                    <ClashNote clashes={clashes} />
+                    <ActionLink href={`${institutePage}?tab=live`} className="pt-1" icon="forward">
+                      Their other live batches
+                    </ActionLink>
+                  </div>
                 ) : canShop ? (
                   <ActionForm action={buyAction} resetOnSuccess={false} className="space-y-3">
                     <ClashNote clashes={clashes} />

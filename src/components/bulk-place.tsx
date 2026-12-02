@@ -1,7 +1,7 @@
 "use client";
 
 import { startTransition, useActionState, useEffect, useState } from "react";
-import { ClashPrompt, type ClashFormAction, type ClashState } from "./forms";
+import type { ActionState, FormAction } from "./forms";
 import { Select, buttonClass, cx } from "./ui";
 
 const FORM_ID = "bulk-place";
@@ -21,21 +21,16 @@ function Submit({ count, pending }: { count: number; pending: boolean }) {
 
 /**
  * Bulk actions on the Students list: tick students (or all of them), pick a batch, add
- * them in one go. The rows' tick boxes belong to this form through the `form` attribute,
+ * them in one go. Students already in a batch at the same time are left out, and the
+ * answer names each with the batch they clash with. The rows' tick boxes belong to this form through the `form` attribute,
  * so the list's own per-row forms keep working.
  */
-export function BulkPlaceBar({ uni, batches, action }: { uni: string; batches: { id: string; label: string; seatsLeft: number }[]; action: ClashFormAction }) {
-  const [state, formAction, pending] = useActionState<ClashState, FormData>(action, null);
+export function BulkPlaceBar({ uni, batches, action }: { uni: string; batches: { id: string; label: string; seatsLeft: number }[]; action: FormAction }) {
+  const [state, formAction, pending] = useActionState<ActionState, FormData>(action, null);
   const [count, setCount] = useState(0);
-  const [clash, setClash] = useState<string | null>(null);
-  useEffect(() => setClash(state?.clash ?? null), [state]);
   const boxes = () => [...document.querySelectorAll<HTMLInputElement>(`input[form="${FORM_ID}"][name="userId"]`)];
   useEffect(() => {
-    // Changing who is ticked (or the batch) asks again from the start.
-    const update = () => {
-      setCount(boxes().filter((b) => b.checked).length);
-      setClash(null);
-    };
+    const update = () => setCount(boxes().filter((b) => b.checked).length);
     document.addEventListener("change", update);
     update();
     return () => document.removeEventListener("change", update);
@@ -50,7 +45,7 @@ export function BulkPlaceBar({ uni, batches, action }: { uni: string; batches: {
     <form
       id={FORM_ID}
       // Sent by hand, not through the form's action: React clears a form's fields after an
-      // action, and the ticks must survive a clash warning so "Add anyway" adds the same students.
+      // action, and the ticks must survive an error (a full batch, say) so it can be sent again.
       onSubmit={(e) => {
         e.preventDefault();
         const data = new FormData(e.currentTarget);
@@ -79,7 +74,7 @@ export function BulkPlaceBar({ uni, batches, action }: { uni: string; batches: {
         )}
         {/* Kept mounted while hidden, so the chosen batch survives unticking. */}
         <div className={cx("min-w-0 flex-1 basis-56", count === 0 && "hidden")}>
-          <Select name="batchId" aria-label="Batch to add them to" defaultValue={batches[0]?.id} onChange={() => setClash(null)}>
+          <Select name="batchId" aria-label="Batch to add them to" defaultValue={batches[0]?.id} >
             {batches.map((b) => (
               <option key={b.id} value={b.id} disabled={b.seatsLeft <= 0}>
                 {b.label} ({b.seatsLeft <= 0 ? "full" : `${b.seatsLeft} seat${b.seatsLeft === 1 ? "" : "s"} left`})
@@ -87,13 +82,8 @@ export function BulkPlaceBar({ uni, batches, action }: { uni: string; batches: {
             ))}
           </Select>
         </div>
-        {!clash && count > 0 && <Submit count={count} pending={pending} />}
+        {count > 0 && <Submit count={count} pending={pending} />}
       </div>
-      {clash && (
-        <div className="mt-3">
-          <ClashPrompt warning={clash} onCancel={() => setClash(null)} pending={pending} />
-        </div>
-      )}
       {state?.error && <p className="mt-3 rounded-xl bg-danger-soft px-3 py-2 text-sm text-danger">{state.error}</p>}
       {state?.ok && <p className="mt-3 rounded-xl bg-brand-soft px-3 py-2 text-sm text-brand-strong">{state.ok}</p>}
     </form>

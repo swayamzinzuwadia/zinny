@@ -7,7 +7,7 @@
  */
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import type { ActionState, ClashState } from "@/components/forms";
+import type { ActionState } from "@/components/forms";
 import { attempt, rupeesToPaise, str } from "@/server/action";
 import { spaceContext } from "@/server/context";
 import { ValidationError } from "@/server/errors";
@@ -86,12 +86,12 @@ export async function extraClassAction(_: ActionState, data: FormData): Promise<
 
 /* ── People and money ── */
 
-export async function quickAddStudentAction(_: ClashState, data: FormData): Promise<ClashState> {
+export async function quickAddStudentAction(_: ActionState, data: FormData): Promise<ActionState> {
   const { uni, actor } = await ctx(data);
-  let clash: string | null = null;
-  const res = await attempt(async () => {
+  return attempt(async () => {
     const paid = data.get("paid") === "on";
     const amount = str(data, "amount");
+    // A batch that clashes with one the student is already in is refused, with that batch named.
     const r = await addStudentQuickly(actor, {
       name: str(data, "name"),
       email: str(data, "email"),
@@ -99,12 +99,7 @@ export async function quickAddStudentAction(_: ClashState, data: FormData): Prom
       batchId: str(data, "batchId") || null,
       departmentId: str(data, "departmentId") || null,
       fee: paid ? { amountPaise: amount ? rupeesToPaise(amount) : null, mode: str(data, "mode"), reference: str(data, "reference") } : null,
-      acknowledgeClash: str(data, "acknowledge") === "1",
     });
-    if (r.status === "clash") {
-      clash = r.warning;
-      return;
-    }
     refresh(uni, str(data, "batchId") || undefined);
     const name = str(data, "name");
     const placed = r.placement
@@ -112,10 +107,8 @@ export async function quickAddStudentAction(_: ClashState, data: FormData): Prom
         ? `${name} is in ${r.placement.courseTitle}, ${r.placement.batchName}.`
         : `${name} was already in ${r.placement.batchName}.`
       : `${name} is added and sees their department's courses.`;
-    const clashNote = r.placement?.clashes.length ? "Their timetable marks the classes that clash." : "";
-    return [placed, clashNote, r.invoiceNumber ? `Fee recorded on invoice ${r.invoiceNumber}.` : "", r.invited ? "They get an email to set their password." : ""].filter(Boolean).join(" ");
+    return [placed, r.invoiceNumber ? `Fee recorded on invoice ${r.invoiceNumber}.` : "", r.invited ? "They get an email to set their password." : ""].filter(Boolean).join(" ");
   });
-  return clash ? { clash, at: Date.now() } : res;
 }
 
 export async function recordFeeAction(_: ActionState, data: FormData): Promise<ActionState> {
@@ -171,21 +164,18 @@ export async function decideJoinInlineAction(_: ActionState, data: FormData): Pr
   });
 }
 
-export async function addToBatchAction(_: ClashState, data: FormData): Promise<ClashState> {
+export async function addToBatchAction(_: ActionState, data: FormData): Promise<ActionState> {
   const { uni, actor } = await ctx(data);
   const batchId = str(data, "batchId");
-  let clash: string | null = null;
-  const res = await attempt(async () => {
+  return attempt(async () => {
     if (!batchId) throw new ValidationError("Pick the batch to add them to.");
-    const r = await addStudentsToBatch(actor, batchId, data.getAll("userId").map(String), { acknowledgeClash: str(data, "acknowledge") === "1" });
-    if (r.waitingOnClash) {
-      clash = placementSummary(r);
-      return;
-    }
+    // Students already in a batch at the same time are left out and named; everyone else is added.
+    const r = await addStudentsToBatch(actor, batchId, data.getAll("userId").map(String));
+    // Nobody could be added: say why as an error, so the ticks stay and another batch can be picked.
+    if (r.added.length === 0 && r.clashes.length > 0) throw new ValidationError(placementSummary(r));
     refresh(uni, batchId);
     revalidatePath(`/${uni}/admin/users/students`);
     return placementSummary(r);
   });
-  return clash ? { clash, at: Date.now() } : res;
 }
 

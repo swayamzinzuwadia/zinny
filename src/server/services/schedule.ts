@@ -185,6 +185,15 @@ export function findClashes(candidate: ScheduledBatch, existing: ScheduledBatch[
   return clashes;
 }
 
+/**
+ * Only the clashes between weekly timings. These are the ones the seat rules refuse: a
+ * student can't hold seats in two batches whose weekly classes overlap. A class moved or
+ * added on one date is never one of them; that overlap only shows on the timetable.
+ */
+export function weeklyClashes(clashes: Clash[]): Clash[] {
+  return clashes.filter((c) => !c.date);
+}
+
 /** Another class a session overlaps on a student's timetable. */
 export type SessionClash = { batchId: string; batchName: string; courseTitle: string; startTime: string; endTime: string };
 

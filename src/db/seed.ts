@@ -298,7 +298,7 @@ export async function seedDemo(): Promise<SeedContext> {
   console.log("Enrolments…");
   const enrol = async (first: string, batchId: string) => {
     const s = await actorFor(`${first.toLowerCase()}@demo.edu`);
-    return holdSeat(s, { batchId, acknowledgeClash: true });
+    return holdSeat(s, { batchId });
   };
   // Riya's week is the PRD page 6 example.
   await enrol("Riya", daMorning.id);
@@ -309,19 +309,24 @@ export async function seedDemo(): Promise<SeedContext> {
   for (const s of ["Ishaan", "Meera", "Rohan"]) await enrol(s, daEvening.id); // evening: 3 of 8 → 5 left
   for (const s of ["Sneha", "Arjun", "Zoya"]) await enrol(s, daWeekend.id); // weekend: 3 of 3 → Full
   for (const s of ["Tara", "Neil", "Diya", "Ishaan"]) await enrol(s, pyWeekend.id);
-  for (const s of ["Aditi", "Meera", "Tara"]) await enrol(s, dmEvening.id);
+  for (const s of ["Aditi", "Tara"]) await enrol(s, dmEvening.id);
+  // Meera is in two batches that meet at the same time (Data Analytics and Digital Marketing,
+  // both in the evening on Tuesday and Thursday). Nobody can get into that position any more;
+  // she stands for a student who was in both before clashes became a firm rule, so her second
+  // seat is written straight to the table. Both batch pages flag her for staff to sort out.
+  {
+    const meera = await byEmail("meera@demo.edu");
+    await db.insert(enrolments).values({ universityId: uni.id, userId: meera.id, courseId: dm.id, batchId: dmEvening.id, status: "active", enrolledAt: new Date() });
+  }
   for (const s of ["Ishaan", "Meera", "Rohan", "Sneha", "Arjun", "Zoya", "Tara", "Diya"]) await enrol(s, mlMorning.id); // 8 of 10: almost full
   for (const s of ["Kabir", "Aditi", "Rohan"]) await enrol(s, pyEvening.id);
 
   // A pending batch switch for Hema to approve.
-  if (kabir.status !== "clash") {
-    await requestSwitch(await actorFor("kabir@demo.edu"), {
-      enrolmentId: kabir.enrolmentId,
-      toBatchId: daEvening.id,
-      reason: "Started an internship in the mornings",
-      acknowledgeClash: true,
-    });
-  }
+  await requestSwitch(await actorFor("kabir@demo.edu"), {
+    enrolmentId: kabir.enrolmentId,
+    toBatchId: daEvening.id,
+    reason: "Started an internship in the mornings",
+  });
 
   // Orders paid on the institute's own website (v2 step 1). Both students have paid and have no
   // seat yet: Kabir's order came with no batch chosen, and the batch chosen for Aditi meets at

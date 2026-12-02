@@ -34,7 +34,7 @@ export async function world(name = "Assess U") {
 
   const enrol = async (who: string, batchId: string) => {
     const s = await base.student(who);
-    const r = await holdSeat(s, { batchId, acknowledgeClash: true });
+    const r = await holdSeat(s, { batchId });
     if (r.status !== "enrolled") throw new Error(`Expected a free enrolment, got ${r.status}`);
     return s;
   };

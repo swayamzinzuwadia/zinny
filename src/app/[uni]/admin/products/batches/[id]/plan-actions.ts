@@ -5,7 +5,6 @@ import type { ActionState } from "@/components/forms";
 import { attempt, str } from "@/server/action";
 import { spaceContext } from "@/server/context";
 import { ValidationError } from "@/server/errors";
-import { clashSentence } from "@/server/lib/clashes";
 import { addStudentToBatch } from "@/server/services/enrolment";
 import { copyPlan, createSection, deleteSection, moveSection, planDaysFromText, setIncharge, updateSection, type PlanDayInput } from "@/server/services/batch-plan";
 
@@ -108,21 +107,16 @@ export async function copyPlanAction(_: ActionState, data: FormData): Promise<Ac
   });
 }
 
-export type AddStudentState = (NonNullable<ActionState> & { clash?: { email: string; warning: string } }) | null;
-
-/** Adds a student to the batch. A clash comes back as a warning first; pressing again adds them anyway. */
-export async function addStudentAction(_: AddStudentState, data: FormData): Promise<AddStudentState> {
+/**
+ * Adds a student to the batch. If its classes overlap a batch they are already in, they are
+ * not added and the message names that batch: a student can't be in two classes at once.
+ */
+export async function addStudentAction(_: ActionState, data: FormData): Promise<ActionState> {
   const { uni, actor, batchId } = await ctx(data);
   const email = str(data, "email").toLowerCase();
-  const found: { clash?: { email: string; warning: string } } = {};
-  const res = await attempt(async () => {
-    const r = await addStudentToBatch(actor, { batchId, email, acknowledgeClash: !!email && str(data, "acknowledge").toLowerCase() === email });
-    if (r.status === "clash") {
-      found.clash = { email, warning: clashSentence(r.clashes, `${r.student.name}'s place in this batch`) };
-      return;
-    }
+  return attempt(async () => {
+    const r = await addStudentToBatch(actor, { batchId, email });
     revalidatePath(`/${uni}/admin/products/batches/${batchId}`);
-    return `${r.student.name} is in the batch and has been told. It's on their timetable now.${r.clashes.length > 0 ? " Their timetable marks the classes that clash." : ""}`;
+    return `${r.student.name} is in the batch and has been told. It's on their timetable now.${r.clashes.length > 0 ? " One class overlaps another of theirs; their timetable marks it." : ""}`;
   });
-  return found.clash ? { clash: found.clash, at: Date.now() } : res;
 }
