@@ -94,6 +94,7 @@ export const orderStatus = pgEnum("order_status", [
   "refunded",
 ]);
 export const overrideKind = pgEnum("override_kind", ["cancelled", "rescheduled", "extra"]);
+export const apiKeyMode = pgEnum("api_key_mode", ["live", "test"]);
 /** Where an order was taken: the learner portal, the institute's desk, the marketplace, or the institute's own website. */
 export const orderChannel = pgEnum("order_channel", ["portal", "desk", "marketplace", "website"]);
 /** How a person became a student of an institute. */
@@ -555,6 +556,45 @@ export const notifications = pgTable("notifications", {
   readAt: timestamp("read_at", { withTimezone: true }),
   createdAt: createdAt(),
 }, (t) => [index("notifications_user_idx").on(t.userId, t.createdAt)]);
+
+/* ─────────────────────── Keyed API (the website connection) ─────────────────────── */
+
+/**
+ * Keys an institute's own website calls /api/v1 with. The key is shown once when it is made;
+ * only its SHA-256 is kept here. A test key's calls run and are rolled back.
+ */
+export const apiKeys = pgTable("api_keys", {
+  id: id(),
+  universityId: universityId(),
+  name: text("name").notNull(),
+  mode: apiKeyMode("mode").notNull(),
+  /** The start of the key ("zk_live_a1B2c3"), so people can tell their keys apart. */
+  prefix: text("prefix").notNull(),
+  /** SHA-256 of the whole key. Never the key. */
+  keyHash: text("key_hash").notNull().unique(),
+  lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
+  revokedAt: timestamp("revoked_at", { withTimezone: true }),
+  createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+  createdAt: createdAt(),
+}, (t) => [index("api_keys_uni_idx").on(t.universityId)]);
+
+/**
+ * Answers already given to writes that carried an Idempotency-Key, so a retry gets the
+ * first answer instead of doing the work twice. Kept for a day.
+ */
+export const apiIdempotency = pgTable("api_idempotency", {
+  universityId: universityId(),
+  apiKeyId: uuid("api_key_id").notNull().references(() => apiKeys.id, { onDelete: "cascade" }),
+  key: text("idempotency_key").notNull(),
+  /** SHA-256 of method, path and body: the same key with a different request is refused. */
+  requestHash: text("request_hash").notNull(),
+  /** The mark of the request that holds this claim: only it may store the answer or withdraw the claim. */
+  claimId: text("claim_id").notNull(),
+  /** Empty while the first request is still running. */
+  responseStatus: integer("response_status"),
+  responseBody: jsonb("response_body"),
+  createdAt: createdAt(),
+}, (t) => [primaryKey({ columns: [t.apiKeyId, t.key] }), index("api_idempotency_uni_created_idx").on(t.universityId, t.createdAt)]);
 
 /* ─────────────────────── Events (contracts.md section 2) ─────────────────────── */
 

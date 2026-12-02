@@ -20,10 +20,11 @@ export async function withTenant<T>(actor: Actor, fn: (tx: Tx) => Promise<T>): P
     );
     return fn(tx);
   };
-  if (!actor.viewedBy) return appDb().transaction(run);
+  if (!actor.viewedBy && !actor.dryRun) return appDb().transaction(run);
 
   // View as student is read only. Pages that write as they open (a lesson recording
   // progress) still work, but whatever they wrote is rolled back, so viewing leaves no trace.
+  // A test API key is the same: its call runs, answers, and saves nothing.
   let result!: T;
   try {
     await appDb().transaction(async (tx) => {
@@ -65,5 +66,10 @@ export async function audit(
  * are signed in as. For the core code that writes audit_log rows itself (the Zinny panel's).
  */
 export function auditData(actor: Actor, data: Record<string, unknown> = {}): Record<string, unknown> {
-  return actor.impersonatedBy ? { ...data, impersonatedBy: actor.impersonatedBy } : data;
+  return {
+    ...data,
+    ...(actor.impersonatedBy ? { impersonatedBy: actor.impersonatedBy } : {}),
+    // Which API key did it: its id and name, never the key.
+    ...(actor.apiKey ? { apiKey: actor.apiKey } : {}),
+  };
 }

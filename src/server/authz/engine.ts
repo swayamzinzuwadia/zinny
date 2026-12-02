@@ -44,6 +44,13 @@ export type Actor = {
    * panel). They act with this person's full permissions; every audit entry carries it.
    */
   impersonatedBy?: { userId: string; name: string };
+  /** Set when the actor is an API key (src/server/api/auth.ts): which key. Every audit entry carries it. */
+  apiKey?: { id: string; name: string };
+  /**
+   * Set for a test API key. Everything the actor does inside withTenant runs for real and is
+   * then rolled back, so a call can be tried out and saves nothing.
+   */
+  dryRun?: boolean;
 };
 
 /** What an action is being done to. Fill in every department and batch the record belongs to. */

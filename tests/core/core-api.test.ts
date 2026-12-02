@@ -34,6 +34,8 @@ const CONTRACT_EXPORTS = [
   "setStudentNoPrefix", "studentNoPrefix", "formatStudentNo",
   // v2 first release, step 1: orders paid on the institute's own website.
   "recordExternalOrder", "placeExternalOrder",
+  // v2 first release, step 1: API keys for the website connection.
+  "createApiKey", "listApiKeys", "revokeApiKey",
 ];
 
 describe("contracts section 8: the core API facade", () => {

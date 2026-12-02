@@ -261,6 +261,15 @@ recordExternalOrder(actor, { studentId, courseId, batchId?, basePaise, gstPaise,
 placeExternalOrder(actor, { orderId, batchId }) → the same shape   // needs user.admit on the batch; here a full or clashing batch is refused
 ```
 
+```ts
+// API keys for the website connection (core tables `api_keys`, `api_idempotency`). All need connection.manage.
+createApiKey(actor, { name, mode: "live" | "test" }) → { key, info }   // the full key is returned here once and never stored.
+                                                        // Making and revoking is refused to an API key's own actor, to support mode and to
+                                                        // a Super Admin signed in as the admin: a key must not outlive who made it
+listApiKeys(actor) → ApiKeyInfo[]                       // id, name, mode, prefix, lastUsedAt, revokedAt; never the key or its hash
+revokeApiKey(actor, keyId) → { revoked }                // for good; every create and revoke is audited
+```
+
 `payment.confirmed` now carries `batchId: string | null` and `invoiceNumber: string | null` (a website order may have neither).
 
 Types: `Actor`, `Target`, `Action`, and `StudentRecord`, `UniversityLite`, `PersonLite`, `CourseLite`, `BatchLite`, `StudentEnrolment`, `EnrolmentLite`, `CheckoutOrder` are exported from `@/server/core` too.
@@ -292,6 +301,7 @@ All actions for every module are registered up front in `src/server/authz/roles.
 | website-builder | uses existing `website.manage`; faculty profiles use `self.profile` | Admin |
 | notifications-delivery | uses existing `settings.manage`; `self.profile` for preferences | every university role |
 | identity | `self.profile`, uses `user.manage_roles` for resending invites | every university role |
+| core (website connection, v2 step 1) | `connection.manage`: make, list and revoke API keys | Institute Admin only. It is in no ability, so a custom role can't be given it |
 | zinny-team-panel | `platform.manage_universities`, `platform.support_mode`, `platform.licences`, `platform.content_review`, `platform.partners`, `platform.finance`, `platform.view_analytics` | Super Admin (all); Account Manager (universities, licences, analytics); Support Agent (support mode, analytics); Content QA (content review); Finance Admin (finance, licences); Partnerships (partners) |
 
 ## 10. Table prefixes
@@ -304,3 +314,38 @@ All actions for every module are registered up front in `src/server/authz/roles.
 | content-progress | `content_` | notifications-delivery | `notif_` |
 | certificates | `cert_` | identity | `idn_` |
 | payments | `pay_` | zinny-team-panel | `plat_` |
+
+Core tables carry no prefix. Added in v2 step 1: `students`, `student_no_counters`, `api_keys`, `api_idempotency`, and the enums `student_source`, `student_status`, `order_channel`, `api_key_mode`.
+
+## 11. The keyed API — `/api/v1` (v2 first release, step 1)
+
+An institute's own website talks to Zinny over `/api/v1/*` with an API key. One route file (`src/app/api/v1/[...path]/route.ts`) hands every call to `handleApi` (`src/server/api/handler.ts`), which finds the route among core's (`src/server/api/routes.ts`) and each module's `apiRoutes`.
+
+```ts
+// src/modules/<module>/api.ts, exported from the module's index.ts as `apiRoutes`
+import { z } from "zod";
+import { ApiError, parse } from "@/server/api";
+import type { ApiRoute } from "@/contracts/module";
+
+export const apiRoutes: ApiRoute[] = [{
+  method: "POST",
+  path: "students",                       // under /api/v1; ":name" parts arrive in ctx.params
+  rateLimit: { limit: 60, windowMs: 60_000 },   // optional; default 300 a minute per key and route
+  async handle(ctx) {                     // ctx: { actor, university, key, params, query, body }
+    const input = parse(z.object({ name: z.string().min(2), email: z.email() }), ctx.body);
+    return myService(ctx.actor, input);   // sent as { data, mode }
+  },
+}];
+```
+
+Rules the kit enforces, so a route doesn't have to:
+
+- **A bearer key and nothing else.** `Authorization: Bearer zk_live_…` or `zk_test_…`. The handler never reads a session, a signed-in browser without a key gets 401, and a request that carries Zinny's session cookie is refused (400 `cookie_not_allowed`) even with a good key. So no route can ever find a session to act on. That is the only reason `/api/v1` is exempt from the cross-site write check in `src/server/security/origin.ts`. Never read cookies, `spaceContext` or `currentSession` in a route.
+- **The actor.** `ctx.actor` is the institute's system actor (so row-level security applies), named for the key; audit entries made with it carry `apiKey: { id, name }`. It passes every Institute Admin permission check inside its institute, so a route is the gate: expose only what the website needs. Code that trusts "the system actor" (a job, a webhook) must also check `!actor.apiKey`, as `setTrialState` does. The key itself is never logged, stored or put in an error.
+- **A test key saves nothing.** Its actor is a dry run: every `withTenant(ctx.actor, …)` runs and is then rolled back, and the answer says what would have happened (`"mode": "test"`). So do every write through `withTenant` or a service that does, and do a handler's work in **one** `withTenant` (one service call): each call is rolled back by itself, so a second call would not see what the first wrote and the test key would answer differently from a live one. A service that swaps to `systemActorFor(...)` inside drops the dry run and saves for real; don't call one from a route. Don't send email or SMS, call a gateway or write a file straight from a handler; emit an event and do it in the event's handler.
+- **One error shape.** `{ "error": { "code", "message", "details"? } }`. Errors from `@/server/errors` pass through with their code and status; `parse` answers 422 `invalid` with one `{ field, message }` per wrong field; `new ApiError(status, code, message, details?)` for anything else. An unexpected error is a plain 500.
+- **Rate limits** per key and route, in Postgres (`src/server/auth/throttle.ts`): 429 `rate_limited` with `Retry-After`. A network that keeps sending keys that don't exist gets 429 `too_many_attempts`.
+- **Safe retries.** A live write sent with an `Idempotency-Key` header runs once; a repeat gets the first answer back with `Idempotent-Replayed: true`. Only successful answers are kept, for a day, as they were sent: set `neverStoreAnswer: true` on a route whose answer holds a secret (a one-time sign-in link), and nothing is kept for it. A handler that takes money must also be safe to repeat by its own key (as `recordExternalOrder` is by the website's order ID).
+- **Bodies** are JSON, at most 256 KB.
+
+Core's one route proves a key works: `GET /api/v1/ping` → `{ "data": { "institute": "Demo Institute", "mode": "live" }, "mode": "live" }`.

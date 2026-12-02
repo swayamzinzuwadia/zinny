@@ -4,6 +4,7 @@
  * Everything is sorted: slots by `order` (then key), reports by label, the rest by id.
  */
 import type {
+  ApiRoute,
   Job,
   ModuleId,
   ReportDefinition,
@@ -17,6 +18,7 @@ import type { MailTransport } from "@/contracts/mail";
 import type { PaymentGateway } from "@/contracts/payments";
 import type { SmsTransport } from "@/contracts/sms";
 import { generatedModules } from "@/generated/registry";
+import { CORE_API_ROUTES } from "./api/routes";
 import { can, reach, type Actor, type Target } from "./authz/engine";
 
 let testModules: ZinnyModule[] = [];
@@ -77,6 +79,22 @@ export function reports(): ReportDefinition[] {
 export function jobs(every?: Job["every"]): Job[] {
   const all = modules().flatMap((m) => m.jobs ?? []);
   return every ? all.filter((j) => j.every === every) : all;
+}
+
+/**
+ * Every route under /api/v1: core's own, then each module's. Method and path together must
+ * be unique ("orders" and "/orders/" are the same path).
+ */
+export function apiRoutes(): ApiRoute[] {
+  const all = [...CORE_API_ROUTES, ...modules().flatMap((m) => m.apiRoutes ?? [])];
+  const seen = new Set<string>();
+  for (const r of all) {
+    // ":id" and ":orderId" in the same place are the same address.
+    const id = `${r.method} ${r.path.split("/").filter(Boolean).map((p) => (p.startsWith(":") ? ":" : p)).join("/")}`;
+    if (seen.has(id)) throw new Error(`Two API routes answer "${id}". Each method and path may be registered once.`);
+    seen.add(id);
+  }
+  return all;
 }
 
 export function eventHandlers(): EventHandler[] {
