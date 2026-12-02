@@ -27,7 +27,7 @@ Read these first. They override anything here where they are more specific.
 
 - Use the code graph before grep, as `CLAUDE.md` says.
 - Do the parts in order. Commit and push at the end of each part, with a message that says what it did and why.
-- At the end of each part run `npm run typecheck`, `npm run lint` and `npm test`. All must pass. The suite starts at 188 files and 1,973 tests, all green.
+- At the end of each part run `npm run typecheck`, `npm run lint` and `npm test`. All must pass. The suite starts at 189 files and 1,973 tests, all green.
 - Never skip, delete or weaken a test to get to green. Where a test encodes behaviour this step changes on purpose (the "anyway" paths in part 5), change the test in the same commit and say so in the commit message.
 - Write the test for new behaviour first and watch it fail.
 - Every new table gets a tenant isolation test with `expectTenantIsolated()`. Every new permission gets an allow test and a deny test.
