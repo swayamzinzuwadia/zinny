@@ -35,14 +35,40 @@ Each step ends with all tests passing, an independent review, and a short demo f
 - Orders record where they came from and can be marked as already paid outside Zinny.
 - API keys per institute (live and test), stored hashed, and a small kit for keyed API routes.
 - A sign-in that comes from the website is limited to that institute.
+- **The seat rules become firm** (section 2a below): no student in two batches whose classes clash.
 - Repairs that make later work safe: the ownership check, the stale rules in `CLAUDE.md` and `docs/plan/`.
+
+### 2a. Seat rules
+
+Today a clash only warns, and the student or the staff member can press "Enrol anyway". From the first release a clash stops the action.
+
+| Rule | What happens |
+|---|---|
+| One seat per course | A student holds one live seat in a course at a time. (Today's rule, kept.) |
+| Never over the seat limit | A full batch takes nobody else. (Today's rule, kept.) |
+| **No two batches at the same time** | A student cannot join, be added to, be switched into, or buy a seat in a batch whose weekly classes overlap a batch they are already in. This holds for the student, for staff, for bulk add and import, for website orders and for marketplace live seats. There is no "anyway" button. |
+
+How each way in behaves when there is a clash:
+
+- **Student picks a batch, or asks to switch:** the batch is shown as "Clashes with *Physics, Morning*" and cannot be chosen.
+- **Staff add one student:** refused, with the clashing batch named.
+- **Bulk add and CSV import:** students who would clash are left out and listed; everyone else is added.
+- **Website order:** the student has already paid, so nothing is refused. They go to Arrivals with the reason, and staff choose a batch that does not clash.
+- **Marketplace live seat:** the seat cannot be added to the cart; the page says which batch it clashes with. Recorded courses are never affected.
+
+Changes made later by staff:
+
+- **Changing a batch's weekly timings** is refused if it would put any student in two classes at once. The page lists those students, so staff can move them or pick another time.
+- **Moving one class or adding an extra class** is allowed. A one-off overlap is shown in gold on the timetable, as today.
+
+Students who are already in two clashing batches when this ships stay where they are and are flagged on both batches for staff to sort out. Nobody is removed automatically.
 
 ### Step 2: the website connection
 
 - The four API calls.
 - Settings, Website connection: make a key, see what arrived in plain sentences, copy the "Go to my classes" button.
 - Courses on your website: each appears when first bought; choose a batch or "Ask me each time".
-- Arrivals: everyone who paid and has no seat, with the suggested batch, one-tap placing, and "Place all".
+- Arrivals: everyone who paid and has no seat, with the suggested batch, one-tap placing, and "Place all". A student waits here when the batch is full, the amount differs from the fee, the course is not matched, or the batch would clash with one they are already in.
 - The student's first visit: confirm mobile, read the privacy notice, in.
 - CSV import gains the website's ID and order columns, for loading earlier students.
 

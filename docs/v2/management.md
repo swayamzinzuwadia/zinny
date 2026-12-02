@@ -225,7 +225,9 @@ Statuses: draft, open, closed, archived.
 ### 7.3 Seats and clashes
 
 - Seats count students who are active, accepted, or holding an unexpired seat.
-- A clash is two batches whose classes overlap. A student enrolling or switching gets a warning and may continue. Staff adding a student get the same warning. Bulk adds go through and report the count. Clashing classes show in gold on the timetable.
+- A clash is two batches whose classes overlap.
+- **Today** a clash only warns: a student enrolling or switching may continue, staff may "Add anyway", and bulk adds go through and report the count.
+- **From the first release a clash stops the action.** A student cannot join, be added to, be switched into, or buy a seat in a batch that clashes with one they are already in. Bulk adds leave clashing students out and list them. A website order that would clash goes to Arrivals, because the student has already paid. Changing a batch's weekly timings is refused if it would create a clash for any student. A single moved or extra class is still allowed and shows in gold. The full rules are in `first-release.md`, section 2a.
 - **New in v2:** a waitlist. When a batch is full, the next student waits and is offered the seat when one frees.
 
 ### 7.4 Putting students into batches
