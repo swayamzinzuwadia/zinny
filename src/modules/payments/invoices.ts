@@ -58,7 +58,8 @@ export async function invoicePdfData(tx: Tx, invoice: InvoiceRow, snapshot?: { s
   const order = await loadOrder(tx, invoice.orderId);
   const u = await universityRow(tx);
   const [c] = await tx.select({ gstRateBp: courses.gstRateBp }).from(courses).where(eq(courses.id, order.courseId));
-  const [b] = await tx.select({ name: batches.name }).from(batches).where(eq(batches.id, order.batchId));
+  // A website order still waiting for its seat has no batch.
+  const [b] = order.batchId ? await tx.select({ name: batches.name }).from(batches).where(eq(batches.id, order.batchId)) : [];
   let settings: { sacCode: string; footer: string };
   if (snapshot) settings = snapshot;
   else {
@@ -185,7 +186,7 @@ export async function myInvoices(actor: Actor): Promise<MyInvoice[]> {
       .select({ invoice: invoices, orderStatus: orders.status, batch: batches.name })
       .from(invoices)
       .innerJoin(orders, eq(orders.id, invoices.orderId))
-      .innerJoin(batches, eq(batches.id, orders.batchId))
+      .leftJoin(batches, eq(batches.id, orders.batchId))
       .where(eq(orders.userId, actor.userId))
       .orderBy(desc(invoices.issuedAt));
     const refunds = rows.length
@@ -196,7 +197,7 @@ export async function myInvoices(actor: Actor): Promise<MyInvoice[]> {
       : [];
     return rows.map(({ invoice, orderStatus, batch }) => {
       const mine = refunds.filter((r) => r.orderId === invoice.orderId);
-      const { course, batch: b } = splitDescription(invoice.description, batch);
+      const { course, batch: b } = splitDescription(invoice.description, batch ?? "");
       return {
         id: invoice.id,
         number: invoice.number,

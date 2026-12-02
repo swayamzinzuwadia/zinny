@@ -193,6 +193,48 @@ export type Job = {
   run(actor: Actor): Promise<void>;
 };
 
+/* ───────────────────────────── Keyed API routes (section 11) ───────────────────────────── */
+
+export type ApiMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
+
+/** What a keyed API route's handler gets. There is no signed-in person: the caller is an institute's API key. */
+export type ApiContext = {
+  /**
+   * The institute's system actor, named for the key. Do every read and write through
+   * `withTenant(actor, …)` (or a service that does). For a test key the actor is a dry run:
+   * whatever it writes is rolled back when that `withTenant` ends. So do a handler's work
+   * in ONE `withTenant` (one service call): a second call would not see what the first wrote,
+   * and a test key would then answer differently from a live one.
+   */
+  actor: Actor;
+  university: { id: string; slug: string; name: string };
+  key: { id: string; name: string; mode: "live" | "test" };
+  /** The values of the ":name" parts of the route's path. */
+  params: Record<string, string>;
+  query: URLSearchParams;
+  /** The parsed JSON body of a write; undefined for a GET or an empty body. Validate it with `parse` from `@/server/api`. */
+  body: unknown;
+};
+
+/**
+ * One route under /api/v1, registered through a module's `apiRoutes`. Only a bearer API key
+ * reaches it; a cookie sign-in never does. What `handle` returns is sent as `{ data, mode }`;
+ * what it throws is sent in the API's one error shape.
+ */
+export type ApiRoute = {
+  method: ApiMethod;
+  /** Under /api/v1, without slashes at the ends: "students", "orders/:id". Method and path together must be unique. */
+  path: string;
+  /** Calls one key may make to this route in the window. Default: 300 a minute. */
+  rateLimit?: { limit: number; windowMs: number };
+  /**
+   * Set when the answer holds a secret (a one-time sign-in link): the answer is then never
+   * kept for retries, and an Idempotency-Key on the request is ignored.
+   */
+  neverStoreAnswer?: boolean;
+  handle(ctx: ApiContext): Promise<unknown>;
+};
+
 /* ───────────────────────────── Seeds (section 6) ───────────────────────────── */
 
 /** The core seed's records, by name. */
@@ -235,6 +277,8 @@ export type ZinnyModule = {
   dashboardCards?: DashboardCard[];
   reports?: ReportDefinition[];
   jobs?: Job[];
+  /** Routes under /api/v1 for the institute's own website, called with an API key. */
+  apiRoutes?: ApiRoute[];
   seed?: (ctx: SeedContext) => Promise<void>;
   /** notifications-delivery only. */
   mailTransport?: MailTransport;

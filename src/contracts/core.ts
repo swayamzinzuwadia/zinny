@@ -18,6 +18,33 @@ export type UniversityLite = {
 
 export type PersonLite = { id: string; name: string; email: string };
 
+/**
+ * An institute's own record of a student (core table `students`). The name and contact are the
+ * institute's copy, separate from the person's login: reading or changing them never touches `users`.
+ */
+export type StudentRecord = {
+  id: string;
+  universityId: string;
+  userId: string;
+  /** The student ID, like "SCC/26/0042". */
+  studentNo: string;
+  displayName: string;
+  contactEmail: string | null;
+  contactPhone: string | null;
+  source: "website" | "staff" | "import" | "joining_code" | "marketplace";
+  /** The institute's website's own ID for this student. */
+  sourceRef: string | null;
+  status: "active" | "left" | "alumni";
+  guardianName: string | null;
+  guardianPhone: string | null;
+  school: string | null;
+  city: string | null;
+  /** Anything else the website sent, as it came. */
+  extra: Record<string, unknown>;
+  createdAt: Date;
+  updatedAt: Date;
+};
+
 export type CourseLite = {
   id: string;
   title: string;

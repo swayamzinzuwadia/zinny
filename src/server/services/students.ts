@@ -9,10 +9,11 @@
  */
 import { and, eq, inArray, isNull } from "drizzle-orm";
 import type { Tx } from "@/db/client";
-import { departments, roleAssignments, studentDepartments, users } from "@/db/schema";
+import { departments, roleAssignments, studentDepartments, users, type StudentSource } from "@/db/schema";
 import { assertCan, isActive, type Actor } from "../authz/engine";
 import { NotFoundError, ValidationError } from "../errors";
 import { audit, withTenant } from "../tenant";
+import { ensureStudentRecordTx } from "./student-records";
 
 const LEARNER_ROLES = new Set(["student", "alumni", "individual_learner", "parent"]);
 
@@ -42,8 +43,19 @@ async function checkDepartments(tx: Tx, actor: Actor, departmentIds: string[]) {
   for (const d of departmentIds) assertCan(actor, "user.admit", { universityId: uni(actor), departmentIds: [d] });
 }
 
-/** Gives the person the student role here (if they don't have it) inside an open transaction. */
-export async function ensureStudentRoleTx(tx: Tx, actor: Actor, userId: string) {
+/**
+ * Gives the person the student role here (if they don't have it) inside an open transaction,
+ * and makes the institute's record of them with a student ID (if there isn't one). `source`
+ * says how they came in; it is kept only when the record is made now. Returns whether the
+ * role is new.
+ */
+export async function ensureStudentRoleTx(tx: Tx, actor: Actor, userId: string, opts: { source?: StudentSource } = {}) {
+  const isNew = await giveStudentRoleTx(tx, actor, userId);
+  await ensureStudentRecordTx(tx, actor, userId, { source: opts.source ?? "staff" });
+  return isNew;
+}
+
+async function giveStudentRoleTx(tx: Tx, actor: Actor, userId: string) {
   const [has] = await tx
     .select({ id: roleAssignments.id })
     .from(roleAssignments)
@@ -74,11 +86,14 @@ export async function addStudentDepartmentsTx(tx: Tx, actor: Actor, userId: stri
   await audit(tx, actor, "student.departments_add", "user", userId, { departmentIds });
 }
 
-/** Lets a person in as a student of the given departments (at least one), e.g. when a join request is accepted. */
-export async function admitStudentTx(tx: Tx, actor: Actor, userId: string, departmentIds: string[]) {
+/**
+ * Lets a person in as a student of the given departments (at least one), e.g. when a join
+ * request is accepted (`source: "joining_code"`). Staff adding someone is the default source.
+ */
+export async function admitStudentTx(tx: Tx, actor: Actor, userId: string, departmentIds: string[], opts: { source?: StudentSource } = {}) {
   if (departmentIds.length === 0) throw new ValidationError("Pick at least one department for this student.");
   await checkDepartments(tx, actor, departmentIds);
-  await ensureStudentRoleTx(tx, actor, userId);
+  await ensureStudentRoleTx(tx, actor, userId, opts);
   await addStudentDepartmentsTx(tx, actor, userId, departmentIds);
 }
 

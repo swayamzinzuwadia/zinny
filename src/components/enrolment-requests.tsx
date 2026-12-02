@@ -6,8 +6,10 @@ export type EnrolmentRequestItem = {
   student: { name: string; email: string };
   course: { title: string };
   batch: { name: string; seatsLeft: number };
-  /** "Their place clashes with …": accepting is still allowed. */
+  /** "Their place clashes with …", for a batch the student joined, or a class that was moved, since they asked. */
   clashWarning?: string | null;
+  /** The overlap is weekly, so accepting is refused: nobody can be in two classes at once. */
+  clashBlocks?: boolean;
 };
 
 /**
@@ -41,7 +43,11 @@ export function EnrolmentRequests({
                 {showCourse ? `${r.course.title} · ` : ""}
                 {r.batch.name} · {r.batch.seatsLeft === 0 ? "batch is full" : `${r.batch.seatsLeft} seat${r.batch.seatsLeft === 1 ? "" : "s"} left`}
               </div>
-              {r.clashWarning && <div className="mt-1 text-[13px] text-warn">{r.clashWarning} You can still accept.</div>}
+              {r.clashWarning && (
+                <div className="mt-1 text-[13px] text-warn">
+                  {r.clashWarning} {r.clashBlocks ? "A student can't be in two classes at once, so this request can't be accepted." : "Only single classes overlap, so you can still accept."}
+                </div>
+              )}
             </div>
           </div>
           <ActionForm action={action} className="mt-2.5 flex flex-wrap items-center gap-2 pl-11">

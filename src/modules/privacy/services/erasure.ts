@@ -13,7 +13,7 @@
 import { and, count, desc, eq, gt, inArray, isNull, ne, or } from "drizzle-orm";
 import type { Tx } from "@/db/client";
 import { courses, enrolments, invoices, orders, roleAssignments, universities, users } from "@/db/schema";
-import { withTenant, type Actor } from "@/server/core";
+import { eraseStudentRecordTx, withTenant, type Actor } from "@/server/core";
 import { onbStudentKyc } from "@/modules/onboarding/schema";
 import { dpdpConsents, dpdpRequests } from "../schema";
 import { INVOICE_RETENTION_YEARS, NOTICE_VERSION } from "../lib/rules";
@@ -81,6 +81,8 @@ export async function eraseInInstitute(tx: Tx, actor: Actor, userId: string, now
     .where(and(eq(roleAssignments.userId, userId), eq(roleAssignments.universityId, universityId), isNull(roleAssignments.revokedAt)))
     .returning({ id: roleAssignments.id });
   if (!keepIdentity) await anonymise(tx, userId);
+  // The institute's own copy of their name and contact goes too, whatever happens to the login.
+  await eraseStudentRecordTx(tx, actor, userId, ERASED_NAME);
   const result: ErasureResult = { anonymised: !keepIdentity, kycDeleted: kyc.length, rolesEnded: roles.length, consentsWithdrawn: consents.length, invoicesKept: await invoicesOf(tx, userId) };
   await zinnyAudit(tx, actor, universityId, "privacy.erasure.complete", "users", userId, result);
   return result;

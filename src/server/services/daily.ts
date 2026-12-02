@@ -5,9 +5,10 @@
  *    the way accepting a request does: institute courses are free for their students,
  *    so the seat is active at once. Needs `user.admit` for the batch's department
  *    (admins everywhere, HODs in their department). Each student goes through the batch
- *    page's own rule (`addStudentToBatchTx` in enrolment.ts): seats, a clash warning with
- *    "Add anyway", a request in the course giving way. A student who already studies the
- *    course is left as they are.
+ *    page's own rule (`addStudentToBatchTx` in enrolment.ts): seats, no two batches at the
+ *    same time, a request in the course giving way. A student who already studies the
+ *    course is left as they are. From a list or a file, students whose other batches clash
+ *    with this one are left out and named; everyone else is added.
  *  - "Add a student": the account, the batch and, if they paid at the desk, the fee
  *    receipt, in one transaction (addStudentQuickly).
  *  - "Send an announcement" to one or more batches (`batch.teach`: the batch's faculty,
@@ -25,8 +26,9 @@ import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from ".
 import { clashSentence } from "../lib/clashes";
 import { formatDate, todayIn } from "../lib/dates";
 import { audit, withTenant } from "../tenant";
-import { loadBatch, seatsTaken, studentsIn } from "./batches";
-import { addStudentToBatchTx, expireStaleHolds, studentClashesTx } from "./enrolment";
+import { loadBatch, lockStudentSeatsTx, seatsTaken, studentsIn } from "./batches";
+import { addStudentToBatchTx, expireStaleHolds, firmClashesTx } from "./enrolment";
+import type { Clash } from "./schedule";
 import { notify } from "./notifications";
 import { admitStudentTx, ensureStudentRoleTx } from "./students";
 import { inviteIfNoPassword, upsertPerson } from "./users";
@@ -65,24 +67,23 @@ export type PlacementResult = {
   /** Have a place in another batch of the course: move them with a batch switch instead. */
   elsewhere: { userId: string; name: string }[];
   /**
-   * Students whose other batches clash with this one. Without `acknowledgeClash` nobody is
-   * added and this lists them, so the page can ask "Add anyway"; with it, they're added and
-   * this says whose timetable now marks a clash.
+   * Left out: students already in a batch whose weekly classes overlap this one's. A student
+   * can't be in two classes at once, so they were not added. `clashesWith` names that batch
+   * ("Data Analytics – Weekday morning"); `warning` is the whole sentence.
    */
-  clashes: { userId: string; name: string; warning: string }[];
-  /** True when nothing was added because of the clashes above. */
-  waitingOnClash: boolean;
+  clashes: { userId: string; name: string; clashesWith: string; warning: string }[];
 };
 
 /**
  * Puts students into a batch inside an open transaction, by the same rules as adding one
  * student on the batch page (`addStudentToBatchTx`): the batch must be running and have the
- * seats, a request or accepted seat in the course gives way to the new place, and a clash
- * with the student's other batches is a warning first. On top of that it needs `user.admit`
- * for the batch's department and gives anyone who lacks it the student role. All or nothing:
- * not enough seats saves nobody.
+ * seats, and a request or accepted seat in the course gives way to the new place. Students
+ * whose other batches clash with this one are left out and returned in `clashes`; everyone
+ * else is added. On top of that it needs `user.admit` for the batch's department and gives
+ * anyone who lacks it the student role. Seats are all or nothing: not enough for everyone
+ * who can be added saves nobody.
  */
-export async function placeStudentsTx(tx: Tx, actor: Actor, batchId: string, userIds: string[], opts: { acknowledgeClash?: boolean } = {}): Promise<PlacementResult> {
+export async function placeStudentsTx(tx: Tx, actor: Actor, batchId: string, userIds: string[]): Promise<PlacementResult> {
   if (!UUID.test(batchId)) throw new NotFoundError("Batch");
   const ids = [...new Set(userIds)].filter((id) => UUID.test(id));
   if (ids.length === 0) throw new ValidationError("Pick at least one student.");
@@ -103,11 +104,13 @@ export async function placeStudentsTx(tx: Tx, actor: Actor, batchId: string, use
   const nameOf = new Map(people.map((p) => [p.id, p.name]));
 
   await expireStaleHolds(tx, { batchId: batch.id });
+  // Everyone's seats stand still from here, locked in one order (see lockStudentSeatsTx).
+  await lockStudentSeatsTx(tx, ids);
   const live = await tx
     .select()
     .from(enrolments)
     .where(and(inArray(enrolments.userId, ids), eq(enrolments.courseId, batch.courseId), notInArray(enrolments.status, [...FINISHED])));
-  const result: PlacementResult = { batchName: batch.name, courseTitle: course.title, added: [], already: [], elsewhere: [], clashes: [], waitingOnClash: false };
+  const result: PlacementResult = { batchName: batch.name, courseTitle: course.title, added: [], already: [], elsewhere: [], clashes: [] };
   const toPlace: string[] = [];
   let ownSeats = 0;
   for (const userId of ids) {
@@ -117,6 +120,13 @@ export async function placeStudentsTx(tx: Tx, actor: Actor, batchId: string, use
     if (mine?.batchId === batch.id) result.already.push(who);
     else if (mine) result.elsewhere.push(who);
     else {
+      // No two batches at the same time: a student who would clash is left out, and named.
+      await expireStaleHolds(tx, { userId });
+      const c = await firmClashesTx(tx, userId, batch.id, batch.courseId);
+      if (c.length) {
+        result.clashes.push({ ...who, clashesWith: clashingBatches(c), warning: clashSentence(c, `${who.name}'s place in ${course.title}, ${batch.name}`) });
+        continue;
+      }
       toPlace.push(userId);
       if (pending) ownSeats++; // an accepted seat or hold here already counts as taken
     }
@@ -134,39 +144,41 @@ export async function placeStudentsTx(tx: Tx, actor: Actor, batchId: string, use
   }
 
   for (const userId of toPlace) {
-    const c = await studentClashesTx(tx, userId, batch.id, batch.courseId);
-    if (c.length) result.clashes.push({ userId, name: nameOf.get(userId)!, warning: clashSentence(c, `${nameOf.get(userId)}'s place in ${course.title}, ${batch.name}`) });
-  }
-  if (result.clashes.length && !opts.acknowledgeClash) {
-    result.waitingOnClash = true;
-    return result;
-  }
-
-  for (const userId of toPlace) {
     await ensureStudentRoleTx(tx, actor, userId);
-    const r = await addStudentToBatchTx(tx, actor, { batchId: batch.id, userId, acknowledgeClash: true });
-    if (r.status === "enrolled") result.added.push({ userId, name: r.student.name });
+    const r = await addStudentToBatchTx(tx, actor, { batchId: batch.id, userId });
+    result.added.push({ userId, name: r.student.name });
   }
   return result;
 }
 
-/** Puts one or many existing students into a batch (Students list, "Add to batch"). */
-export async function addStudentsToBatch(actor: Actor, batchId: string, userIds: string[], opts: { acknowledgeClash?: boolean } = {}): Promise<PlacementResult> {
+/** "Data Analytics – Weekday morning", or several joined with "and". */
+function clashingBatches(clashes: Clash[]): string {
+  const names = [...new Set(clashes.map((c) => `${c.courseTitle} – ${c.batchName}`))];
+  return names.length <= 1 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+}
+
+/**
+ * Puts one or many existing students into a batch (Students list, "Add to batch"). Students
+ * who would clash are left out and listed in the result; everyone else is added.
+ */
+export async function addStudentsToBatch(actor: Actor, batchId: string, userIds: string[]): Promise<PlacementResult> {
   if (!canPlaceStudents(actor)) throw new ForbiddenError();
-  return withTenant(actor, (tx) => placeStudentsTx(tx, actor, batchId, userIds, opts));
+  return withTenant(actor, (tx) => placeStudentsTx(tx, actor, batchId, userIds));
 }
 
 /** A sentence saying what happened, for the page that asked. */
 export function placementSummary(r: PlacementResult): string {
   const names = (l: { name: string }[]) => (l.length <= 3 ? l.map((x) => x.name).join(", ") : `${l.slice(0, 2).map((x) => x.name).join(", ")} and ${l.length - 2} more`);
-  if (r.waitingOnClash) {
-    return `${r.clashes.map((c) => c.warning).join(" ")} Nobody was added yet. Add them anyway, or untick ${r.clashes.length === 1 ? "this student" : "these students"}.`;
-  }
+  // Who was left out and which batch they clash with: up to five by name, then a count.
+  const shown = r.clashes.slice(0, 5).map((c) => `${c.name} (${c.clashesWith})`);
+  const leftOut = r.clashes.length
+    ? `Not added, because a student can't be in two classes at once: ${shown.join("; ")}${r.clashes.length > shown.length ? `; and ${r.clashes.length - shown.length} more` : ""}.`
+    : "";
   const parts = [
     r.added.length ? `${r.added.length === 1 ? r.added[0].name : `${r.added.length} students`} added to ${r.courseTitle}, ${r.batchName}. They've been told.` : "",
     r.already.length ? `${names(r.already)} ${r.already.length === 1 ? "was" : "were"} already in it.` : "",
     r.elsewhere.length ? `${names(r.elsewhere)} already ${r.elsewhere.length === 1 ? "has a place" : "have places"} in another batch of this course; move them with a batch switch.` : "",
-    r.added.length && r.clashes.length ? `${names(r.clashes)} ${r.clashes.length === 1 ? "has" : "have"} a clash with another batch; their timetable marks it.` : "",
+    leftOut,
   ].filter(Boolean);
   return parts.join(" ") || "Nothing to change.";
 }
@@ -182,34 +194,24 @@ export type QuickStudentInput = {
   departmentId?: string | null;
   /** They paid at the desk: record it (needs `finance.manage`). Amount left out = the course price. */
   fee?: { amountPaise?: number | null; mode: string; reference?: string | null } | null;
-  /** They already study in a batch that clashes with this one, and staff said add them anyway. */
-  acknowledgeClash?: boolean;
 };
 
-export type QuickStudentResult =
-  | { status: "added"; userId: string; placement: PlacementResult | null; invoiceNumber: string | null; /** Emailed a link to set a password (new here, no password yet). */ invited: boolean }
-  /** Nothing saved: the batch clashes with the student's other batches. Ask, then send `acknowledgeClash`. */
-  | { status: "clash"; warning: string };
-
-/** Thrown inside the transaction so a clash warning saves nothing; caught just outside it. */
-class ClashWarning extends Error {
-  constructor(readonly warning: string) {
-    super(warning);
-  }
-}
+export type QuickStudentResult = {
+  status: "added";
+  userId: string;
+  placement: PlacementResult | null;
+  invoiceNumber: string | null;
+  /** Emailed a link to set a password (new here, no password yet). */
+  invited: boolean;
+};
 
 /**
  * The account, the batch place and the fee receipt in one transaction. If any part fails,
- * nothing is saved. A person who already has an account (by email) is reused.
+ * nothing is saved. A person who already has an account (by email) is reused. When they
+ * already study in a batch that clashes with this one, it is refused (code "clash") with
+ * that batch named, and nothing is saved: staff are adding one student, so they pick another batch.
  */
 export async function addStudentQuickly(actor: Actor, input: QuickStudentInput): Promise<QuickStudentResult> {
-  return addStudentQuicklyOrWarn(actor, input).catch((e) => {
-    if (e instanceof ClashWarning) return { status: "clash" as const, warning: e.warning };
-    throw e;
-  });
-}
-
-async function addStudentQuicklyOrWarn(actor: Actor, input: QuickStudentInput): Promise<QuickStudentResult> {
   if (!canPlaceStudents(actor)) throw new ForbiddenError();
   const name = input.name.replace(/\s+/g, " ").trim();
   const email = input.email.trim().toLowerCase();
@@ -235,8 +237,10 @@ async function addStudentQuicklyOrWarn(actor: Actor, input: QuickStudentInput): 
     let placement: PlacementResult | null = null;
     let courseId: string | null = null;
     if (input.batchId) {
-      placement = await placeStudentsTx(tx, actor, input.batchId, [userId], { acknowledgeClash: input.acknowledgeClash });
-      if (placement.waitingOnClash) throw new ClashWarning(`${placement.clashes[0].warning} Add them anyway, or pick another batch.`);
+      placement = await placeStudentsTx(tx, actor, input.batchId, [userId]);
+      if (placement.clashes.length) {
+        throw new ConflictError(`${placement.clashes[0].warning} A student can't be in two classes at once. Pick another batch.`, "clash", { clashesWith: placement.clashes[0].clashesWith });
+      }
       if (placement.elsewhere.length) {
         throw new ConflictError(`${name} already has a place in another batch of ${placement.courseTitle}. Move them with a batch switch instead.`, "elsewhere");
       }

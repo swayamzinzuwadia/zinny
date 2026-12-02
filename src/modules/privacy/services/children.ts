@@ -13,7 +13,7 @@ import { ValidationError, NotFoundError, ConflictError } from "@/server/errors";
 import { dpdpConsents, dpdpGuardianConsents } from "../schema";
 import { GUARDIAN_LINK_DAYS, NOTICE_VERSION, isMinor } from "../lib/rules";
 import { ipHash, newToken, tokenHash } from "../lib/hash";
-import { selfOf, todayOf } from "./access";
+import { assertNotWebsiteLink, selfOf, todayOf } from "./access";
 import { zinny, zinnyAudit, zinnyTx } from "./system";
 
 export type MinorState = { minor: false } | { minor: true; verified: boolean; guardianName: string; contact: string; sentAt: Date; expiresAt: Date };
@@ -125,6 +125,8 @@ export async function startGuardianConsent(
   opts: { ip: string | null; linkBase: string; now?: Date },
 ): Promise<{ sentTo: string; token: string }> {
   const me = selfOf(actor);
+  // Age is a fact about the person, not about one institute.
+  assertNotWebsiteLink(actor, "To tell us your age");
   const now = opts.now ?? new Date();
   const state = await minorState(me.userId);
   if (state.minor && state.verified) throw new ConflictError("Your parent or guardian has already given their consent.");

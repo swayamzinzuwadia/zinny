@@ -44,6 +44,27 @@ function assertOwnCredentials(actor: Actor) {
   }
 }
 
+/**
+ * A limited session was opened by a code sent to a mobile number or by a link from the
+ * institute's website: the institute vouched for the person. A mobile number can be typed in
+ * by an institute's staff, and a website's key can ask for a link for any of its students, so
+ * such a session must not reach what belongs to the whole account: the password, the mobile
+ * number, and the person's other devices.
+ */
+function assertFullSession(actor: Actor) {
+  if (actor.limitedSession) throw new ForbiddenError(`${LIMITED_HOW[actor.limitedSession]}, which lets you into this institute only. To change this, sign in to Zinny with your email and password.`);
+}
+
+const LIMITED_HOW = { website: "You signed in from your institute's website", phone: "You signed in with a code sent to your mobile" } as const;
+
+/**
+ * The name every institute sees. A person who proved themselves with a code to their own
+ * mobile may still change it; a session a website opened for them may not.
+ */
+function assertOwnName(actor: Actor) {
+  if (actor.limitedSession === "website") assertFullSession(actor);
+}
+
 /** Actors made by signUpPhoneActor. They work for the mobile number steps and nothing else. */
 const signUpActors = new WeakSet<Actor>();
 
@@ -158,6 +179,7 @@ export async function photoUrls(actor: Actor, userIds: string[]): Promise<Map<st
 
 export async function updateName(actor: Actor, userId: string, name: string) {
   assertSelf(actor, userId);
+  assertOwnName(actor);
   const clean = name.replace(/\s+/g, " ").trim();
   if (clean.length < 2) throw new ValidationError("Enter your name as you'd like it shown, at least 2 characters.");
   if (clean.length > 80) throw new ValidationError("That name is too long. Use 80 characters or fewer.");
@@ -182,6 +204,7 @@ export async function updateName(actor: Actor, userId: string, name: string) {
 export async function startPhoneChange(actor: Actor, userId: string, input: { phone: string; ip?: string | null; now?: Date; defer?: Defer }) {
   assertPhoneSelf(actor, userId);
   assertOwnCredentials(actor);
+  assertFullSession(actor);
   const now = input.now ?? new Date();
   const e164 = normalizePhone(input.phone);
   if (!e164) throw new ValidationError("Enter a valid mobile number, like 98200 11001. For a number outside India, pick its country code.");
@@ -234,6 +257,7 @@ export async function startPhoneChange(actor: Actor, userId: string, input: { ph
 export async function verifyPhoneChange(actor: Actor, userId: string, input: { code: string; now?: Date }) {
   assertPhoneSelf(actor, userId);
   assertOwnCredentials(actor);
+  assertFullSession(actor);
   const now = input.now ?? new Date();
   const code = input.code.replace(/\s+/g, "");
   if (!/^\d{6}$/.test(code)) throw new ValidationError("Enter the 6-digit code from the SMS.");
@@ -291,6 +315,7 @@ export async function resendPhoneChange(actor: Actor, userId: string, input: { i
 
 export async function cancelPhoneChange(actor: Actor, userId: string, now = new Date()) {
   assertPhoneSelf(actor, userId);
+  assertFullSession(actor);
   await withTenant(actor, (tx) =>
     tx
       .update(idnOtpChallenges)
@@ -302,6 +327,7 @@ export async function cancelPhoneChange(actor: Actor, userId: string, now = new 
 export async function removePhone(actor: Actor, userId: string) {
   assertSelf(actor, userId);
   assertOwnCredentials(actor);
+  assertFullSession(actor);
   await withTenant(actor, async (tx) => {
     await tx.update(users).set({ phone: null }).where(eq(users.id, userId));
     await audit(tx, actor, "profile.remove_phone", "user", userId);
@@ -369,6 +395,7 @@ export async function changePassword(
 ) {
   assertSelf(actor, userId);
   assertOwnCredentials(actor);
+  assertFullSession(actor);
   const now = input.now ?? new Date();
   const key = throttleKey("current-password", userId);
   const lock = await lockedUntil(key, now);
@@ -394,6 +421,8 @@ export async function changePassword(
 
 export async function mySessions(actor: Actor, userId: string): Promise<SessionInfo[]> {
   assertSelf(actor, userId);
+  // A limited session doesn't see where else the person is signed in.
+  if (actor.limitedSession) return [];
   return listSessions(userId);
 }
 
@@ -401,6 +430,7 @@ export async function mySessions(actor: Actor, userId: string): Promise<SessionI
 export async function signOutSession(actor: Actor, userId: string, sessionId: string) {
   assertSelf(actor, userId);
   assertOwnCredentials(actor);
+  assertFullSession(actor);
   if (!(await revokeSession(userId, sessionId))) throw new NotFoundError("Session");
   await withTenant(actor, (tx) => audit(tx, actor, "session.revoke", "session", sessionId));
 }
@@ -409,6 +439,7 @@ export async function signOutSession(actor: Actor, userId: string, sessionId: st
 export async function signOutEverywhere(actor: Actor, userId: string) {
   assertSelf(actor, userId);
   assertOwnCredentials(actor);
+  assertFullSession(actor);
   const ended = await revokeAllSessions(userId);
   await auditEverywhere(userId, "session.revoke_all", { sessionsEnded: ended });
   return { sessionsEnded: ended };

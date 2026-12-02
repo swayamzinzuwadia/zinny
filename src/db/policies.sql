@@ -169,8 +169,9 @@ begin
   end loop;
 end $$;
 
--- A university can read only its own row. The app changes one column itself (whether the
--- institute charges GST); everything else goes through the core API on the owner connection.
+-- A university can read only its own row. The app changes two columns itself (whether the
+-- institute charges GST, and the prefix of its student IDs); everything else goes through
+-- the core API on the owner connection.
 alter table universities enable row level security;
 do $$ begin if pg_temp.zinny_can_force() then alter table universities force row level security; end if; end $$;
 drop policy if exists own_university on universities;
@@ -179,7 +180,7 @@ create policy own_university on universities
   with check (id = zinny_current_university());
 revoke all on universities from zinny_app;
 grant select on universities to zinny_app;
-grant update (gst_enabled) on universities to zinny_app;
+grant update (gst_enabled, student_no_prefix) on universities to zinny_app;
 
 -- People are shared identities. Inside a university you can see yourself and anyone
 -- who holds a role in that university — nobody else. The app may change only a person's

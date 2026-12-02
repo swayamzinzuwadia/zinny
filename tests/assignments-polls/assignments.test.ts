@@ -329,7 +329,7 @@ describe("batch switches", () => {
     await submitAssignment(fresh.kabir, { assignmentId: a.id, text: "morning work" }, at(T.before));
     const { requestSwitch, decideSwitch, myLearning } = await import("@/server/services/enrolment");
     const kabirEnrolment = (await myLearning(fresh.kabir)).find((l) => l.status === "active")!.enrolmentId;
-    const req = await requestSwitch(fresh.kabir, { enrolmentId: kabirEnrolment, toBatchId: fresh.batchB.id, acknowledgeClash: true });
+    const req = await requestSwitch(fresh.kabir, { enrolmentId: kabirEnrolment, toBatchId: fresh.batchB.id });
     if (req.status !== "requested") throw new Error(`unexpected ${req.status}`);
     await decideSwitch(fresh.hod, req.requestId, { approve: true });
     await drainEvents();
@@ -346,7 +346,7 @@ describe("batch switches", () => {
     await submitAssignment(fresh.kabir, { assignmentId: a.id, text: "morning work" }, at(T.before));
     const { requestSwitch, decideSwitch, myLearning } = await import("@/server/services/enrolment");
     const kabirEnrolment = (await myLearning(fresh.kabir)).find((l) => l.status === "active")!.enrolmentId;
-    const req = await requestSwitch(fresh.kabir, { enrolmentId: kabirEnrolment, toBatchId: fresh.batchB.id, acknowledgeClash: true });
+    const req = await requestSwitch(fresh.kabir, { enrolmentId: kabirEnrolment, toBatchId: fresh.batchB.id });
     if (req.status !== "requested") throw new Error(`unexpected ${req.status}`);
     await decideSwitch(fresh.hod, req.requestId, { approve: true });
     await drainEvents();

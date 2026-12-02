@@ -26,6 +26,11 @@ export const EXEMPT_WRITES: readonly RegExp[] = [
   /^\/api\/payments\/razorpay\/?$/,
   // One-click unsubscribe from mail apps (RFC 8058): a signed token in the link, no cookies.
   /^\/[^/]+\/learn\/settings\/notifications\/unsubscribe\/?$/,
+  // The keyed API for an institute's own website: a bearer API key on every request. Its
+  // handler (src/server/api/handler.ts) never reads a cookie, so a signed-in browser has no
+  // standing there and a cross-site request has nothing to ride on. Keep it that way: a
+  // route that accepted the session cookie could not be exempt.
+  /^\/api\/v1(\/|$)/,
 ];
 
 type HeaderBag = { get(name: string): string | null };

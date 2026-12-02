@@ -110,7 +110,7 @@ describe("adding existing students to a batch", () => {
     }
   });
 
-  it("warns about a clash with the students' other batches and adds nobody until told to add anyway", async () => {
+  it("leaves out students whose other batch clashes, names the batch for each, and adds everyone else", async () => {
     const ctx = await setupCourse({ name: "Place Clash U" });
     // Another course at an overlapping time (setupCourse's batch is Mon–Fri 9–11 am).
     const ml = await createCourse(ctx.hod, { departmentId: ctx.dept.id, title: "Machine Learning", pricePaise: 0 });
@@ -119,22 +119,35 @@ describe("adding existing students to a batch", () => {
       name: "ML morning",
       startDate: "2030-11-04",
       endDate: "2031-01-31",
-      seatLimit: 10,
+      seatLimit: 2,
       slots: slots(WEEKDAYS, "10:00", "12:00"),
       faculty: [{ userId: ctx.facultyUserId, role: "permanent_faculty" }],
     });
     const busy = await ctx.student("Busy Student");
     const free = await ctx.student("Free Student");
+    const alsoFree = await ctx.student("Also Free");
     await addStudentsToBatch(ctx.admin, ctx.batch.id, [busy.userId]);
-    const warn = await addStudentsToBatch(ctx.admin, mlBatch.id, [busy.userId, free.userId]);
-    expect(warn.waitingOnClash).toBe(true);
-    expect(warn.added).toEqual([]);
-    expect(warn.clashes.map((c) => c.name)).toEqual(["Busy Student"]);
-    expect(placementSummary(warn)).toMatch(/^Busy Student's place in Machine Learning, ML morning clashes with Data Analytics – Weekday morning .*Nobody was added yet/);
-    expect(await systemDb().select().from(enrolments).where(eq(enrolments.batchId, mlBatch.id))).toHaveLength(0);
-    const added = await addStudentsToBatch(ctx.admin, mlBatch.id, [busy.userId, free.userId], { acknowledgeClash: true });
-    expect(added.added.map((x) => x.name).sort()).toEqual(["Busy Student", "Free Student"]);
-    expect(placementSummary(added)).toMatch(/Busy Student has a clash with another batch; their timetable marks it/);
+    // Three picked for two seats: the one who clashes is left out first, so the other two fit.
+    const r = await addStudentsToBatch(ctx.admin, mlBatch.id, [busy.userId, free.userId, alsoFree.userId]);
+    expect(r.added.map((x) => x.name).sort()).toEqual(["Also Free", "Free Student"]);
+    expect(r.clashes).toEqual([
+      {
+        userId: busy.userId,
+        name: "Busy Student",
+        clashesWith: "Data Analytics – Weekday morning",
+        warning: "Busy Student's place in Machine Learning, ML morning clashes with Data Analytics – Weekday morning on Mon to Fri, 9 am–11 am.",
+      },
+    ]);
+    expect(placementSummary(r)).toBe(
+      "2 students added to Machine Learning, ML morning. They've been told. Not added, because a student can't be in two classes at once: Busy Student (Data Analytics – Weekday morning).",
+    );
+    const inMl = await systemDb().select().from(enrolments).where(eq(enrolments.batchId, mlBatch.id));
+    expect(inMl.map((e) => e.userId).sort()).toEqual([alsoFree.userId, free.userId].sort());
+    // There is no way to add them anyway, and asking again changes nothing.
+    const again = await (addStudentsToBatch as (...a: unknown[]) => ReturnType<typeof addStudentsToBatch>)(ctx.admin, mlBatch.id, [busy.userId], { acknowledgeClash: true });
+    expect(again.added).toEqual([]);
+    expect(again.clashes.map((c) => c.name)).toEqual(["Busy Student"]);
+    expect(await systemDb().select().from(enrolments).where(eq(enrolments.batchId, mlBatch.id))).toHaveLength(2);
   });
 
   it("refuses people who aren't part of the institute, ended batches and an empty pick", async () => {

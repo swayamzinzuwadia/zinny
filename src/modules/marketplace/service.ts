@@ -17,9 +17,10 @@ import { batchSlots, batches, courses, enrolments, invoices, orders, roleAssignm
 import { contentCourseProgress } from "@/modules/content-progress/schema";
 import { recordedOutline, type RecordedOutline } from "@/modules/content-progress/recorded";
 import { spacesFor } from "@/server/auth/session";
-import { audit, cancelHold, gstFor, holdRecordedSeat, loadActor, systemActorFor, todayIn, withTenant } from "@/server/core";
+import { audit, cancelHold, ensureStudentRecordTx, gstFor, holdRecordedSeat, loadActor, systemActorFor, todayIn, withTenant } from "@/server/core";
 import { expandSessions, findClashes, holdMarketplaceSeat, type Clash, type ScheduledBatch, type Slot } from "@/server/core";
-import { ForbiddenError, NotFoundError, ValidationError } from "@/server/errors";
+import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "@/server/errors";
+import { clashSentence } from "@/server/lib/clashes";
 import { daysBetween, minutesNowIn, toMinutes } from "@/server/lib/dates";
 import { joinWindowOpen } from "@/server/lib/links";
 import { describeSlots } from "@/server/services/schedule";
@@ -485,6 +486,8 @@ async function joinAsBuyer(universityId: string, userId: string) {
       .values({ userId, role: "individual_learner", scopeType: "university", universityId, startsAt: new Date(), createdBy: userId })
       .returning({ id: roleAssignments.id });
     await audit(tx, sys, "marketplace.buyer_joined", "role_assignment", role.id, { userId });
+    // The seller's own record of this buyer, with a student ID.
+    await ensureStudentRecordTx(tx, sys, userId, { source: "marketplace" });
   });
 }
 
@@ -509,6 +512,9 @@ export async function startPurchase(
       })
     : null;
   const pricePaise = item.pricePaise - (deal?.discountPaise ?? 0);
+  // No two batches at the same time, wherever the buyer's other batch is. Checked before they
+  // are given a role at the seller, so a refused purchase leaves nothing behind.
+  if (item.live) await assertSeatFits(userId, { batchId: item.batchId, name: item.live.batchName });
 
   await joinAsBuyer(item.universityId, userId);
   const actor = await loadActor(userId, item.universityId);
@@ -617,7 +623,8 @@ export async function myLibrary(userId: string): Promise<LibraryItem[]> {
       lessons: sql<number>`(select count(*)::int from content_lessons l where l.course_id = ${mktListings.courseId} and l.ready and l.kind <> 'live')`,
       kind: mktListings.kind,
       title: mktListings.title,
-      batchId: orders.batchId,
+      // Never null here: the order is joined to its seat below, and a seat is always in a batch.
+      batchId: sql<string>`${orders.batchId}`,
       institute: universities.name,
       instituteSlug: universities.slug,
       enrolmentId: enrolments.id,
@@ -719,7 +726,8 @@ async function schedulesAcross(batchIds: string[]): Promise<Map<string, ClashSou
  * learns everywhere, plus, with `together`, the other batches in the same list (a cart).
  * A batch at another institute is named with that institute. Batches whose institutes keep
  * different time zones aren't compared: their class times aren't on the same clock.
- * Reads only. A warning, never a block.
+ * Reads only. Every overlap is returned; the weekly ones stop the purchase (`seatClashes`),
+ * a single moved or extra class is only a note.
  */
 export async function liveClashes(userId: string | null, batchIds: string[], opts: { together?: boolean } = {}): Promise<Map<string, Clash[]>> {
   const out = new Map<string, Clash[]>();
@@ -744,10 +752,32 @@ export async function liveClashes(userId: string | null, batchIds: string[], opt
       .map((other) => sched.get(other))
       .filter((b): b is ClashSource => !!b && b.courseId !== candidate.courseId && b.timezone === candidate.timezone)
       .map((b) => named(b, candidate));
-    const clashes = findClashes(candidate, others);
+    // Overlap that is already over doesn't count, as in every seat rule.
+    const clashes = findClashes(candidate, others, { from: todayIn(candidate.timezone) });
     if (clashes.length > 0) out.set(id, clashes);
   }
   return out;
+}
+
+/** The weekly overlaps only: with any of these, the seat can't be bought (no two batches at the same time). */
+export async function seatClashes(userId: string | null, batchIds: string[], opts: { together?: boolean } = {}): Promise<Map<string, Clash[]>> {
+  const out = new Map<string, Clash[]>();
+  for (const [id, clashes] of await liveClashes(userId, batchIds, opts)) {
+    const weekly = clashes.filter((c) => !c.date);
+    if (weekly.length > 0) out.set(id, weekly);
+  }
+  return out;
+}
+
+/**
+ * Refuses a live seat whose weekly classes overlap a batch the buyer already has a seat in,
+ * at any institute, or (with `alongside`) another live seat being bought with it. Code "clash".
+ */
+export async function assertSeatFits(userId: string, batch: { batchId: string; name: string }, alongside: string[] = []) {
+  const clashes = (await seatClashes(userId, [batch.batchId, ...alongside], { together: alongside.length > 0 })).get(batch.batchId);
+  if (clashes) {
+    throw new ConflictError(`${clashSentence(clashes, batch.name)} You can't be in two classes at once, so this seat can't be bought.`, "clash", { clashes });
+  }
 }
 
 /* ───────────────────────────── For the cart ───────────────────────────── */

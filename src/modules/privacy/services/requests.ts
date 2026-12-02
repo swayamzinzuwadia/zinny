@@ -11,7 +11,7 @@ import { withTenant, type Actor } from "@/server/core";
 import { ConflictError, NotFoundError, ValidationError } from "@/server/errors";
 import { dpdpRequests } from "../schema";
 import { dueOnFor, type RequestKind } from "../lib/rules";
-import { assertHandler, assertPlatformPrivacy, selfOf, todayOf } from "./access";
+import { assertHandler, assertNotWebsiteLink, assertPlatformPrivacy, selfOf, todayOf } from "./access";
 import { eraseInInstitute, eraseOnZinny, erasureMessage, peopleNames, type ErasureResult } from "./erasure";
 import { zinny, zinnyAudit, zinnyTx } from "./system";
 
@@ -49,6 +49,8 @@ export function checkRequest(input: RequestInput): RequestInput {
 export async function fileRequest(actor: Actor, input: RequestInput): Promise<RequestRow> {
   const me = selfOf(actor);
   const req = checkRequest(input);
+  // Erasure can end the person's whole account, so a session a website opened for them can't ask for it.
+  if (req.kind === "erasure") assertNotWebsiteLink(actor, "To ask for your account to be erased");
   const run = async (tx: Tx) => {
     const [open] = await tx
       .select({ id: dpdpRequests.id })

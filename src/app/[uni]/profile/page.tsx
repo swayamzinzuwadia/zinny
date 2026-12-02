@@ -226,11 +226,14 @@ export default async function ProfilePage({ params }: { params: Promise<{ uni: s
               ? "Don't recognise a device? Sign it out, then change your password."
               : "You're only signed in here."}
           </p>
-          <ConfirmForm action={signOutEverywhereAction} fields={{ uni }} confirm="Sign out on every device, this one included? You'll need to sign in again.">
-            <SubmitButton variant="danger" pendingText="Signing out…">
-              Sign out everywhere
-            </SubmitButton>
-          </ConfirmForm>
+          {/* A sign-in limited to this institute (a mobile code, the institute's website) can't end the person's other sign-ins. */}
+          {!actor.limitedSession && (
+            <ConfirmForm action={signOutEverywhereAction} fields={{ uni }} confirm="Sign out on every device, this one included? You'll need to sign in again.">
+              <SubmitButton variant="danger" pendingText="Signing out…">
+                Sign out everywhere
+              </SubmitButton>
+            </ConfirmForm>
+          )}
         </div>
       </Card>
     </div>

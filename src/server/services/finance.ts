@@ -68,7 +68,8 @@ export async function issueInvoice(tx: Tx, orderId: string) {
   const [uni] = await tx.select().from(universities).where(eq(universities.id, order.universityId));
   const [buyer] = await tx.select().from(users).where(eq(users.id, order.userId));
   const [course] = await tx.select().from(courses).where(eq(courses.id, order.courseId));
-  const [batch] = await tx.select().from(batches).where(eq(batches.id, order.batchId));
+  // A website order still waiting for its seat has no batch: the invoice then names the course alone.
+  const [batch] = order.batchId ? await tx.select().from(batches).where(eq(batches.id, order.batchId)) : [];
   const today = todayIn(uni.timezone);
   const { number, financialYear: fy } = await nextInvoiceNumber(tx, uni.id, uni.invoicePrefix, today);
   // Students' state isn't collected yet, so place of supply is the university's state (intra-state).
@@ -86,7 +87,7 @@ export async function issueInvoice(tx: Tx, orderId: string) {
       buyerName: buyer.name,
       buyerEmail: buyer.email,
       placeOfSupply: uni.stateCode,
-      description: `${course.title} — ${batch.name}`,
+      description: batch ? `${course.title} — ${batch.name}` : course.title,
       basePaise: order.basePaise,
       ...split,
       totalPaise: order.totalPaise,
@@ -115,7 +116,8 @@ export async function listSales(actor: Actor, limit = 200) {
       .from(orders)
       .innerJoin(users, eq(users.id, orders.userId))
       .innerJoin(courses, eq(courses.id, orders.courseId))
-      .innerJoin(batches, eq(batches.id, orders.batchId))
+      // Left join: a website order still waiting for its seat has no batch, and is still a sale.
+      .leftJoin(batches, eq(batches.id, orders.batchId))
       .leftJoin(invoices, eq(invoices.orderId, orders.id))
       .orderBy(desc(orders.createdAt))
       .limit(limit),

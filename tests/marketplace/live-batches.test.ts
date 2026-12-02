@@ -6,7 +6,7 @@
 import { afterAll, describe, expect, it } from "vitest";
 import { and, eq } from "drizzle-orm";
 import { closeDb, systemDb } from "@/db/client";
-import { batchSlots, batches, courses, enrolments, orders, roleAssignments, universities } from "@/db/schema";
+import { batchSlots, batches, courses, enrolments, orders, roleAssignments, universities, students } from "@/db/schema";
 import { loadActor, systemActorFor } from "@/server/actor";
 import { can } from "@/server/authz/engine";
 import { addDays, todayIn } from "@/server/lib/dates";
@@ -315,6 +315,9 @@ describe("buying a seat in a live batch", () => {
     expect(seat).toMatchObject({ userId: buyer, batchId: s.batch.id, status: "active" });
     const roles = await systemDb().select().from(roleAssignments).where(and(eq(roleAssignments.userId, buyer), eq(roleAssignments.universityId, s.uni.id)));
     expect(roles.map((r) => r.role)).toEqual(["individual_learner"]);
+    // The institute's own record of the buyer, with a student ID, says they came from the marketplace.
+    const [record] = await systemDb().select().from(students).where(and(eq(students.userId, buyer), eq(students.universityId, s.uni.id)));
+    expect(record).toMatchObject({ source: "marketplace", status: "active", studentNo: expect.stringMatching(/^TU\/\d{2}\/\d{4,}$/) });
 
     const [mine] = await myLibrary(buyer);
     expect(mine).toMatchObject({ kind: "batch", listingId: listing.id, title: "Data Analytics", enrolmentId: seat.id, invoiceId: expect.any(String) });

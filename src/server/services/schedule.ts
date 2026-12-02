@@ -132,14 +132,19 @@ function oneOffSessions(b: ScheduledBatch): Session[] {
  * the other batch clashes on that date ("Sat, 21 Nov, 2 pm–4 pm"). Only the dates of one-off
  * classes are expanded, so the work stays small however long the batches run, and at most
  * MAX_ONE_OFF_CLASHES are reported per pair.
+ *
+ * Pass `from` (today in the institute's time zone) to ignore weekly overlap that lies wholly
+ * in the past: every seat rule does, so a batch that has finished never blocks a new one.
  */
-export function findClashes(candidate: ScheduledBatch, existing: ScheduledBatch[]): Clash[] {
+export function findClashes(candidate: ScheduledBatch, existing: ScheduledBatch[], opts: { from?: string } = {}): Clash[] {
   const clashes: Clash[] = [];
   const candidateOneOffs = oneOffSessions(candidate);
   for (const other of existing) {
     if (other.batchId === candidate.batchId) continue;
     const label = { batchId: other.batchId, batchName: other.batchName, courseTitle: other.courseTitle };
-    const from = maxDate(candidate.startDate, other.startDate);
+    // With `from` (today), weeks that are already over don't count: an overlap that has ended is no clash.
+    const began = maxDate(candidate.startDate, other.startDate);
+    const from = opts.from ? maxDate(began, opts.from) : began;
     const to = minDate(candidate.endDate, other.endDate);
 
     if (from <= to) {
@@ -185,12 +190,22 @@ export function findClashes(candidate: ScheduledBatch, existing: ScheduledBatch[
   return clashes;
 }
 
+/**
+ * Only the clashes between weekly timings. These are the ones the seat rules refuse: a
+ * student can't hold seats in two batches whose weekly classes overlap. A class moved or
+ * added on one date is never one of them; that overlap only shows on the timetable.
+ */
+export function weeklyClashes(clashes: Clash[]): Clash[] {
+  return clashes.filter((c) => !c.date);
+}
+
 /** Another class a session overlaps on a student's timetable. */
 export type SessionClash = { batchId: string; batchName: string; courseTitle: string; startTime: string; endTime: string };
 
 /**
  * Marks each session that overlaps a session of another batch on the same date: the student
- * can't be in both. For a student's own timetable, after they joined despite the warning.
+ * can't be in both. For a student's own timetable: a class moved or added on one date, or two
+ * batches the student was in before clashes became a firm rule.
  */
 export function markClashes(sessions: Session[]): Session[] {
   const byDate = new Map<string, Session[]>();

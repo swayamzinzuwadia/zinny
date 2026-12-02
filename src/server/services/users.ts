@@ -5,7 +5,7 @@
 import Papa from "papaparse";
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { Tx } from "@/db/client";
-import { batches, courses, customRoles, departments, enrolments, parentLinks, roleAssignments, users, type RoleName, studentDepartments } from "@/db/schema";
+import { batches, courses, customRoles, departments, enrolments, parentLinks, roleAssignments, users, type RoleName, type StudentSource, studentDepartments } from "@/db/schema";
 import { CUSTOM_ROLES } from "../authz/abilities";
 import { assertCan, can, reach, type Actor } from "../authz/engine";
 import { ALLOWED_SCOPES, ROLE_LABELS, USER_GROUPS } from "../authz/roles";
@@ -13,6 +13,7 @@ import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from ".
 import { emit } from "../events";
 import { audit, withTenant } from "../tenant";
 import { addStudentDepartmentsTx } from "./students";
+import { ensureStudentRecordTx, setStudentStatusTx } from "./student-records";
 import { liveCustomRole } from "./roles";
 
 /** Roles a CSV can name. Custom roles need picking by hand, because each institute's differ. */
@@ -141,7 +142,19 @@ async function assignRoleTx(tx: Tx, actor: Actor, input: RoleInput) {
   return (await assignRoleTxFlagged(tx, actor, input)).assignment;
 }
 
-async function assignRoleTxFlagged(tx: Tx, actor: Actor, given: RoleInput) {
+/**
+ * A person given the student or alumni role also gets the institute's record of them, with a
+ * student ID. `source` says how they came in (staff by default, "import" from a CSV).
+ */
+async function assignRoleTxFlagged(tx: Tx, actor: Actor, given: RoleInput, opts: { source?: StudentSource } = {}) {
+  const res = await assignRoleOnlyTx(tx, actor, given);
+  if (res.assignment.role === "student" || res.assignment.role === "alumni") {
+    await ensureStudentRecordTx(tx, actor, given.userId, { source: opts.source ?? "staff", status: res.assignment.role === "alumni" ? "alumni" : "active" });
+  }
+  return res;
+}
+
+async function assignRoleOnlyTx(tx: Tx, actor: Actor, given: RoleInput) {
   // Support mode is Institute Admin for two hours. Giving yourself a role from inside it would
   // keep that access after the session ends, so a Zinny team member can't (PRD page 9).
   if (actor.supportSessionId && given.userId === actor.userId) {
@@ -406,7 +419,8 @@ export async function importPeople(actor: Actor, csv: string, opts: { commit: bo
 
     const errors = rows.filter((r) => !r.ok).length;
     let saved = 0;
-    let placed: { added: number; already: number; elsewhere: number; clashes: number; batchName: string } | null = null;
+    /** `leftOut`: students not put in the batch because it clashes with one they are already in, with that batch named. */
+    let placed: { added: number; already: number; elsewhere: number; clashes: number; leftOut: { name: string; clashesWith: string }[]; batchName: string } | null = null;
     if (opts.batchId && errors === 0 && !rows.some((r) => r.input?.role === "student")) {
       throw new ValidationError("The file has no students to put in the batch. Add student rows, or pick no batch.");
     }
@@ -414,23 +428,31 @@ export async function importPeople(actor: Actor, csv: string, opts: { commit: bo
       const studentIds: string[] = [];
       for (const r of rows) {
         const userId = await upsertPerson(tx, r.input!.email, r.input!.name, r.input!.phone);
-        const { created } = await assignRoleTxFlagged(tx, actor, {
-          userId,
-          role: r.input!.role,
-          departmentId: r.input!.departmentId,
-          endsAt: r.input!.endsAt,
-        });
+        const { created } = await assignRoleTxFlagged(
+          tx,
+          actor,
+          { userId, role: r.input!.role, departmentId: r.input!.departmentId, endsAt: r.input!.endsAt },
+          { source: "import" },
+        );
         if (created) await inviteIfNoPassword(tx, actor, userId, r.input!.role);
         if (r.input!.studentDepartmentId) await addStudentDepartmentsTx(tx, actor, userId, [r.input!.studentDepartmentId]);
         if (r.input!.role === "student") studentIds.push(userId);
         saved++;
       }
       // Every student in the file into one batch, in the same transaction: a full batch saves nothing.
-      // A file can't stop to ask about each clash, so the import adds them anyway and says how many clash.
+      // Students already in a batch at the same time are still imported as people, but left
+      // out of the batch and listed, because nobody can be in two classes at once.
       if (opts.batchId) {
         const { placeStudentsTx } = await import("./daily");
-        const p = await placeStudentsTx(tx, actor, opts.batchId, studentIds, { acknowledgeClash: true });
-        placed = { added: p.added.length, already: p.already.length, elsewhere: p.elsewhere.length, clashes: p.clashes.length, batchName: `${p.courseTitle}, ${p.batchName}` };
+        const p = await placeStudentsTx(tx, actor, opts.batchId, studentIds);
+        placed = {
+          added: p.added.length,
+          already: p.already.length,
+          elsewhere: p.elsewhere.length,
+          clashes: p.clashes.length,
+          leftOut: p.clashes.map((c) => ({ name: c.name, clashesWith: c.clashesWith })),
+          batchName: `${p.courseTitle}, ${p.batchName}`,
+        };
       }
       await audit(tx, actor, "user.import", "user", null, { rows: saved });
     }
@@ -485,6 +507,7 @@ export async function graduate(actor: Actor, userId: string) {
           .where(inArray(enrolments.id, toEnd.map((e) => e.id)))
           .returning({ id: enrolments.id })
       : [];
+    await setStudentStatusTx(tx, actor, userId, "alumni");
     await audit(tx, actor, "user.graduate", "user", userId, { endedEnrolments: ended.length });
     // A seat that was only held (never paid) isn't an enrolment that ended.
     for (const e of toEnd.filter((x) => x.status === "active")) {

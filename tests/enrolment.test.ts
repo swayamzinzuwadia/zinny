@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { closeDb, systemDb } from "@/db/client";
 import { enrolments, notifications, orders, roleAssignments } from "@/db/schema";
 import { loadActor } from "@/server/actor";
@@ -144,7 +144,7 @@ describe("PRD page 6: clash check and timetable", () => {
   let pythonCourse: string;
   let pythonMorning: string;
 
-  it("warns before enrolling into a clashing batch", async () => {
+  it("refuses a batch that clashes with one the student is in, naming it; there is no way to join anyway", async () => {
     student = await newStudent("Clash Chirag");
     expect((await holdSeat(student, { batchId: morning })).status).toBe("enrolled");
 
@@ -165,10 +165,19 @@ describe("PRD page 6: clash check and timetable", () => {
     const opts = await batchOptions(student, pythonCourse);
     expect(opts.options[0].clashes.map((c) => c.when)).toEqual(["Tue 9 am–11 am", "Thu 9 am–11 am"]);
 
-    const first = await holdSeat(student, { batchId: pythonMorning });
-    expect(first.status).toBe("clash");
-    const second = await holdSeat(student, { batchId: pythonMorning, acknowledgeClash: true });
-    expect(second.status).toBe("enrolled");
+    // The picker marks it as not choosable, and the server refuses it whatever is sent.
+    expect(opts.options[0].blockedBy.map((c) => `${c.courseTitle}, ${c.batchName}`)).toEqual(["Data Analytics, Weekday morning", "Data Analytics, Weekday morning"]);
+    await expect(holdSeat(student, { batchId: pythonMorning })).rejects.toMatchObject({
+      code: "clash",
+      status: 409,
+      message: "Morning clashes with Data Analytics – Weekday morning on Tue and Thu, 9 am–11 am. You can't be in two classes at once. Pick a batch at another time.",
+    });
+    await expect(holdSeat(student, { batchId: pythonMorning, acknowledgeClash: true } as never)).rejects.toMatchObject({ code: "clash" });
+    expect(await systemDb().select().from(enrolments).where(and(eq(enrolments.userId, student.userId), eq(enrolments.batchId, pythonMorning)))).toEqual([]);
+    // Once the batch meets at another time, they can join it.
+    await updateBatch(hod, pythonMorning, { slots: slots([2, 4], "12:00", "14:00") });
+    expect((await batchOptions(student, pythonCourse)).options[0].blockedBy).toEqual([]);
+    expect((await holdSeat(student, { batchId: pythonMorning })).status).toBe("enrolled");
   });
 
   it("builds the timetable from every batch the student is in", async () => {

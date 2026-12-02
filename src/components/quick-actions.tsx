@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useActionState, useContext, useEffect, useState, type ReactNode } from "react";
-import { ActionForm, ClashPrompt, SubmitButton, type ClashFormAction, type ClashState, type FormAction } from "./forms";
+import { ActionForm, SubmitButton, type ActionState, type FormAction } from "./forms";
 import { ButtonLabel, Card, Field, Input, Select, Textarea, actionClass, cx } from "./ui";
 
 export type QuickBatch = {
@@ -28,7 +28,7 @@ export type QuickActionsProps = {
     students: { id: string; name: string; email: string }[];
     modes: { value: string; label: string }[];
   } | null;
-  actions: { addStudent: ClashFormAction; recordFee: FormAction; announce: FormAction; extraClass: FormAction };
+  actions: { addStudent: FormAction; recordFee: FormAction; announce: FormAction; extraClass: FormAction };
 };
 
 type Key = "student" | "fee" | "announce" | "extra" | "invite";
@@ -154,22 +154,19 @@ function AddStudentForm({ uni, place, departments, fee, actions }: QuickActionsP
   const [batchId, setBatchId] = useState(place[0]?.id ?? "");
   const [paid, setPaid] = useState(false);
   const batch = place.find((b) => b.id === batchId) ?? null;
-  const [state, formAction] = useActionState<ClashState, FormData>(actions.addStudent, null);
-  // A clash warning holds until the form changes or is answered.
-  const [clash, setClash] = useState<string | null>(null);
+  const [state, formAction] = useActionState<ActionState, FormData>(actions.addStudent, null);
   // Controlled, because React clears a form's uncontrolled fields after every submit: the
-  // person must not retype the student after a clash warning or an error.
+  // person must not retype the student after an error (a clash with their other batch, say).
   const [who, setWho] = useState({ name: "", email: "", phone: "", amount: "", reference: "" });
   const set = (k: keyof typeof who) => (e: { target: { value: string } }) => setWho((w) => ({ ...w, [k]: e.target.value }));
   useEffect(() => {
-    setClash(state?.clash ?? null);
     if (state?.ok) {
       setWho({ name: "", email: "", phone: "", amount: "", reference: "" });
       setPaid(false);
     }
   }, [state]);
   return (
-    <form action={formAction} onChange={() => clash && setClash(null)} className="mt-5 grid grid-cols-1 gap-4 md:grid-cols-2">
+    <form action={formAction} className="mt-5 grid grid-cols-1 gap-4 md:grid-cols-2">
       <Hidden uni={uni} />
       <Field label="Full name">
         <Input name="name" required autoComplete="off" value={who.name} onChange={set("name")} />
@@ -219,11 +216,7 @@ function AddStudentForm({ uni, place, departments, fee, actions }: QuickActionsP
         />
       )}
       <div className="md:col-span-2">
-        {clash ? (
-          <ClashPrompt warning={clash} onCancel={() => setClash(null)} />
-        ) : (
-          <SubmitButton pendingText="Adding…">{batch ? (paid ? "Add student and record fee" : "Add student to batch") : "Add student"}</SubmitButton>
-        )}
+        <SubmitButton pendingText="Adding…">{batch ? (paid ? "Add student and record fee" : "Add student to batch") : "Add student"}</SubmitButton>
         {state?.error && <p className="mt-3 rounded-xl bg-danger-soft px-3 py-2 text-sm text-danger">{state.error}</p>}
         {state?.ok && <p className="mt-3 rounded-xl bg-brand-soft px-3 py-2 text-sm text-brand-strong">{state.ok}</p>}
       </div>

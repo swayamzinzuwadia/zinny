@@ -187,7 +187,7 @@ export default async function SalesPage({ params, searchParams }: { params: Prom
                       </Td>
                       <Td>
                         <div>{r.course}</div>
-                        <div className="text-[13px] text-muted">{batchLabel({ name: r.batch, recorded: r.batchRecorded })}</div>
+                        <div className="text-[13px] text-muted">{r.batch ? batchLabel({ name: r.batch, recorded: r.batchRecorded }) : "No batch yet"}</div>
                       </Td>
                       <Td className="whitespace-nowrap text-muted">{invoiceDate(r.day)}</Td>
                       <Td className="whitespace-nowrap">

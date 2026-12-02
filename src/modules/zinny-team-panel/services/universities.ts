@@ -28,6 +28,8 @@ export const RESERVED_SLUGS = new Set([
   // Every other top-level page, so no institute's address can shadow it (tests/security/auth-reserved-slugs).
   "privacy", "frozen", "suspended", "book-a-demo", "kyc", "terms", "legal", "grievance", "security", "status",
   "pricing", "about", "contact", "blog", "docs", "onboarding", "account", "settings",
+  // One-time sign-in links from an institute's own website: /enter/<token>.
+  "enter",
 ]);
 
 const SLUG_RE = /^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$/;
