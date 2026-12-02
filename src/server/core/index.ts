@@ -63,6 +63,15 @@ export { createSignInLink } from "../auth/sign-in-links";
 export type { SignInLink } from "../auth/sign-in-links";
 // Orders paid outside Zinny, on the institute's own website (v2 step 1)
 export { recordExternalOrder, placeExternalOrder } from "../services/external-orders";
+// The same inside a transaction the caller holds, for the website connection's one-`withTenant` routes (v2 step 2)
+export { recordExternalOrderTx, placeExternalOrderTx } from "../services/external-orders";
+export { createSignInLinkTx } from "../auth/sign-in-links";
+// Makes a login for an email that has none; an existing login is returned untouched (v2 step 2)
+export { upsertPerson } from "../services/users";
+// Seats, timings and the firm clash rule, for placing a website order (v2 step 2)
+export { seatsTaken, lockStudentSeatsTx } from "../services/batches";
+export { firmClashesTx } from "../services/enrolment";
+export { describeSlots, weeklyClashes } from "../services/schedule";
 export type { ExternalOrderInput, ExternalOrderResult, WaitingReason } from "../services/external-orders";
 // Wave 1 integration (payments request): seeds and modules start a checkout the way a student does.
 export { holdSeat } from "../services/enrolment";

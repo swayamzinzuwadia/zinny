@@ -19,7 +19,7 @@
  */
 import { cookies } from "next/headers";
 import { and, eq, gt, inArray, isNull, lt, or } from "drizzle-orm";
-import { systemDb } from "@/db/client";
+import { systemDb, type Tx } from "@/db/client";
 import { auditLog, roleAssignments, signInLinks, students, universities } from "@/db/schema";
 import { assertCan, type Actor } from "../authz/engine";
 import { ConflictError, ForbiddenError, NotFoundError } from "../errors";
@@ -54,6 +54,14 @@ export type SignInLink = {
  * link it returns opens nothing.
  */
 export async function createSignInLink(actor: Actor, studentId: string, opts: { now?: Date } = {}): Promise<SignInLink> {
+  return withTenant(actor, (tx) => createSignInLinkTx(tx, actor, studentId, opts));
+}
+
+/**
+ * `createSignInLink` inside a transaction the caller already holds, so a keyed API route can
+ * find the student and make the link in one `withTenant`. The same checks apply.
+ */
+export async function createSignInLinkTx(tx: Tx, actor: Actor, studentId: string, opts: { now?: Date } = {}): Promise<SignInLink> {
   const universityId = actor.universityId;
   if (!universityId) throw new ForbiddenError("No institute selected.");
   if (actor.userId) throw new ForbiddenError("A sign-in link is made by the institute's website connection, not by a person.");
@@ -62,13 +70,11 @@ export async function createSignInLink(actor: Actor, studentId: string, opts: { 
   const now = opts.now ?? new Date();
   const token = randomToken();
   const expiresAt = new Date(now.getTime() + SIGN_IN_LINK_MS);
-  await withTenant(actor, async (tx) => {
-    const [student] = await tx.select().from(students).where(and(eq(students.universityId, universityId), eq(students.id, studentId)));
-    if (!student) throw new NotFoundError("Student");
-    if (student.status === "left") throw new ConflictError("This student has left the institute, so they can't be signed in.", "student_left");
-    await tx.insert(signInLinks).values({ universityId, studentId: student.id, userId: student.userId, tokenHash: sha256(token), expiresAt, createdAt: now });
-    await audit(tx, actor, "student.sign_in_link", "student", student.id, { userId: student.userId, expiresAt: expiresAt.toISOString() });
-  });
+  const [student] = await tx.select().from(students).where(and(eq(students.universityId, universityId), eq(students.id, studentId)));
+  if (!student) throw new NotFoundError("Student");
+  if (student.status === "left") throw new ConflictError("This student has left the institute, so they can't be signed in.", "student_left");
+  await tx.insert(signInLinks).values({ universityId, studentId: student.id, userId: student.userId, tokenHash: sha256(token), expiresAt, createdAt: now });
+  await audit(tx, actor, "student.sign_in_link", "student", student.id, { userId: student.userId, expiresAt: expiresAt.toISOString() });
   const path = `/enter/${token}`;
   return { token, path, url: `${appUrl()}${path}`, expiresAt };
 }

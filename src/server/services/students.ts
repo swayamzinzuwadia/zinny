@@ -13,7 +13,7 @@ import { departments, roleAssignments, studentDepartments, users, type StudentSo
 import { assertCan, isActive, type Actor } from "../authz/engine";
 import { NotFoundError, ValidationError } from "../errors";
 import { audit, withTenant } from "../tenant";
-import { ensureStudentRecordTx } from "./student-records";
+import { ensureStudentRecordTx, type StudentDetails } from "./student-records";
 
 const LEARNER_ROLES = new Set(["student", "alumni", "individual_learner", "parent"]);
 
@@ -46,12 +46,17 @@ async function checkDepartments(tx: Tx, actor: Actor, departmentIds: string[]) {
 /**
  * Gives the person the student role here (if they don't have it) inside an open transaction,
  * and makes the institute's record of them with a student ID (if there isn't one). `source`
- * says how they came in; it is kept only when the record is made now. Returns whether the
- * role is new.
+ * says how they came in; it, `sourceRef` and `details` are kept only when the record is made
+ * now. Returns whether the role is new.
  */
-export async function ensureStudentRoleTx(tx: Tx, actor: Actor, userId: string, opts: { source?: StudentSource } = {}) {
+export async function ensureStudentRoleTx(
+  tx: Tx,
+  actor: Actor,
+  userId: string,
+  opts: { source?: StudentSource; /** The website's own ID for the student. */ sourceRef?: string | null; /** The institute's copy of the name and contact, when it isn't the login's. */ details?: StudentDetails } = {},
+) {
   const isNew = await giveStudentRoleTx(tx, actor, userId);
-  await ensureStudentRecordTx(tx, actor, userId, { source: opts.source ?? "staff" });
+  await ensureStudentRecordTx(tx, actor, userId, { source: opts.source ?? "staff", sourceRef: opts.sourceRef, details: opts.details });
   return isNew;
 }
 
