@@ -179,7 +179,7 @@ describe("no two batches at the same time", () => {
     const refused = {
       code: "clash",
       message:
-        "Dev Admin Clash's place in Morning clashes with Data Analytics – Weekday morning on Mon to Fri, 9 am–11 am. A student can't be in two classes at once. Pick another batch, or take them out of the other one first.",
+        "Dev Admin Clash's place in Morning clashes with Data Analytics – Weekday morning on Mon to Fri, 9 am–11 am. A student can't be in two classes at once. Pick a batch at another time.",
     };
     await expect(addStudentToBatch(s.admin, { batchId: ml.batchId, email })).rejects.toMatchObject(refused);
     await expect(addStudentToBatch(s.admin, { batchId: ml.batchId, email, acknowledgeClash: true } as never)).rejects.toMatchObject(refused);
@@ -197,9 +197,11 @@ describe("no two batches at the same time", () => {
     expect((await holdSeat(isha, { batchId: evening.ids[0] })).status).toBe("enrolled");
     const req = (await listEnrolmentRequests(s.hod, { batchId: python.evening })).find((x) => x.student.id === isha.userId)!;
     expect(req.clashWarning).toMatch(/^Python evening clashes with Evening Lab .* – Lab on Mon, 6 pm–7:30 pm\.$/);
+    // The list tells staff before they press Accept that this one can't be accepted.
+    expect(req.clashBlocks).toBe(true);
     await expect(decideEnrolment(s.hod, req.enrolmentId, true)).rejects.toMatchObject({
       code: "clash",
-      message: expect.stringMatching(/^Python evening clashes with Evening Lab .* – Lab on Mon, 6 pm–7:30 pm\. A student can't be in two classes at once\. Decline the request/),
+      message: expect.stringMatching(/^Python evening clashes with Evening Lab .* – Lab on Mon, 6 pm–7:30 pm\. A student can't be in two classes at once, so this request can't be accepted\. Decline it, and ask them to pick a batch at another time\.$/),
     });
     expect(await rosterIds(python.evening)).not.toContain(isha.userId);
     await expect(decideEnrolment(s.hod, req.enrolmentId, false)).resolves.toMatchObject({ status: "declined" });
@@ -251,7 +253,7 @@ describe("changing a batch's timings", () => {
     await expect(updateBatch(shop.hod, art.ids[0], { slots: slots(WEEKDAYS, "10:00", "12:00") })).rejects.toMatchObject({
       code: "clash",
       message:
-        "These timings would put 1 student in two classes at once: Both Bela (Data Analytics – Weekday morning on Mon to Fri, 9 am–11 am). Move them to another batch first, or pick another time.",
+        "These timings would put 1 student in two classes at once: Both Bela (Data Analytics – Weekday morning on Mon to Fri, 9 am–11 am). Pick another time, or ask them to switch batch first.",
       details: { students: [{ userId: both.userId, name: "Both Bela", clashesWith: "Data Analytics – Weekday morning" }] },
     });
     // Nothing changed, and nobody was told about new timings.

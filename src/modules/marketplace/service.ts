@@ -752,7 +752,8 @@ export async function liveClashes(userId: string | null, batchIds: string[], opt
       .map((other) => sched.get(other))
       .filter((b): b is ClashSource => !!b && b.courseId !== candidate.courseId && b.timezone === candidate.timezone)
       .map((b) => named(b, candidate));
-    const clashes = findClashes(candidate, others);
+    // Overlap that is already over doesn't count, as in every seat rule.
+    const clashes = findClashes(candidate, others, { from: todayIn(candidate.timezone) });
     if (clashes.length > 0) out.set(id, clashes);
   }
   return out;

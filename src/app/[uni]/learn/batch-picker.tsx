@@ -112,7 +112,7 @@ export function BatchPicker({
               )}
               {!clashing && !full && o.clashes.length > 0 && (
                 <div className="mt-2 rounded-lg bg-warn-soft px-2 py-1 text-xs text-warn">
-                  One class overlaps: {clashLines(o.clashes).join("; ")}
+                  {o.clashes.length === 1 ? "One class overlaps" : "Single classes overlap"}: {clashLines(o.clashes).join("; ")}
                 </div>
               )}
             </label>

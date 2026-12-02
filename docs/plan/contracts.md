@@ -209,8 +209,9 @@ storage(), sendEmail(), sendSms(), gateway()
 orderForCheckout(actor, orderId) → { order, course, batch, enrolment }   // the student's own order only
 confirmPayment(universityId, { orderId, gatewayPaymentId }) // enrols, issues the GST invoice, emits payment.confirmed
 failPayment(universityId, orderId)
-holdSeat(actor, { batchId, acknowledgeClash? }) → { status: "held", orderId } | { status: "enrolled" | "clash", … }
+holdSeat(actor, { batchId }) → { status: "held", orderId } | { status: "enrolled" | "requested", … }
                                                         // added in wave 1 integration (payments seed); the student's own seat hold, as on the course page
+                                                        // refuses a weekly timetable clash with code "clash" (v2 step 1; see "Seat rules" below)
 markOrderRefunded(actor, orderId, gatewayRefundId) → { status: "refunded" | "already_refunded" }
                                                         // needs finance.refund; paid or refund_due orders only
 orderUniversity(gatewayOrderId) → universityId | null   // for webhooks, which arrive without a tenant
@@ -290,6 +291,40 @@ createSignInLink(actor, studentId) → { token, path: "/enter/<token>", url, exp
 Any new service that touches account-wide data (`users` columns, `sessions`, rows with no institute, another institute's rows) must check `actor.limitedSession` too. A limited session can still read the person's own name, email and mobile number inside the institute, which the institute's staff can read anyway.
 
 `payment.confirmed` now carries `batchId: string | null` and `invoiceNumber: string | null` (a website order may have neither).
+
+**Seat rules (firm from v2 step 1).** A student can't be in two batches whose weekly classes overlap. Nothing takes an override: `acknowledgeClash` is gone from every function and no result has a `"clash"` status any more.
+
+```ts
+// src/server/services/schedule.ts
+weeklyClashes(clashes) → Clash[]                        // the clashes that count: weekly timings. A class moved or added on one
+                                                        // date (`clash.date` set) is shown as a note and never blocks
+findClashes(candidate, existing, { from? })             // pass today as `from` to ignore weekly overlap that lies wholly in the past
+// src/server/services/enrolment.ts
+firmClashesTx(tx, userId, batchId, courseId) → Clash[]  // the weekly clashes a seat in this batch would make; use it in any new way in.
+                                                        // It locks the student's seats until the transaction ends, so call it in the
+                                                        // transaction that then gives the seat. Overlap that is already over doesn't count
+lockStudentSeatsTx(tx, userIds)                         // that lock by itself (src/server/services/batches.ts), for several students at once
+confirmPayment                                          // a payment that lands after its hold ran out, for a seat that now clashes, becomes
+                                                        // refund_due (as for a full batch) instead of a seat
+holdSeat, requestSwitch, addStudentToBatch(Tx), holdMarketplaceSeat, decideEnrolment (accept)
+                                                        // each throws ConflictError with code "clash" and details.clashes, and saves nothing
+decideSwitch(actor, requestId, { approve: true })       // a switch that now clashes is rejected with reason "clash", not approved
+// src/server/services/daily.ts
+placeStudentsTx / addStudentsToBatch(actor, batchId, userIds) → PlacementResult
+                                                        // adds everyone who fits; the rest come back in `clashes: { userId, name, clashesWith, warning }[]`
+addStudentQuickly                                       // one student: refused with code "clash"
+importPeople(…, { batchId })                            // `placed.leftOut: { name, clashesWith }[]` lists who was imported but not put in the batch
+// src/server/services/external-orders.ts
+recordExternalOrder                                     // the one soft case: the payment is real, so the order is kept waiting with reason "clash"
+// src/server/services/batches.ts
+updateBatch                                             // refuses new timings or dates that would put a current student in two classes
+                                                        // (code "clash", details.students); clashes that were already there don't block the edit
+studentsInTwoClasses(actor, batchId) → DoubleBooked[]   // needs batch.update; who in this batch is also in a clashing batch (data from before the rule)
+```
+
+The rule is per institute. Core code runs under row-level security and can't see a student's batches at another institute; only the marketplace compares across institutes, when a seat is bought, and only between institutes in the same time zone.
+
+The other two rules did not change: one seat per student per course (`already_enrolled`), and never over the seat limit (`batch_full`). The marketplace checks the same rule before it creates a buyer or a cart line (`src/modules/marketplace/service.ts` `assertSeatFits`).
 
 Types: `Actor`, `Target`, `Action`, and `StudentRecord`, `UniversityLite`, `PersonLite`, `CourseLite`, `BatchLite`, `StudentEnrolment`, `EnrolmentLite`, `CheckoutOrder` are exported from `@/server/core` too.
 

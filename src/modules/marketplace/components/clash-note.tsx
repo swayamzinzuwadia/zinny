@@ -8,19 +8,20 @@ import { cx } from "@/components/ui";
  *
  * A seat in a batch whose weekly classes overlap one the buyer is already in can't be bought:
  * nobody can be in two classes at once (`blocked` says what that means here). When only a
- * single moved or extra class overlaps, the seat can still be bought, and `after` says so.
+ * moved or extra classes overlap, the seat can still be bought; `still` names what the buyer
+ * can still do ("buy it", "check out").
  */
 export function ClashNote({
   clashes,
   subject = "This batch",
   className,
-  after,
+  still = "buy it",
   blocked,
 }: {
   clashes: Clash[] | undefined;
   subject?: string;
   className?: string;
-  after?: string;
+  still?: string;
   blocked?: string;
 }) {
   if (!clashes || clashes.length === 0) return null;
@@ -30,7 +31,7 @@ export function ClashNote({
       <span className="font-semibold">Timetable clash. </span>
       {weekly.length > 0
         ? `${clashSentence(weekly, subject)} ${blocked ?? "You can't be in two classes at once, so this seat can't be bought."}`
-        : `${clashSentence(clashes, subject)} ${after ?? "It is one class, so you can still buy it."}`}
+        : `${clashSentence(clashes, subject)} ${clashes.length === 1 ? "It is one class" : "They are single classes"}, so you can still ${still}.`}
     </p>
   );
 }

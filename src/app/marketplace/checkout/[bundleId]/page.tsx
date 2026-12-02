@@ -60,7 +60,7 @@ export default async function BundleCheckoutPage({ params }: { params: Promise<{
                   <div className="mt-1 text-[12.5px] font-medium text-brand">
                     {liveBatches.has(i.batchId) ? `${FORMAT_LINE.live} · a seat in ${liveBatches.get(i.batchId)}` : FORMAT_LINE.recorded}
                   </div>
-                  <ClashNote clashes={clashes.get(i.batchId)} className="mt-2 text-[13.5px]" after="It is one class, so you can still pay for it." />
+                  <ClashNote clashes={clashes.get(i.batchId)} className="mt-2 text-[13.5px]" still="pay for it" />
                 </div>
                 <div className="tabular shrink-0 text-[15px]">{inr(i.totalPaise)}</div>
               </li>

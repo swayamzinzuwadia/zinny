@@ -8,10 +8,10 @@
 import { afterAll, describe, expect, it } from "vitest";
 import { and, eq } from "drizzle-orm";
 import { closeDb, systemDb } from "@/db/client";
-import { enrolments, orders, users } from "@/db/schema";
-import { createBatch } from "@/server/services/batches";
+import { batches, enrolments, notifications, orders, users } from "@/db/schema";
+import { createBatch, studentsInTwoClasses, updateBatch } from "@/server/services/batches";
 import { createCourse, updateCourse } from "@/server/services/courses";
-import { addStudentToBatch, holdMarketplaceSeat, holdSeat } from "@/server/services/enrolment";
+import { addStudentToBatch, confirmPayment, holdMarketplaceSeat, holdSeat } from "@/server/services/enrolment";
 import { weeklyClashes } from "@/server/services/schedule";
 import { importPeople } from "@/server/services/users";
 import { person, setupCourse, slots, WEEKDAYS } from "../fixtures";
@@ -91,6 +91,113 @@ describe("a marketplace seat in a live batch", () => {
     const buyer = await s.student("Buyer Beena");
     await holdMarketplaceSeat(buyer, { batchId: physics.batch.id, pricePaise: 100_000, lateJoin: true });
     await expect(holdMarketplaceSeat(buyer, { batchId: maths.batch.id, pricePaise: 100_000, lateJoin: true })).rejects.toMatchObject({ code: "clash" });
+  });
+});
+
+describe("two requests at the same moment", () => {
+  it("a student joining two clashing batches in two tabs gets one seat, and the other is refused as a clash", async () => {
+    const s = await setupCourse({ name: "Two Tabs University" });
+    const physics = await course(s, "Physics", "Morning", "10:00", "12:00");
+    for (let round = 0; round < 4; round++) {
+      const twin = await s.student(`Twin Tabs ${round}`);
+      const results = await Promise.allSettled([holdSeat(twin, { batchId: s.batch.id }), holdSeat(twin, { batchId: physics.batch.id })]);
+      expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+      const refused = results.find((r) => r.status === "rejected") as PromiseRejectedResult;
+      expect(refused.reason).toMatchObject({ code: "clash" });
+      const seats = await systemDb().select().from(enrolments).where(and(eq(enrolments.userId, twin.userId), eq(enrolments.status, "active")));
+      expect(seats).toHaveLength(1);
+    }
+  });
+
+  it("staff adding a student to one batch while the student joins a clashing one: only one of the two goes through", async () => {
+    const s = await setupCourse({ name: "Desk And Tab University" });
+    const physics = await course(s, "Physics", "Morning", "10:00", "12:00");
+    for (let round = 0; round < 3; round++) {
+      const p = await person(`Racing Rina ${round}`, "student", { universityId: s.uni.id });
+      const rina = await p.actor();
+      const results = await Promise.allSettled([holdSeat(rina, { batchId: s.batch.id }), addStudentToBatch(s.admin, { batchId: physics.batch.id, email: p.user.email })]);
+      expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+      expect((results.find((r) => r.status === "rejected") as PromiseRejectedResult).reason).toMatchObject({ code: "clash" });
+    }
+  });
+});
+
+describe("a payment that lands after its seat hold ran out", () => {
+  it("is refunded, not turned into a seat, when the student has since joined a batch at the same time", async () => {
+    const s = await setupCourse({ name: "Late Payment University" });
+    const physics = await course(s, "Physics", "Morning", "10:00", "12:00");
+    const late = await s.student("Late Lata");
+    const held = await holdMarketplaceSeat(late, { batchId: physics.batch.id, pricePaise: 500_000, lateJoin: true });
+    if (held.status !== "held") throw new Error("expected a held seat");
+    // The hold runs out, so the seat no longer counts, and the student joins Data Analytics (9 to 11).
+    await systemDb().update(enrolments).set({ holdExpiresAt: new Date(Date.now() - 1000) }).where(eq(enrolments.id, held.enrolmentId));
+    await holdSeat(late, { batchId: s.batch.id });
+    // Then the payment for Physics (10 to 12) arrives.
+    expect((await confirmPayment(s.uni.id, { orderId: held.orderId, gatewayPaymentId: "pay_late" })).status).toBe("refund_due");
+    const mine = await systemDb().select().from(enrolments).where(and(eq(enrolments.userId, late.userId), eq(enrolments.status, "active")));
+    expect(mine.map((e) => e.batchId)).toEqual([s.batch.id]);
+    const [order] = await systemDb().select().from(orders).where(eq(orders.id, held.orderId));
+    expect(order.status).toBe("refund_due");
+    const [n] = await systemDb()
+      .select()
+      .from(notifications)
+      .where(and(eq(notifications.userId, late.userId), eq(notifications.kind, "payment.refund_due")));
+    expect(n.title).toBe("Morning now clashes with another of your classes");
+    expect(n.body).toMatch(/Data Analytics – Weekday morning/);
+    expect(n.body).toMatch(/refunded in full/);
+  });
+});
+
+describe("an overlap that is already over", () => {
+  it("doesn't block: a student still marked active in a batch whose classes with the new one overlapped only in the past can join", async () => {
+    const s = await setupCourse({ name: "Past Overlap University" });
+    const physics = await course(s, "Physics", "Morning", "10:00", "12:00");
+    const day = (offset: number) => new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
+    // Data Analytics ran from 200 days ago and ended 3 days ago; Physics began 30 days ago and runs on.
+    await systemDb().update(batches).set({ startDate: day(-200), endDate: day(-3) }).where(eq(batches.id, s.batch.id));
+    await systemDb().update(batches).set({ startDate: day(-30), endDate: day(120) }).where(eq(batches.id, physics.batch.id));
+    const p = await person("Old Timer Omi", "student", { universityId: s.uni.id });
+    await systemDb().insert(enrolments).values({ universityId: s.uni.id, userId: p.user.id, courseId: s.course.id, batchId: s.batch.id, status: "active", enrolledAt: new Date() });
+    await expect(addStudentToBatch(s.admin, { batchId: physics.batch.id, email: p.user.email })).resolves.toMatchObject({ status: "enrolled" });
+    // And the batch page doesn't list them as being in two classes.
+    expect(await studentsInTwoClasses(s.hod, physics.batch.id)).toEqual([]);
+  });
+
+  it("still blocks while any of the overlap is to come", async () => {
+    const s = await setupCourse({ name: "Ending Soon University" });
+    const physics = await course(s, "Physics", "Morning", "10:00", "12:00");
+    const day = (offset: number) => new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
+    // Data Analytics has two more weeks to run.
+    await systemDb().update(batches).set({ startDate: day(-200), endDate: day(14) }).where(eq(batches.id, s.batch.id));
+    await systemDb().update(batches).set({ startDate: day(-30), endDate: day(120) }).where(eq(batches.id, physics.batch.id));
+    const p = await person("Nearly Done Nia", "student", { universityId: s.uni.id });
+    await systemDb().insert(enrolments).values({ universityId: s.uni.id, userId: p.user.id, courseId: s.course.id, batchId: s.batch.id, status: "active", enrolledAt: new Date() });
+    await expect(addStudentToBatch(s.admin, { batchId: physics.batch.id, email: p.user.email })).rejects.toMatchObject({ code: "clash" });
+  });
+});
+
+describe("changing a batch that already has a double-booked student", () => {
+  it("refuses new timings that add another day of overlap with the same batch, and allows ones that don't", async () => {
+    const s = await setupCourse({ name: "More Overlap University" });
+    // Yoga meets Mondays 9 to 11: it overlaps Data Analytics (Mon to Fri, 9 to 11) on Mondays only.
+    const c = await createCourse(s.hod, { departmentId: s.dept.id, title: "Yoga", pricePaise: 0 });
+    const yoga = await createBatch(s.hod, {
+      courseId: c.id,
+      name: "Mondays",
+      startDate: "2030-11-04",
+      endDate: "2031-01-31",
+      seatLimit: 20,
+      slots: slots([1], "09:00", "11:00"),
+      faculty: [{ userId: s.facultyUserId, role: "permanent_faculty" }],
+    });
+    await updateCourse(s.hod, c.id, { status: "published" });
+    const old = await s.student("Before Bela");
+    await holdSeat(old, { batchId: s.batch.id });
+    // In both from before the rule.
+    await systemDb().insert(enrolments).values({ universityId: s.uni.id, userId: old.userId, courseId: c.id, batchId: yoga.id, status: "active", enrolledAt: new Date() });
+    await expect(updateBatch(s.hod, yoga.id, { slots: slots([1, 3], "09:00", "11:00") })).rejects.toMatchObject({ code: "clash" });
+    // The same overlap at a slightly different time, and a new day that is free, are fine.
+    await updateBatch(s.hod, yoga.id, { slots: [...slots([1], "09:30", "11:30"), ...slots([6], "09:00", "11:00")] });
   });
 });
 

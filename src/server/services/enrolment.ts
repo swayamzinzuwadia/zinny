@@ -31,7 +31,7 @@ import { earliestStart, formatDate, todayIn } from "../lib/dates";
 import { emit } from "../events";
 import { gateway } from "../payments/gateway";
 import { audit, withTenant } from "../tenant";
-import { loadBatch, scheduledBatches, seatsTaken } from "./batches";
+import { loadBatch, lockStudentSeatsTx, scheduledBatches, seatsTaken } from "./batches";
 import { issueInvoice, orderGst } from "./finance";
 import { hodsOf, notify, settleNotifications } from "./notifications";
 import { describeSlots, findClashes, weeklyClashes, type Clash } from "./schedule";
@@ -77,8 +77,18 @@ export async function expireStaleHolds(tx: Tx, filter: { batchId?: string; userI
   return expired.length;
 }
 
+/** Today in the time zone of the institute the batch belongs to. */
+async function todayOfBatch(tx: Tx, batchId: string) {
+  const [u] = await tx
+    .select({ tz: universities.timezone })
+    .from(batches)
+    .innerJoin(universities, eq(universities.id, batches.universityId))
+    .where(eq(batches.id, batchId));
+  return todayIn(u?.tz ?? "Asia/Kolkata");
+}
+
 /**
- * Batch ids that count for clash warnings: the ones on the student's timetable (active),
+ * Batch ids that count for the clash rule: the ones on the student's timetable (active),
  * plus a seat held and not yet expired. A batch they only asked for, were accepted into but
  * haven't joined, or asked to switch to isn't on their timetable, so it never clashes.
  */
@@ -97,23 +107,36 @@ async function liveBatchIds(tx: Tx, userId: string, opts: { excludeCourseId?: st
     .map((r) => r.batchId);
 }
 
-async function clashesFor(tx: Tx, userId: string, candidateBatchId: string, opts: { excludeCourseId?: string; excludeEnrolmentId?: string }) {
+/**
+ * Every overlap of the batch with the student's other live batches, from today on. With
+ * `lock` (any path that is about to give the seat) the student's seats are locked first.
+ */
+async function clashesFor(
+  tx: Tx,
+  userId: string,
+  candidateBatchId: string,
+  opts: { excludeCourseId?: string; excludeEnrolmentId?: string; lock?: boolean },
+) {
+  if (opts.lock) await lockStudentSeatsTx(tx, userId);
   const mine = await liveBatchIds(tx, userId, opts);
   const [candidate] = await scheduledBatches(tx, [candidateBatchId]);
-  return findClashes(candidate, await scheduledBatches(tx, mine));
+  return findClashes(candidate, await scheduledBatches(tx, mine), { from: await todayOfBatch(tx, candidateBatchId) });
 }
 
 /**
  * The clashes that stop a student taking a seat: batches on their timetable whose weekly
  * classes overlap this batch's. A class moved or added on one date is never one of them;
  * that overlap only shows on the timetable. The student's other places in the same course
- * don't count.
+ * don't count, and neither does overlap that is already over.
+ *
+ * It locks the student's seats until the transaction ends (`lockStudentSeatsTx`), so call it
+ * in the same transaction that then gives the seat.
  */
 export async function firmClashesTx(tx: Tx, userId: string, batchId: string, courseId: string): Promise<Clash[]> {
-  return weeklyClashes(await clashesFor(tx, userId, batchId, { excludeCourseId: courseId }));
+  return weeklyClashes(await clashesFor(tx, userId, batchId, { excludeCourseId: courseId, lock: true }));
 }
 
-export { weeklyClashes };
+export { lockStudentSeatsTx, weeklyClashes };
 
 /**
  * The refusal every way into a batch gives when its weekly classes overlap a batch the
@@ -217,7 +240,7 @@ export async function batchOptions(actor: Actor, courseId: string) {
     const options: BatchOption[] = [];
     for (const b of sched) {
       const left = Math.max(0, b.seatLimit - (await seatsTaken(tx, b.batchId)));
-      const clashes = findClashes(b, others);
+      const clashes = findClashes(b, others, { from: today });
       options.push({
         batchId: b.batchId,
         name: b.batchName,
@@ -575,6 +598,8 @@ export async function confirmPayment(universityId: string, input: { orderId: str
     const holdValid = enrolment.status === "held" && enrolment.holdExpiresAt! > new Date();
     let canActivate = holdValid;
     let alreadyEnrolled = false;
+    // Once the hold has run out the seat stopped counting, so the student may have joined a batch at the same time since.
+    let clashed: Clash[] = [];
     if (!holdValid) {
       const [otherLive] = await tx
         .select({ id: enrolments.id })
@@ -588,7 +613,8 @@ export async function confirmPayment(universityId: string, input: { orderId: str
           ),
         );
       alreadyEnrolled = !!otherLive;
-      canActivate = !otherLive && (await seatsTaken(tx, batch.id, enrolment.id)) < batch.seatLimit;
+      if (!otherLive && !batch.recorded) clashed = await firmClashesTx(tx, order.userId, batch.id, order.courseId);
+      canActivate = !otherLive && clashed.length === 0 && (await seatsTaken(tx, batch.id, enrolment.id)) < batch.seatLimit;
     }
 
     await tx.update(orders).set({ gatewayPaymentId: input.gatewayPaymentId, paidAt: new Date() }).where(eq(orders.id, order.id));
@@ -600,13 +626,21 @@ export async function confirmPayment(universityId: string, input: { orderId: str
         .select({ userId: roleAssignments.userId })
         .from(roleAssignments)
         .where(and(inArray(roleAssignments.role, ["accounts_fees", "institute_admin"]), isNull(roleAssignments.revokedAt)));
-      // Two causes: a second checkout for a course the student already has a seat in, or a full batch.
+      // Three causes: a second checkout for a course the student already has a seat in, a batch
+      // they joined since that meets at the same time, or a full batch.
+      const clashNote = clashed.length > 0 ? clashSentence(clashed, batch.name) : "";
       await notify(tx, universityId, [order.userId], {
         kind: "payment.refund_due",
-        title: alreadyEnrolled ? `You already have a place in ${course.title}` : `${batch.name} filled up before your payment finished`,
+        title: alreadyEnrolled
+          ? `You already have a place in ${course.title}`
+          : clashNote
+            ? `${batch.name} now clashes with another of your classes`
+            : `${batch.name} filled up before your payment finished`,
         body: alreadyEnrolled
           ? "This payment was for a second seat in the same course, so it will be refunded in full. Your place stays as it is."
-          : "Your payment will be refunded in full. You can pick another batch.",
+          : clashNote
+            ? `Your seat hold ran out before the payment finished. ${clashNote} You can't be in two classes at once, so your payment will be refunded in full.`
+            : "Your payment will be refunded in full. You can pick another batch.",
         data: { orderId: order.id },
       });
       await notify(tx, universityId, finance.map((f) => f.userId), {
@@ -614,7 +648,9 @@ export async function confirmPayment(universityId: string, input: { orderId: str
         title: "Refund needed",
         body: alreadyEnrolled
           ? `${course.title} — ${batch.name}: the student paid twice for this course and already has a seat.`
-          : `${course.title} — ${batch.name}: paid after the seat hold ran out and the batch was full.`,
+          : clashNote
+            ? `${course.title} — ${batch.name}: paid after the seat hold ran out, and the student is now in a batch that meets at the same time.`
+            : `${course.title} — ${batch.name}: paid after the seat hold ran out and the batch was full.`,
         data: { orderId: order.id },
       });
       await audit(tx, sys, "payment.refund_due", "order", order.id, { gatewayPaymentId: input.gatewayPaymentId });
@@ -762,7 +798,7 @@ export async function decideSwitch(actor: Actor, requestId: string, input: { app
     } else if ((await seatsTaken(tx, to.id)) >= to.seatLimit) {
       await close("rejected", `No free seat in ${to.name}.`);
       result = { status: "rejected", reason: "batch_full" };
-    } else if ((clash = weeklyClashes(await clashesFor(tx, e.userId, to.id, { excludeEnrolmentId: e.id }))).length > 0) {
+    } else if ((clash = weeklyClashes(await clashesFor(tx, e.userId, to.id, { excludeEnrolmentId: e.id, lock: true }))).length > 0) {
       // The student's timetable changed since they asked: the move would now put them in two classes at once.
       clashNote = clashSentence(clash, to.name);
       await close("rejected", clashNote);
@@ -867,6 +903,8 @@ export type EnrolmentRequest = {
    */
   clashes: Clash[];
   clashWarning: string | null;
+  /** True when the overlap is weekly: accepting is refused until the student is free at that time. */
+  clashBlocks: boolean;
 };
 
 /**
@@ -895,6 +933,7 @@ export async function listEnrolmentRequests(actor: Actor, filter: { batchId?: st
     for (const { e, b, c, u } of rows) {
       if (!(r.all || r.departmentIds.has(b.departmentId) || r.batchIds.has(b.id))) continue;
       const clashes = await clashesFor(tx, u.id, b.id, { excludeCourseId: c.id });
+      const weekly = weeklyClashes(clashes);
       out.push({
         enrolmentId: e.id,
         student: u,
@@ -902,7 +941,8 @@ export async function listEnrolmentRequests(actor: Actor, filter: { batchId?: st
         batch: { id: b.id, name: b.name, seatLimit: b.seatLimit, seatsLeft: Math.max(0, b.seatLimit - (await seatsTaken(tx, b.id))) },
         requestedAt: e.createdAt,
         clashes,
-        clashWarning: clashes.length > 0 ? clashSentence(clashes, `${b.name}`) : null,
+        clashWarning: clashes.length > 0 ? clashSentence(weekly.length > 0 ? weekly : clashes, `${b.name}`) : null,
+        clashBlocks: weekly.length > 0,
       });
     }
     return out;
@@ -941,7 +981,7 @@ export async function decideEnrolment(actor: Actor, enrolmentId: string, accept:
     }
     // The student may have joined another batch since they asked.
     const clashes = await firmClashesTx(tx, e.userId, batch.id, course.id);
-    if (clashes.length > 0) throw clashRefusal(clashes, batch.name, "A student can't be in two classes at once. Decline the request, or ask them to leave the other batch first.");
+    if (clashes.length > 0) throw clashRefusal(clashes, batch.name, "A student can't be in two classes at once, so this request can't be accepted. Decline it, and ask them to pick a batch at another time.");
     const today = await universityToday(tx, uni(actor));
     await tx.update(enrolments).set({ status: "active", enrolledAt: new Date(), ...decided }).where(eq(enrolments.id, e.id));
     await settleNotifications(tx, { kind: "enrolment.requested", key: "enrolmentId", id: e.id }, `Accepted by ${actor.name}.`);
@@ -1012,11 +1052,6 @@ export async function studentsToAdd(actor: Actor, batchId: string) {
       .filter((r) => (!r.endsAt || r.endsAt > now) && !taken.has(r.id) && !seen.has(r.id) && seen.add(r.id))
       .map(({ id, name, email }) => ({ id, name, email }));
   });
-}
-
-/** Every overlap of this batch with the student's other live batches, one-off classes included (their other places in the same course don't count). */
-export async function studentClashesTx(tx: Tx, userId: string, batchId: string, courseId: string) {
-  return clashesFor(tx, userId, batchId, { excludeCourseId: courseId });
 }
 
 /**
@@ -1092,10 +1127,10 @@ export async function addStudentToBatchTx(
     throw new ConflictError(`${batch.name} is full. Add seats under Seats first.`, "batch_full");
   }
 
-  const overlaps = await clashesFor(tx, student.id, batch.id, { excludeCourseId: course.id });
+  const overlaps = await clashesFor(tx, student.id, batch.id, { excludeCourseId: course.id, lock: true });
   const firm = weeklyClashes(overlaps);
   if (firm.length > 0) {
-    throw clashRefusal(firm, `${student.name}'s place in ${batch.name}`, "A student can't be in two classes at once. Pick another batch, or take them out of the other one first.");
+    throw clashRefusal(firm, `${student.name}'s place in ${batch.name}`, "A student can't be in two classes at once. Pick a batch at another time.");
   }
   const clashes = overlaps;
 

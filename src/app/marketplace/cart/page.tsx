@@ -80,7 +80,7 @@ export default async function Cart() {
                         {l.live.seatsLeft === 0 ? "Batch full: take it out to check out" : seatsLine(l.live.seatsLeft)}
                       </span>
                     )}
-                    {l.live && <ClashNote clashes={clashes.get(l.batchId)} className="mt-3 text-[13.5px]" after="It is one class, so you can still check out." blocked="You can't be in two classes at once. Take this seat out to check out." />}
+                    {l.live && <ClashNote clashes={clashes.get(l.batchId)} className="mt-3 text-[13.5px]" still="check out" blocked="You can't be in two classes at once. Take this seat out to check out." />}
                     <div className="mt-auto flex flex-wrap items-end justify-between gap-3 pt-3">
                       <Price pricePaise={l.pricePaise} compareAtPaise={l.compareAtPaise} gst={l.totalPaise > l.pricePaise} />
                       <ActionForm action={removeFromCartAction} resetOnSuccess={false}>

@@ -26,7 +26,7 @@ import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from ".
 import { clashSentence } from "../lib/clashes";
 import { formatDate, todayIn } from "../lib/dates";
 import { audit, withTenant } from "../tenant";
-import { loadBatch, seatsTaken, studentsIn } from "./batches";
+import { loadBatch, lockStudentSeatsTx, seatsTaken, studentsIn } from "./batches";
 import { addStudentToBatchTx, expireStaleHolds, firmClashesTx } from "./enrolment";
 import type { Clash } from "./schedule";
 import { notify } from "./notifications";
@@ -104,6 +104,8 @@ export async function placeStudentsTx(tx: Tx, actor: Actor, batchId: string, use
   const nameOf = new Map(people.map((p) => [p.id, p.name]));
 
   await expireStaleHolds(tx, { batchId: batch.id });
+  // Everyone's seats stand still from here, locked in one order (see lockStudentSeatsTx).
+  await lockStudentSeatsTx(tx, ids);
   const live = await tx
     .select()
     .from(enrolments)

@@ -210,10 +210,10 @@ export default async function BatchPage({ params, searchParams }: { params: Prom
           {doubleBooked.length > 0 && (
             <Notice tone="gold">
               <p className="font-medium">
-                {doubleBooked.length === 1 ? "1 student is" : `${new Set(doubleBooked.map((d) => d.userId)).size} students are`} in two classes at once
+                {new Set(doubleBooked.map((d) => d.userId)).size === 1 ? "1 student is" : `${new Set(doubleBooked.map((d) => d.userId)).size} students are`} in two classes at once
               </p>
               <p className="mt-1">
-                They were in both batches before this stopped being allowed. Nobody has been removed. Move each to a batch at another time, in this course or the other one.
+                They were in both batches before this stopped being allowed. Nobody has been removed. Ask each to switch to a batch at another time, in this course or the other one.
               </p>
               <ul className="mt-2 space-y-1">
                 {doubleBooked.map((d) => (

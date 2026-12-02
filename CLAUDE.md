@@ -21,7 +21,7 @@ npm run cloud:setup -- <agent> <port>   # in a cloud session: starts Postgres, i
 npm install
 npm run agent:setup -- <agent> <port>   # once per worktree: creates your own dev + test databases and .env.local
 npm run gen                             # rebuilds src/generated/registry.ts from src/modules/*/index.ts
-npm run db:push                         # applies the current schema + row-level security to your dev database
+npm run db:push                         # applies the current schema + row-level security + src/db/backfill.sql to your dev database
 npm run db:reset                        # wipes your dev database and pushes again (when push asks about a rename); then db:seed
 npm run db:seed                         # core demo university, then every module's seed
 npm run dev                             # uses the PORT from .env.local
@@ -57,6 +57,16 @@ graphify path "buyAction()" "issueInvoice()"
 8. **Dependencies:** you may `npm install` packages. List every one in your handoff file. New environment variables go in `src/modules/<module>/ENV.md`, not in `.env.example`.
 9. **Tables and enums are prefixed** with your module's prefix (given in your brief), so names never collide.
 10. **Tests are part of the work.** Every rule you implement gets a test in `tests/<module>/`. Every new table gets a tenant isolation test using `expectTenantIsolated()` from `tests/helpers/isolation.ts`. All core tests must still pass.
+
+## Rules added in the v2 first release (step 1, the base)
+
+The details and signatures are in `docs/plan/contracts.md` (section 8, "Added in v2 first release", and section 11).
+
+11. **A student always has a student record.** Make someone a student only through `ensureStudentRoleTx`, `admitStudentTx` or `assignRoleTxFlagged` (or call `ensureStudentRecordTx` yourself), so they get a row in `students` and a student ID. The record's name and contact are the institute's copy: never write `users` from student code. Fill-ins for existing rows go in `src/db/backfill.sql`, which must be safe to run any number of times.
+12. **An order may have no batch.** `orders.batch_id` is empty for a paid website order that is waiting for a seat. Join orders to batches with a left join and show "No batch yet".
+13. **No student in two classes at once.** A seat in a batch whose weekly classes overlap one the student already has is refused (`ConflictError`, code `"clash"`), for students and staff alike. Never add an override, an "anyway" button or a flag for it. Any new way into a batch calls `firmClashesTx` first, in the same transaction that gives the seat (it locks the student's seats so two requests at once can't both get in). Only a class moved or added on a single date may overlap; say so in a note.
+14. **Keyed API routes** live under `/api/v1` and are registered by a module's `apiRoutes` (core's own are in `src/server/api/routes.ts`). A handler gets an actor for the key's institute, validates with `parse` from `@/server/api`, throws `ApiError` for refusals, calls services, and does its work in one `withTenant` call, so a test key (`actor.dryRun`) rolls all of it back. Keys never appear in logs, audit rows or error messages.
+15. **Limited sessions.** A session opened by a mobile code or a website sign-in link counts only inside its institute and sets `actor.limitedSession`. Any service that touches account-wide data (`users` columns, sessions, rows with no institute) must refuse it. `createSignInLink` is only for the website connection, never for a signed-in person.
 
 ## Design and copy
 

@@ -273,7 +273,10 @@ export async function decideSwitchAction(_: ActionState, data: FormData): Promis
     revalidatePath(`/${uni}/admin`, "layout");
     const who = req?.student ?? "The student";
     if (r.status === "approved") return req ? `${who} moved to ${req.toBatchName}. Their timetable is updated.` : "Approved. The student's timetable is updated.";
-    return r.reason === "batch_full" ? `Couldn't approve: ${req?.toBatchName ?? "that batch"} has no free seat. ${who} was told.` : `Declined. ${who} has been told.`;
+    if (r.reason === "batch_full") return `Couldn't approve: ${req?.toBatchName ?? "that batch"} has no free seat. ${who} was told.`;
+    // The student joined another batch at that time after asking: nobody can be in two classes at once.
+    if (r.reason === "clash") return `Couldn't approve: ${req?.toBatchName ?? "that batch"} now clashes with another batch they are in, and a student can't be in two classes at once. ${who} was told.`;
+    return `Declined. ${who} has been told.`;
   });
 }
 

@@ -117,6 +117,6 @@ export async function addStudentAction(_: ActionState, data: FormData): Promise<
   return attempt(async () => {
     const r = await addStudentToBatch(actor, { batchId, email });
     revalidatePath(`/${uni}/admin/products/batches/${batchId}`);
-    return `${r.student.name} is in the batch and has been told. It's on their timetable now.${r.clashes.length > 0 ? " One class overlaps another of theirs; their timetable marks it." : ""}`;
+    return `${r.student.name} is in the batch and has been told. It's on their timetable now.${r.clashes.length === 1 ? " One class overlaps another of theirs; their timetable marks it." : r.clashes.length > 1 ? " Some single classes overlap others of theirs; their timetable marks them." : ""}`;
   });
 }
