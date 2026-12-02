@@ -24,6 +24,15 @@ function batchFilters(params: ReportParams): SQL[] {
   return out;
 }
 
+/** The same filters for orders, by the order's own course: an order may have no batch yet. */
+function orderFilters(params: ReportParams): SQL[] {
+  const out: SQL[] = [];
+  if (params.departmentId) out.push(eq(courses.departmentId, params.departmentId));
+  if (params.courseId) out.push(eq(orders.courseId, params.courseId));
+  if (params.batchId) out.push(eq(orders.batchId, params.batchId));
+  return out;
+}
+
 /* ───────────────────────────── Enrolments ───────────────────────────── */
 
 const ENROLMENT_STATUS: Record<string, string> = {
@@ -131,7 +140,9 @@ export async function runTransactions(actor: Actor, params: ReportParams): Promi
   return withTenant(actor, async (tx) => {
     const { timezone } = await universityLite(tx);
     const at = sql`coalesce(${invoices.issuedAt}, ${orders.paidAt}, ${orders.createdAt})`;
-    const where: (SQL | undefined)[] = [batchInReach(r, batches.id, batches.departmentId), ...batchFilters(params)];
+    // Department and course come from the order's own course: an order paid on the institute's
+    // website can still be waiting for its seat, with no batch.
+    const where: (SQL | undefined)[] = [batchInReach(r, batches.id, courses.departmentId), ...orderFilters(params)];
     if (params.from) where.push(sql`${at} >= ${dayStart(params.from, timezone)}`);
     if (params.to) where.push(sql`${at} < ${dayAfter(params.to, timezone)}`);
 
@@ -154,9 +165,9 @@ export async function runTransactions(actor: Actor, params: ReportParams): Promi
         paymentReference: orders.gatewayPaymentId,
       })
       .from(orders)
-      .innerJoin(batches, eq(batches.id, orders.batchId))
-      .innerJoin(courses, eq(courses.id, batches.courseId))
-      .innerJoin(departments, eq(departments.id, batches.departmentId))
+      .innerJoin(courses, eq(courses.id, orders.courseId))
+      .innerJoin(departments, eq(departments.id, courses.departmentId))
+      .leftJoin(batches, eq(batches.id, orders.batchId))
       .innerJoin(users, eq(users.id, orders.userId))
       .leftJoin(invoices, eq(invoices.orderId, orders.id))
       .where(and(...where))

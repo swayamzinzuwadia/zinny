@@ -49,3 +49,14 @@ begin
     );
   end loop;
 end $$;
+
+-- Where each order came from (v2 first release, step 1). The column is new, so every order
+-- made before it reads "portal". Marketplace purchases are told apart by what they bought
+-- (a course's recordings, sold only there) or by the log entry their seat hold left.
+update orders o
+   set channel = 'marketplace'
+ where o.channel = 'portal'
+   and (exists (select 1 from batches b where b.id = o.batch_id and b.recorded)
+     or exists (select 1 from audit_log a
+                 where a.university_id = o.university_id and a.action = 'enrolment.hold'
+                   and a.entity_id = o.enrolment_id::text and a.data->>'marketplace' = 'true'));

@@ -55,6 +55,9 @@ export { gateway } from "../payments/gateway";
 // Money (payments uses these; nobody else writes orders)
 export { orderForCheckout, markOrderRefunded, orderUniversity } from "../services/core-api";
 export { confirmPayment, failPayment } from "../services/enrolment";
+// Orders paid outside Zinny, on the institute's own website (v2 step 1)
+export { recordExternalOrder, placeExternalOrder } from "../services/external-orders";
+export type { ExternalOrderInput, ExternalOrderResult, WaitingReason } from "../services/external-orders";
 // Wave 1 integration (payments request): seeds and modules start a checkout the way a student does.
 export { holdSeat } from "../services/enrolment";
 // Marketplace: a recorded course sold across institutes, and the hidden batch its buyers sit in.

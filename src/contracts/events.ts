@@ -17,7 +17,11 @@ export type EventMap = {
   "enrolment.switched": { enrolmentId: string; userId: string; courseId: string; fromBatchId: string; toBatchId: string };
   "enrolment.ended": { enrolmentId: string; userId: string; courseId: string; reason: "graduated" | "cancelled" };
   "enrolment.completed": { enrolmentId: string; userId: string; courseId: string; batchId: string };
-  "payment.confirmed": { orderId: string; userId: string; courseId: string; batchId: string; totalPaise: number; invoiceNumber: string };
+  /**
+   * `batchId` is null for an order paid on the institute's website that has no seat yet, and
+   * `invoiceNumber` is null when Zinny issued no invoice (the website invoiced it).
+   */
+  "payment.confirmed": { orderId: string; userId: string; courseId: string; batchId: string | null; totalPaise: number; invoiceNumber: string | null };
   "payment.refunded": { orderId: string; userId: string; amountPaise: number };
   "lesson.completed": { userId: string; courseId: string; lessonId: string };
   "course.progress": { userId: string; courseId: string; enrolmentId: string; percent: number };

@@ -42,7 +42,7 @@ export function OrderPanel({ uni, d, closeHref }: { uni: string; d: Detail; clos
         <div className="flex flex-wrap items-center gap-2">
           <SalesStatusBadge status={o.display} />
           <span className="text-[13px] text-muted">
-            {o.course} · {o.batch}
+            {o.course} · {o.batch ?? "No batch yet"}
           </span>
         </div>
         <dl className="mt-3 text-[14px]">

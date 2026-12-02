@@ -77,7 +77,7 @@ export const handlers: EventHandler[] = [
 | `enrolment.switched` | core | `{ enrolmentId, userId, courseId, fromBatchId, toBatchId }` |
 | `enrolment.ended` | core (graduation; a seat that was only held never emits) | `{ enrolmentId, userId, courseId, reason: "graduated" \| "cancelled" }` |
 | `enrolment.completed` | core (`markEnrolmentCompleted`) | `{ enrolmentId, userId, courseId, batchId }` |
-| `payment.confirmed` | core | `{ orderId, userId, courseId, batchId, totalPaise, invoiceNumber }` |
+| `payment.confirmed` | core (`confirmPayment`, `recordExternalOrder`) | `{ orderId, userId, courseId, batchId, totalPaise, invoiceNumber }` (`batchId` and `invoiceNumber` may be null for an order paid on the institute's website) |
 | `payment.refunded` | payments | `{ orderId, userId, amountPaise }` |
 | `lesson.completed` | content-progress | `{ userId, courseId, lessonId }` |
 | `course.progress` | content-progress | `{ userId, courseId, enrolmentId, percent }` |
@@ -248,7 +248,20 @@ studentOfUserTx(tx, universityId, userId) → StudentRecord | null   // no permi
 listStudents(actor, { status?, source?, search?, limit?, offset? }) → StudentRecord[]   // limited by reach(actor, "user.view")
 setStudentNoPrefix(actor, prefix)                       // needs settings.manage; 1 to 6 letters or digits; only new IDs change
 studentNoPrefix(tx, universityId), formatStudentNo(prefix, year, seq)
+
+// Orders paid outside Zinny. `orders` gained `channel` (portal, desk, marketplace, website), `external_ref`
+// (the website's own order ID, unique per institute), `waiting_reason` and `waiting_note`; `batch_id` is now
+// empty for a paid website order that has no seat yet. Join orders to batches with a left join.
+recordExternalOrder(actor, { studentId, courseId, batchId?, basePaise, gstPaise, totalPaise, externalRef, paidAt, paymentRef?, issueInvoice? })
+  → { orderId, created, enrolmentId, batchId, waiting: { reason, note } | null, invoiceNumber }
+                                                        // needs finance.manage. Records the order as paid. With a batch the student is enrolled
+                                                        // (enrolment.confirmed); a full batch, a clash, a closed batch or a seat they already hold is
+                                                        // not an error: the order is kept without a batch, with the reason. payment.confirmed always
+                                                        // goes out. The same externalRef again changes nothing and returns the first order.
+placeExternalOrder(actor, { orderId, batchId }) → the same shape   // needs user.admit on the batch; here a full or clashing batch is refused
 ```
+
+`payment.confirmed` now carries `batchId: string | null` and `invoiceNumber: string | null` (a website order may have neither).
 
 Types: `Actor`, `Target`, `Action`, and `StudentRecord`, `UniversityLite`, `PersonLite`, `CourseLite`, `BatchLite`, `StudentEnrolment`, `EnrolmentLite`, `CheckoutOrder` are exported from `@/server/core` too.
 

@@ -94,6 +94,8 @@ export const orderStatus = pgEnum("order_status", [
   "refunded",
 ]);
 export const overrideKind = pgEnum("override_kind", ["cancelled", "rescheduled", "extra"]);
+/** Where an order was taken: the learner portal, the institute's desk, the marketplace, or the institute's own website. */
+export const orderChannel = pgEnum("order_channel", ["portal", "desk", "marketplace", "website"]);
 /** How a person became a student of an institute. */
 export const studentSource = pgEnum("student_source", ["website", "staff", "import", "joining_code", "marketplace"]);
 export const studentStatus = pgEnum("student_status", ["active", "left", "alumni"]);
@@ -468,7 +470,8 @@ export const orders = pgTable("orders", {
   universityId: universityId(),
   userId: uuid("user_id").notNull().references(() => users.id),
   courseId: uuid("course_id").notNull().references(() => courses.id),
-  batchId: uuid("batch_id").notNull().references(() => batches.id),
+  /** Empty only for an order paid on the institute's website that has no seat yet (see waitingReason). */
+  batchId: uuid("batch_id").references(() => batches.id),
   enrolmentId: uuid("enrolment_id").references(() => enrolments.id),
   basePaise: integer("base_paise").notNull(),
   gstPaise: integer("gst_paise").notNull(),
@@ -478,9 +481,19 @@ export const orders = pgTable("orders", {
   gatewayOrderId: text("gateway_order_id"),
   gatewayPaymentId: text("gateway_payment_id"),
   paidAt: timestamp("paid_at", { withTimezone: true }),
+  channel: orderChannel("channel").notNull().default("portal"),
+  /** The institute's website's own order ID, for an order paid there. */
+  externalRef: text("external_ref"),
+  /** Why a paid website order has no seat yet: no_batch, batch_full, clash, already_enrolled or batch_closed. */
+  waitingReason: text("waiting_reason"),
+  /** The same in a sentence, naming the batch: "Morning clashes with Physics – Evening on Mon, 9 am–11 am." */
+  waitingNote: text("waiting_note"),
   createdAt: createdAt(),
 }, (t) => [
   check("order_total", sql`${t.totalPaise} = ${t.basePaise} + ${t.gstPaise}`),
+  // A seat is always in a batch; only an order still waiting for its seat has none.
+  check("order_seat_has_batch", sql`${t.enrolmentId} is null or ${t.batchId} is not null`),
+  uniqueIndex("orders_external_ref_uq").on(t.universityId, t.externalRef).where(sql`${t.externalRef} is not null`),
   index("orders_user_idx").on(t.userId),
   index("orders_uni_created_idx").on(t.universityId, t.createdAt),
   index("orders_enrolment_idx").on(t.enrolmentId),

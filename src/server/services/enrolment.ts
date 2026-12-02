@@ -101,6 +101,21 @@ async function clashesFor(tx: Tx, userId: string, candidateBatchId: string, opts
   return findClashes(candidate, await scheduledBatches(tx, mine));
 }
 
+/**
+ * The clashes that stop a student taking a seat: batches on their timetable whose weekly
+ * classes overlap this batch's. A class moved or added on one date is never one of them;
+ * that overlap only shows on the timetable. The student's other places in the same course
+ * don't count.
+ */
+export async function firmClashesTx(tx: Tx, userId: string, batchId: string, courseId: string): Promise<Clash[]> {
+  return weeklyClashes(await clashesFor(tx, userId, batchId, { excludeCourseId: courseId }));
+}
+
+/** Only the clashes between weekly timings, which the seat rules refuse. */
+export function weeklyClashes(clashes: Clash[]): Clash[] {
+  return clashes.filter((c) => !c.date);
+}
+
 /* ─────────────────────────── Learner: browse ─────────────────────────── */
 
 export async function browseCatalog(actor: Actor) {
@@ -414,6 +429,7 @@ export async function holdRecordedSeat(actor: Actor, input: { batchId: string; p
         gstPaise: gst,
         totalPaise: input.pricePaise + gst,
         gateway: gateway().name,
+        channel: "marketplace",
       })
       .returning();
     await audit(tx, actor, "enrolment.hold", "enrolment", e.id, { batchId: batch.id, orderId: order.id, marketplace: true });
@@ -507,6 +523,7 @@ export async function holdMarketplaceSeat(actor: Actor, input: { batchId: string
         gstPaise: gst,
         totalPaise: input.pricePaise + gst,
         gateway: gateway().name,
+        channel: "marketplace",
       })
       .returning();
     await audit(tx, actor, "enrolment.hold", "enrolment", e.id, { batchId: batch.id, orderId: order.id, marketplace: true, live: true });
@@ -530,7 +547,9 @@ export async function confirmPayment(universityId: string, input: { orderId: str
   const sys = systemActorFor(universityId);
   return withTenant(sys, async (tx) => {
     const [order] = await tx.select().from(orders).where(eq(orders.id, input.orderId)).for("update");
-    if (!order || !order.enrolmentId) throw new NotFoundError("Order");
+    // Gateway payments are for a held seat. An order paid on the institute's website arrives
+    // already paid, through recordExternalOrder, and never comes here without its seat.
+    if (!order || !order.enrolmentId || !order.batchId) throw new NotFoundError("Order");
     if (order.status === "paid") return { status: "already_paid", enrolmentId: order.enrolmentId };
     if (order.status === "refund_due" || order.status === "refunded")
       return { status: "refund_due", enrolmentId: order.enrolmentId };

@@ -145,7 +145,8 @@ function base(tx: Parameters<Parameters<typeof withTenant>[1]>[0]) {
     .from(orders)
     .innerJoin(users, eq(users.id, orders.userId))
     .innerJoin(courses, eq(courses.id, orders.courseId))
-    .innerJoin(batches, eq(batches.id, orders.batchId))
+    // Left join: an order paid on the institute's website can still be waiting for its seat, with no batch.
+    .leftJoin(batches, eq(batches.id, orders.batchId))
     .leftJoin(invoices, eq(invoices.orderId, orders.id))
     .leftJoin(sql`${refundAgg()} r`, sql`r.order_id = ${orders.id}`);
 }
@@ -300,7 +301,7 @@ export async function salesCsv(actor: Actor, f: SalesFilters): Promise<{ csv: st
           r.studentName,
           r.studentEmail,
           r.course,
-          r.batch,
+          r.batch ?? "",
           STATUS_LABEL[displayStatus(r.status, r.refundedPaise)],
           decimal(r.basePaise),
           decimal(r.gstPaise),

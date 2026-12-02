@@ -25,6 +25,7 @@ import { createBatch, facultyExpiryAlerts } from "../server/services/batches";
 import { createCourse, updateCourse } from "../server/services/courses";
 import { createDepartment, listDepartments } from "../server/services/departments";
 import { holdSeat, requestSwitch } from "../server/services/enrolment";
+import { recordExternalOrder } from "../server/services/external-orders";
 import { createUniversity } from "../server/services/support";
 import { importPeople, linkParent, listPeople } from "../server/services/users";
 
@@ -320,6 +321,18 @@ export async function seedDemo(): Promise<SeedContext> {
       reason: "Started an internship in the mornings",
       acknowledgeClash: true,
     });
+  }
+
+  // Orders paid on the institute's own website (v2 step 1). Both students have paid and have no
+  // seat yet: Kabir's order came with no batch chosen, and the batch chosen for Aditi meets at
+  // the same time as her Data Analytics class, so staff have to pick another.
+  {
+    const sys = systemActorFor(uni.id);
+    const recordOf = async (email: string) =>
+      (await db.select().from(studentRecords).where(and(eq(studentRecords.universityId, uni.id), eq(studentRecords.userId, (await byEmail(email)).id))))[0];
+    const paidAt = new Date(Date.now() - 2 * 3_600_000);
+    await recordExternalOrder(sys, { studentId: (await recordOf("kabir@demo.edu")).id, courseId: dm.id, basePaise: 8_000_00, gstPaise: 1_440_00, totalPaise: 9_440_00, externalRef: "WC-20418", paymentRef: "pay_site_20418", paidAt });
+    await recordExternalOrder(sys, { studentId: (await recordOf("aditi@demo.edu")).id, courseId: ml.id, batchId: mlMorning.id, basePaise: 15_000_00, gstPaise: 2_700_00, totalPaise: 17_700_00, externalRef: "WC-20431", paymentRef: "pay_site_20431", paidAt });
   }
 
   const riya = (await listPeople(admin, "students")).find((p) => p.name === "Riya Sharma")!;

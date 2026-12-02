@@ -619,7 +619,8 @@ export async function myLibrary(userId: string): Promise<LibraryItem[]> {
       lessons: sql<number>`(select count(*)::int from content_lessons l where l.course_id = ${mktListings.courseId} and l.ready and l.kind <> 'live')`,
       kind: mktListings.kind,
       title: mktListings.title,
-      batchId: orders.batchId,
+      // Never null here: the order is joined to its seat below, and a seat is always in a batch.
+      batchId: sql<string>`${orders.batchId}`,
       institute: universities.name,
       instituteSlug: universities.slug,
       enrolmentId: enrolments.id,
