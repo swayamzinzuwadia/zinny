@@ -270,6 +270,25 @@ listApiKeys(actor) → ApiKeyInfo[]                       // id, name, mode, pre
 revokeApiKey(actor, keyId) → { revoked }                // for good; every create and revoke is audited
 ```
 
+```ts
+// A sign-in limited to one institute (core table `sign_in_links`; src/server/auth/sign-in-links.ts).
+createSignInLink(actor, studentId) → { token, path: "/enter/<token>", url, expiresAt }
+                                                        // only the website connection may call it: an API key's actor or the institute's system
+                                                        // actor, never a signed-in person. Single use, one minute, stored only as a hash.
+                                                        // A route that returns it must set `neverStoreAnswer: true`.
+// GET /enter/<token> opens the link: it signs the browser in with a "website" session bound to that institute
+// (`scopeUniversityId`, as phone-code sessions are) and redirects to /<slug>/learn.
+```
+
+**Limited sessions.** A session opened by a mobile code or by a website link counts only inside its institute: `currentUserId()` is null for it, `spaceContext` refuses any other institute, and `loadActor` gives it that institute's roles only (never a Zinny team role) and sets `actor.limitedSession` to `"phone"` or `"website"`.
+
+- A **website** session is the weaker: the person proved nothing themselves. It carries learner roles only (student, alumni, individual learner), so nobody holding the website's key can walk in as a person who is also staff. It ends 12 hours after it started.
+- Neither kind may change how the person signs in or see their other devices: identity's profile refuses the password, the mobile number, signing out other devices and signing out everywhere. A website session can't change the name either. Neither can make or revoke API keys.
+- Neither kind reads or changes Zinny's own (institute-less) privacy records. A website session also can't declare the person's age or ask for their account to be erased.
+- Opening a link never replaces another person's session: a browser signed in as someone else is told to sign out first.
+
+Any new service that touches account-wide data (`users` columns, `sessions`, rows with no institute, another institute's rows) must check `actor.limitedSession` too. A limited session can still read the person's own name, email and mobile number inside the institute, which the institute's staff can read anyway.
+
 `payment.confirmed` now carries `batchId: string | null` and `invoiceNumber: string | null` (a website order may have neither).
 
 Types: `Actor`, `Target`, `Action`, and `StudentRecord`, `UniversityLite`, `PersonLite`, `CourseLite`, `BatchLite`, `StudentEnrolment`, `EnrolmentLite`, `CheckoutOrder` are exported from `@/server/core` too.
@@ -315,7 +334,7 @@ All actions for every module are registered up front in `src/server/authz/roles.
 | certificates | `cert_` | identity | `idn_` |
 | payments | `pay_` | zinny-team-panel | `plat_` |
 
-Core tables carry no prefix. Added in v2 step 1: `students`, `student_no_counters`, `api_keys`, `api_idempotency`, and the enums `student_source`, `student_status`, `order_channel`, `api_key_mode`.
+Core tables carry no prefix. Added in v2 step 1: `students`, `student_no_counters`, `api_keys`, `api_idempotency`, `sign_in_links`, and the enums `student_source`, `student_status`, `order_channel`, `api_key_mode`.
 
 ## 11. The keyed API — `/api/v1` (v2 first release, step 1)
 

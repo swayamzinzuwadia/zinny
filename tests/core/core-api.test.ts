@@ -36,6 +36,8 @@ const CONTRACT_EXPORTS = [
   "recordExternalOrder", "placeExternalOrder",
   // v2 first release, step 1: API keys for the website connection.
   "createApiKey", "listApiKeys", "revokeApiKey",
+  // v2 first release, step 1: a one-time sign-in link from the institute's website.
+  "createSignInLink",
 ];
 
 describe("contracts section 8: the core API facade", () => {

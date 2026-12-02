@@ -5,6 +5,7 @@
 import type { Job } from "@/contracts/module";
 import { facultyExpiryAlerts } from "./services/batches";
 import { pruneIdempotency } from "./api/idempotency";
+import { pruneSignInLinks } from "./auth/sign-in-links";
 import { expireStaleHolds } from "./services/enrolment";
 import { withTenant } from "./tenant";
 
@@ -20,6 +21,8 @@ export const CORE_JOBS: Job[] = [
       await facultyExpiryAlerts(actor, 14);
       // Answers kept for retried API calls are only good for a day.
       await pruneIdempotency(actor);
+      // One-time sign-in links die after a minute; a day on, their rows go too.
+      await pruneSignInLinks(actor);
     },
   },
 ];

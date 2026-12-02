@@ -58,6 +58,9 @@ export { confirmPayment, failPayment } from "../services/enrolment";
 // API keys for the website connection (v2 step 1). The kit for routes is `@/server/api`.
 export { createApiKey, listApiKeys, revokeApiKey } from "../services/api-keys";
 export type { ApiKeyInfo, ApiKeyMode } from "../services/api-keys";
+// A one-time sign-in link for a student, opened as a session limited to this institute (v2 step 1)
+export { createSignInLink } from "../auth/sign-in-links";
+export type { SignInLink } from "../auth/sign-in-links";
 // Orders paid outside Zinny, on the institute's own website (v2 step 1)
 export { recordExternalOrder, placeExternalOrder } from "../services/external-orders";
 export type { ExternalOrderInput, ExternalOrderResult, WaitingReason } from "../services/external-orders";

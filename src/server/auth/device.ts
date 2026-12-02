@@ -31,4 +31,5 @@ export const METHOD_LABEL: Record<string, string> = {
   invite: "Invitation link",
   reset: "Password reset",
   demo: "Demo account",
+  website: "Institute's website",
 };

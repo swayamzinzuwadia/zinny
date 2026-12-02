@@ -557,6 +557,23 @@ export const notifications = pgTable("notifications", {
   createdAt: createdAt(),
 }, (t) => [index("notifications_user_idx").on(t.userId, t.createdAt)]);
 
+/**
+ * One-time sign-in links the institute's website asks for, to send a student it already
+ * knows straight into Zinny. Single use, about a minute, stored only as a hash. Opening one
+ * starts a session limited to this institute (src/server/auth/sign-in-links.ts).
+ */
+export const signInLinks = pgTable("sign_in_links", {
+  id: id(),
+  universityId: universityId(),
+  studentId: uuid("student_id").notNull().references(() => students.id, { onDelete: "cascade" }),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  /** SHA-256 of the link's token. Never the token. */
+  tokenHash: text("token_hash").notNull().unique(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  usedAt: timestamp("used_at", { withTimezone: true }),
+  createdAt: createdAt(),
+}, (t) => [index("sign_in_links_student_idx").on(t.studentId), index("sign_in_links_uni_created_idx").on(t.universityId, t.createdAt)]);
+
 /* ─────────────────────── Keyed API (the website connection) ─────────────────────── */
 
 /**

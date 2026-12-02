@@ -73,6 +73,8 @@ function assertMayChangeKeys(actor: Actor) {
   if (actor.apiKey) throw new ForbiddenError("An API key can't make or revoke keys. An Institute Admin does that under Settings, Website connection.");
   if (actor.supportSessionId) throw new ForbiddenError("In support mode you can't make or revoke the institute's API keys. Ask its Institute Admin to.");
   if (actor.impersonatedBy) throw new ForbiddenError(`You're signed in as ${actor.name} from the Zinny panel. Only they can make or revoke API keys.`);
+  // A session the institute vouched for (a mobile code, a website link) is not proof enough to hand out its keys.
+  if (actor.limitedSession) throw new ForbiddenError("Sign in to Zinny with your email and password to make or revoke API keys.");
 }
 
 /** The shape every key has. Anything else is refused without a database lookup. */

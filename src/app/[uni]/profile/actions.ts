@@ -138,7 +138,8 @@ export async function signOutSessionAction(_: ActionState, data: FormData): Prom
 
 export async function signOutEverywhereAction(data: FormData) {
   const { actor } = await ctx(data);
-  await signOutEverywhere(actor, actor.userId);
+  // A session limited to this institute can't end the person's other sign-ins; it ends itself.
+  if (!actor.limitedSession) await signOutEverywhere(actor, actor.userId);
   await signOut();
   redirect("/login");
 }

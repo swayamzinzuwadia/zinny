@@ -17,6 +17,11 @@ import "server-only";
  *    session counts as signed out (currentUserId, spaceContext) and grants no roles
  *    (loadActor). A phone session that doesn't know its institute opens nothing.
  *
+ *  - A session opened by a one-time link from the institute's own website ("website",
+ *    ./sign-in-links.ts) is bound the same way: the institute vouched for the student, so
+ *    the session proves nothing outside it. Both kinds are "limited sessions": inside the
+ *    institute they can't change how the person signs in (identity's profile.ts).
+ *
  *  - A Zinny Super Admin can sign in as someone from the team panel (./impersonation.ts).
  *    That session carries `impersonator_user_id`, lasts two hours at most, never slides,
  *    and stops working the moment the Super Admin stops being one.
@@ -59,7 +64,21 @@ export function cookieOptions(expires?: Date): CookieOptions {
   return { httpOnly: true, sameSite: "lax", secure: secureCookies(), path: "/", ...(expires ? { expires } : {}) };
 }
 
-export type SessionMethod = "password" | "phone" | "invite" | "reset" | "demo";
+/** "website": opened by a one-time link the institute's website asked for (./sign-in-links.ts). Always bound to that institute. */
+export type SessionMethod = "password" | "phone" | "invite" | "reset" | "demo" | "website";
+
+/**
+ * A session opened by a website's link ends this long after it started, used or not. The
+ * student gets a new one by pressing the button on the institute's website again, and a
+ * shared computer in a lab doesn't stay signed in for weeks.
+ */
+export const WEBSITE_SESSION_MS = 12 * 3_600_000;
+
+/** How long a session of this method may live from sign-in, whatever its use. */
+const absoluteMsOf = (method: string | null | undefined) => (method === "website" ? WEBSITE_SESSION_MS : AUTH.session.absoluteMs);
+
+/** Sign-ins an institute vouched for, not the person alone: they count only inside that institute. */
+const BOUND_METHODS: readonly string[] = ["phone", "website"];
 export type ClientInfo = { ip: string | null; userAgent: string | null };
 
 /** How many proxies in front of the app append to x-forwarded-for (TRUSTED_PROXY_HOPS, default 1). */
@@ -112,8 +131,8 @@ export async function createSession(
 ): Promise<NewSession> {
   const scopeUniversityId = opts.scopeUniversityId ?? null;
   const token = randomToken();
-  const expiresAt = new Date(now.getTime() + AUTH.session.idleMs);
-  const cookieExpires = new Date(now.getTime() + AUTH.session.absoluteMs);
+  const expiresAt = new Date(now.getTime() + Math.min(AUTH.session.idleMs, absoluteMsOf(method)));
+  const cookieExpires = new Date(now.getTime() + absoluteMsOf(method));
   const sessionId = await systemDb().transaction(async (tx) => {
     const [s] = await tx.insert(sessions).values({ tokenHash: sha256(token), userId, expiresAt, createdAt: now }).returning({ id: sessions.id });
     await tx.insert(idnSessions).values({
@@ -138,8 +157,10 @@ export type ResolvedSession = {
   userId: string;
   /** The Super Admin really behind this session, when it is a "sign in as" session. */
   impersonatorUserId: string | null;
-  /** Present for a phone-code session: the only institute it counts in. */
+  /** Present for a phone-code or website-link session: the only institute it counts in. */
   scopeUniversityId?: string;
+  /** With `scopeUniversityId`: what the session was opened by. */
+  limitedBy?: "phone" | "website";
 };
 
 /**
@@ -166,7 +187,8 @@ export async function resolveSession(token: string, now = new Date()): Promise<R
 
   // A phone-code session that doesn't know its institute (one made before sessions were
   // bound) is bound to none: it opens nothing until the person signs in again.
-  const scopeUniversityId = s.scopeUniversityId ?? (s.method === "phone" ? NO_INSTITUTE : null);
+  // The same goes for a session opened by a website's sign-in link.
+  const scopeUniversityId = s.scopeUniversityId ?? (s.method && BOUND_METHODS.includes(s.method) ? NO_INSTITUTE : null);
 
   if (s.impersonatorUserId || s.method === IMPERSONATION_METHOD) {
     // A "sign in as" session: two hours from when it started, never extended, and only
@@ -181,7 +203,7 @@ export async function resolveSession(token: string, now = new Date()): Promise<R
     return { sessionId: s.id, userId: s.userId, impersonatorUserId: s.impersonatorUserId };
   }
 
-  const hardEnd = s.createdAt.getTime() + AUTH.session.absoluteMs;
+  const hardEnd = s.createdAt.getTime() + absoluteMsOf(s.method);
   if (hardEnd <= now.getTime()) return null;
 
   const wanted = Math.min(now.getTime() + AUTH.session.idleMs, hardEnd);
@@ -189,7 +211,7 @@ export async function resolveSession(token: string, now = new Date()): Promise<R
     await db.update(sessions).set({ expiresAt: new Date(wanted) }).where(eq(sessions.id, s.id));
     await db.update(idnSessions).set({ lastSeenAt: now }).where(eq(idnSessions.sessionId, s.id));
   }
-  return { sessionId: s.id, userId: s.userId, impersonatorUserId: null, ...(scopeUniversityId ? { scopeUniversityId } : {}) };
+  return { sessionId: s.id, userId: s.userId, impersonatorUserId: null, ...(scopeUniversityId ? { scopeUniversityId, limitedBy: s.method === "website" ? ("website" as const) : ("phone" as const) } : {}) };
 }
 
 export async function destroySessionByToken(token: string): Promise<void> {
