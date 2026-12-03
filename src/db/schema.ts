@@ -552,6 +552,83 @@ export const invoices = pgTable("invoices", {
   check("invoice_number_len", sql`char_length(${t.number}) <= 16`),
 ]);
 
+/* ─────────────────────── Fee rules (v2 fees, part 1) ─────────────────────── */
+
+/**
+ * Zinny's own fee rules: one row, edited by the Super Admin in /platform/fees. Each group
+ * (reminders, late fees, limits) is a record checked by src/server/services/fee-rules.ts;
+ * `institutes_may` says which groups an institute may set for itself. No table here holds
+ * an institute's data, so only the system connection reads it: everyone else asks the core
+ * API (`feeRulesFor`). The first values come from src/db/backfill.sql, never from code.
+ */
+export const feeDefaults = pgTable(
+  "fee_defaults",
+  {
+    id: text("id").primaryKey().default("zinny"),
+    reminders: jsonb("reminders").notNull(),
+    lateFees: jsonb("late_fees").notNull(),
+    limits: jsonb("limits").notNull(),
+    institutesMay: jsonb("institutes_may").notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedBy: uuid("updated_by").references(() => users.id, { onDelete: "set null" }),
+  },
+  (t) => [check("fee_defaults_one_row", sql`${t.id} = 'zinny'`)],
+);
+
+/** An institute's own fee rules, group by group. An empty group means "Zinny's default". */
+export const feeInstituteRules = pgTable("fee_institute_rules", {
+  universityId: uuid("university_id")
+    .primaryKey()
+    .references(() => universities.id, { onDelete: "cascade" }),
+  reminders: jsonb("reminders"),
+  lateFees: jsonb("late_fees"),
+  limits: jsonb("limits"),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedBy: uuid("updated_by").references(() => users.id, { onDelete: "set null" }),
+});
+
+/**
+ * Ways to split a fee into instalments ("Three parts"): each part a share of the fee in
+ * basis points (the shares make 10,000) and the days after the student's seat it falls due.
+ * Zinny-wide; the Super Admin adds, changes, orders and archives them.
+ */
+export const feeTemplates = pgTable(
+  "fee_templates",
+  {
+    id: id(),
+    name: text("name").notNull(),
+    parts: jsonb("parts").notNull(),
+    position: integer("position").notNull().default(0),
+    archivedAt: timestamp("archived_at", { withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedBy: uuid("updated_by").references(() => users.id, { onDelete: "set null" }),
+  },
+  (t) => [uniqueIndex("fee_templates_live_name_uq").on(sql`lower(${t.name})`).where(sql`${t.archivedAt} is null`)],
+);
+
+/** Kinds of concession ("Sibling", "Merit scholarship"): a percent (basis points) or a fixed amount (paise), with a default and a most. Zinny-wide. */
+export const feeConcessionTypes = pgTable(
+  "fee_concession_types",
+  {
+    id: id(),
+    name: text("name").notNull(),
+    kind: text("kind").notNull(),
+    defaultValue: integer("default_value").notNull(),
+    maxValue: integer("max_value").notNull(),
+    position: integer("position").notNull().default(0),
+    archivedAt: timestamp("archived_at", { withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedBy: uuid("updated_by").references(() => users.id, { onDelete: "set null" }),
+  },
+  (t) => [
+    check("fee_concession_types_kind", sql`${t.kind} in ('percent', 'flat')`),
+    check("fee_concession_types_values", sql`${t.defaultValue} >= 0 and ${t.defaultValue} <= ${t.maxValue}`),
+    uniqueIndex("fee_concession_types_live_name_uq").on(sql`lower(${t.name})`).where(sql`${t.archivedAt} is null`),
+  ],
+);
+
 /* ─────────────────────── Logs and notifications ─────────────────────── */
 
 /** Append-only. The app's database role can insert and read, never update or delete. */

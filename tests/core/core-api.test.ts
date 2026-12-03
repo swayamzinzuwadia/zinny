@@ -55,6 +55,22 @@ const CONTRACT_EXPORTS = [
       "getStudentNoPrefix",
       "ownerClaimedLogin",
       "wasErasedTx",
+      // v2 fees, part 1: the rules.
+      "feeRulesFor",
+      "readFeeDefaults",
+      "listFeeTemplates",
+      "listConcessionTypes",
+      "canManageFeeRules",
+      "saveFeeDefaults",
+      "createFeeTemplate",
+      "updateFeeTemplate",
+      "setFeeTemplateArchived",
+      "createConcessionType",
+      "updateConcessionType",
+      "setConcessionTypeArchived",
+      "moveFeeListItem",
+      "getInstituteFeeRules",
+      "saveInstituteFeeRules",
 ];
 
 describe("contracts section 8: the core API facade", () => {

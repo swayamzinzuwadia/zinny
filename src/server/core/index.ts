@@ -58,6 +58,26 @@ export { admitStudentTx, ensureStudentRoleTx, addStudentDepartmentsTx } from "..
 // The students list (v2 step 3)
 export { listStudentRows, STUDENT_VIEWS, getStudentPage, studentJourney, listParents } from "../services/students";
 export { sendStudentSignInLink, signOutStudent, markStudentLeft, bringStudentBack, hasLeftInstitute } from "../services/students";
+
+// Fee rules (v2 fees, part 1): Zinny-wide rules and lists, an institute's own rules, and the rules in force.
+export {
+  feeRulesFor,
+  readFeeDefaults,
+  listFeeTemplates,
+  listConcessionTypes,
+  canManageFeeRules,
+  saveFeeDefaults,
+  createFeeTemplate,
+  updateFeeTemplate,
+  setFeeTemplateArchived,
+  createConcessionType,
+  updateConcessionType,
+  setConcessionTypeArchived,
+  moveFeeListItem,
+  getInstituteFeeRules,
+  saveInstituteFeeRules,
+} from "../services/fee-rules";
+export type { FeeRules, FeeDefaults, FeeTemplate, TemplatePart, ConcessionType, ConcessionKind, Reminders, LateFees, Limits, InstitutesMay, InstituteFeeRules } from "../services/fee-rules";
 export type { StudentList, StudentListInput, StudentRow, StudentView, StudentPage, StudentSeat, StudentOrder, StudentHappening, JourneyStep, ParentRow } from "../services/students";
 export { storage, sendEmail, sendSms } from "../messaging";
 export { gateway } from "../payments/gateway";
