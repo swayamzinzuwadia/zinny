@@ -12,7 +12,7 @@ import { saveInstituteFeeRules, todayIn, type Actor, type LateFees, type Reminde
 import { ForbiddenError } from "@/server/errors";
 import { overdueFeeRows } from "@/modules/payments/components/fees-attention";
 import { DUE_REMINDER_KIND, recordDuePayment, studentFees, waiveLateFee } from "@/modules/payments/fee-dues";
-import { lateFeeOwed, reminderToday, runFeeDuesDaily } from "@/modules/payments/fee-jobs";
+import { nextLateFee, reminderToday, runFeeDuesDaily } from "@/modules/payments/fee-jobs";
 import { saveFeePlan } from "@/modules/payments/fee-plans";
 import { feeCollection } from "@/modules/payments/fee-report";
 import { payFeeDues, payManualInvoices } from "@/modules/payments/schema";
@@ -72,17 +72,24 @@ describe("the schedule", () => {
     expect(reminderToday(due, "2027-01-20", { ...reminders, on: false })).toBeNull();
   });
 
-  it("charges late fees after the grace days, again when set to, never above the most", () => {
-    const d = { dueOn: "2027-01-01", amountPaise: 1_000_000, concessionPaise: 0 };
-    expect(lateFeeOwed(d, "2027-01-06", lateFees)).toEqual({ charges: 0, totalPaise: 0 });
-    expect(lateFeeOwed(d, "2027-01-07", lateFees)).toEqual({ charges: 1, totalPaise: 50_000 });
-    expect(lateFeeOwed(d, "2027-03-01", lateFees)).toEqual({ charges: 1, totalPaise: 50_000 });
+  it("charges a late fee after the grace days, again only when the days have passed since the last, never above the most", () => {
+    const d = { dueOn: "2027-01-01", amountPaise: 1_000_000, concessionPaise: 0, lateFeePaise: 0, lateFeesCharged: 0, lastLateFeeOn: null };
+    expect(nextLateFee(d, "2027-01-06", lateFees)).toBe(0);
+    expect(nextLateFee(d, "2027-01-07", lateFees)).toBe(50_000);
+    // Turned on long after the due date: one charge, not one for every week already past.
+    expect(nextLateFee(d, "2027-06-01", { ...lateFees, repeatDays: 7 })).toBe(50_000);
+    const once = { ...d, lateFeePaise: 50_000, lateFeesCharged: 1, lastLateFeeOn: "2027-01-07" };
+    expect(nextLateFee(once, "2027-03-01", lateFees)).toBe(0);
     const weekly = { ...lateFees, repeatDays: 7 };
-    expect(lateFeeOwed(d, "2027-01-14", weekly)).toEqual({ charges: 2, totalPaise: 100_000 });
-    expect(lateFeeOwed(d, "2027-01-21", weekly)).toEqual({ charges: 3, totalPaise: 120_000 });
-    // 2% of what is overdue, after the concession.
-    expect(lateFeeOwed({ ...d, concessionPaise: 200_000 }, "2027-01-07", { ...lateFees, kind: "percent", percentBp: 200 })).toEqual({ charges: 1, totalPaise: 16_000 });
-    expect(lateFeeOwed(d, "2027-03-01", { ...lateFees, on: false })).toEqual({ charges: 0, totalPaise: 0 });
+    expect(nextLateFee(once, "2027-01-13", weekly)).toBe(0);
+    expect(nextLateFee(once, "2027-01-14", weekly)).toBe(50_000);
+    // The most: only what is left under it, and nothing once it is reached.
+    expect(nextLateFee({ ...once, lateFeePaise: 100_000, lateFeesCharged: 2, lastLateFeeOn: "2027-01-14" }, "2027-01-21", weekly)).toBe(20_000);
+    expect(nextLateFee({ ...once, lateFeePaise: 120_000, lateFeesCharged: 3, lastLateFeeOn: "2027-01-21" }, "2027-01-28", weekly)).toBe(0);
+    // 2% of what is overdue, after the concession; nothing on an instalment a concession covers.
+    expect(nextLateFee({ ...d, concessionPaise: 200_000 }, "2027-01-07", { ...lateFees, kind: "percent", percentBp: 200 })).toBe(16_000);
+    expect(nextLateFee({ ...d, concessionPaise: 1_000_000 }, "2027-01-07", lateFees)).toBe(0);
+    expect(nextLateFee(d, "2027-03-01", { ...lateFees, on: false })).toBe(0);
   });
 });
 
@@ -102,11 +109,12 @@ describe("the daily run", () => {
     expect(charged).toMatchObject({ universityId: s.shop.uni.id, entityId: s.dueId, data: expect.objectContaining({ source: "institute" }) });
     // Again the same day: nothing new.
     expect(await runFeeDuesDaily(s.sys)).toEqual({ reminded: 0, charged: 0, lateFeePaise: 0 });
-    // Zinny makes the late fee weekly: the next run charges what is owed by now, within the most.
-    await saveInstituteFeeRules(superAdmin, s.shop.uni.id, { lateFees: { ...lateFees, repeatDays: 1 } });
-    const next = await runFeeDuesDaily(s.sys);
-    expect(next.charged).toBe(1);
-    expect((await dueRow(s.dueId)).lateFeePaise).toBe(120_000);
+    // Zinny makes the late fee daily and ₹1,000: a run the next day adds one charge at the new rate; the first keeps its amount.
+    await saveInstituteFeeRules(superAdmin, s.shop.uni.id, { lateFees: { ...lateFees, flatPaise: 100_000, repeatDays: 1, capPaise: 1_000_000 } });
+    expect((await runFeeDuesDaily(s.sys)).charged).toBe(0);
+    await systemDb().update(payFeeDues).set({ lastLateFeeOn: addDays(today, -1) }).where(eq(payFeeDues.id, s.dueId));
+    expect((await runFeeDuesDaily(s.sys)).charged).toBe(1);
+    expect(await dueRow(s.dueId)).toMatchObject({ lateFeePaise: 150_000, lateFeesCharged: 2 });
   });
 
   it("stops charging once staff waive the late fee, and a payment then bills what is left", async () => {
@@ -118,6 +126,7 @@ describe("the daily run", () => {
     await expect(waiveLateFee(board, s.dueId, "Bank delay")).rejects.toBeInstanceOf(ForbiddenError);
     await waiveLateFee(s.shop.admin, s.dueId, "Paid on time at the bank");
     await saveInstituteFeeRules(superAdmin, s.shop.uni.id, { lateFees: { ...lateFees, repeatDays: 1 } });
+    await systemDb().update(payFeeDues).set({ lastLateFeeOn: addDays(today, -3) }).where(eq(payFeeDues.id, s.dueId));
     expect((await runFeeDuesDaily(s.sys)).charged).toBe(0);
     expect(await dueRow(s.dueId)).toMatchObject({ lateFeePaise: 0, lateFeeWaivedReason: "Paid on time at the bank" });
     const receipt = await recordDuePayment(s.shop.admin, s.dueId, { mode: "cash" });

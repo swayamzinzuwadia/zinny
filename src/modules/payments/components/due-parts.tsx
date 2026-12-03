@@ -138,8 +138,13 @@ export function PaidDueActions({ uni, due, undo, back }: { uni: string; due: Due
   );
 }
 
-/** What just happened to a due, after the page came back from an action (`?fee=`). */
-export function FeeNotice({ uni, fee, receipt, no }: { uni: string; fee?: string; receipt?: string; no?: string }) {
+/** What just happened to a due, after the page came back from an action (`?fee=`). It settles in, like a dropdown. */
+export function FeeNotice(props: { uni: string; fee?: string; receipt?: string; no?: string }) {
+  const said = <FeeNoticeText {...props} />;
+  return props.fee === "paid" || props.fee === "waived" || props.fee === "undone" ? <div className="pop-in">{said}</div> : null;
+}
+
+function FeeNoticeText({ uni, fee, receipt, no }: { uni: string; fee?: string; receipt?: string; no?: string }) {
   if (fee === "paid")
     return (
       <Notice>

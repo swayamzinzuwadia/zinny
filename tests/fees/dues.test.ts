@@ -107,19 +107,15 @@ describe("dues on getting a seat", () => {
     await expect(setUpFees(shop.admin, seat.enrolmentId)).rejects.toBeInstanceOf(ConflictError);
   });
 
-  it("count an order paid for that very seat: in full it owes nothing, in part it comes off the first instalments", async () => {
+  it("aren't made for a seat an order paid for; an order on another seat counts for nothing", async () => {
     const shop = await setupCourse({ name: "Dues Orders", pricePaise: 1_000_000 });
-    const seatFor = async (name: string, paidPaise: number) => {
-      const student = await person(name, "student", { universityId: shop.uni.id });
-      const seat = await addStudentToBatch(shop.admin, { batchId: shop.batch.id, email: student.user.email });
-      await systemDb()
-        .insert(orders)
-        .values({ universityId: shop.uni.id, userId: student.user.id, courseId: shop.course.id, batchId: shop.batch.id, enrolmentId: seat.enrolmentId, basePaise: paidPaise, gstPaise: 0, totalPaise: paidPaise, status: "paid", gatewayPaymentId: `mock_${name}` });
-      return { student, enrolmentId: seat.enrolmentId };
-    };
-    const full = await seatFor("Dues Paid Full", 1_000_000);
-    const part = await seatFor("Dues Paid Part", 500_000);
-    // An order for the course on another seat (an old one, refunded) counts for nothing here.
+    const student = await person("Dues Paid Order", "student", { universityId: shop.uni.id });
+    const seat = await addStudentToBatch(shop.admin, { batchId: shop.batch.id, email: student.user.email });
+    // Paid at checkout below the plan's fee: that was the student's price for the seat.
+    await systemDb()
+      .insert(orders)
+      .values({ universityId: shop.uni.id, userId: student.user.id, courseId: shop.course.id, batchId: shop.batch.id, enrolmentId: seat.enrolmentId, basePaise: 500_000, gstPaise: 0, totalPaise: 500_000, status: "paid", gatewayPaymentId: "mock_seat" });
+    // An order for the course on no seat (an old one, being refunded) counts for nothing.
     const fresh = await person("Dues Paid None", "student", { universityId: shop.uni.id });
     const freshSeat = await addStudentToBatch(shop.admin, { batchId: shop.batch.id, email: fresh.user.email });
     await systemDb()
@@ -127,15 +123,7 @@ describe("dues on getting a seat", () => {
       .values({ universityId: shop.uni.id, userId: fresh.user.id, courseId: shop.course.id, basePaise: 1_000_000, gstPaise: 0, totalPaise: 1_000_000, status: "refund_due", gatewayPaymentId: "mock_old" });
     await drainEvents();
     await saveFeePlan(shop.admin, { courseId: shop.course.id, feePaise: 1_000_000, schedule: "after_seat", instalments: three });
-    await expect(setUpFees(shop.admin, full.enrolmentId)).rejects.toThrow("paid for in full by an order");
-    expect(await setUpFees(shop.admin, part.enrolmentId)).toBe(3);
-    const [p] = await studentFees(shop.admin, part.student.user.id);
-    // ₹5,000 paid: instalment 1 (₹4,000) is paid, ₹1,000 comes off instalment 2.
-    expect(p.dues.map((d) => [d.status, d.amountPaise])).toEqual([
-      ["paid", 400_000],
-      ["open", 200_000],
-      ["open", 300_000],
-    ]);
+    await expect(setUpFees(shop.admin, seat.enrolmentId)).rejects.toThrow("An order paid for this seat");
     expect(await setUpFees(shop.admin, freshSeat.enrolmentId)).toBe(3);
   });
 

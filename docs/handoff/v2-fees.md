@@ -9,7 +9,7 @@ Four parts, committed and pushed in small pieces on branch `v2/step-2-connect`, 
 | 1 | `0a83f38` (service), `c18948c` (screens), review fixes `03a158e` | The rules as data: Zinny's own, each institute's, templates and concession types |
 | 2 | `94b23bc`, review fixes `f9727be` | Fee plans: a course's or a batch's fee and its instalments |
 | 3 | `8988372`, review fixes in `206cddf` | Dues, concessions, the dues list, the student page, the learner's view |
-| 4 | `206cddf` | The daily reminders and late fees, "Needs you", the report, demo data |
+| 4 | `206cddf`, review fixes (the commit after `ee1c943`) | The daily reminders and late fees, "Needs you", the report, demo data |
 
 The suite started at 204 files and 2,194 tests (the first release, green). It ends at **208 files and 2,247 tests, all passing**, with type check and lint clean.
 
@@ -51,7 +51,7 @@ The demo has a three-part plan on Data Analytics and a fixed-date plan on one Py
 
 **Part 3: dues** (`src/modules/payments/fee-dues.ts`, tables `pay_fee_dues`, `pay_fee_concessions`)
 
-- A seat in a course with a plan gets one due per instalment (`enrolment.confirmed`), copied from the plan. "Set up fees" on the student page does it for a seat given before the plan, counting from today. An order paid for that very seat covers instalments from the first. A seat removed from its batch has its dues not yet due waived.
+- A seat in a course with a plan gets one due per instalment (`enrolment.confirmed`), copied from the plan. "Set up fees" on the student page does it for a seat given before the plan, counting from today. A seat an order paid for (checkout, the website) owes nothing: that price was the student's price. A seat removed from its batch has its dues not yet due on the day it ended waived.
 - Record payment: a Course fees receipt (a manual invoice, paid) for the amount less any concession plus any late fee, with GST if the institute charges it today. Undo payment cancels the receipt and opens the instalment again; the receipt can't be edited, marked unpaid or cancelled on its own.
 - Waive with a reason. Remind now, once a day per instalment, to a student who still belongs here.
 - Concessions from Zinny's types, within the type's most, Zinny's limit for the seat and what is still owed; taken off the last instalments first; an instalment covered whole is waived.
@@ -59,7 +59,7 @@ The demo has a three-part plan on Data Analytics and a fixed-date plan on one Py
 
 **Part 4: every day** (`src/modules/payments/fee-jobs.ts`, `fee-report.ts`)
 
-- Daily job `payments.fee-dues`, per institute, by the rules in force that day: reminders on the schedule, late fees after the grace days up to the most. Missed days catch up. Only students who still belong here are reminded or charged. Staff can waive a late fee; no more is charged on that instalment.
+- Daily job `payments.fee-dues`, per institute, by the rules in force that day: reminders on the schedule; late fees after the grace days, one charge per run at most, again only when the set days have passed since the last, never above the most. Turning late fees on or changing them never charges for days already past, and charges made keep their amount. Each instalment is handled in its own short transaction. Only students who still belong here are reminded or charged. Staff can waive a late fee; no more is charged on that instalment, nor on one a concession covers.
 - "Needs you" row for overdue instalments; report "Fees collected and outstanding".
 - Demo data in the payments seed.
 
@@ -68,7 +68,7 @@ The demo has a three-part plan on Data Analytics and a fixed-date plan on one Py
 - **Paying online.** An institute's own payment gateway is part of white label (1C), per the brief. Students pay at the desk.
 - **Credit notes and coupons.** Not in this step, per the brief.
 - **A template part on "a day of a month".** Templates count days after the seat. A plan can use fixed dates instead, for one batch, which covers "the 10th of each month" for a cohort.
-- **Paying part of an instalment.** A payment clears one instalment in full. An order paid for a seat can cover part of one (it comes off the amount).
+- **Paying part of an instalment.** A payment clears one instalment in full.
 - **Taking a concession back.** A concession given stays; staff can waive or undo payments around it. Removing one needs a way to put the amounts back on instalments already settled.
 - **Moving a student to another batch with a different plan.** Their dues stay as they were made (the enrolment keeps its id). Staff can waive and set up again if the fee changes.
 
@@ -96,7 +96,9 @@ None.
 
 ## Known issues
 
-- The daily job locks every open instalment of an institute for its run. Staff recording a payment meanwhile wait for it; with thousands of open instalments it should work in batches.
+- Reminders before and on a due date go on those days only; if the daily job doesn't run that day, that reminder isn't sent late. Reminders after the due date catch up.
+- A late fee is charged at most once per run, so a day the job didn't run delays the next charge by a day.
+- A lower "most" later doesn't take back late fees already charged above it; it stops further charges.
 - Reminders go to the student only, not to a linked parent.
 - The dues list shows the first 200 rows of a filter.
 - `npx drizzle-kit push` is how the tables reach a database here; the integrator generates the migration for this step when it is merged into `main` (rule 7).

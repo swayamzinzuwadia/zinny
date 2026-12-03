@@ -402,7 +402,6 @@ export async function recordManualPaymentTx(tx: Tx, actor: Actor, id: string, in
   }
 }
 
-/** Takes a recorded payment back (a bounced cheque, a wrong entry): the invoice is unpaid and editable again. Needs `finance.manage`. */
 /**
  * A receipt that clears a fee instalment (v2 fees) changes only with its instalment: "Undo
  * payment" there cancels it and opens the instalment again. Editing it, marking it unpaid or
@@ -413,6 +412,7 @@ async function refuseFeeReceipt(tx: Tx, invoiceId: string) {
   if (due) throw new ValidationError("This receipt clears a fee instalment. To undo the payment, use Undo payment on the instalment, in Finance, Fees, Dues or on the student's page.");
 }
 
+/** Takes a recorded payment back (a bounced cheque, a wrong entry): the invoice is unpaid and editable again. Needs `finance.manage`. */
 export async function markManualUnpaid(actor: Actor, id: string): Promise<ManualInvoiceRow> {
   assertCan(actor, "finance.manage", { universityId: uni(actor) });
   return withTenant(actor, async (tx) => {

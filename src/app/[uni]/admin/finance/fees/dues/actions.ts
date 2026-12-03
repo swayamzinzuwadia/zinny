@@ -25,8 +25,14 @@ const refresh = (uni: string) => {
  */
 function backWith(uni: string, d: FormData, said: Record<string, string>) {
   const back = str(d, "back");
-  if (!back.startsWith(`/${uni}/admin/`) || back.includes("//")) return;
-  const url = new URL(back, "http://x");
+  let url: URL;
+  try {
+    url = new URL(back, "http://x");
+  } catch {
+    return;
+  }
+  // Checked after parsing, so "..", "%2e%2e" and the like can't lead out of this institute's admin.
+  if (url.origin !== "http://x" || !url.pathname.startsWith(`/${uni}/admin/`)) return;
   for (const k of ["fee", "receipt", "no"]) url.searchParams.delete(k);
   for (const [k, v] of Object.entries(said)) url.searchParams.set(k, v);
   redirect(`${url.pathname}?${url.searchParams.toString()}`);

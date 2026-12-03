@@ -84,10 +84,9 @@ export type Seat = { enrolmentId: string; userId: string; courseId: string; batc
 
 /**
  * The dues for a seat, from the plan in force for its batch, inside the caller's transaction.
- * Nothing when the seat already has dues, is self-paced (a marketplace seat), or has no plan.
- * An order paid for this very seat (checkout, the desk, the website) counts: what it paid
- * before GST covers the first instalments, which are made already paid, and a part of one
- * comes off its amount. Paid in full, the seat owes nothing. Returns how many were made.
+ * Nothing when the seat already has dues, is self-paced (a marketplace seat), has no plan, or
+ * was paid for by an order (checkout, the website): that price was the student's price for
+ * the seat, whatever the plan says. Returns how many were made.
  */
 export async function createDuesForSeatTx(tx: Tx, actor: Actor, seat: Seat): Promise<number> {
   const [batch] = await tx.select({ recorded: batches.recorded }).from(batches).where(eq(batches.id, seat.batchId));
@@ -96,41 +95,33 @@ export async function createDuesForSeatTx(tx: Tx, actor: Actor, seat: Seat): Pro
   if (had.n > 0) return 0;
   const plan = await feePlanForSeatTx(tx, seat.courseId, seat.batchId);
   if (!plan) return 0;
-  const [{ paidPaise }] = await tx
-    .select({ paidPaise: sql<number>`coalesce(sum(${orders.basePaise}), 0)::int` })
+  const [paid] = await tx
+    .select({ id: orders.id })
     .from(orders)
-    .where(and(eq(orders.enrolmentId, seat.enrolmentId), eq(orders.status, "paid")));
-  if (paidPaise >= plan.feePaise) return 0;
-  let covered = paidPaise;
-  const rows = plan.instalments.map((x, i) => {
-    const take = Math.min(covered, x.amountPaise);
-    covered -= take;
-    const paidByOrder = take === x.amountPaise;
-    return {
-      universityId: uni(actor),
-      enrolmentId: seat.enrolmentId,
-      userId: seat.userId,
-      courseId: seat.courseId,
-      planId: plan.id,
-      position: i + 1,
-      ofCount: plan.instalments.length,
-      // Part of an instalment the order paid comes off it; one it paid whole is made paid.
-      amountPaise: paidByOrder ? x.amountPaise : x.amountPaise - take,
-      gstRateBp: plan.gstRateBp,
-      // A fixed date before the seat falls due on the student's first day.
-      dueOn: plan.schedule === "dates" ? (x.dueOn! < seat.seatDate ? seat.seatDate : x.dueOn!) : addDays(seat.seatDate, x.afterDays ?? 0),
-      ...(paidByOrder ? { status: "paid" as const, paidOn: seat.seatDate } : {}),
-      createdBy: actor.userId || null,
-    };
-  });
+    .where(and(eq(orders.enrolmentId, seat.enrolmentId), eq(orders.status, "paid")))
+    .limit(1);
+  if (paid) return 0;
+  const rows = plan.instalments.map((x, i) => ({
+    universityId: uni(actor),
+    enrolmentId: seat.enrolmentId,
+    userId: seat.userId,
+    courseId: seat.courseId,
+    planId: plan.id,
+    position: i + 1,
+    ofCount: plan.instalments.length,
+    amountPaise: x.amountPaise,
+    gstRateBp: plan.gstRateBp,
+    // A fixed date before the seat falls due on the student's first day.
+    dueOn: plan.schedule === "dates" ? (x.dueOn! < seat.seatDate ? seat.seatDate : x.dueOn!) : addDays(seat.seatDate, x.afterDays ?? 0),
+    createdBy: actor.userId || null,
+  }));
   const made = await tx.insert(payFeeDues).values(rows).onConflictDoNothing().returning({ id: payFeeDues.id });
   if (made.length === 0) return 0;
   await audit(tx, actor, "fees.dues_create", "enrolment", seat.enrolmentId, {
     userId: seat.userId,
     planId: plan.id,
-    instalments: rows.map((r) => ({ amountPaise: r.amountPaise, dueOn: r.dueOn, ...("status" in r ? { paidByOrder: true } : {}) })),
+    instalments: rows.map((r) => ({ amountPaise: r.amountPaise, dueOn: r.dueOn })),
     totalPaise: rows.reduce((n, r) => n + r.amountPaise, 0),
-    ...(paidPaise > 0 ? { paidByOrdersPaise: paidPaise } : {}),
   });
   return made.length;
 }
@@ -163,7 +154,7 @@ export async function setUpFees(actor: Actor, enrolmentId: string): Promise<numb
     if (had.n > 0) throw new ConflictError("This seat's fees are already set up.", "dues_exist");
     if (!(await feePlanForSeatTx(tx, seat.courseId, seat.batchId))) throw new ValidationError("This course has no fee plan. Add one in Finance, Fees first.");
     const made = await createDuesForSeatTx(tx, actor, seat);
-    if (made === 0) throw new ConflictError("This seat was paid for in full by an order, so it owes no instalments.", "paid_in_full");
+    if (made === 0) throw new ConflictError("An order paid for this seat (at checkout or on your website), so it owes no instalments.", "paid_by_order");
     return made;
   });
 }
@@ -452,7 +443,7 @@ export async function waiveDue(actor: Actor, dueId: string, reason: string): Pro
     const due = await lockDue(tx, dueId);
     if (due.status !== "open") throw settled(due.status);
     await tx.update(payFeeDues).set({ status: "waived", waivedReason: why, waivedBy: actor.userId || null, waivedAt: new Date(), updatedAt: new Date() }).where(eq(payFeeDues.id, due.id));
-    await audit(tx, actor, "fees.due_waive", "pay_fee_due", due.id, { userId: due.userId, reason: why, payablePaise: duePayable(due).totalPaise });
+    await audit(tx, actor, "fees.due_waive", "pay_fee_due", due.id, { userId: due.userId, reason: why, payablePaise: duePayable(due, (await universityRow(tx)).gstEnabled).totalPaise });
   });
 }
 
@@ -619,8 +610,26 @@ export async function undoDuePayment(actor: Actor, dueId: string, reason: string
     if (inv && inv.status !== "cancelled") {
       await tx
         .update(payManualInvoices)
-        .set({ status: "cancelled", cancelReason: `Payment undone: ${why}`, cancelledAt: new Date(), cancelledBy: actor.userId || null, paidOn: null, paymentMode: null, paymentReference: null, updatedAt: new Date() })
+        .set({
+          status: "cancelled",
+          cancelReason: `Payment undone: ${why}`,
+          cancelledAt: new Date(),
+          cancelledBy: actor.userId || null,
+          paidOn: null,
+          paymentMode: null,
+          paymentReference: null,
+          paymentRecordedBy: null,
+          updatedAt: new Date(),
+        })
         .where(eq(payManualInvoices.id, inv.id));
+      if (inv.userId) {
+        await notify(tx, inv.universityId, [inv.userId], {
+          kind: "payments.invoice",
+          title: `Receipt ${inv.number} was cancelled`,
+          body: `The payment it showed was undone, so instalment ${due.position} of ${due.ofCount} is owed again. Reason: ${why}`,
+          data: { manualInvoiceId: inv.id, number: inv.number, dueId: due.id },
+        });
+      }
       await audit(tx, actor, "manual_invoice.cancel", "pay_manual_invoice", inv.id, { number: inv.number, reason: `Payment undone: ${why}`, totalPaise: inv.totalPaise, before: { paidOn: inv.paidOn, mode: inv.paymentMode, reference: inv.paymentReference } });
     }
     await tx.update(payFeeDues).set({ status: "open", paidOn: null, invoiceId: null, updatedAt: new Date() }).where(eq(payFeeDues.id, due.id));
@@ -631,10 +640,11 @@ export async function undoDuePayment(actor: Actor, dueId: string, reason: string
 /**
  * A seat that ended (removed from the batch, marked as left) owes nothing more: its open
  * instalments that haven't fallen due are waived. What fell due while the student held the
- * seat stays owed. For the `enrolment.ended` handler; returns how many were waived.
+ * seat stays owed. For the `enrolment.ended` handler, with the event's time; returns how many were waived.
  */
-export async function endSeatDuesTx(tx: Tx, actor: Actor, enrolmentId: string): Promise<number> {
-  const today = todayIn((await universityRow(tx)).timezone);
+export async function endSeatDuesTx(tx: Tx, actor: Actor, enrolmentId: string, endedAt: Date = new Date()): Promise<number> {
+  // The day the seat ended, even if this runs later: what fell due after it isn't owed.
+  const today = dayIn((await universityRow(tx)).timezone, endedAt);
   const ended = await tx
     .update(payFeeDues)
     .set({ status: "waived", waivedReason: "The seat ended before this fell due", waivedAt: new Date(), updatedAt: new Date() })

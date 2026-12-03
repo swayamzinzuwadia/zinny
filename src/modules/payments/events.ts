@@ -32,7 +32,7 @@ export const handlers: EventHandler[] = [
     on: ["enrolment.ended"],
     async handle({ tx, actor, event }) {
       if (!event.universityId || event.payload.reason !== "cancelled") return;
-      await endSeatDuesTx(tx, actor, event.payload.enrolmentId);
+      await endSeatDuesTx(tx, actor, event.payload.enrolmentId, event.occurredAt);
     },
   }),
 ];
