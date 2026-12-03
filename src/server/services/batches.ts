@@ -63,7 +63,9 @@ export async function scheduledBatches(tx: Tx, batchIds: string[]): Promise<(Sch
     .from(batches)
     .innerJoin(courses, eq(courses.id, batches.courseId))
     .where(inArray(batches.id, batchIds));
-  const slots = await tx.select().from(batchSlots).where(inArray(batchSlots.batchId, batchIds));
+  // In week order: clashes, timetables and timing labels walk the slots in this order, and a
+  // table without ORDER BY comes back in whatever order its rows sit on disk.
+  const slots = await tx.select().from(batchSlots).where(inArray(batchSlots.batchId, batchIds)).orderBy(asc(batchSlots.weekday), asc(batchSlots.startTime));
   const overrides = await tx.select().from(sessionOverrides).where(inArray(sessionOverrides.batchId, batchIds));
   const now = new Date();
   const faculty = await tx
