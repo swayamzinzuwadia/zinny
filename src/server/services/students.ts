@@ -227,6 +227,15 @@ function batchesInReach(r: ReturnType<typeof reach>): SQL | undefined {
   return parts.length ? or(...parts) : sql`false`;
 }
 
+/** The same for orders, by their course's department (an order may have no batch yet) or their batch. Joined to `courses`. */
+function ordersInReach(r: ReturnType<typeof reach>): SQL | undefined {
+  if (r.all) return undefined;
+  const parts: SQL[] = [];
+  if (r.departmentIds.size > 0) parts.push(inArray(courses.departmentId, [...r.departmentIds]));
+  if (r.batchIds.size > 0) parts.push(inArray(orders.batchId, [...r.batchIds]));
+  return parts.length ? or(...parts) : sql`false`;
+}
+
 /** `id in (…)` that is simply false for an empty list, instead of invalid SQL. */
 const among = (column: Parameters<typeof inArray>[0], ids: readonly string[]): SQL => (ids.length ? inArray(column, [...ids]) : sql`false`);
 
@@ -347,7 +356,7 @@ export type StudentSeat = {
   departmentId: string;
   status: (typeof enrolments.$inferSelect)["status"];
   enrolledAt: Date | null;
-  /** Why the seat ended, when staff ended it. */
+  /** Why the seat ended, when staff removed the student from the batch. */
   note: string | null;
   recorded: boolean;
   /** Their first class in this batch: the first on or after the day they got the seat. */
@@ -381,10 +390,16 @@ export type StudentPage = {
   /** Paid (or refunded) orders, the newest first. */
   orders: StudentOrder[];
   happened: StudentHappening[];
+  /** There are older entries than the ones told here. */
+  moreHappened: boolean;
   /** The viewer holds `finance.view`: amounts and invoices are filled in. */
   seesMoney: boolean;
 };
 
+/** The records of a module whose audit entries the page may ask to have told (`also`). */
+const ALSO_ENTITIES = ["certificate", "conn_order"] as const;
+/** How many entries "What has happened" shows. */
+const HAPPENED_MOST = 80;
 const SEAT_STATUSES = ["active", "completed", "ended", "cancelled"] as const;
 const PAID_STATUSES = ["paid", "refund_due", "refunded"] as const;
 
@@ -411,6 +426,7 @@ const TOLD: Record<string, "student" | "user" | "enrolment" | "order" | "other">
   "order.external_place": "order",
   "payment.confirmed": "order",
   "payment.refund_processed": "order",
+  "order.refunded": "order",
   "certificate.issue": "other",
   "connect.order": "other",
 };
@@ -474,7 +490,7 @@ function tell(action: string, t: Telling): string | null {
     case "student.status":
       if (data.to === "left") return `${staff} marked ${first} as left.`;
       if (data.from === "left") return `${staff} brought ${first} back.`;
-      if (data.to === "alumni") return `${first} became an alumnus.`;
+      if (data.to === "alumni") return `${first} moved to alumni.`;
       return null;
     case "student.sign_in_link_sent":
       return `${staff} sent ${first} a sign-in link.`;
@@ -532,6 +548,10 @@ function tell(action: string, t: Telling): string | null {
       const order = t.order(t.entityId);
       return order ? `Paid${amount(order.totalPaise)} for ${order.courseTitle}.` : null;
     }
+    case "order.refunded": {
+      const order = t.order(t.entityId);
+      return `The payment${order ? ` for ${order.courseTitle}` : ""} was refunded${amount(data.totalPaise) ? `:${amount(data.totalPaise)}` : ""}.`;
+    }
     case "payment.refund_processed":
       return `A refund${t.seesMoney && typeof data.amountPaise === "number" ? ` of ${inr(data.amountPaise)}` : ""} was sent back.`;
     case "connect.order":
@@ -586,8 +606,11 @@ export async function getStudentPage(actor: Actor, studentId: string, opts: { al
     const sched = new Map((await scheduledBatches(tx, [...new Set(live.map((s) => s.e.batchId))])).map((b) => [b.batchId, b]));
     const seats: StudentSeat[] = held.map((s) => {
       const batch = sched.get(s.e.batchId);
-      const from = todayIn(timezone, s.e.enrolledAt ?? s.e.createdAt);
-      const first = batch ? batchSessions(batch).find((c) => c.date >= from) : undefined;
+      const since = s.e.enrolledAt ?? s.e.createdAt;
+      const from = todayIn(timezone, since);
+      const fromTime = since.toLocaleTimeString("en-GB", { timeZone: timezone, hour12: false }).slice(0, 5);
+      // On the day they got the seat, a class that had already started is not theirs.
+      const first = batch ? batchSessions(batch).find((c) => c.date > from || (c.date === from && normaliseTime(c.startTime) >= fromTime)) : undefined;
       return {
         enrolmentId: s.e.id,
         batchId: s.e.batchId,
@@ -609,7 +632,8 @@ export async function getStudentPage(actor: Actor, studentId: string, opts: { al
       .innerJoin(courses, eq(courses.id, orders.courseId))
       .leftJoin(batches, eq(batches.id, orders.batchId))
       .leftJoin(invoices, eq(invoices.orderId, orders.id))
-      .where(and(eq(orders.universityId, universityId), eq(orders.userId, record.userId), inArray(orders.status, [...PAID_STATUSES])))
+      // A payment for another department's course is not this viewer's to be told, any more than the seat is.
+      .where(and(eq(orders.universityId, universityId), eq(orders.userId, record.userId), inArray(orders.status, [...PAID_STATUSES]), ordersInReach(r)))
       .orderBy(desc(orders.paidAt), desc(orders.createdAt));
     const paid: StudentOrder[] = orderRows.map((x) => ({
       id: x.o.id,
@@ -631,8 +655,10 @@ export async function getStudentPage(actor: Actor, studentId: string, opts: { al
     if (seatRows.length) about.push(and(eq(auditLog.entity, "enrolment"), inArray(auditLog.entityId, seatRows.map((s) => s.e.id)))!);
     if (orderRows.length) about.push(and(eq(auditLog.entity, "order"), inArray(auditLog.entityId, orderRows.map((x) => x.o.id)))!);
     for (const more of opts.also ?? []) {
+      // Only the kinds of record a module holds: core's own (a seat, an order, a student) are found above, for this student alone.
+      if (!(ALSO_ENTITIES as readonly string[]).includes(more.entity)) continue;
       const ids = more.ids.filter((id) => UUID_RE.test(id));
-      if (ids.length && /^[a-z_]{1,40}$/.test(more.entity)) about.push(and(eq(auditLog.entity, more.entity), inArray(auditLog.entityId, ids))!);
+      if (ids.length) about.push(and(eq(auditLog.entity, more.entity), inArray(auditLog.entityId, ids))!);
     }
     const entries = await tx
       .select({ id: auditLog.id, at: auditLog.at, action: auditLog.action, entity: auditLog.entity, entityId: auditLog.entityId, data: auditLog.data, actorUserId: auditLog.actorUserId, actorName: users.name })
@@ -640,7 +666,9 @@ export async function getStudentPage(actor: Actor, studentId: string, opts: { al
       .leftJoin(users, eq(users.id, auditLog.actorUserId))
       .where(and(eq(auditLog.universityId, universityId), inArray(auditLog.action, Object.keys(TOLD)), or(...about)))
       .orderBy(desc(auditLog.at), desc(auditLog.id))
-      .limit(80);
+      .limit(HAPPENED_MOST + 1);
+    const moreHappened = entries.length > HAPPENED_MOST;
+    entries.length = Math.min(entries.length, HAPPENED_MOST);
     // Entries written in one transaction share their moment: among those, the story's own order (TOLD's) decides.
     const order = Object.keys(TOLD);
     entries.sort((a, b) => b.at.getTime() - a.at.getTime() || order.indexOf(b.action) - order.indexOf(a.action));
@@ -653,12 +681,14 @@ export async function getStudentPage(actor: Actor, studentId: string, opts: { al
     const deptIds = [...new Set(entries.flatMap((e) => (Array.isArray(dataOf(e).departmentIds) ? (dataOf(e).departmentIds as unknown[]) : [])).filter((v): v is string => typeof v === "string" && UUID_RE.test(v)))];
     const batchNames = new Map(
       (batchIds.length
-        ? await tx.select({ id: batches.id, name: batches.name, courseTitle: courses.title }).from(batches).innerJoin(courses, eq(courses.id, batches.courseId)).where(and(eq(batches.universityId, universityId), inArray(batches.id, batchIds)))
+        ? await tx.select({ id: batches.id, name: batches.name, courseTitle: courses.title }).from(batches).innerJoin(courses, eq(courses.id, batches.courseId)).where(and(eq(batches.universityId, universityId), inArray(batches.id, batchIds), batchesInReach(r)))
         : []
       ).map((b) => [b.id, `${b.courseTitle}, ${b.name}`]),
     );
     const courseNames = new Map((courseIds.length ? await tx.select({ id: courses.id, title: courses.title }).from(courses).where(and(eq(courses.universityId, universityId), inArray(courses.id, courseIds))) : []).map((c) => [c.id, c.title]));
-    const deptNames = new Map((deptIds.length ? await tx.select({ id: departments.id, name: departments.name }).from(departments).where(and(eq(departments.universityId, universityId), inArray(departments.id, deptIds))) : []).map((d) => [d.id, d.name]));
+    // A department the viewer has no part in is not named to them.
+    const namedDepts = r.all ? deptIds : deptIds.filter((id) => r.departmentIds.has(id));
+    const deptNames = new Map((namedDepts.length ? await tx.select({ id: departments.id, name: departments.name }).from(departments).where(and(eq(departments.universityId, universityId), inArray(departments.id, namedDepts))) : []).map((d) => [d.id, d.name]));
     const seatBatch = new Map(seatRows.map((s) => [s.e.id, `${s.courseTitle}, ${s.batchName}`]));
     const orderOf = new Map(orderRows.map((x) => [x.o.id, { courseTitle: x.courseTitle, totalPaise: x.o.totalPaise }]));
     const first = record.displayName.trim().split(/\s+/)[0] || record.displayName;
@@ -687,7 +717,10 @@ export async function getStudentPage(actor: Actor, studentId: string, opts: { al
       if (text) happened.push({ id: e.id, at: e.at, action: e.action, text });
     }
 
-    return { record, timezone, departments: depts, seats, orders: paid, happened, seesMoney };
+    // Why a seat ended is what the removal said, not whatever note the seat carried before.
+    const reasons = new Map(entries.filter((e) => e.action === "enrolment.remove" && e.entityId).map((e) => [e.entityId!, str(dataOf(e).reason) || null]));
+    for (const seat of seats) seat.note = seat.status === "ended" ? (reasons.get(seat.enrolmentId) ?? null) : null;
+    return { record, timezone, departments: depts, seats, orders: paid, happened, moreHappened, seesMoney };
   });
 }
 
@@ -723,19 +756,27 @@ export function studentJourney(
   const day = (d: Date | null | undefined) => (d ? todayIn(page.timezone, d) : null);
   const payments = [...page.orders.filter((o) => o.paidAt).map((o) => ({ at: o.paidAt!, paise: o.totalPaise })), ...(now.alsoPaid ? [now.alsoPaid] : [])];
   const firstPaid = payments.sort((a, b) => a.at.getTime() - b.at.getTime())[0];
-  const seat = [...page.seats].filter((s) => s.status === "active" || s.status === "completed").sort((a, b) => (a.enrolledAt?.getTime() ?? 0) - (b.enrolledAt?.getTime() ?? 0))[0];
+  // The seat the journey follows: the first live batch they hold or finished, else recordings, else a seat that has since ended.
+  const byDate = (a: StudentSeat, b: StudentSeat) => (a.enrolledAt?.getTime() ?? 0) - (b.enrolledAt?.getTime() ?? 0);
+  const held = page.seats.filter((s) => s.status === "active" || s.status === "completed");
+  const seat = held.filter((s) => !s.recorded).sort(byDate)[0] ?? held.sort(byDate)[0] ?? page.seats.filter((s) => s.status === "ended").sort(byDate)[0];
   const cls = seat?.firstClass ?? null;
-  const held = !!cls && (cls.date < now.date || (cls.date === now.date && cls.endTime <= now.time));
-  const attended = held || (!!seat && !!now.attendedOn);
-  const raw: (Omit<JourneyStep, "state"> & { done: boolean })[] = [
+  const classHeld = !!cls && (cls.date < now.date || (cls.date === now.date && cls.endTime <= now.time));
+  const attended = classHeld || (!!seat && !!now.attendedOn);
+  // Recordings have no class to go to.
+  const noClass = !!seat && seat.recorded;
+  const raw: (Omit<JourneyStep, "state"> & { done: boolean; never?: boolean })[] = [
     { key: "signed_up", done: true, on: day(page.record.createdAt) },
     { key: "paid", done: !!firstPaid, on: day(firstPaid?.at), paise: firstPaid?.paise ?? null },
     { key: "placed", done: !!seat, on: day(seat?.enrolledAt) },
-    { key: "first_class", done: attended, on: held || !now.attendedOn ? (cls?.date ?? null) : now.attendedOn, time: cls?.startTime ?? null },
+    { key: "first_class", done: attended, never: noClass && !attended, on: classHeld || !now.attendedOn ? (cls?.date ?? null) : now.attendedOn, time: cls?.startTime ?? null },
     { key: "certificate", done: !!now.certificateOn, on: now.certificateOn },
   ];
   const last = raw.map((s) => s.done).lastIndexOf(true);
-  return raw.map(({ done, ...step }, i) => ({ ...step, state: done ? "done" : i === last + 1 ? "now" : i < last ? "skipped" : "ahead" }));
+  // Someone who has left, or is alumni, is not on the way anywhere: nothing is gold.
+  const onTheWay = page.record.status === "active";
+  const current = onTheWay ? raw.findIndex((s, i) => i > last && !s.done && !s.never) : -1;
+  return raw.map(({ done, never, ...step }, i) => ({ ...step, state: done ? "done" : i === current ? "now" : never || i < last ? "skipped" : "ahead" }));
 }
 
 /* ─────────────────────────── What staff can do (v2 step 3) ─────────────────────────── */

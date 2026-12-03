@@ -165,10 +165,16 @@ describe("who is waiting for a seat", () => {
     const told = await getStudentPage(shop.admin, record.id, { also: [{ entity: "conn_order", ids: [wait.heldId!] }] });
     expect(told.happened[0].text).toBe("Paid ₹18,000 on your website for a course that matches nothing in Zinny yet.");
     expect((await getStudentPage(shop.admin, record.id)).happened.map((h) => h.action)).not.toContain("connect.order");
-    expect(await studentWaiting(shop.hod, record.id)).toEqual([expect.objectContaining({ courseName: "Unmatched", totalPaise: null })]);
+    // A HOD is told nothing of a payment that matches no course yet: it is no department's until it does.
+    expect(await studentWaiting(shop.hod, record.id)).toEqual([]);
+    // Once it is an order for a course of theirs they are told, without the amount.
+    const paid = await student(shop, "Paid For Course", "website");
+    await recordExternalOrder(shop.admin, { studentId: paid.record.id, courseId: shop.course.id, basePaise: 500_000, gstPaise: 0, totalPaise: 500_000, externalRef: uniq("HW"), paidAt: new Date() });
+    expect(await studentWaiting(shop.hod, paid.record.id)).toEqual([{ courseName: "Data Analytics", paidAt: expect.any(Date), totalPaise: null, recorded: true, heldId: null }]);
+    expect(await studentWaiting(shop.admin, paid.record.id)).toEqual([expect.objectContaining({ totalPaise: 500_000 })]);
     expect(await studentWaiting(await shop.student("Other Student"), record.id)).toEqual([]);
     const list = await listStudentRows(shop.admin, { view: "waiting", waitingStudentIds: await waitingStudentIds(shop.admin) });
-    expect(names(list.rows)).toEqual(["Paid No Seat"]);
+    expect(names(list.rows)).toEqual(["Paid For Course", "Paid No Seat"]);
   });
 });
 

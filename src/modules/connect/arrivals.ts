@@ -29,6 +29,7 @@ import {
   can,
   describeSlots,
   findClashes,
+  getStudent,
   placeExternalOrderTx,
   reach,
   recordExternalOrderTx,
@@ -359,19 +360,32 @@ export type StudentWait = {
 
 /**
  * What one student paid for on the website and has no seat for yet, oldest first, for the
- * student page. The caller has already shown it may see this student (the page is built on
- * core's `getStudentPage`); this still needs `user.view` somewhere, and fills in the amount
- * only for `finance.view`.
+ * student page. For staff whose `user.view` reaches this student (core's `getStudent` says
+ * who); the amount is filled in only for `finance.view`. A HOD is told only of courses in
+ * their own department, and nothing of a payment that matches no course yet.
  */
 export async function studentWaiting(actor: Actor, studentId: string): Promise<StudentWait[]> {
   const r = reach(actor, "user.view", uni(actor));
   if (!UUID.test(studentId) || (!r.all && r.departmentIds.size === 0 && r.batchIds.size === 0)) return [];
-  const money = can(actor, "finance.view", { universityId: uni(actor) });
-  return withTenant(actor, async (tx) =>
-    (await waitingTx(tx, uni(actor)))
-      .filter((w) => w.student.id === studentId)
-      .map((w) => ({ courseName: w.site?.name ?? w.courseTitle ?? "A course", paidAt: w.paidAt, totalPaise: money ? w.totalPaise : null, recorded: w.key.startsWith("o:"), heldId: w.key.startsWith("h:") ? w.key.slice(2) : null })),
+  // Only for a viewer who may see this very student: core decides that, the same way the page does.
+  const visible = await getStudent(actor, studentId).then(
+    (s) => s.userId !== actor.userId,
+    () => false,
   );
+  if (!visible) return [];
+  const money = can(actor, "finance.view", { universityId: uni(actor) });
+  return withTenant(actor, async (tx) => {
+    let waits = (await waitingTx(tx, uni(actor))).filter((w) => w.student.id === studentId);
+    if (!r.all) {
+      // A scoped viewer is told of payments for their own department's courses, and of none that match no course yet.
+      const courseIds = waits.flatMap((w) => (w.courseId ? [w.courseId] : []));
+      const own = new Set(
+        (courseIds.length ? await tx.select({ id: courses.id, departmentId: courses.departmentId }).from(courses).where(inArray(courses.id, courseIds)) : []).filter((c) => r.departmentIds.has(c.departmentId)).map((c) => c.id),
+      );
+      waits = waits.filter((w) => w.courseId && own.has(w.courseId));
+    }
+    return waits.map((w) => ({ courseName: w.site?.name ?? w.courseTitle ?? "A course", paidAt: w.paidAt, totalPaise: money ? w.totalPaise : null, recorded: w.key.startsWith("o:"), heldId: w.key.startsWith("h:") ? w.key.slice(2) : null }));
+  });
 }
 
 export type Placed = { student: string; batch: string; course: string };

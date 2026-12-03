@@ -7,9 +7,12 @@ import { closeDb, systemDb } from "@/db/client";
 import { payManualInvoices } from "@/modules/payments/schema";
 import { studentInvoices } from "@/modules/payments/fees";
 import { ensureStudentRecordTx, getStudentPage, recordExternalOrder, studentJourney, systemActorFor, updateStudent, withTenant, type Actor, type StudentPage } from "@/server/core";
+import { loadActor } from "@/server/actor";
+import { createBatch } from "@/server/services/batches";
+import { createCourse } from "@/server/services/courses";
 import { addStudentToBatch } from "@/server/services/enrolment";
 import { NotFoundError } from "@/server/errors";
-import { makeDepartment, person, setupCourse } from "../fixtures";
+import { makeDepartment, person, setupCourse, slots } from "../fixtures";
 
 afterAll(() => closeDb());
 
@@ -105,7 +108,53 @@ describe("the student page", () => {
   });
 });
 
+describe("what a viewer with a narrower reach is told", () => {
+  it("leaves out a payment, a seat and their sentences in another department", async () => {
+    const mkt = await makeDepartment(s.uni.id, "MK3", "Marketing three");
+    await systemDb().execute(`delete from student_departments where department_id = '${mkt.id}'`);
+    const mktHod = await (await person("Hod Brand", "hod", { universityId: s.uni.id, departmentId: mkt.id })).actor();
+    const mktFaculty = await person("Faculty Brand", "permanent_faculty", { universityId: s.uni.id, departmentId: mkt.id });
+    const brand = await createCourse(mktHod, { departmentId: mkt.id, title: "Brand Basics", pricePaise: 0 });
+    const evening = await createBatch(mktHod, { courseId: brand.id, name: "Evening", startDate: "2030-11-04", endDate: "2031-01-31", seatLimit: 10, slots: slots([1, 3], "18:00", "19:00"), faculty: [{ userId: mktFaculty.user.id, role: "permanent_faculty" }] });
+    const both = await student(s, "Both Departments", "website");
+    await recordExternalOrder(s.admin, { studentId: both.record.id, courseId: s.course.id, batchId: s.batch.id, basePaise: FEE, gstPaise: 0, totalPaise: FEE, externalRef: uniq("CS"), paidAt: new Date() });
+    await recordExternalOrder(s.admin, { studentId: both.record.id, courseId: brand.id, batchId: evening.id, basePaise: 700_000, gstPaise: 0, totalPaise: 700_000, externalRef: uniq("MK"), paidAt: new Date() });
+
+    const all = await getStudentPage(s.admin, both.record.id);
+    expect(all.orders.map((o) => o.courseTitle).sort()).toEqual(["Brand Basics", "Data Analytics"]);
+    for (const viewer of [s.hod, await loadActor(s.facultyUserId, s.uni.id)]) {
+      const page = await getStudentPage(viewer, both.record.id);
+      expect(page.orders.map((o) => o.courseTitle)).toEqual(["Data Analytics"]);
+      expect(page.seats.map((x) => x.courseTitle)).toEqual(["Data Analytics"]);
+      expect(JSON.stringify(page)).not.toContain("Brand Basics");
+      // The departments a student belongs to are shown to whoever may see the student, as the people page always did; what happened in them is not.
+      expect(JSON.stringify(page.happened)).not.toContain("Marketing three");
+    }
+    const theirs = await getStudentPage(mktHod, both.record.id);
+    expect(theirs.orders.map((o) => o.courseTitle)).toEqual(["Brand Basics"]);
+    expect(JSON.stringify(theirs)).not.toContain("Data Analytics");
+
+    // The page may ask for a module's records to be told, never for core's: another student's order stays theirs.
+    const [otherOrder] = (await getStudentPage(s.admin, riya.record.id)).orders;
+    const asked = await getStudentPage(s.admin, ishaan.record.id, { also: [{ entity: "order", ids: [otherOrder.id] }] });
+    expect(asked.happened.map((h) => h.text).join(" ")).not.toContain("Paid");
+  });
+});
+
 describe("the journey line", () => {
+  it("marks nothing in gold for someone who has left or is alumni, and counts a seat that has ended", async () => {
+    const page = await getStudentPage(s.admin, riya.record.id);
+    const at = { date: "2026-12-03", time: "12:00", certificateOn: null };
+    for (const status of ["left", "alumni"] as const) {
+      expect(studentJourney({ ...page, record: { ...page.record, status } }, at).map((x) => x.state)).not.toContain("now");
+    }
+    const ended = { ...page, seats: page.seats.map((x) => ({ ...x, status: "ended" as const })) };
+    expect(studentJourney(ended, at).find((x) => x.key === "placed")?.state).toBe("done");
+    // Recordings have no class to go to: the step is passed over and the certificate is next.
+    const recorded = { ...page, seats: page.seats.map((x) => ({ ...x, recorded: true, firstClass: null })) };
+    expect(studentJourney(recorded, at).map((x) => x.state)).toEqual(["done", "done", "done", "skipped", "now"]);
+  });
+
   const today = { date: "2026-12-03", time: "12:00" };
 
   it("marks in gold the step the student is on: the one after the last they finished", async () => {

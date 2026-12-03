@@ -29,7 +29,7 @@ function words(step: JourneyStep, source: StudentSource, today: string): { title
     case "placed":
       return { title: "Placed", line: step.state === "done" ? on : step.state === "now" ? "Waiting for a seat" : "" };
     case "first_class":
-      return { title: "First class", line: step.state === "done" ? on : step.state === "now" ? classLine(step, today) : "" };
+      return { title: "First class", line: step.state === "done" ? on : step.state === "now" ? classLine(step, today) : step.state === "skipped" ? "Recordings, no classes" : "" };
     case "certificate":
       return { title: "Certificate", line: step.state === "done" ? on : step.state === "now" ? "Not yet" : "" };
   }
