@@ -1,47 +1,61 @@
 "use client";
 
-import { useActionState, useEffect, useState, type ReactNode } from "react";
-import type { FormAction } from "@/components/forms";
+import { createContext, useActionState, useContext, useEffect, useRef, type ReactNode } from "react";
+import type { ActionState, FormAction } from "@/components/forms";
+import { cx } from "@/components/ui";
 
-const PLACED = "zinny:arrivals-placed";
+type Placing = { one: (data: FormData) => void; all: (data: FormData) => void; last: ActionState };
+
+const PlacingContext = createContext<Placing | null>(null);
 
 /**
- * A form that places students. When it works, the card it sits in leaves the page, and the
- * form with it, so the good news is handed to `PlacedNotice`, which stays. A refusal is
- * shown right here: nothing moved, so the form is still on screen.
+ * Holds the result of placing students for the whole Arrivals page. A student who has been
+ * placed leaves the page, card and form with them, so the answer can't live in the form: it
+ * lives here, above the list, and `PlacedNotice` shows it.
  */
-export function PlaceForm({ action, confirm, className, children }: { action: FormAction; confirm?: string; className?: string; children: ReactNode }) {
-  const [state, formAction] = useActionState(action, null);
-  useEffect(() => {
-    if (state?.ok) window.dispatchEvent(new CustomEvent(PLACED, { detail: state.ok }));
-  }, [state]);
+export function PlacingProvider({ placeAction, placeAllAction, children }: { placeAction: FormAction; placeAllAction: FormAction; children: ReactNode }) {
+  const [one, placeOne] = useActionState(placeAction, null);
+  const [all, placeAll] = useActionState(placeAllAction, null);
+  const last = (one?.at ?? 0) >= (all?.at ?? 0) ? one : all;
+  return <PlacingContext.Provider value={{ one: placeOne, all: placeAll, last }}>{children}</PlacingContext.Provider>;
+}
+
+function usePlacing() {
+  const ctx = useContext(PlacingContext);
+  if (!ctx) throw new Error("PlaceForm must be inside PlacingProvider.");
+  return ctx;
+}
+
+/** A form that places one student (`all` = false) or everyone with a suggestion. */
+export function PlaceForm({ all = false, confirm, className, children }: { all?: boolean; confirm?: string; className?: string; children: ReactNode }) {
+  const placing = usePlacing();
   return (
     <form
-      action={formAction}
+      action={all ? placing.all : placing.one}
       className={className}
       onSubmit={(e) => {
         if (confirm && !window.confirm(confirm)) e.preventDefault();
       }}
     >
       {children}
-      {state?.error && <p className="mt-3 basis-full rounded-xl bg-danger-soft px-3 py-2 text-sm text-danger">{state.error}</p>}
     </form>
   );
 }
 
-/** Says what the last placing did, for as long as the page is open. */
+/** What the last placing did, or why it was refused. */
 export function PlacedNotice() {
-  const [message, setMessage] = useState<{ text: string; at: number } | null>(null);
+  const { last } = usePlacing();
+  const text = last?.error ?? last?.ok;
+  const box = useRef<HTMLDivElement>(null);
+  // Placing from a card far down the page: bring the answer into view, so a refusal is never missed.
   useEffect(() => {
-    const hear = (e: Event) => setMessage({ text: String((e as CustomEvent).detail), at: Date.now() });
-    window.addEventListener(PLACED, hear);
-    return () => window.removeEventListener(PLACED, hear);
-  }, []);
+    if (last?.at) box.current?.scrollIntoView({ block: "nearest", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+  }, [last?.at]);
   return (
-    <div aria-live="polite">
-      {message && (
-        <p key={message.at} className="pop-in rounded-xl bg-brand-soft px-4 py-3 text-[14px] text-brand-strong">
-          {message.text}
+    <div ref={box} aria-live="polite" className="scroll-mt-6">
+      {text && (
+        <p key={last?.at} className={cx("pop-in rounded-xl px-4 py-3 text-[14px]", last?.error ? "bg-danger-soft text-danger" : "bg-brand-soft text-brand-strong")}>
+          {text}
         </p>
       )}
     </div>

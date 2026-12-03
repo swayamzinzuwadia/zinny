@@ -127,8 +127,13 @@ export async function startGuardianConsent(
   const me = selfOf(actor);
   // Age is a fact about the person, not about one institute, so a session a website's link
   // opened can't state it. The one exception is the student's first visit (v2 step 2), which
-  // asks it once: while that visit is still due, the link opened a login the website itself made.
-  if (actor.limitedSession === "website" && !(await firstVisitState(actor))?.due) assertNotWebsiteLink(actor, "To tell us your age");
+  // asks it once: the visit is still due, and the login has no password, so nobody holds the
+  // account apart from the student the website made it for. Once someone has set a password
+  // the account is theirs, and they say their age signed in as themselves.
+  if (actor.limitedSession === "website") {
+    const visit = await firstVisitState(actor);
+    if (!visit?.due || visit.hasPassword) assertNotWebsiteLink(actor, "To tell us your age");
+  }
   const now = opts.now ?? new Date();
   const state = await minorState(me.userId);
   if (state.minor && state.verified) throw new ConflictError("Your parent or guardian has already given their consent.");

@@ -42,13 +42,8 @@ function dayWord(date: string, today: string) {
   return date <= addDays(today, 6) ? DAY.format(d) : DATE.format(d);
 }
 
-/** What the first visit shows this student, or null when they have no first visit to do. */
-export async function welcomeFor(actor: Actor): Promise<Welcome | null> {
-  const state = await firstVisitState(actor);
-  if (!state?.due) return null;
-  const { student } = state;
-  const { name: institute, timezone } = await withTenant(actor, (tx) => universityLite(tx));
-  const today = todayIn(timezone);
+/** The student's next class from today (or from the day their first batch starts), and whether they paid and still wait for a batch. */
+async function firstClassOf(actor: Actor, studentId: string, timezone: string, today: string) {
   // Their batch may start months from now: look from today, or from the day their first batch starts.
   const seats = await withTenant(actor, (tx) =>
     tx
@@ -62,7 +57,6 @@ export async function welcomeFor(actor: Actor): Promise<Welcome | null> {
   const { sessions } = starts.length ? await studentTimetable(actor, { from, to: addDays(from, 35) }) : { sessions: [] };
   const nowTime = new Date().toLocaleTimeString("en-GB", { timeZone: timezone, hour12: false });
   const next = sessions.find((s) => s.date > today || s.endTime > nowTime);
-  const teacher = next ? (next.sectionFaculty?.length ? next.sectionFaculty : next.faculty)[0] : null;
   const waitingForSeat =
     !next &&
     (await withTenant(actor, async (tx) => {
@@ -72,9 +66,29 @@ export async function welcomeFor(actor: Actor): Promise<Welcome | null> {
         .where(and(eq(orders.universityId, actor.universityId!), eq(orders.userId, actor.userId), eq(orders.channel, "website"), eq(orders.status, "paid"), isNull(orders.enrolmentId)))
         .limit(1);
       if (recorded) return true;
-      const [held] = await tx.select({ id: connOrders.id }).from(connOrders).where(and(eq(connOrders.universityId, actor.universityId!), eq(connOrders.studentId, student.id), isNull(connOrders.orderId))).limit(1);
+      const [held] = await tx.select({ id: connOrders.id }).from(connOrders).where(and(eq(connOrders.universityId, actor.universityId!), eq(connOrders.studentId, studentId), isNull(connOrders.orderId))).limit(1);
       return !!held;
     }));
+  return { next, waitingForSeat };
+}
+
+/** What the first visit shows this student, or null when they have no first visit to do. */
+export async function welcomeFor(actor: Actor): Promise<Welcome | null> {
+  const state = await firstVisitState(actor);
+  if (!state?.due) return null;
+  const { student } = state;
+  const { name: institute, timezone } = await withTenant(actor, (tx) => universityLite(tx));
+  const today = todayIn(timezone);
+  // What follows only decorates the screen. If it can't be read, the first visit is still shown,
+  // without a class: the consent step must never be skipped because a timetable failed.
+  let next: Awaited<ReturnType<typeof studentTimetable>>["sessions"][number] | undefined;
+  let waitingForSeat = false;
+  try {
+    ({ next, waitingForSeat } = await firstClassOf(actor, student.id, timezone, today));
+  } catch (e) {
+    console.error(`[connect] couldn't read the first class for the first visit: ${(e as Error)?.name ?? "Error"}`);
+  }
+  const teacher = next ? (next.sectionFaculty?.length ? next.sectionFaculty : next.faculty)[0] : null;
   return {
     firstName: firstName(student.displayName),
     studentNo: student.studentNo,

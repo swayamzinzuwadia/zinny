@@ -6,8 +6,9 @@
  * Together with the two website orders the core seed leaves waiting, Arrivals shows every
  * reason a student can wait for. Everything goes through the same services the API uses.
  */
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, isNotNull, isNull, sql } from "drizzle-orm";
 import type { SeedContext } from "@/contracts/module";
+import { students, users } from "@/db/schema";
 import { completeFirstVisit, createApiKey, firstVisitState, withTenant } from "@/server/core";
 import { chooseForCourse } from "./courses";
 import { sendOrder } from "./orders";
@@ -21,10 +22,17 @@ export async function seed(ctx: SeedContext) {
   const already = await withTenant(sys, (tx) => tx.select({ id: connCourses.id }).from(connCourses).where(eq(connCourses.universityId, ctx.universityId)).limit(1));
   if (already.length) return;
 
-  // The demo students who already have a website ID (the core seed's two website orders)
-  // sign in with their demo passwords, so their first visit counts as done.
-  for (const email of ["kabir@demo.edu", "aditi@demo.edu"]) {
-    if (!ctx.ids.users[email]) continue;
+  // The demo students who already have a website ID (the core seed gives a few of them one)
+  // sign in with their demo passwords, so their first visit counts as done. Otherwise the
+  // demo's main learner would meet the first visit instead of her classes.
+  const veterans = await withTenant(sys, (tx) =>
+    tx
+      .select({ email: users.email })
+      .from(students)
+      .innerJoin(users, eq(users.id, students.userId))
+      .where(and(eq(students.universityId, ctx.universityId), isNotNull(students.sourceRef), isNull(students.welcomedAt), isNotNull(users.passwordHash))),
+  );
+  for (const { email } of veterans) {
     const me = await ctx.actorFor(email);
     if ((await firstVisitState(me))?.due) await completeFirstVisit(me);
   }

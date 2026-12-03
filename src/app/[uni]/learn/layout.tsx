@@ -22,8 +22,12 @@ export default async function LearnLayout({ children, params }: { children: Reac
 
   // A student who came from the institute's website does their first visit before anything
   // else: every learner page shows it until it is done, so it can't be stepped around.
-  // A failed read must never lock a student out of their classes.
-  const welcome = await welcomeFor(actor).catch(() => null);
+  // If even the student's own record can't be read, the page goes on (and says so in the log)
+  // rather than locking them out of their classes.
+  const welcome = await welcomeFor(actor).catch((e) => {
+    console.error(`[learn] couldn't check the first visit: ${(e as Error)?.name ?? "Error"}`);
+    return null;
+  });
   if (welcome) return <FirstVisitScreen uni={uni} actor={actor} welcome={welcome} />;
 
   const view = learnView(actor, isParent);

@@ -6,7 +6,7 @@ import { afterAll, describe, expect, it } from "vitest";
 import { and, eq } from "drizzle-orm";
 import { closeDb, systemDb } from "@/db/client";
 import { enrolments, orders, students, users } from "@/db/schema";
-import { createBatch } from "@/server/services/batches";
+import { createBatch, updateBatch } from "@/server/services/batches";
 import { importPeople } from "@/server/services/users";
 import { listArrivals } from "@/modules/connect/arrivals";
 import { sendStudent } from "@/modules/connect/students";
@@ -63,6 +63,20 @@ describe("CSV import: students from before the website was connected", () => {
     expect(arrival).toMatchObject({ student: { name: "Fatima Khan" }, bought: "Data Analytics", suggestion: { id: s.batch.id }, reason: { kind: "amount_differs" } });
   });
 
+  it("gives the seat in a batch that is closed to new sign-ups, as staff placing a student may", async () => {
+    const s = await setupCourse({ name: "Import Closed", pricePaise: 1_800_000 });
+    await updateBatch(s.hod, s.batch.id, { status: "closed" });
+    const email = `${uniq("c")}@example.test`;
+    const ref = uniq("OLD");
+    const done = await importPeople(s.admin, [HEAD, `Earlier Student,${email},student,CS,wp-${ref},Data Analytics,18000,2026-05-01,${ref}`].join("\n"), { commit: true, batchId: s.batch.id });
+    expect(done.orders).toEqual({ recorded: 1, placed: 1, waiting: 0 });
+    // The order has its seat: it isn't left waiting beside a seat given another way.
+    const order = await orderOf(s, ref);
+    expect(order).toMatchObject({ batchId: s.batch.id, waitingReason: null });
+    expect(order.enrolmentId).toBeTruthy();
+    expect(await listArrivals(s.admin)).toEqual([]);
+  });
+
   it("checks every row first: nothing is saved unless all are right", async () => {
     const s = await setupCourse({ name: "Import Three", pricePaise: 1_800_000 });
     const taken = uniq("wp");
@@ -111,9 +125,14 @@ describe("CSV import: students from before the website was connected", () => {
     expect(dup.rows[1].error).toBe(`The website ID ${twice} appears twice in the file.`);
     // An order needs all four columns in the file.
     await expect(importPeople(s.admin, `name,email,role,order_course\nA B,${e()},student,Data Analytics`, { commit: false })).rejects.toMatchObject({ code: "invalid", message: expect.stringContaining("order_amount, order_paid_on, order_id") });
-    // The same file again leaves the student's own website ID alone.
-    const again = await importPeople(s.admin, [HEAD, `First Time,${first},student,CS,${uniq("wp")},,,,`].join("\n"), { commit: true });
-    expect(again.saved).toBe(1);
+    // A student who already has a website ID keeps it: a different one in the file is a mistake to fix, not a swap.
+    const mine = uniq("wp");
+    expect((await importPeople(s.admin, [HEAD, `First Time,${first},student,CS,${mine},,,,`].join("\n"), { commit: true })).saved).toBe(1);
+    const swap = await importPeople(s.admin, [HEAD, `First Time,${first},student,CS,${uniq("wp")},,,,`].join("\n"), { commit: true });
+    expect(swap.rows[0].error).toBe(`This student already has the website ID ${mine}. Use that one, or leave website_id empty.`);
+    expect((await recordOf(s, first)).sourceRef).toBe(mine);
+    // The same file again is fine.
+    expect((await importPeople(s.admin, [HEAD, `First Time,${first},student,CS,${mine},,,,`].join("\n"), { commit: true })).errors).toBe(0);
   });
 
   it("never lets the website's link open a login that existed before the import", async () => {

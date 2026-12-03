@@ -257,6 +257,9 @@ describe("who may see and place", () => {
     const seen = await listArrivals(s.hod);
     expect(seen.map((x) => x.student.name).sort()).toEqual(["First Buyer", "In My Department"]);
     expect(seen.every((x) => x.paidPaise === null)).toBe(true);
+    // Not in the reason either: they are told the amount differs, not what it is.
+    expect(seen.find((x) => x.student.id === mine.student.id)?.reason).toEqual({ kind: "amount_differs", text: "Paid an amount that isn't the fee. Ask whoever looks after fees before placing." });
+    expect(JSON.stringify(seen)).not.toMatch(/₹|20,000|2000000/);
     expect(await countArrivals(s.hod)).toBe(2);
     expect(await countArrivals(s.admin)).toBe(3);
     expect((await listArrivals(s.admin)).every((x) => typeof x.paidPaise === "number")).toBe(true);

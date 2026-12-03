@@ -1,6 +1,5 @@
 import { SubmitButton } from "@/components/forms";
 import { Avatar, cx } from "@/components/ui";
-import type { FormAction } from "@/components/forms";
 import type { Arrival } from "../arrivals";
 import { rupees } from "../events";
 import { ago } from "../lib/time";
@@ -33,7 +32,7 @@ function SeatsWithMine({ limit, taken }: { limit: number; taken: number }) {
  * One student who paid and has no seat: who they are and what they bought on the left, the
  * suggested batch with its seats on the right. The card is gold only when a person is needed.
  */
-export function ArrivalCard({ uni, arrival, timezone, placeAction }: { uni: string; arrival: Arrival; timezone: string; placeAction: FormAction }) {
+export function ArrivalCard({ uni, arrival, timezone }: { uni: string; arrival: Arrival; timezone: string }) {
   const s = arrival.suggestion;
   const hidden = (
     <>
@@ -83,20 +82,20 @@ export function ArrivalCard({ uni, arrival, timezone, placeAction }: { uni: stri
           )}
           {placeable && s && (
             <div className="mt-5 flex flex-wrap items-center gap-x-2 gap-y-3">
-              <PlaceForm action={placeAction} className="contents">
+              <PlaceForm className="contents">
                 {hidden}
                 <input type="hidden" name="batchId" value={s.id} />
                 <SubmitButton icon="check" pendingText="Placing…">{`Place in ${s.name}`}</SubmitButton>
               </PlaceForm>
               {others.length > 0 && (
                 <Unfold label="Choose another batch" icon="move" closeLabel="Close the list">
-                  <BatchPicker uni={uni} arrivalKey={arrival.key} batches={others} action={placeAction} />
+                  <BatchPicker uni={uni} arrivalKey={arrival.key} batches={others} />
                 </Unfold>
               )}
             </div>
           )}
           {/* Nothing is suggested, so the choice is the whole job: the list is simply there. */}
-          {placeable && !s && (others.length > 0 ? <BatchPicker uni={uni} arrivalKey={arrival.key} batches={others} action={placeAction} /> : <p className="text-[14px] text-muted">There is no running batch to place them in yet. Add a batch first.</p>)}
+          {placeable && !s && (others.length > 0 ? <BatchPicker uni={uni} arrivalKey={arrival.key} batches={others} /> : <p className="text-[14px] text-muted">There is no running batch to place them in yet. Add a batch first.</p>)}
         </div>
       </div>
     </article>

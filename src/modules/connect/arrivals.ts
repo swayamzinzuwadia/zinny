@@ -224,7 +224,7 @@ const free = (b: BatchInfo) => {
   return `${n} ${n === 1 ? "seat" : "seats"} free`;
 };
 
-async function describe(tx: Tx, actor: Actor, w: Waiting, loader: ReturnType<typeof batchLoader>, today: string): Promise<{ arrival: Omit<Arrival, "paidPaise">; departmentIds: string[] }> {
+async function describe(tx: Tx, actor: Actor, w: Waiting, loader: ReturnType<typeof batchLoader>, today: string, seesMoney: boolean): Promise<{ arrival: Omit<Arrival, "paidPaise">; departmentIds: string[] }> {
   const r = reach(actor, "user.admit", uni(actor));
   const timetable = await timetableOf(tx, w.student.userId, loader);
   const departmentIds = new Set<string>();
@@ -285,7 +285,8 @@ async function describe(tx: Tx, actor: Actor, w: Waiting, loader: ReturnType<typ
     return done({ kind: fit.kind, text: `${fit.text} ${fit.kind === "batch_full" ? "Add seats to it, or add another batch." : `No other batch of ${first.course.title} fits them yet.`}` }, null);
   }
   if (!feeMatches(first.course.pricePaise, w.basePaise, w.totalPaise)) {
-    return done({ kind: "amount_differs", text: `Paid ${rupees(w.totalPaise)}. The fee is ${rupees(first.course.pricePaise)}.` }, first);
+    // Someone who may not see money is told there is a difference, not what it is.
+    return done({ kind: "amount_differs", text: seesMoney ? `Paid ${rupees(w.totalPaise)}. The fee is ${rupees(first.course.pricePaise)}.` : "Paid an amount that isn't the fee. Ask whoever looks after fees before placing." }, first);
   }
   return done(null, first);
 }
@@ -309,7 +310,7 @@ export async function listArrivals(actor: Actor): Promise<Arrival[]> {
     const loader = batchLoader(tx, uni(actor));
     const out: Arrival[] = [];
     for (const w of await waitingTx(tx, uni(actor))) {
-      const { arrival, departmentIds } = await describe(tx, actor, w, loader, today);
+      const { arrival, departmentIds } = await describe(tx, actor, w, loader, today, seesMoney);
       if (visibleTo(actor, departmentIds)) out.push({ ...arrival, paidPaise: seesMoney ? w.totalPaise : null });
     }
     return out;
@@ -342,6 +343,8 @@ export type Placed = { student: string; batch: string; course: string };
  */
 export async function placeArrival(actor: Actor, key: string, batchId: string): Promise<Placed> {
   const [kind, id] = [key.slice(0, 2), key.slice(2)];
+  // Permission first: someone who places nobody learns nothing about which batches or arrivals exist.
+  assertPlaces(actor);
   if ((kind !== "o:" && kind !== "h:") || !UUID.test(id)) throw new NotFoundError("Arrival");
   if (!UUID.test(batchId)) throw new NotFoundError("Batch");
   return withTenant(actor, async (tx) => {

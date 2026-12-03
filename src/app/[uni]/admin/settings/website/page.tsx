@@ -98,7 +98,7 @@ export default async function WebsiteConnectionPage({ params }: { params: Promis
           </p>
           {o.courses.length > 0 && (
             <div>
-              <ButtonLink href="#courses" variant={toMatch > 0 ? "primary" : "secondary"} icon={false}>
+              <ButtonLink href="#courses" variant={toMatch > 0 ? "primary" : "secondary"} icon={toMatch > 0 ? "move" : "view"}>
                 {toMatch > 0 ? `Match ${plural(toMatch, "course", "courses")}` : "See the courses"}
               </ButtonLink>
             </div>

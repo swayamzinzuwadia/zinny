@@ -433,6 +433,19 @@ export async function importPeople(actor: Actor, csv: string, opts: { commit: bo
           ).map((r) => [r.ref!, r.email.toLowerCase()])
         : [],
     );
+    // The website ID each person in the file already has here, so a different one is never silently swapped in.
+    const fileEmails = websiteIds.length ? parsed.data.map((r) => (r.email ?? "").trim().toLowerCase()).filter(Boolean) : [];
+    const ownWebsiteId = new Map(
+      fileEmails.length
+        ? (
+            await tx
+              .select({ ref: students.sourceRef, email: users.email })
+              .from(students)
+              .innerJoin(users, eq(users.id, students.userId))
+              .where(and(eq(students.universityId, uni(actor)), inArray(sql`lower(${users.email})`, fileEmails), sql`${students.sourceRef} is not null`))
+          ).map((r) => [r.email.toLowerCase(), r.ref!])
+        : [],
+    );
     const orderIds = hasOrders ? parsed.data.map((r) => (r.order_id ?? "").trim()).filter(Boolean) : [];
     const takenOrderIds = new Set(
       orderIds.length ? (await tx.select({ ref: orders.externalRef }).from(orders).where(and(eq(orders.universityId, uni(actor)), inArray(orders.externalRef, orderIds)))).map((r) => r.ref!) : [],
@@ -473,6 +486,8 @@ export async function importPeople(actor: Actor, csv: string, opts: { commit: bo
         seenWebsiteIds.add(websiteId);
         const holder = takenWebsiteIds.get(websiteId);
         if (holder && holder !== email) return fail(`Another student already has the website ID ${websiteId}.`);
+        const mine = ownWebsiteId.get(email);
+        if (mine && mine !== websiteId) return fail(`This student already has the website ID ${mine}. Use that one, or leave website_id empty.`);
       }
 
       // One order they paid on the website.
@@ -515,6 +530,7 @@ export async function importPeople(actor: Actor, csv: string, opts: { commit: bo
     }
     if (opts.commit && errors === 0) {
       const studentIds: string[] = [];
+      const [chosen] = opts.batchId && hasOrders ? await tx.select({ id: batches.id, courseId: batches.courseId }).from(batches).where(eq(batches.id, opts.batchId)) : [];
       for (const r of rows) {
         const userId = await upsertPerson(tx, r.input!.email, r.input!.name, r.input!.phone);
         const { created } = await assignRoleTxFlagged(
@@ -527,7 +543,7 @@ export async function importPeople(actor: Actor, csv: string, opts: { commit: bo
         if (r.input!.studentDepartmentId) await addStudentDepartmentsTx(tx, actor, userId, [r.input!.studentDepartmentId]);
         if (r.input!.role === "student") studentIds.push(userId);
         if (r.input!.websiteId || r.input!.order) {
-          const { recordExternalOrderTx } = await import("./external-orders");
+          const { placeExternalOrderTx, recordExternalOrderTx } = await import("./external-orders");
           const [record] = await tx.select().from(students).where(and(eq(students.universityId, uni(actor)), eq(students.userId, userId)));
           if (r.input!.websiteId && record.sourceRef !== r.input!.websiteId) {
             await updateStudentTx(tx, actor, record.id, { sourceRef: r.input!.websiteId });
@@ -538,18 +554,28 @@ export async function importPeople(actor: Actor, csv: string, opts: { commit: bo
           }
           if (r.input!.order) {
             const o = r.input!.order;
-            // The seat comes with the order when the batch chosen for the file is of the order's course.
-            const [chosen] = opts.batchId ? await tx.select({ id: batches.id, courseId: batches.courseId }).from(batches).where(eq(batches.id, opts.batchId)) : [];
-            const result = await recordExternalOrderTx(tx, actor, {
+            const recorded = await recordExternalOrderTx(tx, actor, {
               studentId: record.id,
               courseId: o.courseId,
-              batchId: chosen?.courseId === o.courseId ? chosen.id : null,
+              batchId: null,
               basePaise: o.paise,
               gstPaise: 0,
               totalPaise: o.paise,
               externalRef: o.ref,
               paidAt: o.paidAt,
             });
+            // The seat comes with the order when the batch chosen for the file is of the order's
+            // course. Staff are choosing here, so it follows the rule for staff placing a student
+            // (a batch closed to new sign-ups still takes them). A batch that is full or clashes
+            // refuses, and then the order simply waits in Arrivals.
+            let result = recorded;
+            if (chosen?.courseId === o.courseId && !recorded.enrolmentId) {
+              try {
+                result = await placeExternalOrderTx(tx, actor, { orderId: recorded.orderId, batchId: chosen.id });
+              } catch (e) {
+                if (!(e instanceof ConflictError)) throw e;
+              }
+            }
             importedOrders ??= { recorded: 0, placed: 0, waiting: 0 };
             importedOrders.recorded++;
             if (result.enrolmentId) importedOrders.placed++;

@@ -274,13 +274,20 @@ export async function allowWebsiteSignInTx(tx: Tx, actor: Actor, studentId: stri
  * confirmed their mobile and accepted how their details are used. Null for someone with no
  * student record. A Super Admin looking as the student is never asked to do it for them.
  */
-export async function firstVisitState(actor: Actor): Promise<{ student: StudentRecord; due: boolean } | null> {
+export async function firstVisitState(actor: Actor): Promise<{ student: StudentRecord; due: boolean; /** The login has a password: somebody holds this account in their own right. */ hasPassword: boolean } | null> {
   if (!actor.userId || !actor.universityId) return null;
   assertCan(actor, "self.profile", { universityId: uni(actor), ownerUserId: actor.userId });
-  const [student] = await withTenant(actor, (tx) => tx.select().from(students).where(and(eq(students.universityId, uni(actor)), eq(students.userId, actor.userId))));
-  if (!student) return null;
+  const [row] = await withTenant(actor, (tx) =>
+    tx
+      .select({ student: students, passwordHash: users.passwordHash })
+      .from(students)
+      .innerJoin(users, eq(users.id, students.userId))
+      .where(and(eq(students.universityId, uni(actor)), eq(students.userId, actor.userId))),
+  );
+  if (!row) return null;
+  const { student } = row;
   const due = !!student.sourceRef && !student.welcomedAt && student.status !== "left" && !actor.viewedBy && !actor.impersonatedBy;
-  return { student, due };
+  return { student, due, hasPassword: !!row.passwordHash };
 }
 
 /**
@@ -288,11 +295,12 @@ export async function firstVisitState(actor: Actor): Promise<{ student: StudentR
  *
  *  - They must be able to sign in without the website from now on: a confirmed mobile number
  *    or a password on their login.
- *  - Done from a session the person opened themselves (a password or a code to their own
- *    mobile), it also lets the institute's website sign them in by link from now on: they
- *    have shown the account is theirs and that they belong here. Done from a session the
- *    website's link opened, it changes nothing about that: such a session exists only for a
- *    login the website was already allowed to open.
+ *  - Done from a full session (the person signed in to Zinny with their own password), it
+ *    also lets the institute's website sign them in by link from now on: they have shown the
+ *    account is theirs and that they belong here. Done from a session limited to this
+ *    institute (the website's link, or a code to a mobile number that staff may have typed),
+ *    it changes nothing about that.
+ *  - Only a student with a website ID has a first visit, and one who has left has none.
  */
 export async function completeFirstVisit(actor: Actor): Promise<void> {
   if (!actor.userId) throw new ForbiddenError("Sign in first.");
@@ -300,11 +308,11 @@ export async function completeFirstVisit(actor: Actor): Promise<void> {
   if (actor.impersonatedBy || actor.viewedBy) throw new ForbiddenError("Only the student can do their first visit.");
   await withTenant(actor, async (tx) => {
     const [student] = await tx.select().from(students).where(and(eq(students.universityId, uni(actor)), eq(students.userId, actor.userId))).for("update");
-    if (!student) throw new NotFoundError("Student");
+    if (!student || !student.sourceRef || student.status === "left") throw new NotFoundError("Student");
     if (student.welcomedAt) return;
     const [login] = await tx.select({ phone: users.phone, passwordHash: users.passwordHash }).from(users).where(eq(users.id, actor.userId));
     if (!login?.phone && !login?.passwordHash) throw new ValidationError("Confirm your mobile number first, so you can sign in next time.");
-    const own = actor.limitedSession !== "website";
+    const own = !actor.limitedSession;
     await tx
       .update(students)
       .set({ welcomedAt: new Date(), ...(own ? { websiteSignIn: true } : {}) })

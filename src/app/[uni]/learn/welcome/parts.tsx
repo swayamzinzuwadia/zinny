@@ -19,15 +19,9 @@ export function OneTap({ action, uni, label, pending, variant = "primary", quiet
   return (
     <form action={formAction}>
       <input type="hidden" name="uni" value={uni} />
-      {quiet ? (
-        <SubmitButton variant="quiet" size="md" pendingText={pending} icon={false}>
-          {label}
-        </SubmitButton>
-      ) : (
-        <SubmitButton variant={variant} pendingText={pending} icon={false}>
-          {label}
-        </SubmitButton>
-      )}
+      <SubmitButton variant={quiet ? "quiet" : variant} pendingText={pending} icon="send">
+        {label}
+      </SubmitButton>
       <Message state={state} />
     </form>
   );
@@ -93,7 +87,7 @@ export function Reveal({ label, closeLabel, children }: { label: string; closeLa
   return (
     <div>
       <button type="button" aria-expanded={open} onClick={() => setOpen((o) => !o)} className={actionClass(label, "md")}>
-        <ButtonLabel icon={false}>{open ? closeLabel : label}</ButtonLabel>
+        <ButtonLabel icon={open ? "close" : "edit"}>{open ? closeLabel : label}</ButtonLabel>
       </button>
       <div className="conn-unfold" data-open={open} inert={!open}>
         <div>{children}</div>
@@ -181,7 +175,7 @@ export function AcceptForm({
           <input type="checkbox" name="accept" value="yes" required className="mt-1 size-4 shrink-0 accent-brand" />
           <span>I have read how {institute} and Zinny use my details, and I agree.</span>
         </label>
-        <SubmitButton pendingText="Opening your classes…" icon={false}>
+        <SubmitButton pendingText="Opening your classes…" icon="check">
           {age === "minor" ? "Agree, ask my guardian and continue" : "Agree and continue"}
         </SubmitButton>
       </fieldset>

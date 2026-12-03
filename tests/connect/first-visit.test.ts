@@ -15,6 +15,7 @@ import { sessionFromCookies, type CookieJar } from "@/server/auth/session";
 import { completeFirstVisit, createApiKey, firstVisitState, type Actor } from "@/server/core";
 import { setTestModules } from "@/server/registry";
 import { addStudentToBatch } from "@/server/services/enrolment";
+import { addPerson } from "@/server/services/users";
 import { welcomeFor } from "@/modules/connect/first-visit";
 import { sendOrder } from "@/modules/connect/orders";
 import { sendStudent, signInLinkForRef } from "@/modules/connect/students";
@@ -198,6 +199,27 @@ describe("a login somebody already had", () => {
   });
 });
 
+describe("a login whose owner has set a password before the first visit", () => {
+  it("can't have its age stated from a website session, and a limited session never opens it to the website", async () => {
+    const s = await setupCourse({ name: "First Visit Seven" });
+    const a = await arrive(s, "Set A Password");
+    await systemDb().update(users).set({ passwordHash: await hashPassword("their-own-password") }).where(eq(users.id, a.student.userId));
+    expect(await firstVisitState(a.actor)).toMatchObject({ due: true, hasPassword: true });
+    await expect(startGuardianConsent(a.actor, { birthDate: null, guardianName: "Not Their Guardian", guardianEmail: "x@example.test", guardianPhone: null }, { ip: client.ip, linkBase: "http://localhost" })).rejects.toMatchObject({ code: "forbidden" });
+    expect(await myMinorState(a.actor)).toEqual({ minor: false });
+
+    // An account that existed, opened with a code to its mobile: the visit can be done, but the website's link stays closed.
+    const existing = await makeUser("Phone Code Person");
+    await systemDb().update(users).set({ phone: freshPhone() }).where(eq(users.id, existing.id));
+    const b = await arrive(s, "Phone Code Person", { email: existing.email });
+    expect(b.opened).toMatchObject({ status: "sign_in_first" });
+    const byCode = await loadActor(existing.id, s.uni.id, { session: { userId: existing.id, impersonatorUserId: null, scopeUniversityId: s.uni.id, limitedBy: "phone" } });
+    expect(byCode.limitedSession).toBe("phone");
+    await completeFirstVisit(byCode);
+    expect(await recordOf(s, b.ref)).toMatchObject({ websiteSignIn: false, welcomedAt: expect.any(Date) });
+  });
+});
+
 describe("who has a first visit", () => {
   it("only a student with a website ID, and never someone looking as them", async () => {
     const s = await setupCourse({ name: "First Visit Six" });
@@ -212,9 +234,20 @@ describe("who has a first visit", () => {
     const asThem: Actor = { ...a.actor, impersonatedBy: { userId: "00000000-0000-4000-8000-000000000000", name: "Super Admin" } as Actor["impersonatedBy"] };
     expect(await firstVisitState(asThem)).toMatchObject({ due: false });
     await expect(completeFirstVisit(asThem)).rejects.toMatchObject({ code: "forbidden" });
+    const viewing: Actor = { ...a.actor, viewedBy: { userId: "00000000-0000-4000-8000-000000000000", name: "Asha Admin" } as Actor["viewedBy"] };
+    expect(await firstVisitState(viewing)).toMatchObject({ due: false });
+    await expect(completeFirstVisit(viewing)).rejects.toMatchObject({ code: "forbidden" });
+    // A student with a record but no website ID has no first visit, so nothing to complete and nothing to open.
+    await addPerson(s.admin, { name: "Added By Staff", email: `${uniq("staff")}@example.test`, role: "student" }).then(async (userId) => {
+      const own = await loadActor(userId, s.uni.id, { session: null });
+      expect(await firstVisitState(own)).toMatchObject({ due: false });
+      await expect(completeFirstVisit(own)).rejects.toMatchObject({ code: "not_found" });
+      expect((await systemDb().select().from(students).where(and(eq(students.universityId, s.uni.id), eq(students.userId, userId))))[0]).toMatchObject({ websiteSignIn: false, welcomedAt: null });
+    });
     // A student who has left has nothing to do here.
     await systemDb().update(students).set({ status: "left" }).where(eq(students.id, a.student.id));
     expect(await firstVisitState(a.actor)).toMatchObject({ due: false });
+    await expect(completeFirstVisit(a.actor)).rejects.toMatchObject({ code: "not_found" });
     // Nobody finishes someone else's visit: it is always the actor's own record.
     await expect(completeFirstVisit(plain)).rejects.toMatchObject({ code: "not_found" });
   });
