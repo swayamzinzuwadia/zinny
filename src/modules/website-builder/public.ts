@@ -233,6 +233,8 @@ async function batchFaculty(tx: Tx, batchIds: string[]) {
       .select()
       .from(roleAssignments)
       .where(and(inArray(roleAssignments.batchId, batchIds), isNull(roleAssignments.revokedAt), inArray(roleAssignments.role, ["permanent_faculty", "visiting_faculty"])))
+      // A fixed order for the public page's "A, B and C" (names are sorted below, once known).
+      .orderBy(asc(roleAssignments.createdAt), asc(roleAssignments.userId))
   ).filter((r) => r.startsAt <= now && (!r.endsAt || r.endsAt > now));
   const people = await peopleLite(tx, rows.map((r) => r.userId));
   const nameOf = new Map(people.map((p) => [p.id, p.name]));
@@ -243,6 +245,7 @@ async function batchFaculty(tx: Tx, batchIds: string[]) {
     if (!list.some((f) => f.name === nameOf.get(r.userId))) list.push({ name: nameOf.get(r.userId) ?? "Faculty", profileId: profiles.get(r.userId)?.id ?? null });
     out.set(r.batchId!, list);
   }
+  for (const list of out.values()) list.sort((a, b) => a.name.localeCompare(b.name));
   return out;
 }
 

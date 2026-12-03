@@ -118,8 +118,10 @@ export async function sendWeeklyAlerts(actor: Actor, opts: { now?: Date; force?:
     for (const [departmentId, d] of byDept) {
       if (d.lows.length === 0) continue;
       const people = new Map((await peopleLite(tx, d.lows.map((l) => l.userId))).map((p) => [p.id, p.name]));
+      // Lowest first; ties by name, so the twelve named (and their order) don't change from run to run.
+      const nameOf = (l: { userId: string }) => people.get(l.userId) ?? "";
       const lines = [...d.lows]
-        .sort((a, b) => a.percent - b.percent)
+        .sort((a, b) => a.percent - b.percent || nameOf(a).localeCompare(nameOf(b)) || a.userId.localeCompare(b.userId))
         .slice(0, 12)
         .map((l) => `${people.get(l.userId) ?? "A student"}: ${l.percent}% in ${l.courseTitle}, ${l.batchName}`);
       const more = d.lows.length > 12 ? ` And ${d.lows.length - 12} more.` : "";

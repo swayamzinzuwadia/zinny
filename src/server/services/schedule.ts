@@ -97,7 +97,15 @@ export function expandSessions(batches: ScheduledBatch[], from: string, to: stri
       }
     }
   }
-  return out.sort((a, b) => (a.date + a.startTime).localeCompare(b.date + b.startTime));
+  // A total order, so classes at the same time come out the same way whatever order the batches came in.
+  return out.sort(
+    (a, b) =>
+      (a.date + a.startTime).localeCompare(b.date + b.startTime) ||
+      a.endTime.localeCompare(b.endTime) ||
+      a.courseTitle.localeCompare(b.courseTitle) ||
+      a.batchName.localeCompare(b.batchName) ||
+      a.batchId.localeCompare(b.batchId),
+  );
 }
 
 export type Clash = {

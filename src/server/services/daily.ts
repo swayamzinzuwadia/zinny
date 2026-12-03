@@ -18,7 +18,7 @@
  *
  * Every write is audited; enrolments emit `enrolment.confirmed` like any other.
  */
-import { and, eq, inArray, isNull, notInArray } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, notInArray } from "drizzle-orm";
 import type { Tx } from "@/db/client";
 import { batchSlots, batches, courses, departments, enrolments, roleAssignments, universities, users } from "@/db/schema";
 import { assertCan, can, reach, type Actor } from "../authz/engine";
@@ -334,7 +334,7 @@ export async function quickChoices(actor: Actor): Promise<{ place: BatchChoice[]
       .orderBy(courses.title, batches.name);
     const running = rows.filter((r) => r.b.endDate >= day);
     const ids = running.map((r) => r.b.id);
-    const slots = ids.length ? await tx.select().from(batchSlots).where(inArray(batchSlots.batchId, ids)) : [];
+    const slots = ids.length ? await tx.select().from(batchSlots).where(inArray(batchSlots.batchId, ids)).orderBy(asc(batchSlots.weekday), asc(batchSlots.startTime)) : [];
     const choices: BatchChoice[] = [];
     for (const r of running) {
       const first = slots.filter((s) => s.batchId === r.b.id).sort((a, z) => a.weekday - z.weekday)[0];

@@ -62,7 +62,9 @@ export async function scheduledBatches(tx: Tx, batchIds: string[]): Promise<(Sch
     .select({ batch: batches, courseTitle: courses.title })
     .from(batches)
     .innerJoin(courses, eq(courses.id, batches.courseId))
-    .where(inArray(batches.id, batchIds));
+    .where(inArray(batches.id, batchIds))
+    // A fixed order: classes at the same time list their batches the same way on every load.
+    .orderBy(asc(batches.startDate), asc(courses.title), asc(batches.name), asc(batches.id));
   // In week order: clashes, timetables and timing labels walk the slots in this order, and a
   // table without ORDER BY comes back in whatever order its rows sit on disk.
   const slots = await tx.select().from(batchSlots).where(inArray(batchSlots.batchId, batchIds)).orderBy(asc(batchSlots.weekday), asc(batchSlots.startTime));
@@ -72,7 +74,9 @@ export async function scheduledBatches(tx: Tx, batchIds: string[]): Promise<(Sch
     .select({ batchId: roleAssignments.batchId, name: users.name, endsAt: roleAssignments.endsAt })
     .from(roleAssignments)
     .innerJoin(users, eq(users.id, roleAssignments.userId))
-    .where(and(inArray(roleAssignments.batchId, batchIds), isNull(roleAssignments.revokedAt)));
+    .where(and(inArray(roleAssignments.batchId, batchIds), isNull(roleAssignments.revokedAt)))
+    // By name: "with A and B" reads the same every time, and the first named is always the same person.
+    .orderBy(asc(users.name), asc(roleAssignments.createdAt));
 
   return rows.map(({ batch, courseTitle }) => ({
     batchId: batch.id,

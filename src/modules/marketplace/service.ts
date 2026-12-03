@@ -149,7 +149,7 @@ async function batchFacts(batchIds: string[]): Promise<Map<string, BatchFacts>> 
       .innerJoin(courses, eq(courses.id, batches.courseId))
       .innerJoin(universities, eq(universities.id, batches.universityId))
       .where(inArray(batches.id, ids)),
-    db.select().from(batchSlots).where(inArray(batchSlots.batchId, ids)),
+    db.select().from(batchSlots).where(inArray(batchSlots.batchId, ids)).orderBy(asc(batchSlots.weekday), asc(batchSlots.startTime)),
     db.select().from(sessionOverrides).where(inArray(sessionOverrides.batchId, ids)),
     db
       .select({ batchId: roleAssignments.batchId, name: users.name, endsAt: roleAssignments.endsAt })
@@ -697,7 +697,7 @@ async function schedulesAcross(batchIds: string[]): Promise<Map<string, ClashSou
       .innerJoin(courses, eq(courses.id, batches.courseId))
       .innerJoin(universities, eq(universities.id, batches.universityId))
       .where(and(inArray(batches.id, ids), eq(batches.recorded, false))),
-    db.select().from(batchSlots).where(inArray(batchSlots.batchId, ids)),
+    db.select().from(batchSlots).where(inArray(batchSlots.batchId, ids)).orderBy(asc(batchSlots.weekday), asc(batchSlots.startTime)),
     db.select().from(sessionOverrides).where(inArray(sessionOverrides.batchId, ids)),
   ]);
   for (const { batch: b, courseTitle, timezone, institute } of rows) {
@@ -740,7 +740,9 @@ export async function liveClashes(userId: string | null, batchIds: string[], opt
         eq(enrolments.userId, userId),
         or(eq(enrolments.status, "active"), and(eq(enrolments.status, "held"), sql`${enrolments.holdExpiresAt} > now()`)),
       ),
-    );
+    )
+    // Oldest seat first: a clash with two batches names them in the same order every time.
+    .orderBy(asc(enrolments.createdAt), asc(enrolments.id));
   const sched = await schedulesAcross([...batchIds, ...mine.map((m) => m.batchId)]);
   const named = (b: ClashSource, from: ClashSource): ScheduledBatch =>
     b.universityId === from.universityId ? b : { ...b, batchName: `${b.batchName}, ${b.institute}` };

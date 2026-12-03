@@ -327,7 +327,12 @@ async function notifyIfChangedTx(tx: Tx, batch: Batch, before: string, tz: strin
  * (the caller has checked permission and audits the removal). Returns the sections' titles.
  */
 export async function clearFacultyFromSectionsTx(tx: Tx, batch: Batch, userId: string): Promise<{ sections: string[]; studentsNotified: number }> {
-  const mine = await tx.select({ id: batchSections.id, title: batchSections.title }).from(batchSections).where(and(eq(batchSections.batchId, batch.id), eq(batchSections.facultyUserId, userId)));
+  const mine = await tx
+    .select({ id: batchSections.id, title: batchSections.title })
+    .from(batchSections)
+    .where(and(eq(batchSections.batchId, batch.id), eq(batchSections.facultyUserId, userId)))
+    // In the plan's own order, for the message and the audit row.
+    .orderBy(asc(batchSections.position), asc(batchSections.createdAt));
   if (mine.length === 0) return { sections: [], studentsNotified: 0 };
   const tz = await tzOf(tx, batch.universityId);
   const before = upcoming((await timetableTx(tx, batch.id, tz)).timetable, todayIn(tz));

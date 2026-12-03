@@ -194,7 +194,9 @@ async function timetableOf(tx: Tx, userId: string, loader: ReturnType<typeof bat
   const rows = await tx
     .select({ batchId: enrolments.batchId })
     .from(enrolments)
-    .where(and(eq(enrolments.userId, userId), or(eq(enrolments.status, "active"), and(eq(enrolments.status, "held"), gt(enrolments.holdExpiresAt, sql`now()`)))));
+    .where(and(eq(enrolments.userId, userId), or(eq(enrolments.status, "active"), and(eq(enrolments.status, "held"), gt(enrolments.holdExpiresAt, sql`now()`)))))
+    // Oldest seat first, so "Clashes with A and B" reads the same on every load.
+    .orderBy(asc(enrolments.createdAt), asc(enrolments.id));
   return loader.many(rows.map((r) => r.batchId));
 }
 
