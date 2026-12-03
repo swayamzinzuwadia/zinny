@@ -117,3 +117,16 @@ values
   ('6a0f5c1e-0000-4000-8000-000000000102', 'Merit scholarship', 'percent', 2500, 10000, 2),
   ('6a0f5c1e-0000-4000-8000-000000000103', 'Staff ward', 'percent', 5000, 10000, 3)
 on conflict do nothing;
+
+-- One change per class date (v2 calendar fix). Older code let staff cancel a class and then
+-- move it, or move it twice, leaving several changes for one batch and date that timetables
+-- read differently. The latest change wins: of the cancels and moves of a batch's class on a
+-- date, only the newest stays (by when it was made, then by id, as scheduledBatches reads
+-- them). Extra classes are never touched. Safe to run again: with one left there is nothing
+-- newer to keep.
+delete from session_overrides o
+ where o.kind in ('cancelled', 'rescheduled')
+   and exists (select 1 from session_overrides n
+                where n.batch_id = o.batch_id and n.date = o.date
+                  and n.kind in ('cancelled', 'rescheduled')
+                  and (n.created_at, n.id) > (o.created_at, o.id));
