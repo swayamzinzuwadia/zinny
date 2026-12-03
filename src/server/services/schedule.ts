@@ -111,6 +111,11 @@ export type Clash = {
   date?: string;
 };
 
+/** Slots by weekday, then start time, without changing the batch's own list. */
+function sortSlots(slots: Slot[]): Slot[] {
+  return [...slots].sort((a, b) => a.weekday - b.weekday || toMinutes(a.startTime) - toMinutes(b.startTime));
+}
+
 /** At most this many one-off clashes are reported per pair of batches: the warning only needs the first few. */
 export const MAX_ONE_OFF_CLASHES = 6;
 
@@ -126,7 +131,10 @@ function oneOffSessions(b: ScheduledBatch): Session[] {
  * Does `candidate` overlap any batch the student already has?
  *
  * Weekly: two batches clash when their date ranges overlap AND, on a weekday that actually
- * occurs in that overlap, their weekly timings overlap. Reported once per weekday ("Mon 9 am–11 am").
+ * occurs in that overlap, their weekly timings overlap. Reported once per weekday ("Mon 9 am–11 am"),
+ * Monday first, naming the other batch's earliest class that day that overlaps. Slots come
+ * from the database in no fixed order, so they are sorted here: the same batches always give
+ * the same list.
  *
  * One-off: a class moved or added on a single date, by either batch, that lands on a class of
  * the other batch clashes on that date ("Sat, 21 Nov, 2 pm–4 pm"). Only the dates of one-off
@@ -138,6 +146,7 @@ function oneOffSessions(b: ScheduledBatch): Session[] {
  */
 export function findClashes(candidate: ScheduledBatch, existing: ScheduledBatch[], opts: { from?: string } = {}): Clash[] {
   const clashes: Clash[] = [];
+  const candidateSlots = sortSlots(candidate.slots);
   const candidateOneOffs = oneOffSessions(candidate);
   for (const other of existing) {
     if (other.batchId === candidate.batchId) continue;
@@ -153,8 +162,9 @@ export function findClashes(candidate: ScheduledBatch, existing: ScheduledBatch[
       for (let i = 0; i <= span; i++) weekdaysInOverlap.add(isoWeekday(addDays(from, i)));
 
       const seen = new Set<number>();
-      for (const a of candidate.slots) {
-        for (const b of other.slots) {
+      const otherSlots = sortSlots(other.slots);
+      for (const a of candidateSlots) {
+        for (const b of otherSlots) {
           if (a.weekday !== b.weekday || !weekdaysInOverlap.has(a.weekday) || seen.has(a.weekday)) continue;
           if (timesOverlap(a.startTime, a.endTime, b.startTime, b.endTime)) {
             seen.add(a.weekday);

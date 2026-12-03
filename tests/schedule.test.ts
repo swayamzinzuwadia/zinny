@@ -100,6 +100,21 @@ describe("clash check", () => {
     expect(c[0].when).toBe("Tue 9 am–11 am");
   });
 
+  it("lists weekly clashes Monday first, whatever order the slots come in", () => {
+    // The database returns a batch's slots in no fixed order: here Thu, Fri, Mon, Tue, Wed.
+    const scrambled = (start: string, end: string) => [4, 5, 1, 2, 3].map((weekday) => ({ weekday, startTime: start, endTime: end }));
+    const candidate = batch({ batchId: "x", slots: scrambled("10:00:00", "12:00:00") });
+    // On Monday the other batch meets twice, and both classes overlap: the earlier one is named.
+    const other = batch({ slots: [...scrambled("09:00:00", "11:00:00"), { weekday: 1, startTime: "11:30:00", endTime: "12:30:00" }].reverse() });
+    expect(findClashes(candidate, [other]).map((c) => c.when)).toEqual([
+      "Mon 9 am–11 am",
+      "Tue 9 am–11 am",
+      "Wed 9 am–11 am",
+      "Thu 9 am–11 am",
+      "Fri 9 am–11 am",
+    ]);
+  });
+
   it("ignores back-to-back classes", () => {
     const candidate = batch({ batchId: "x", slots: [{ weekday: 2, startTime: "11:00", endTime: "12:00" }] });
     expect(findClashes(candidate, [batch({})])).toHaveLength(0);
