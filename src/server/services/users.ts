@@ -5,7 +5,7 @@
 import Papa from "papaparse";
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { Tx } from "@/db/client";
-import { batches, courses, customRoles, departments, enrolments, parentLinks, roleAssignments, users, type RoleName, type StudentSource, studentDepartments } from "@/db/schema";
+import { batches, courses, customRoles, departments, enrolments, orders, parentLinks, roleAssignments, students, users, type RoleName, type StudentSource, studentDepartments } from "@/db/schema";
 import { CUSTOM_ROLES } from "../authz/abilities";
 import { assertCan, can, reach, type Actor } from "../authz/engine";
 import { ALLOWED_SCOPES, ROLE_LABELS, USER_GROUPS } from "../authz/roles";
@@ -13,7 +13,7 @@ import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from ".
 import { emit } from "../events";
 import { audit, withTenant } from "../tenant";
 import { addStudentDepartmentsTx } from "./students";
-import { ensureStudentRecordTx, setStudentStatusTx } from "./student-records";
+import { allowWebsiteSignInTx, ensureStudentRecordTx, setStudentStatusTx, updateStudentTx } from "./student-records";
 import { liveCustomRole } from "./roles";
 
 /** Roles a CSV can name. Custom roles need picking by hand, because each institute's differ. */
@@ -364,10 +364,28 @@ export type ImportRow = {
   error?: string;
 };
 
+/** The four order columns. A row has all of them or none. */
+const ORDER_COLUMNS = ["order_course", "order_amount", "order_paid_on", "order_id"] as const;
+
+/** An ID from the institute's website (a student's or an order's): letters, digits and . _ : @ - with no spaces. */
+const WEBSITE_ID_RE = /^[A-Za-z0-9._:@-]{1,100}$/;
+
+type ImportOrder = { courseId: string; courseTitle: string; paise: number; paidAt: Date; ref: string };
+
 /**
  * Bulk import of students and staff (PRD page 7).
  * Columns: name, email, phone, role, department, access_ends
  * Everything is checked first. Nothing is saved unless every row is valid.
+ *
+ * For loading students who signed up on the institute's website before it was connected
+ * (v2 step 2), a student row may also carry:
+ *  - `website_id`: the website's own ID for the student, kept on their student record;
+ *  - `order_course`, `order_amount`, `order_paid_on`, `order_id`: one order they paid there.
+ *    `order_course` is the Zinny course's title, the amount is in rupees with tax included,
+ *    and the order is recorded as a paid website order (`recordExternalOrderTx`). With a batch
+ *    of that course chosen for the file, the student gets their seat with it; otherwise, or
+ *    when the batch is full or clashes, the order waits in Arrivals. Importing orders needs
+ *    `finance.manage` as well.
  */
 export async function importPeople(actor: Actor, csv: string, opts: { commit: boolean; batchId?: string | null }) {
   assertCan(actor, "user.import", { universityId: uni(actor) });
@@ -380,11 +398,46 @@ export async function importPeople(actor: Actor, csv: string, opts: { commit: bo
     throw new ValidationError("The file needs at least these columns: name, email, role.");
   }
 
+  const fields = parsed.meta.fields ?? [];
+  const hasOrders = ORDER_COLUMNS.some((c) => fields.includes(c));
+  if (hasOrders) {
+    const missing = ORDER_COLUMNS.filter((c) => !fields.includes(c));
+    if (missing.length) throw new ValidationError(`To import orders the file needs all four order columns. Missing: ${missing.join(", ")}.`);
+    if (!can(actor, "finance.manage", { universityId: uni(actor) })) throw new ForbiddenError("Importing orders needs someone who manages fees. Remove the order columns, or ask an Institute Admin.");
+  }
+
   return withTenant(actor, async (tx) => {
     const depts = await tx.select().from(departments);
     const byCode = new Map(depts.map((d) => [d.code.toUpperCase(), d]));
     const seen = new Set<string>();
-    const rows: (ImportRow & { input?: NewPerson & { studentDepartmentId?: string | null } })[] = parsed.data.map((raw, i) => {
+    const seenWebsiteIds = new Set<string>();
+    const seenOrderIds = new Set<string>();
+    // What the website columns are checked against: courses by title, and the IDs already in use.
+    const courseByTitle = new Map<string, { id: string; title: string }[]>();
+    if (hasOrders) {
+      for (const c of await tx.select({ id: courses.id, title: courses.title, status: courses.status }).from(courses).where(eq(courses.universityId, uni(actor)))) {
+        if (c.status === "archived") continue;
+        const key = c.title.trim().toLowerCase();
+        courseByTitle.set(key, [...(courseByTitle.get(key) ?? []), c]);
+      }
+    }
+    const websiteIds = fields.includes("website_id") ? parsed.data.map((r) => (r.website_id ?? "").trim()).filter(Boolean) : [];
+    const takenWebsiteIds = new Map(
+      websiteIds.length
+        ? (
+            await tx
+              .select({ ref: students.sourceRef, email: users.email })
+              .from(students)
+              .innerJoin(users, eq(users.id, students.userId))
+              .where(and(eq(students.universityId, uni(actor)), inArray(students.sourceRef, websiteIds)))
+          ).map((r) => [r.ref!, r.email.toLowerCase()])
+        : [],
+    );
+    const orderIds = hasOrders ? parsed.data.map((r) => (r.order_id ?? "").trim()).filter(Boolean) : [];
+    const takenOrderIds = new Set(
+      orderIds.length ? (await tx.select({ ref: orders.externalRef }).from(orders).where(and(eq(orders.universityId, uni(actor)), inArray(orders.externalRef, orderIds)))).map((r) => r.ref!) : [],
+    );
+    const rows: (ImportRow & { input?: NewPerson & { studentDepartmentId?: string | null; websiteId?: string | null; order?: ImportOrder | null } })[] = parsed.data.map((raw, i) => {
       const line = i + 2; // header is line 1
       const name = (raw.name ?? "").trim();
       const email = (raw.email ?? "").trim().toLowerCase();
@@ -410,10 +463,44 @@ export async function importPeople(actor: Actor, csv: string, opts: { commit: bo
         if (Number.isNaN(endsAt.getTime())) return fail("access_ends must look like 2027-03-31.");
       }
       if (role === "visiting_faculty" && !endsAt) return fail("Visiting faculty need an access_ends date.");
+
+      // The website's ID for the student.
+      const websiteId = (raw.website_id ?? "").trim() || null;
+      if (websiteId) {
+        if (role !== "student") return fail("website_id is for students only. Leave it empty for staff.");
+        if (!WEBSITE_ID_RE.test(websiteId)) return fail("website_id must be 1 to 100 letters, digits or . _ : @ - with no spaces.");
+        if (seenWebsiteIds.has(websiteId)) return fail(`The website ID ${websiteId} appears twice in the file.`);
+        seenWebsiteIds.add(websiteId);
+        const holder = takenWebsiteIds.get(websiteId);
+        if (holder && holder !== email) return fail(`Another student already has the website ID ${websiteId}.`);
+      }
+
+      // One order they paid on the website.
+      let order: ImportOrder | null = null;
+      const given = ORDER_COLUMNS.filter((c) => (raw[c] ?? "").trim());
+      if (given.length > 0) {
+        if (role !== "student") return fail("Only a student row can carry an order. Leave the order columns empty for staff.");
+        if (given.length < ORDER_COLUMNS.length) return fail(`This order is incomplete. Fill in ${ORDER_COLUMNS.filter((c) => !given.includes(c)).join(", ")}, or empty all four.`);
+        const matches = courseByTitle.get(raw.order_course.trim().toLowerCase()) ?? [];
+        if (matches.length === 0) return fail(`There is no course called "${raw.order_course.trim()}". Use the course's title exactly as it is in Zinny.`);
+        if (matches.length > 1) return fail(`Two courses are called "${raw.order_course.trim()}". Rename one, then import again.`);
+        const amount = raw.order_amount.replace(/[,₹\s]/g, "");
+        if (!/^\d{1,9}(\.\d{1,2})?$/.test(amount)) return fail("order_amount must be the rupees paid, like 18000 or 18000.50.");
+        const paidOn = raw.order_paid_on.trim();
+        const paidAt = new Date(`${paidOn}T12:00:00+05:30`);
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(paidOn) || Number.isNaN(paidAt.getTime())) return fail("order_paid_on must look like 2026-06-15.");
+        if (paidAt.getTime() > Date.now() + 86_400_000) return fail("order_paid_on is in the future.");
+        const ref = raw.order_id.trim();
+        if (!WEBSITE_ID_RE.test(ref)) return fail("order_id must be 1 to 100 letters, digits or . _ : @ - with no spaces.");
+        if (seenOrderIds.has(ref)) return fail(`The order ID ${ref} appears twice in the file.`);
+        seenOrderIds.add(ref);
+        if (takenOrderIds.has(ref)) return fail(`The order ${ref} is already in Zinny. Remove this order from the file.`);
+        order = { courseId: matches[0].id, courseTitle: matches[0].title, paise: Math.round(Number(amount) * 100), paidAt, ref };
+      }
       return {
         ...base,
         ok: true,
-        input: { name, email, phone: raw.phone?.trim(), role, departmentId: needsDept ? dept!.id : null, studentDepartmentId: role === "student" ? (dept?.id ?? null) : null, endsAt },
+        input: { name, email, phone: raw.phone?.trim(), role, departmentId: needsDept ? dept!.id : null, studentDepartmentId: role === "student" ? (dept?.id ?? null) : null, endsAt, websiteId, order },
       };
     });
 
@@ -421,6 +508,8 @@ export async function importPeople(actor: Actor, csv: string, opts: { commit: bo
     let saved = 0;
     /** `leftOut`: students not put in the batch because it clashes with one they are already in, with that batch named. */
     let placed: { added: number; already: number; elsewhere: number; clashes: number; leftOut: { name: string; clashesWith: string }[]; batchName: string } | null = null;
+    /** Orders recorded from the file: how many got their seat with it, and how many wait in Arrivals. */
+    let importedOrders: { recorded: number; placed: number; waiting: number } | null = null;
     if (opts.batchId && errors === 0 && !rows.some((r) => r.input?.role === "student")) {
       throw new ValidationError("The file has no students to put in the batch. Add student rows, or pick no batch.");
     }
@@ -437,6 +526,36 @@ export async function importPeople(actor: Actor, csv: string, opts: { commit: bo
         if (created) await inviteIfNoPassword(tx, actor, userId, r.input!.role);
         if (r.input!.studentDepartmentId) await addStudentDepartmentsTx(tx, actor, userId, [r.input!.studentDepartmentId]);
         if (r.input!.role === "student") studentIds.push(userId);
+        if (r.input!.websiteId || r.input!.order) {
+          const { recordExternalOrderTx } = await import("./external-orders");
+          const [record] = await tx.select().from(students).where(and(eq(students.universityId, uni(actor)), eq(students.userId, userId)));
+          if (r.input!.websiteId && record.sourceRef !== r.input!.websiteId) {
+            await updateStudentTx(tx, actor, record.id, { sourceRef: r.input!.websiteId });
+            // A login this import has just made has no owner but this student, so the website's
+            // "Go to my classes" link may open it. One that existed before is its owner's.
+            const [login] = await tx.select({ madeNow: sql<boolean>`${users.createdAt} = now()` }).from(users).where(eq(users.id, userId));
+            if (login?.madeNow) await allowWebsiteSignInTx(tx, actor, record.id);
+          }
+          if (r.input!.order) {
+            const o = r.input!.order;
+            // The seat comes with the order when the batch chosen for the file is of the order's course.
+            const [chosen] = opts.batchId ? await tx.select({ id: batches.id, courseId: batches.courseId }).from(batches).where(eq(batches.id, opts.batchId)) : [];
+            const result = await recordExternalOrderTx(tx, actor, {
+              studentId: record.id,
+              courseId: o.courseId,
+              batchId: chosen?.courseId === o.courseId ? chosen.id : null,
+              basePaise: o.paise,
+              gstPaise: 0,
+              totalPaise: o.paise,
+              externalRef: o.ref,
+              paidAt: o.paidAt,
+            });
+            importedOrders ??= { recorded: 0, placed: 0, waiting: 0 };
+            importedOrders.recorded++;
+            if (result.enrolmentId) importedOrders.placed++;
+            else importedOrders.waiting++;
+          }
+        }
         saved++;
       }
       // Every student in the file into one batch, in the same transaction: a full batch saves nothing.
@@ -462,6 +581,7 @@ export async function importPeople(actor: Actor, csv: string, opts: { commit: bo
       errors,
       saved,
       placed,
+      orders: importedOrders as { recorded: number; placed: number; waiting: number } | null,
     };
   });
 }

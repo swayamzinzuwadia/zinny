@@ -410,7 +410,11 @@ export async function importAction(_: ImportState, data: FormData): Promise<Impo
             : ""
         }`
       : "";
-    return `Imported ${result.saved} people.${batch}`;
+    const o = result.orders;
+    const orders = o
+      ? ` Recorded ${o.recorded} website order${o.recorded === 1 ? "" : "s"}${o.placed ? `, ${o.placed} with a seat` : ""}.${o.waiting ? ` ${o.waiting} ${o.waiting === 1 ? "student waits" : "students wait"} in Arrivals for you to place.` : ""}`
+      : "";
+    return `Imported ${result.saved} people.${batch}${orders}`;
   });
   return { ...res, result, csv };
 }
