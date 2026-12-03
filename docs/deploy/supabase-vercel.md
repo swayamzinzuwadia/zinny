@@ -52,6 +52,7 @@ Menu names on Supabase and Vercel change from time to time. If a label differs s
    | `S3_ACCESS_KEY_ID` | the Storage access key id |
    | `S3_SECRET_ACCESS_KEY` | the Storage secret |
    | `ZINNY_DEMO` | `1` while this is a test site |
+   | `ZINNY_SEED_ON_EMPTY` | `1` to have the first deploy load the demo data by itself |
    | `APP_URL` | `https://<project>.vercel.app` |
    | `CERTIFICATE_VERIFY_BASE_URL` | the same as `APP_URL` |
 
@@ -59,6 +60,8 @@ Menu names on Supabase and Vercel change from time to time. If a label differs s
 5. If the address Vercel gives differs from `APP_URL`, correct `APP_URL` and `CERTIFICATE_VERIFY_BASE_URL`, then redeploy.
 
 ## 4. Demo data (optional)
+
+With `ZINNY_DEMO=1` and `ZINNY_SEED_ON_EMPTY=1` set in Vercel, the first deploy loads the demo data once, while the database holds no institute, and never again. Nothing below is needed then. The steps below are the other way to do it, and the way to restore the demo data later.
 
 1. On GitHub, open the repository's **Settings → Secrets and variables → Actions** and add:
    - `PREVIEW_DATABASE_URL_OWNER` = `OWNER_URL`

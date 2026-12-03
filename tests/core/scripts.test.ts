@@ -85,3 +85,17 @@ describe("npm run gen", () => {
     expect(out).toContain('"live-classes": m_live_classes,');
   });
 });
+
+describe("deploy-db: loading the demo data on a first deploy", () => {
+  it("seeds only a demo site that asked for it, and only while there is no institute at all", async () => {
+    const { shouldSeedOnDeploy } = await import("../../scripts/deploy-db");
+    const env = (o: Record<string, string>) => o as unknown as NodeJS.ProcessEnv;
+    expect(shouldSeedOnDeploy(env({ ZINNY_DEMO: "1", ZINNY_SEED_ON_EMPTY: "1" }), 0)).toBe(true);
+    // Never over existing data.
+    expect(shouldSeedOnDeploy(env({ ZINNY_DEMO: "1", ZINNY_SEED_ON_EMPTY: "1" }), 1)).toBe(false);
+    // Never unless both switches are on.
+    expect(shouldSeedOnDeploy(env({ ZINNY_SEED_ON_EMPTY: "1" }), 0)).toBe(false);
+    expect(shouldSeedOnDeploy(env({ ZINNY_DEMO: "1" }), 0)).toBe(false);
+    expect(shouldSeedOnDeploy(env({}), 0)).toBe(false);
+  });
+});
