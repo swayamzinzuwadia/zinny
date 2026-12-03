@@ -16,6 +16,7 @@ import { sha256 } from "@/server/auth/tokens";
 import { makeInviteToken } from "./auth";
 import { inviteEmail } from "./emails";
 import { FACULTY, roleTitle } from "./labels";
+import { demoCodesShown } from "./cookies";
 import { idnInvites } from "./schema";
 
 const uni = (actor: Actor) => actor.universityId!;
@@ -247,7 +248,7 @@ async function currentRole(tx: Tx, userId: string, now: Date): Promise<RoleName 
  * Works for pending, expired, revoked and never-sent invitations. Not more than once a
  * minute per person, so a double click doesn't send two emails.
  */
-export async function resendInvite(actor: Actor, userId: string, opts: { now?: Date } = {}): Promise<{ email: string; expiresAt: Date }> {
+export async function resendInvite(actor: Actor, userId: string, opts: { now?: Date } = {}): Promise<{ email: string; expiresAt: Date; demoLink?: string }> {
   const now = opts.now ?? new Date();
   return withTenant(actor, async (tx) => {
     const [person] = await tx
@@ -267,8 +268,9 @@ export async function resendInvite(actor: Actor, userId: string, opts: { now?: D
     if (live && now.getTime() - live.sentAt.getTime() < AUTH.invite.resendGapMs) {
       throw new ValidationError(`An invitation was sent to ${person.name} a moment ago. Wait a minute before sending another.`, "too_soon");
     }
-    const { expiresAt } = await issueInvite(tx, actor, person, role, { now });
-    return { email: person.email, expiresAt };
+    const { expiresAt, token } = await issueInvite(tx, actor, person, role, { now });
+    // A demo site sends no email, so the admin gets the link to pass on (demoCodesShown).
+    return { email: person.email, expiresAt, ...(demoCodesShown() ? { demoLink: `${appUrl()}/invite/${token}` } : {}) };
   });
 }
 
