@@ -259,7 +259,7 @@ export async function removeFacultyAction(_: ActionState, data: FormData): Promi
     const { sectionsWithoutFaculty: left } = await removeFaculty(actor, batchId, str(data, "userId"));
     revalidatePath(`/${uni}/admin/products/batches/${batchId}`);
     if (left.length === 0) return "Faculty removed.";
-    return `Faculty removed. ${left.join(", ")} now ${left.length === 1 ? "has" : "have"} no faculty: pick someone under Sections and plan.`;
+    return `Faculty removed. ${left.join(", ")} now ${left.length === 1 ? "has" : "have"} no faculty: pick someone under Subjects and plan.`;
   });
 }
 

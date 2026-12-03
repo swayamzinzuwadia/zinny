@@ -49,8 +49,8 @@ export async function CurriculumTab({ uni, actor, course, target }: CourseTabPro
           </Notice>
         )}
         {curriculum.length === 0 && (
-          <Empty title="No sections yet">
-            {canEdit ? "Group lessons into sections, like Week 1 or Module 1. Add the first section on the right." : "The curriculum for this course hasn't been added yet."}
+          <Empty title="No chapters yet">
+            {canEdit ? "Group lessons into chapters, like Week 1 or Module 1. Add the first chapter on the right." : "The curriculum for this course hasn't been added yet."}
           </Empty>
         )}
 
@@ -58,7 +58,7 @@ export async function CurriculumTab({ uni, actor, course, target }: CourseTabPro
           <Card key={s.id} className="p-0">
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-4 sm:px-6">
               <div className="min-w-0">
-                <div className="text-[12px] text-muted">Section {i + 1}</div>
+                <div className="text-[12px] text-muted">Chapter {i + 1}</div>
                 {canEdit ? <RenameSection uni={uni} sectionId={s.id} title={s.title} /> : <h2 className="text-[17px] font-medium">{s.title}</h2>}
               </div>
               <div className="flex items-center gap-1">
@@ -86,7 +86,7 @@ export async function CurriculumTab({ uni, actor, course, target }: CourseTabPro
             </div>
 
             {s.lessons.length === 0 ? (
-              <p className="px-5 py-4 text-[14px] text-muted sm:px-6">No lessons in this section yet.</p>
+              <p className="px-5 py-4 text-[14px] text-muted sm:px-6">No lessons in this chapter yet.</p>
             ) : (
               <ol className="divide-y divide-line">
                 {s.lessons.map((l, j) => {
@@ -157,12 +157,12 @@ export async function CurriculumTab({ uni, actor, course, target }: CourseTabPro
       <div className="space-y-6">
         {canEdit && (
           <Card className="h-fit">
-            <CardTitle>Add a section</CardTitle>
+            <CardTitle>Add a chapter</CardTitle>
             <ActionForm action={addSectionAction} className="space-y-3">
               <input type="hidden" name="uni" value={uni} />
               <input type="hidden" name="courseId" value={course.id} />
-              <Input name="title" placeholder="Module 1: Foundations" required minLength={2} maxLength={200} aria-label="Section title" />
-              <SubmitButton variant="secondary">Add section</SubmitButton>
+              <Input name="title" placeholder="Module 1: Foundations" required minLength={2} maxLength={200} aria-label="Chapter title" />
+              <SubmitButton variant="secondary">Add chapter</SubmitButton>
             </ActionForm>
             <p className="mt-4 text-[13px] leading-relaxed text-muted">
               Course progress counts required lessons only. Each lesson can open on a set day after the student&apos;s batch starts, or on a fixed date.

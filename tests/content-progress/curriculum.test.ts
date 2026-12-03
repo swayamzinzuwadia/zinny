@@ -110,10 +110,10 @@ describe("curriculum: sections and lessons", () => {
     const s = await addSection(a.hod, a.course.id, "Week 1");
     const { createCourse } = await import("@/server/services/courses");
     const other = await createCourse(a.hod, { departmentId: a.dept.id, title: "Other course", pricePaise: 0 });
-    await expect(addLesson(a.hod, other.id, s.id, { title: "Wrong", kind: "video" })).rejects.toThrow(/Section not found/);
+    await expect(addLesson(a.hod, other.id, s.id, { title: "Wrong", kind: "video" })).rejects.toThrow(/Chapter not found/);
     const l = await addLesson(a.hod, a.course.id, s.id, { title: "Mine", kind: "text" });
     const otherSection = await addSection(a.hod, other.id, "Other week");
-    await expect(updateLesson(a.hod, l.id, { sectionId: otherSection.id })).rejects.toThrow(/Section not found/);
+    await expect(updateLesson(a.hod, l.id, { sectionId: otherSection.id })).rejects.toThrow(/Chapter not found/);
   });
 
   it("every change is in the audit log", async () => {
@@ -237,11 +237,11 @@ describe("curriculum: who edits (content.manage)", () => {
     };
     const asFaculty = await render(ctx.faculty);
     expect(asFaculty).toContain("Week 1");
-    expect(asFaculty).toContain("Add a section");
+    expect(asFaculty).toContain("Add a chapter");
     expect(asFaculty).toContain("Progress by batch");
     const asBoard = await render(board);
     expect(asBoard).toContain("Week 1");
-    expect(asBoard).not.toContain("Add a section");
+    expect(asBoard).not.toContain("Add a chapter");
     expect(asBoard).not.toContain("Add lesson");
   });
 });

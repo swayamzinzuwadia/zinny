@@ -124,7 +124,7 @@ function nextClassDate(t: BatchTimetable, today: string) {
   return t.days.find((d) => d.date >= today)?.date ?? null;
 }
 
-/** Everything the "Sections and plan" and "Timetable" tabs need. */
+/** Everything the "Subjects and plan" and "Timetable" tabs need. */
 export async function getBatchPlan(actor: Actor, batchId: string) {
   return withTenant(actor, async (tx) => {
     const { batch, target } = await loadBatch(tx, uni(actor), batchId);
@@ -260,7 +260,7 @@ export async function setInchargeTx(tx: Tx, actor: Actor, batchId: string, userI
     await notify(tx, uni(actor), [userId], {
       kind: "batch.incharge",
       title: `You are the incharge of ${course.title}: ${batch.name}`,
-      body: "Its sections, plan and timetable are on the batch page.",
+      body: "Its subjects, plan and timetable are on the batch page.",
       data: { batchId },
     });
   }
@@ -292,7 +292,7 @@ async function changePlan<T>(
     let section: typeof batchSections.$inferSelect | null = null;
     if ("sectionId" in where) {
       [section] = await tx.select().from(batchSections).where(eq(batchSections.id, where.sectionId));
-      if (!section) throw new NotFoundError("Section");
+      if (!section) throw new NotFoundError("Subject");
     }
     const batchId = section ? section.batchId : (where as { batchId: string }).batchId;
     const { batch, target } = await loadBatch(tx, uni(actor), batchId, { lock: true });
@@ -316,7 +316,7 @@ async function notifyIfChangedTx(tx: Tx, batch: Batch, before: string, tz: strin
   await notify(tx, batch.universityId, students, {
     kind: "timetable.changed",
     title: `${course.title}: ${batch.name} plan updated`,
-    body: "Sections, faculty or topics changed for your upcoming classes. Your timetable shows the new plan.",
+    body: "Subjects, faculty or topics changed for your upcoming classes. Your timetable shows the new plan.",
     data: { batchId: batch.id },
   });
   return students.length;
@@ -383,8 +383,8 @@ export type PlanDayInput = { dayNumber: number; topic?: string | null; startTime
 
 function cleanTitle(title: string) {
   const t = title.trim().replace(/\s+/g, " ");
-  if (t.length < 2) throw new ValidationError("Give the section a name, like Direct tax.");
-  if (t.length > 80) throw new ValidationError("Keep the section name under 80 characters.");
+  if (t.length < 2) throw new ValidationError("Give the subject a name, like Direct tax.");
+  if (t.length > 80) throw new ValidationError("Keep the subject name under 80 characters.");
   return t;
 }
 
@@ -400,7 +400,7 @@ function cleanDays(days: PlanDayInput[]) {
     .map((d) => {
       if (!Number.isInteger(d.dayNumber) || d.dayNumber < 1) throw new ValidationError("Day numbers start at 1.");
       if (d.dayNumber > MAX_PLAN_DAY) throw new ValidationError(`Day ${d.dayNumber} is too far out. A plan can have up to ${MAX_PLAN_DAY} days.`);
-      if (seen.has(d.dayNumber)) throw new ValidationError(`Day ${d.dayNumber} is listed twice for this section.`);
+      if (seen.has(d.dayNumber)) throw new ValidationError(`Day ${d.dayNumber} is listed twice for this subject.`);
       seen.add(d.dayNumber);
       const topic = d.topic?.trim() || null;
       if (topic && topic.length > 200) throw new ValidationError(`Keep the topic for Day ${d.dayNumber} under 200 characters.`);
@@ -429,7 +429,7 @@ export function planDaysFromText(text: string, details: Record<number, Omit<Plan
 async function assertTitleFree(tx: Tx, batchId: string, title: string, exceptId?: string) {
   const others = await tx.select({ id: batchSections.id, title: batchSections.title }).from(batchSections).where(eq(batchSections.batchId, batchId));
   if (others.some((o) => o.id !== exceptId && o.title.toLowerCase() === title.toLowerCase()))
-    throw new ConflictError(`This batch already has a section called ${title}. Pick a different name.`);
+    throw new ConflictError(`This batch already has a subject called ${title}. Pick a different name.`);
 }
 
 async function replaceDaysTx(tx: Tx, section: { id: string; batchId: string; universityId: string }, days: PlanDayInput[]) {
@@ -508,7 +508,7 @@ export async function reorderSections(actor: Actor, batchId: string, orderedIds:
     const current = await tx.select({ id: batchSections.id }).from(batchSections).where(eq(batchSections.batchId, batchId));
     const ids = new Set(current.map((c) => c.id));
     if (orderedIds.length !== ids.size || new Set(orderedIds).size !== ids.size || orderedIds.some((id) => !ids.has(id)))
-      throw new ValidationError("The order must list every section of this batch once. Reload the page and try again.");
+      throw new ValidationError("The order must list every subject of this batch once. Reload the page and try again.");
     for (const [position, id] of orderedIds.entries()) await tx.update(batchSections).set({ position }).where(eq(batchSections.id, id));
     await audit(tx, actor, "batch.section_reorder", "batch", batchId, { order: orderedIds });
     return { order: orderedIds };
@@ -542,7 +542,7 @@ export async function copyPlan(actor: Actor, batchId: string, fromBatchId: strin
     assertCan(actor, "batch.view", fromTarget);
     if (from.courseId !== batch.courseId) throw new ValidationError("Pick another batch of this course.");
     const source = await tx.select().from(batchSections).where(eq(batchSections.batchId, fromBatchId)).orderBy(asc(batchSections.position), asc(batchSections.createdAt));
-    if (source.length === 0) throw new ValidationError("That batch has no sections to copy.");
+    if (source.length === 0) throw new ValidationError("That batch has no subjects to copy.");
     const sourceDays = await tx.select().from(batchPlanDays).where(eq(batchPlanDays.batchId, fromBatchId));
 
     // Each person is settled once: on this batch already, added to it, or left out.

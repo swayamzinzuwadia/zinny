@@ -50,7 +50,7 @@ const cell = (v: string | number) => {
 };
 
 export function timetableCsv(t: BatchTimetable, filter: TimetableFilter = {}): string {
-  const lines = [["Day", "Date", "Weekday", "Starts", "Ends", "Section", "Faculty", "Topic", "Status", "Note"]];
+  const lines = [["Day", "Date", "Weekday", "Starts", "Ends", "Subject", "Faculty", "Topic", "Status", "Note"]];
   for (const r of timetableRows(t, filter)) {
     if (r.type === "off") {
       lines.push(["", r.date, weekdayName(r.weekday), "", "", "", "", "", r.kind === "moved" && r.movedTo ? `Moved to ${formatDate(r.movedTo)}` : "Cancelled", r.note ?? ""]);

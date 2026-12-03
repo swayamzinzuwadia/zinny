@@ -103,7 +103,7 @@ export async function copyPlanAction(_: ActionState, data: FormData): Promise<Ac
     const missing = r.withoutFaculty.length
       ? ` ${r.withoutFaculty.join(", ")} ${r.withoutFaculty.length === 1 ? "has" : "have"} no faculty here: pick who teaches ${r.withoutFaculty.length === 1 ? "it" : "them"}.`
       : "";
-    return `Copied ${r.sections} ${r.sections === 1 ? "section" : "sections"} from ${r.fromBatchName}.${missing}${told(r.studentsNotified)}`;
+    return `Copied ${r.sections} ${r.sections === 1 ? "subject" : "subjects"} from ${r.fromBatchName}.${missing}${told(r.studentsNotified)}`;
   });
 }
 

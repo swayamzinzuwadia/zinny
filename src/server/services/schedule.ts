@@ -515,8 +515,8 @@ export function batchTimetable(batch: ScheduledBatch, sections: PlanSection[], p
   if (plannedNumbers.length === 0) {
     problems.push({
       code: "no_plan",
-      message: ordered.length === 0 ? "This batch has no sections yet." : "No days are planned yet.",
-      fix: "Add sections and give each one its days under Sections and plan.",
+      message: ordered.length === 0 ? "This batch has no subjects yet." : "No days are planned yet.",
+      fix: "Add subjects and give each one its days under Subjects and plan.",
     });
   } else {
     const beyond = plannedNumbers.filter((n) => n > classDays);
@@ -533,7 +533,7 @@ export function batchTimetable(batch: ScheduledBatch, sections: PlanSection[], p
       problems.push({
         code: "unplanned_days",
         message: `${dayList(gaps)} ${gaps.length === 1 ? "has" : "have"} nothing planned.`,
-        fix: "Add those days to a section, or cancel those classes so later days move up.",
+        fix: "Add those days to a subject, or cancel those classes so later days move up.",
         dayNumbers: gaps,
       });
     }
@@ -544,7 +544,7 @@ export function batchTimetable(batch: ScheduledBatch, sections: PlanSection[], p
       problems.push({ code: "section_without_days", message: `${s.title} has no days yet.`, fix: "Enter its days, like 1-5, 8.", sectionId: s.id });
     }
     if (!s.facultyUserId) {
-      problems.push({ code: "section_without_faculty", message: `${s.title} has no faculty.`, fix: "Pick who teaches it under Sections and plan.", sectionId: s.id });
+      problems.push({ code: "section_without_faculty", message: `${s.title} has no faculty.`, fix: "Pick who teaches it under Subjects and plan.", sectionId: s.id });
     } else if (s.facultyAccessEndsOn) {
       const late = mine.filter((p) => p.dayNumber <= classDays && days[p.dayNumber - 1].date > s.facultyAccessEndsOn!);
       if (late.length > 0) {
@@ -555,7 +555,7 @@ export function batchTimetable(batch: ScheduledBatch, sections: PlanSection[], p
           message:
             `${s.facultyName ?? "The faculty member"}'s access ends on ${formatDate(s.facultyAccessEndsOn)}, before ` +
             (late.length === 1 ? `${firstDay} of ${s.title}.` : `${late.length} of their days in ${s.title}, starting with ${firstDay}.`),
-          fix: "Extend their access under Users, or pick someone else for this section.",
+          fix: "Extend their access under Users, or pick someone else for this subject.",
           sectionId: s.id,
           dayNumbers: late.map((p) => p.dayNumber),
         });
@@ -567,7 +567,7 @@ export function batchTimetable(batch: ScheduledBatch, sections: PlanSection[], p
     problems.push({
       code: "time_outside_class",
       message: `${p.section.title} on Day ${p.plan.dayNumber} is set for ${formatTime(p.plan.startTime!)}–${formatTime(p.plan.endTime!)}, outside the class time (${classTime}).`,
-      fix: "Change the section's time for that day, or move the class.",
+      fix: "Change the subject's time for that day, or move the class.",
       sectionId: p.section.id,
       dayNumbers: [p.plan.dayNumber],
     });

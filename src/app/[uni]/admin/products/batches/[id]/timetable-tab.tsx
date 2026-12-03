@@ -73,7 +73,7 @@ export function TimetableTab({
           </ul>
           {canEdit && (
             <ActionLink href={`${base}?tab=plan`} className="mt-4">
-              Open Sections and plan
+              Open Subjects and plan
             </ActionLink>
           )}
         </Card>
@@ -83,9 +83,9 @@ export function TimetableTab({
         <form method="get" action={base} className="flex flex-wrap items-end gap-3">
           <input type="hidden" name="tab" value="timetable" />
           <label className="block">
-            <span className="mb-1.5 block text-[13px] font-medium">Section</span>
+            <span className="mb-1.5 block text-[13px] font-medium">Subject</span>
             <Select name="section" defaultValue={sectionId ?? ""} className="w-52">
-              <option value="">All sections</option>
+              <option value="">All subjects</option>
               {sections.map((s) => (
                 <option key={s.id} value={s.id}>
                   {s.title}
@@ -147,7 +147,7 @@ export function TimetableTab({
             <table className="w-full min-w-[860px] text-left text-[14px]">
               <thead className="border-b border-line text-[13px] text-muted">
                 <tr>
-                  {["Day", "Date", "Weekday", "Time", "Section", "Faculty", "Topic", ""].map((h, i) => (
+                  {["Day", "Date", "Weekday", "Time", "Subject", "Faculty", "Topic", ""].map((h, i) => (
                     <th key={i} className="px-4 py-3 font-normal">
                       {h}
                     </th>

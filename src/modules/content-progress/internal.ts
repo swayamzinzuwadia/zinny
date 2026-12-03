@@ -25,10 +25,10 @@ export async function loadLesson(tx: Tx, lessonId: string, opts: { lock?: boolea
 }
 
 export async function loadSection(tx: Tx, sectionId: string, opts: { lock?: boolean } = {}): Promise<SectionRow> {
-  if (!isUuid(sectionId)) throw new NotFoundError("Section");
+  if (!isUuid(sectionId)) throw new NotFoundError("Chapter");
   const q = tx.select().from(contentSections).where(eq(contentSections.id, sectionId));
   const [s] = opts.lock ? await q.for("update") : await q;
-  if (!s) throw new NotFoundError("Section");
+  if (!s) throw new NotFoundError("Chapter");
   return s;
 }
 

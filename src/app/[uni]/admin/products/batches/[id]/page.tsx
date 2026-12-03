@@ -126,7 +126,7 @@ export default async function BatchPage({ params, searchParams }: { params: Prom
             active={tab}
             tabs={[
               { key: "overview", label: "Overview", href: base },
-              { key: "plan", label: "Sections and plan", href: `${base}?tab=plan`, count: plan.sections.length || undefined },
+              { key: "plan", label: "Subjects and plan", href: `${base}?tab=plan`, count: plan.sections.length || undefined },
               { key: "timetable", label: "Timetable", href: `${base}?tab=timetable`, count: attention || undefined },
             ]}
           />

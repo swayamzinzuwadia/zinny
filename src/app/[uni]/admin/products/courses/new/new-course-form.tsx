@@ -363,7 +363,7 @@ export function NewCourseForm({
           staff.length === 0 && <p className="text-[14px] text-muted">Nobody teaches in this department yet. Ask an institute admin to add teaching staff.</p>
         )}
         {batchOn && inchargeOptions.length > 1 && (
-          <Field label="Batch incharge" hint="Runs the batch: its sections, day plan and timetable. Change it later on the batch page.">
+          <Field label="Batch incharge" hint="Runs the batch: its subjects, day plan and timetable. Change it later on the batch page.">
             <Select value={inchargeValue} onChange={(e) => setIncharge(e.target.value)}>
               {inchargeOptions.map((o) => (
                 <option key={o.value} value={o.value}>
