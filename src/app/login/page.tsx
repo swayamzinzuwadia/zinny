@@ -7,7 +7,8 @@ import { currentUserId } from "@/server/auth/session";
 import { availableDemoAccounts, loginUniversity, phoneSignInView, safeNext, slugFromNext } from "@/modules/identity/auth";
 import { AuthShell, AuthTabs } from "@/modules/identity/components/auth-shell";
 import { DemoButton, PasswordSignInForm, PhoneChooseForm, PhoneCodeForm, PhoneNumberForm } from "@/modules/identity/components/auth-forms";
-import { PHONE_COOKIE, UNI_COOKIE } from "@/modules/identity/cookies";
+import { DEMO_CODE_COOKIE, PHONE_COOKIE, UNI_COOKIE, demoCodesShown } from "@/modules/identity/cookies";
+import { DemoNote } from "@/modules/identity/components/demo-note";
 import {
   demoSignInAction,
   forgetUniversityAction,
@@ -95,6 +96,21 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
       {tab === "email" && <PasswordSignInForm action={passwordSignInAction} next={next} defaultEmail={sp.email} resetHref="/reset" />}
 
       {tab === "phone" && university && !phone && <PhoneNumberForm action={phoneSendAction} uni={university.slug} next={next} />}
+
+      {tab === "phone" && university && phone?.step === "code" && demoCodesShown() && (
+        <div className="mb-5">
+          <DemoNote>
+            {jar.get(DEMO_CODE_COOKIE)?.value ? (
+              <>
+                This demo site doesn&apos;t send text messages. Your code is{" "}
+                <span className="font-semibold tracking-[0.2em] tabular-nums">{jar.get(DEMO_CODE_COOKIE)?.value}</span>.
+              </>
+            ) : (
+              <>This demo site doesn&apos;t send text messages, and no account here uses that number. Sign in with email instead.</>
+            )}
+          </DemoNote>
+        </div>
+      )}
 
       {tab === "phone" && university && phone?.step === "code" && (
         <PhoneCodeForm

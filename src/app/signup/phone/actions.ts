@@ -9,9 +9,18 @@ import { joinPhone } from "@/server/auth/phone";
 import { universityBySlug } from "@/server/context";
 import { NotFoundError } from "@/server/errors";
 import { safeNext } from "@/modules/identity/auth";
+import { DEMO_CODE_COOKIE, demoCodesShown } from "@/modules/identity/cookies";
+import { cookieOptions } from "@/server/auth/session";
+import { cookies } from "next/headers";
 import { cancelPhoneChange, resendPhoneChange, signUpPhoneActor, startPhoneChange, verifyPhoneChange } from "@/modules/identity/profile";
 
 const PATH = "/signup/phone";
+
+/** Demo mode only: keeps the texted code so this screen can show it (no SMS goes out). */
+async function keepDemoCode(code: string | undefined) {
+  if (!demoCodesShown() || !code) return;
+  (await cookies()).set(DEMO_CODE_COOKIE, code, { ...cookieOptions(), maxAge: 5 * 60 });
+}
 
 async function ctx(data: FormData) {
   const userId = await currentUserId();
@@ -26,6 +35,7 @@ export async function startSignUpPhoneAction(_: ActionState, data: FormData): Pr
     const { userId, actor } = await ctx(data);
     const { ip } = await clientInfo();
     const r = await startPhoneChange(actor, userId, { phone: joinPhone(str(data, "countryCode"), str(data, "phone")), ip });
+    await keepDemoCode(r.demoCode);
     revalidatePath(PATH);
     return `We sent a code to ${r.masked}.`;
   });
@@ -44,6 +54,7 @@ export async function resendSignUpPhoneAction(_: ActionState, data: FormData): P
     const { userId, actor } = await ctx(data);
     const { ip } = await clientInfo();
     const r = await resendPhoneChange(actor, userId, { ip });
+    await keepDemoCode(r.demoCode);
     revalidatePath(PATH);
     return `We sent a new code to ${r.masked}. The old code no longer works.`;
   });

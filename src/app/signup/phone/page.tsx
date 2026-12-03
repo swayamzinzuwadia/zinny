@@ -6,7 +6,10 @@ import { universityBySlug } from "@/server/context";
 import { ForbiddenError } from "@/server/errors";
 import { safeNext } from "@/modules/identity/auth";
 import { signUpPhoneActor, signUpPhoneStatus } from "@/modules/identity/profile";
+import { cookies } from "next/headers";
 import { AuthShell } from "@/modules/identity/components/auth-shell";
+import { DemoNote } from "@/modules/identity/components/demo-note";
+import { DEMO_CODE_COOKIE, demoCodesShown } from "@/modules/identity/cookies";
 import { PhoneChange } from "@/modules/identity/components/profile-forms";
 import {
   cancelSignUpPhoneAction,
@@ -40,12 +43,26 @@ export default async function SignUpPhonePage({ searchParams }: { searchParams: 
   if (!actor) redirect(next);
   const { phone, pending } = await signUpPhoneStatus(actor, userId);
   if (phone && !pending) redirect(next);
+  const demoCode = pending && demoCodesShown() ? (await cookies()).get(DEMO_CODE_COOKIE)?.value : undefined;
 
   return (
     <AuthShell title="Confirm your mobile number" subtitle={`So ${university.name} can reach you. It only takes the code we text you.`}>
       {sp.failed && !pending && (
         <div className="mb-5">
           <Notice tone="gold">We couldn&apos;t send a code to that number. Check it and try again, or skip this for now.</Notice>
+        </div>
+      )}
+      {pending && demoCodesShown() && (
+        <div className="mb-5">
+          <DemoNote>
+            {demoCode ? (
+              <>
+                This demo site doesn&apos;t send text messages. Your code is <span className="font-semibold tracking-[0.2em] tabular-nums">{demoCode}</span>.
+              </>
+            ) : (
+              <>This demo site doesn&apos;t send text messages. Skip this step for now; you can add your number later from your profile.</>
+            )}
+          </DemoNote>
         </div>
       )}
       <PhoneChange
