@@ -101,8 +101,8 @@ export const MENU: MenuSection[] = [
     items: [
       { label: "Sales", href: "/finance/sales" },
       { label: "Invoices", href: "/finance/invoices" },
-      // The institute's own fee rules, where Zinny lets it set them (v2 fees).
-      { label: "Fee rules", href: "/finance/fees/rules" },
+      // Fee plans, and the rules they follow (v2 fees).
+      { label: "Fees", href: "/finance/fees" },
       { label: "Reports", href: "/finance/reports" },
     ],
   },

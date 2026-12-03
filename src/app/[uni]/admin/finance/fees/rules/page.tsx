@@ -1,6 +1,7 @@
 import { InstituteRuleCards } from "@/components/fees/institute-rules";
 import { describeConcession, describeParts } from "@/components/fees/describe";
 import { Card, CardTitle, Empty, PageHeader } from "@/components/ui";
+import { FeesTabs } from "@/modules/payments/components/fees-tabs";
 import { spaceContext } from "@/server/context";
 import { can, getInstituteFeeRules, listConcessionTypes, listFeeTemplates } from "@/server/core";
 import { saveOwnFeeRulesAction } from "./actions";
@@ -14,8 +15,8 @@ export default async function FeeRulesPage({ params }: { params: Promise<{ uni: 
   if (!can(actor, "finance.view", { universityId: university.id })) {
     return (
       <>
-        <PageHeader title="Fee rules" />
-        <Empty title="You don't have access to Fee rules">Your role doesn&apos;t include Finance. Ask an Institute Admin if you need it.</Empty>
+        <PageHeader title="Fees" />
+        <Empty title="You don't have access to Fees">Your role doesn&apos;t include Finance. Ask an Institute Admin if you need it.</Empty>
       </>
     );
   }
@@ -27,9 +28,10 @@ export default async function FeeRulesPage({ params }: { params: Promise<{ uni: 
   return (
     <>
       <PageHeader
-        title="Fee rules"
+        title="Fees"
         subtitle="How your students' fees are reminded, what a late payment costs, and the limits fee plans keep to. Zinny sets the defaults; you set your own where Zinny allows it."
       />
+      <FeesTabs uni={uni} active="rules" />
       <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-[1.4fr_1fr]">
         <div className="min-w-0">
           <InstituteRuleCards rules={rules} universityId={university.id} action={action} viewer="institute" manages={manages} />

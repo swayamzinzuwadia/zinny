@@ -110,7 +110,7 @@ Core pages render whatever the registry provides, ordered by `order`, and only f
 
 | Slot | Shows up on | Keys and order reserved per module |
 |---|---|---|
-| `adminCourseTabs` | Admin course page tabs (core keeps Batches and Settings) | `curriculum` 100 content-progress · `live` 200 live-classes · `assignments` 300 assignments-polls · `polls` 310 assignments-polls · `tests` 400 assessments · `certificates` 500 certificates |
+| `adminCourseTabs` | Admin course page tabs (core keeps Batches and Settings) | `curriculum` 100 content-progress · `live` 200 live-classes · `assignments` 300 assignments-polls · `polls` 310 assignments-polls · `tests` 400 assessments · `certificates` 500 certificates · `fees` 600 payments (v2 fees) |
 | `adminBatchSections` | Admin batch page, under the timetable | `progress` 100 content-progress (reserved, wave 1 integration) · `attendance` 200 live-classes · `assignments` 300 assignments-polls · `tests` 400 assessments |
 | `learnerCourseTabs` | `/[uni]/learn/my/[enrolmentId]` (course hub, built by foundation-lock) | `lessons` 100 · `live` 200 · `assignments` 300 · `tests` 400 · `certificate` 500 · `leaderboard` 600 |
 | `learnerHubSections` | `/[uni]/learn/my` below the course list | `assignment-grades` 300 · `test-results` 400 · `certificates` 500 · `xp` 600 · `invoices` 700 payments |

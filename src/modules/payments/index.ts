@@ -1,5 +1,6 @@
 import type { ZinnyModule } from "@/contracts/module";
 import type { PaymentGateway } from "@/contracts/payments";
+import { CourseFeesTab } from "./components/course-fees-tab";
 import { RefundsDueCard, failedRefundRows } from "./components/finance-card";
 import { InvoicesHubSection } from "./components/invoices-hub-section";
 import { razorpayFromEnv } from "./config";
@@ -25,6 +26,8 @@ const payments: ZinnyModule = {
   jobs,
   seed,
   learnerHubSections: [{ key: "invoices", order: 700, action: "self.view_invoices", component: InvoicesHubSection }],
+  // A course's fee plans (v2 fees), for people who see Finance.
+  adminCourseTabs: [{ key: "fees", label: "Fees", order: 600, action: "finance.view", component: CourseFeesTab }],
   dashboardCards: [{ key: "refunds-due", order: 700, action: "finance.refund", component: RefundsDueCard, needsYou: failedRefundRows }],
 };
 

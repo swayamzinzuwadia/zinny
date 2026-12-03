@@ -8,7 +8,7 @@
  */
 import { sql } from "drizzle-orm";
 import { boolean, check, date, index, integer, jsonb, pgEnum, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
-import { invoices, orders, universities, users } from "@/db/schema";
+import { batches, courses, invoices, orders, universities, users } from "@/db/schema";
 
 const uniRef = () =>
   uuid("university_id")
@@ -311,5 +311,49 @@ export const payManualInvoiceLines = pgTable(
     check("pay_manual_invoice_lines_qty", sql`${t.quantity} > 0`),
     check("pay_manual_invoice_lines_price", sql`${t.unitPricePaise} >= 0`),
     check("pay_manual_invoice_lines_amount", sql`${t.amountPaise} = ${t.quantity} * ${t.unitPricePaise}`),
+  ],
+);
+
+/* ─────────────── Fees (v2): plans, then dues ─────────────── */
+
+/** One instalment of a fee plan: its amount before GST and when it falls due. */
+export type FeePlanInstalment = { amountPaise: number; afterDays: number | null; dueOn: string | null };
+
+/**
+ * How a course's fee is paid, for the whole course or one batch of it: the fee before GST,
+ * the GST rate the institute charges on it, and the instalments, which add up to the fee.
+ * `schedule` says how instalments fall due: "after_seat" = days after the student's seat,
+ * "dates" = on fixed dates (a student seated later pays those already due on their first day).
+ * A plan for a batch wins over the course's. Changing a plan never changes dues already set.
+ * Only one live plan per course (no batch) and per batch.
+ */
+export const payFeePlans = pgTable(
+  "pay_fee_plans",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    universityId: uniRef(),
+    courseId: uuid("course_id")
+      .notNull()
+      .references(() => courses.id, { onDelete: "cascade" }),
+    batchId: uuid("batch_id").references(() => batches.id, { onDelete: "cascade" }),
+    feePaise: integer("fee_paise").notNull(),
+    gstRateBp: integer("gst_rate_bp").notNull().default(0),
+    schedule: text("schedule").$type<"after_seat" | "dates">().notNull(),
+    instalments: jsonb("instalments").$type<FeePlanInstalment[]>().notNull(),
+    /** The Zinny template it started from, by name as it was then. */
+    templateName: text("template_name"),
+    archivedAt: timestamp("archived_at", { withTimezone: true }),
+    createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedBy: uuid("updated_by").references(() => users.id, { onDelete: "set null" }),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("pay_fee_plans_course_uq").on(t.courseId).where(sql`${t.batchId} is null and ${t.archivedAt} is null`),
+    uniqueIndex("pay_fee_plans_batch_uq").on(t.batchId).where(sql`${t.batchId} is not null and ${t.archivedAt} is null`),
+    index("pay_fee_plans_uni_idx").on(t.universityId),
+    check("pay_fee_plans_fee", sql`${t.feePaise} > 0`),
+    check("pay_fee_plans_gst", sql`${t.gstRateBp} between 0 and 2800`),
+    check("pay_fee_plans_schedule", sql`${t.schedule} in ('after_seat', 'dates')`),
   ],
 );
