@@ -552,7 +552,12 @@ export const auditLog = pgTable("audit_log", {
   entityId: text("entity_id"),
   data: jsonb("data").notNull().default({}),
   at: timestamp("at", { withTimezone: true }).notNull().defaultNow(),
-}, (t) => [index("audit_uni_at_idx").on(t.universityId, t.at), index("audit_actor_at_idx").on(t.actorUserId, t.at)]);
+}, (t) => [
+  index("audit_uni_at_idx").on(t.universityId, t.at),
+  index("audit_actor_at_idx").on(t.actorUserId, t.at),
+  // "What has happened" to one record: a student's page reads the entries about them.
+  index("audit_entity_idx").on(t.universityId, t.entity, t.entityId),
+]);
 
 export const notifications = pgTable("notifications", {
   id: id(),

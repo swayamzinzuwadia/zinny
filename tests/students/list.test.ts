@@ -6,10 +6,10 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
 import { closeDb, systemDb } from "@/db/client";
 import { students } from "@/db/schema";
-import { ensureStudentRecordTx, listStudentRows, systemActorFor, withTenant, type Actor } from "@/server/core";
+import { ensureStudentRecordTx, getStudentPage, listStudentRows, systemActorFor, withTenant, type Actor } from "@/server/core";
 import { createBatch } from "@/server/services/batches";
 import { addStudentToBatch } from "@/server/services/enrolment";
-import { waitingStudentIds } from "@/modules/connect/arrivals";
+import { studentWaiting, waitingStudentIds } from "@/modules/connect/arrivals";
 import { sendOrder } from "@/modules/connect/orders";
 import { sendStudent } from "@/modules/connect/students";
 import { recentClasses } from "@/modules/live-classes/students";
@@ -126,6 +126,15 @@ describe("who is waiting for a seat", () => {
     expect(await waitingStudentIds(shop.admin)).toEqual([record.id]);
     expect(await waitingStudentIds(shop.hod)).toEqual([record.id]);
     expect(await waitingStudentIds(await shop.student("Plain Student"))).toEqual([]);
+    // The same for one student, with what they paid for: the amount only for people who may see money.
+    expect(await studentWaiting(shop.admin, record.id)).toEqual([{ courseName: "Unmatched", paidAt: expect.any(Date), totalPaise: 1_800_000, recorded: false, heldId: expect.any(String) }]);
+    // Core tells the held payment among what has happened, once the page names it.
+    const [wait] = await studentWaiting(shop.admin, record.id);
+    const told = await getStudentPage(shop.admin, record.id, { also: [{ entity: "conn_order", ids: [wait.heldId!] }] });
+    expect(told.happened[0].text).toBe("Paid ₹18,000 on your website for a course that matches nothing in Zinny yet.");
+    expect((await getStudentPage(shop.admin, record.id)).happened.map((h) => h.action)).not.toContain("connect.order");
+    expect(await studentWaiting(shop.hod, record.id)).toEqual([expect.objectContaining({ courseName: "Unmatched", totalPaise: null })]);
+    expect(await studentWaiting(await shop.student("Other Student"), record.id)).toEqual([]);
     const list = await listStudentRows(shop.admin, { view: "waiting", waitingStudentIds: await waitingStudentIds(shop.admin) });
     expect(names(list.rows)).toEqual(["Paid No Seat"]);
   });

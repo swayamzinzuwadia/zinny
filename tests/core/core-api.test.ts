@@ -44,6 +44,8 @@ const CONTRACT_EXPORTS = [
   "firstVisitState", "completeFirstVisit",
   // v2 first release, step 3: managing students.
   "listStudentRows",
+      "getStudentPage",
+      "studentJourney",
 ];
 
 describe("contracts section 8: the core API facade", () => {

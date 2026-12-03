@@ -7,13 +7,16 @@
  * `user.admit`. Admins reach every department; a HOD only their own, checked one
  * department at a time so a HOD can never add or remove someone else's.
  */
-import { and, asc, eq, ilike, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, ilike, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
 import type { Tx } from "@/db/client";
-import { batches, courses, departments, enrolments, roleAssignments, studentDepartments, students, users, type StudentSource } from "@/db/schema";
+import { auditLog, batches, courses, departments, enrolments, invoices, orders, roleAssignments, studentDepartments, students, universities, users, type StudentSource } from "@/db/schema";
 import type { StudentRecord } from "@/contracts/core";
-import { assertCan, isActive, reach, type Actor } from "../authz/engine";
+import { assertCan, can, isActive, reach, type Actor } from "../authz/engine";
 import { NotFoundError, ValidationError } from "../errors";
+import { normaliseTime, todayIn } from "../lib/dates";
 import { audit, withTenant } from "../tenant";
+import { scheduledBatches } from "./batches";
+import { batchSessions } from "./schedule";
 import { ensureStudentRecordTx, studentsInReach, type StudentDetails } from "./student-records";
 
 const LEARNER_ROLES = new Set(["student", "alumni", "individual_learner", "parent"]);
@@ -298,4 +301,406 @@ export async function listStudentRows(actor: Actor, input: StudentListInput = {}
       total: counts[view],
     };
   });
+}
+
+/* ─────────────────────────── The student page (v2 step 3) ─────────────────────────── */
+
+export type StudentSeat = {
+  enrolmentId: string;
+  batchId: string;
+  batchName: string;
+  courseId: string;
+  courseTitle: string;
+  departmentId: string;
+  status: (typeof enrolments.$inferSelect)["status"];
+  enrolledAt: Date | null;
+  /** Why the seat ended, when staff ended it. */
+  note: string | null;
+  recorded: boolean;
+  /** Their first class in this batch: the first on or after the day they got the seat. */
+  firstClass: { date: string; startTime: string; endTime: string } | null;
+};
+
+export type StudentOrder = {
+  id: string;
+  courseTitle: string;
+  /** Empty for a paid website order that still waits for a seat. */
+  batchName: string | null;
+  channel: (typeof orders.$inferSelect)["channel"];
+  status: (typeof orders.$inferSelect)["status"];
+  paidAt: Date | null;
+  /** Null for a viewer who may not see money. */
+  totalPaise: number | null;
+  invoiceId: string | null;
+  invoiceNumber: string | null;
+};
+
+/** One line of "What has happened". */
+export type StudentHappening = { id: string; at: Date; action: string; text: string };
+
+export type StudentPage = {
+  record: StudentRecord;
+  /** The institute's time zone: dates on the page are days there. */
+  timezone: string;
+  departments: { id: string; name: string }[];
+  /** Every seat they hold or held, the newest first. Requests and lapsed holds are left out. */
+  seats: StudentSeat[];
+  /** Paid (or refunded) orders, the newest first. */
+  orders: StudentOrder[];
+  happened: StudentHappening[];
+  /** The viewer holds `finance.view`: amounts and invoices are filled in. */
+  seesMoney: boolean;
+};
+
+const SEAT_STATUSES = ["active", "completed", "ended", "cancelled"] as const;
+const PAID_STATUSES = ["paid", "refund_due", "refunded"] as const;
+
+/** The audit entries the page tells, and the kind of record each is about. Anything else stays in the audit log. */
+const TOLD: Record<string, "student" | "user" | "enrolment" | "order" | "other"> = {
+  "student.create": "student",
+  "student.update": "student",
+  "student.first_visit": "student",
+  "student.status": "student",
+  "student.sign_in_link": "student",
+  "student.sign_out": "student",
+  "student.departments_add": "user",
+  "student.departments_remove": "user",
+  "user.link_parent": "user",
+  "enrolment.create": "enrolment",
+  "enrolment.add_by_staff": "enrolment",
+  "enrolment.request": "enrolment",
+  "enrolment.accept": "enrolment",
+  "enrolment.decline": "enrolment",
+  "enrolment.complete": "enrolment",
+  "enrolment.move": "enrolment",
+  "enrolment.remove": "enrolment",
+  "order.external_record": "order",
+  "order.external_place": "order",
+  "payment.confirmed": "order",
+  "payment.refund_processed": "order",
+  "certificate.issue": "other",
+  "connect.order": "other",
+};
+
+const FIELD_WORDS: [string, string][] = [
+  ["displayName", "name"],
+  ["contactPhone", "mobile"],
+  ["contactEmail", "email"],
+  ["guardianName", "guardian"],
+  ["guardianPhone", "guardian"],
+  ["school", "school"],
+  ["city", "city"],
+  ["extra", "other details"],
+  ["sourceRef", "website ID"],
+];
+
+/** "a", "a and b", "a, b and c". */
+const listed = (words: string[]) => (words.length <= 1 ? (words[0] ?? "") : `${words.slice(0, -1).join(", ")} and ${words[words.length - 1]}`);
+const inr = (paise: number) => `₹${(paise / 100).toLocaleString("en-IN", { minimumFractionDigits: paise % 100 === 0 ? 0 : 2, maximumFractionDigits: 2 })}`;
+const str = (v: unknown) => (typeof v === "string" ? v : "");
+
+type Telling = {
+  first: string;
+  studentNo: string;
+  source: StudentSource;
+  /** The person who did it; null when it was the student, the website or Zinny. */
+  who: string | null;
+  /** The student did it themself. */
+  self: boolean;
+  data: Record<string, unknown>;
+  entityId: string | null;
+  seesMoney: boolean;
+  batch: (id: unknown) => string | null;
+  course: (id: unknown) => string | null;
+  department: (id: unknown) => string | null;
+  seatBatch: (enrolmentId: string | null) => string | null;
+  order: (orderId: string | null) => { courseTitle: string; totalPaise: number } | null;
+};
+
+/** One audit entry as a sentence, or null when there is nothing worth telling. */
+function tell(action: string, t: Telling): string | null {
+  const { first, who, data } = t;
+  const staff = who ?? "Staff";
+  const amount = (paise: unknown) => (t.seesMoney && typeof paise === "number" ? ` ${inr(paise)}` : "");
+  switch (action) {
+    case "student.create": {
+      const given = `Student ID ${t.studentNo} given.`;
+      if (t.source === "website") return `Signed up on your website. ${given}`;
+      if (t.source === "joining_code") return `${first} joined with your joining code. ${given}`;
+      if (t.source === "marketplace") return `${first} bought a course on the marketplace. ${given}`;
+      return `${staff} added ${first}${t.source === "import" ? " from a list" : ""}. ${given}`;
+    }
+    case "student.update": {
+      const changed = Array.isArray(data.changed) ? (data.changed as unknown[]).map(str) : [];
+      const words = [...new Set(FIELD_WORDS.filter(([k]) => changed.includes(k)).map(([, w]) => w))];
+      if (words.length === 0) return null;
+      return `${who ?? "Your website"} changed ${first}'s ${listed(words)}.`;
+    }
+    case "student.first_visit":
+      return `${first} opened the portal for the first time.`;
+    case "student.status":
+      if (data.to === "left") return `${staff} marked ${first} as left.`;
+      if (data.to === "alumni") return `${first} became an alumnus.`;
+      if (data.from === "left") return `${staff} brought ${first} back.`;
+      return null;
+    case "student.sign_in_link":
+      return `${staff} sent ${first} a sign-in link.`;
+    case "student.sign_out":
+      return `${staff} signed ${first} out everywhere.`;
+    case "student.departments_add":
+    case "student.departments_remove": {
+      const names = (Array.isArray(data.departmentIds) ? data.departmentIds : []).map(t.department).filter((x): x is string => !!x);
+      if (names.length === 0) return null;
+      return action.endsWith("add") ? `${t.self ? first : staff} added ${t.self ? "themself" : first} to ${listed(names)}.` : `${staff} removed ${first} from ${listed(names)}.`;
+    }
+    case "user.link_parent":
+      return `${staff} linked a parent to ${first}.`;
+    case "enrolment.create": {
+      const batch = t.batch(data.batchId) ?? t.seatBatch(t.entityId);
+      if (!batch) return null;
+      return t.self ? `${first} joined ${batch}.` : who ? `${who} placed ${first} in ${batch}.` : `Placed in ${batch}.`;
+    }
+    case "enrolment.add_by_staff": {
+      const batch = t.batch(data.batchId) ?? t.seatBatch(t.entityId);
+      return batch ? `${staff} added ${first} to ${batch}.` : null;
+    }
+    case "enrolment.request": {
+      const batch = t.batch(data.batchId) ?? t.seatBatch(t.entityId);
+      return batch ? `${first} asked to join ${batch}.` : null;
+    }
+    case "enrolment.accept":
+    case "enrolment.decline": {
+      const batch = t.seatBatch(t.entityId);
+      return batch ? `${staff} ${action.endsWith("accept") ? "accepted" : "declined"} ${first}'s request to join ${batch}.` : null;
+    }
+    case "enrolment.complete":
+      return `${first} finished ${t.course(data.courseId) ?? "a course"}.`;
+    case "enrolment.move": {
+      const from = t.batch(data.fromBatchId);
+      const to = t.batch(data.toBatchId);
+      return from && to ? `${staff} moved ${first} from ${from} to ${to}.` : null;
+    }
+    case "enrolment.remove": {
+      const batch = t.batch(data.batchId);
+      const reason = str(data.reason).replace(/[.\s]+$/, "");
+      return batch ? `${staff} removed ${first} from ${batch}${reason ? `: ${reason}` : ""}.` : null;
+    }
+    case "order.external_record": {
+      const paid = `Paid${amount(data.totalPaise)} on your website`;
+      const batch = t.batch(data.batchId);
+      return data.waiting || !batch ? `${paid}. Waiting for a seat.` : `${paid} and got a seat in ${batch}.`;
+    }
+    case "order.external_place": {
+      const batch = t.batch(data.batchId);
+      if (!batch) return null;
+      return who ? `${who} placed ${first} in ${batch}.` : `Placed in ${batch} by your website's rule.`;
+    }
+    case "payment.confirmed": {
+      const order = t.order(t.entityId);
+      return order ? `Paid${amount(order.totalPaise)} for ${order.courseTitle}.` : null;
+    }
+    case "payment.refund_processed":
+      return `A refund${t.seesMoney && typeof data.amountPaise === "number" ? ` of ${inr(data.amountPaise)}` : ""} was sent back.`;
+    case "connect.order":
+      // Once the payment is an order, the order's own entry tells it.
+      return data.orderId ? null : `Paid${amount(data.totalPaise)} on your website for a course that matches nothing in Zinny yet.`;
+    case "certificate.issue":
+      return `A certificate was issued for ${t.course(data.courseId) ?? "a course"}.`;
+    default:
+      return null;
+  }
+}
+
+/**
+ * Everything the student page shows that core holds: the record, their departments, every
+ * seat with its first class, what they paid, and what has happened to them as sentences
+ * made from the audit trail. For staff whose `user.view` reaches the student; to anyone else
+ * (the student included) there is no such page. Amounts and invoices are filled in only for
+ * a viewer with `finance.view`.
+ *
+ * `also` names records a module holds about this student (a certificate, say), so their audit
+ * entries are told too: core can't know a module's ids, the page passes them in.
+ */
+export async function getStudentPage(actor: Actor, studentId: string, opts: { also?: { entity: string; ids: readonly string[] }[] } = {}): Promise<StudentPage> {
+  const universityId = uni(actor);
+  const r = reach(actor, "user.view", universityId);
+  if (!UUID_RE.test(studentId) || (!r.all && r.departmentIds.size === 0 && r.batchIds.size === 0)) throw new NotFoundError("Student");
+  const seesMoney = can(actor, "finance.view", { universityId });
+
+  return withTenant(actor, async (tx) => {
+    const [record] = await tx.select().from(students).where(and(eq(students.universityId, universityId), eq(students.id, studentId)));
+    // Outside the viewer's reach is "not found", so an id can't be probed for.
+    if (!record || (!r.all && !(await studentsInReach(tx, universityId, r, [record.userId])).has(record.userId))) throw new NotFoundError("Student");
+    const [u] = await tx.select({ timezone: universities.timezone }).from(universities).where(eq(universities.id, universityId));
+    const timezone = u?.timezone ?? "Asia/Kolkata";
+
+    const depts = await tx
+      .select({ id: departments.id, name: departments.name })
+      .from(studentDepartments)
+      .innerJoin(departments, eq(departments.id, studentDepartments.departmentId))
+      .where(and(eq(studentDepartments.universityId, universityId), eq(studentDepartments.userId, record.userId)))
+      .orderBy(asc(departments.name));
+
+    const seatRows = await tx
+      .select({ e: enrolments, batchName: batches.name, recorded: batches.recorded, departmentId: batches.departmentId, startDate: batches.startDate, courseTitle: courses.title })
+      .from(enrolments)
+      .innerJoin(batches, eq(batches.id, enrolments.batchId))
+      .innerJoin(courses, eq(courses.id, enrolments.courseId))
+      .where(and(eq(enrolments.universityId, universityId), eq(enrolments.userId, record.userId)))
+      .orderBy(desc(enrolments.createdAt));
+    const held = seatRows.filter((s) => (SEAT_STATUSES as readonly string[]).includes(s.e.status) && (s.e.enrolledAt || s.e.status === "active"));
+    const live = held.filter((s) => (s.e.status === "active" || s.e.status === "completed") && !s.recorded);
+    const sched = new Map((await scheduledBatches(tx, [...new Set(live.map((s) => s.e.batchId))])).map((b) => [b.batchId, b]));
+    const seats: StudentSeat[] = held.map((s) => {
+      const batch = sched.get(s.e.batchId);
+      const from = todayIn(timezone, s.e.enrolledAt ?? s.e.createdAt);
+      const first = batch ? batchSessions(batch).find((c) => c.date >= from) : undefined;
+      return {
+        enrolmentId: s.e.id,
+        batchId: s.e.batchId,
+        batchName: s.batchName,
+        courseId: s.e.courseId,
+        courseTitle: s.courseTitle,
+        departmentId: s.departmentId,
+        status: s.e.status,
+        enrolledAt: s.e.enrolledAt,
+        note: s.e.decisionNote,
+        recorded: s.recorded,
+        firstClass: first ? { date: first.date, startTime: normaliseTime(first.startTime), endTime: normaliseTime(first.endTime) } : null,
+      };
+    });
+
+    const orderRows = await tx
+      .select({ o: orders, courseTitle: courses.title, batchName: batches.name, invoiceId: invoices.id, invoiceNumber: invoices.number })
+      .from(orders)
+      .innerJoin(courses, eq(courses.id, orders.courseId))
+      .leftJoin(batches, eq(batches.id, orders.batchId))
+      .leftJoin(invoices, eq(invoices.orderId, orders.id))
+      .where(and(eq(orders.universityId, universityId), eq(orders.userId, record.userId), inArray(orders.status, [...PAID_STATUSES])))
+      .orderBy(desc(orders.paidAt), desc(orders.createdAt));
+    const paid: StudentOrder[] = orderRows.map((x) => ({
+      id: x.o.id,
+      courseTitle: x.courseTitle,
+      batchName: x.batchName,
+      channel: x.o.channel,
+      status: x.o.status,
+      paidAt: x.o.paidAt,
+      totalPaise: seesMoney ? x.o.totalPaise : null,
+      invoiceId: seesMoney ? x.invoiceId : null,
+      invoiceNumber: seesMoney ? x.invoiceNumber : null,
+    }));
+
+    // What has happened: the audit entries about this student, their seats and their orders.
+    const about: SQL[] = [
+      and(eq(auditLog.entity, "student"), eq(auditLog.entityId, record.id))!,
+      and(eq(auditLog.entity, "user"), eq(auditLog.entityId, record.userId))!,
+    ];
+    if (seatRows.length) about.push(and(eq(auditLog.entity, "enrolment"), inArray(auditLog.entityId, seatRows.map((s) => s.e.id)))!);
+    if (orderRows.length) about.push(and(eq(auditLog.entity, "order"), inArray(auditLog.entityId, orderRows.map((x) => x.o.id)))!);
+    for (const more of opts.also ?? []) {
+      const ids = more.ids.filter((id) => UUID_RE.test(id));
+      if (ids.length && /^[a-z_]{1,40}$/.test(more.entity)) about.push(and(eq(auditLog.entity, more.entity), inArray(auditLog.entityId, ids))!);
+    }
+    const entries = await tx
+      .select({ id: auditLog.id, at: auditLog.at, action: auditLog.action, entity: auditLog.entity, entityId: auditLog.entityId, data: auditLog.data, actorUserId: auditLog.actorUserId, actorName: users.name })
+      .from(auditLog)
+      .leftJoin(users, eq(users.id, auditLog.actorUserId))
+      .where(and(eq(auditLog.universityId, universityId), inArray(auditLog.action, Object.keys(TOLD)), or(...about)))
+      .orderBy(desc(auditLog.at), desc(auditLog.id))
+      .limit(80);
+    // Entries written in one transaction share their moment: among those, the story's own order (TOLD's) decides.
+    const order = Object.keys(TOLD);
+    entries.sort((a, b) => b.at.getTime() - a.at.getTime() || order.indexOf(b.action) - order.indexOf(a.action));
+
+    // The names behind the ids the entries carry.
+    const dataOf = (e: (typeof entries)[number]) => (e.data && typeof e.data === "object" ? (e.data as Record<string, unknown>) : {});
+    const ids = (keys: string[]) => [...new Set(entries.flatMap((e) => keys.flatMap((k) => dataOf(e)[k])).filter((v): v is string => typeof v === "string" && UUID_RE.test(v)))];
+    const batchIds = ids(["batchId", "fromBatchId", "toBatchId"]);
+    const courseIds = ids(["courseId"]);
+    const deptIds = [...new Set(entries.flatMap((e) => (Array.isArray(dataOf(e).departmentIds) ? (dataOf(e).departmentIds as unknown[]) : [])).filter((v): v is string => typeof v === "string" && UUID_RE.test(v)))];
+    const batchNames = new Map(
+      (batchIds.length
+        ? await tx.select({ id: batches.id, name: batches.name, courseTitle: courses.title }).from(batches).innerJoin(courses, eq(courses.id, batches.courseId)).where(and(eq(batches.universityId, universityId), inArray(batches.id, batchIds)))
+        : []
+      ).map((b) => [b.id, `${b.courseTitle}, ${b.name}`]),
+    );
+    const courseNames = new Map((courseIds.length ? await tx.select({ id: courses.id, title: courses.title }).from(courses).where(and(eq(courses.universityId, universityId), inArray(courses.id, courseIds))) : []).map((c) => [c.id, c.title]));
+    const deptNames = new Map((deptIds.length ? await tx.select({ id: departments.id, name: departments.name }).from(departments).where(and(eq(departments.universityId, universityId), inArray(departments.id, deptIds))) : []).map((d) => [d.id, d.name]));
+    const seatBatch = new Map(seatRows.map((s) => [s.e.id, `${s.courseTitle}, ${s.batchName}`]));
+    const orderOf = new Map(orderRows.map((x) => [x.o.id, { courseTitle: x.courseTitle, totalPaise: x.o.totalPaise }]));
+    const first = record.displayName.trim().split(/\s+/)[0] || record.displayName;
+    const name = (map: Map<string, string>) => (id: unknown) => (typeof id === "string" ? (map.get(id) ?? null) : null);
+
+    // A seat puts the student in the batch's department in the same moment: the seat is the news, not that.
+    const seatMoments = new Set(entries.filter((e) => e.entity === "enrolment" || e.entity === "order").map((e) => e.at.getTime()));
+    const happened: StudentHappening[] = [];
+    for (const e of entries) {
+      if (e.action === "student.departments_add" && seatMoments.has(e.at.getTime())) continue;
+      const text = tell(e.action, {
+        first,
+        studentNo: record.studentNo,
+        source: record.source,
+        who: e.actorUserId && e.actorUserId !== record.userId ? (e.actorName ?? null) : null,
+        self: e.actorUserId === record.userId,
+        data: dataOf(e),
+        entityId: e.entityId,
+        seesMoney,
+        batch: name(batchNames),
+        course: name(courseNames),
+        department: name(deptNames),
+        seatBatch: (id) => (id ? (seatBatch.get(id) ?? null) : null),
+        order: (id) => (id ? (orderOf.get(id) ?? null) : null),
+      });
+      if (text) happened.push({ id: e.id, at: e.at, action: e.action, text });
+    }
+
+    return { record, timezone, departments: depts, seats, orders: paid, happened, seesMoney };
+  });
+}
+
+export type JourneyStep = {
+  key: "signed_up" | "paid" | "placed" | "first_class" | "certificate";
+  /** done: behind them. now: the step they are on (shown in gold). ahead: still to come. skipped: never happened, and they are past it. */
+  state: "done" | "now" | "ahead" | "skipped";
+  /** The day it happened, or will (a first class to come), in the institute's time zone. */
+  on: string | null;
+  /** The first class's start time. */
+  time?: string | null;
+  /** What was paid; null for a viewer who may not see money. */
+  paise?: number | null;
+};
+
+/**
+ * The journey line of the student page: signed up, paid, placed, first class, certificate.
+ * The step they are on is the one after the last they finished. `now` is the moment in the
+ * institute's time zone; the certificate's date comes from whoever issues certificates.
+ */
+export function studentJourney(
+  page: StudentPage,
+  now: {
+    date: string;
+    time: string;
+    certificateOn: string | null;
+    /** A class they are known to have been in, when the register says so before the timetable does. */
+    attendedOn?: string | null;
+    /** A payment core holds no order for yet: paid on the website for a course that matches nothing in Zinny. */
+    alsoPaid?: { at: Date; paise: number | null } | null;
+  },
+): JourneyStep[] {
+  const day = (d: Date | null | undefined) => (d ? todayIn(page.timezone, d) : null);
+  const payments = [...page.orders.filter((o) => o.paidAt).map((o) => ({ at: o.paidAt!, paise: o.totalPaise })), ...(now.alsoPaid ? [now.alsoPaid] : [])];
+  const firstPaid = payments.sort((a, b) => a.at.getTime() - b.at.getTime())[0];
+  const seat = [...page.seats].filter((s) => s.status === "active" || s.status === "completed").sort((a, b) => (a.enrolledAt?.getTime() ?? 0) - (b.enrolledAt?.getTime() ?? 0))[0];
+  const cls = seat?.firstClass ?? null;
+  const held = !!cls && (cls.date < now.date || (cls.date === now.date && cls.endTime <= now.time));
+  const attended = held || (!!seat && !!now.attendedOn);
+  const raw: (Omit<JourneyStep, "state"> & { done: boolean })[] = [
+    { key: "signed_up", done: true, on: day(page.record.createdAt) },
+    { key: "paid", done: !!firstPaid, on: day(firstPaid?.at), paise: firstPaid?.paise ?? null },
+    { key: "placed", done: !!seat, on: day(seat?.enrolledAt) },
+    { key: "first_class", done: attended, on: held || !now.attendedOn ? (cls?.date ?? null) : now.attendedOn, time: cls?.startTime ?? null },
+    { key: "certificate", done: !!now.certificateOn, on: now.certificateOn },
+  ];
+  const last = raw.map((s) => s.done).lastIndexOf(true);
+  return raw.map(({ done, ...step }, i) => ({ ...step, state: done ? "done" : i === last + 1 ? "now" : i < last ? "skipped" : "ahead" }));
 }

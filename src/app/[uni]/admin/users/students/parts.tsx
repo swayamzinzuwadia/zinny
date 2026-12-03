@@ -10,6 +10,12 @@ export const SOURCE_LINE = { website: "From your website", staff: "Added by staf
 
 export const rupees = (paise: number) => `₹${(paise / 100).toLocaleString("en-IN", { minimumFractionDigits: paise % 100 === 0 ? 0 : 2, maximumFractionDigits: 2 })}`;
 
+/** A mobile as people read it: "+919820041127" is "98200 41127". Anything else is shown as it is. */
+export function showPhone(phone: string) {
+  const m = /^\+91(\d{5})(\d{5})$/.exec(phone.replace(/[\s-]/g, ""));
+  return m ? `${m[1]} ${m[2]}` : phone;
+}
+
 /** A small pill. Gold only where a person is needed. */
 export function Pill({ tone = "plain", children }: { tone?: "plain" | "brand" | "gold" | "muted"; children: React.ReactNode }) {
   const tones = { plain: "bg-canvas text-ink ring-1 ring-line", brand: "bg-brand-soft text-brand-strong", gold: "bg-gold-soft text-gold-strong", muted: "bg-canvas text-muted ring-1 ring-line" };

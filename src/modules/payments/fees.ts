@@ -10,7 +10,7 @@
  *
  * Both need `finance.manage`; the overdue summary needs `finance.view`. Every write is audited.
  */
-import { and, eq, gte, inArray, isNotNull, isNull, lt, sql } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, isNotNull, isNull, lt, sql } from "drizzle-orm";
 import type { Tx } from "@/db/client";
 import { courses, notifications, orders, roleAssignments, users } from "@/db/schema";
 import { assertCan, audit, can, notify, todayIn, withTenant, type Actor } from "@/server/core";
@@ -165,6 +165,24 @@ export async function studentFeeStates(actor: Actor, userIds?: readonly string[]
     for (const r of paid) get(r.userId).paidPaise += r.totalPaise;
   });
   return out;
+}
+
+export type StudentInvoice = { id: string; number: string; totalPaise: number; status: "unpaid" | "paid"; issuedOn: string; dueDate: string | null; paidOn: string | null };
+
+/**
+ * The invoices raised to one student that still stand (a cancelled one is left out), newest
+ * first, for the student page (v2 step 3). Needs `finance.view`: anyone else gets nothing.
+ */
+export async function studentInvoices(actor: Actor, userId: string): Promise<StudentInvoice[]> {
+  if (!can(actor, "finance.view", { universityId: uni(actor) })) return [];
+  return withTenant(actor, async (tx) => {
+    const rows = await tx
+      .select()
+      .from(payManualInvoices)
+      .where(and(eq(payManualInvoices.universityId, uni(actor)), eq(payManualInvoices.userId, userId), sql`${payManualInvoices.status} <> 'cancelled'`))
+      .orderBy(desc(payManualInvoices.issueDate), desc(payManualInvoices.createdAt));
+    return rows.map((i) => ({ id: i.id, number: i.number, totalPaise: i.totalPaise, status: i.status === "paid" ? "paid" : "unpaid", issuedOn: i.issueDate, dueDate: i.dueDate, paidOn: i.paidOn }));
+  });
 }
 
 export const REMINDER_KIND = "payments.fee_reminder";

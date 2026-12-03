@@ -345,6 +345,35 @@ export async function waitingStudentIds(actor: Actor): Promise<string[]> {
   return withTenant(actor, async (tx) => [...new Set((await waitingTx(tx, uni(actor))).map((w) => w.student.id))]);
 }
 
+export type StudentWait = {
+  /** The course as the website named it (or the Zinny course it was recorded against). */
+  courseName: string;
+  paidAt: Date;
+  /** Null for a viewer who may not see money. */
+  totalPaise: number | null;
+  /** True once the payment is an order in Sales; false while it is held because its course matches nothing yet. */
+  recorded: boolean;
+  /** The held payment's own id (its audit entries are about it); null once it is an order. */
+  heldId: string | null;
+};
+
+/**
+ * What one student paid for on the website and has no seat for yet, oldest first, for the
+ * student page. The caller has already shown it may see this student (the page is built on
+ * core's `getStudentPage`); this still needs `user.view` somewhere, and fills in the amount
+ * only for `finance.view`.
+ */
+export async function studentWaiting(actor: Actor, studentId: string): Promise<StudentWait[]> {
+  const r = reach(actor, "user.view", uni(actor));
+  if (!UUID.test(studentId) || (!r.all && r.departmentIds.size === 0 && r.batchIds.size === 0)) return [];
+  const money = can(actor, "finance.view", { universityId: uni(actor) });
+  return withTenant(actor, async (tx) =>
+    (await waitingTx(tx, uni(actor)))
+      .filter((w) => w.student.id === studentId)
+      .map((w) => ({ courseName: w.site?.name ?? w.courseTitle ?? "A course", paidAt: w.paidAt, totalPaise: money ? w.totalPaise : null, recorded: w.key.startsWith("o:"), heldId: w.key.startsWith("h:") ? w.key.slice(2) : null })),
+  );
+}
+
 export type Placed = { student: string; batch: string; course: string };
 
 /**
