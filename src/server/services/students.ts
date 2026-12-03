@@ -9,10 +9,10 @@
  */
 import { and, asc, desc, eq, ilike, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
 import type { Tx } from "@/db/client";
-import { auditLog, batches, courses, departments, enrolments, invoices, orders, roleAssignments, studentDepartments, students, universities, users, type StudentSource } from "@/db/schema";
+import { auditLog, batches, courses, departments, enrolments, invoices, orders, roleAssignments, signInLinks, studentDepartments, students, universities, users, type StudentSource } from "@/db/schema";
 import type { StudentRecord } from "@/contracts/core";
 import { systemActorFor } from "../actor";
-import { revokeAllSessions, revokeSessionsLimitedTo } from "../auth/session";
+import { revokeSessionsForStudentOf, revokeSessionsLimitedTo } from "../auth/session";
 import { createSignInLinkTx } from "../auth/sign-in-links";
 import { assertCan, can, isActive, reach, type Actor } from "../authz/engine";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../errors";
@@ -22,7 +22,7 @@ import { sendEmail } from "../messaging";
 import { audit, withTenant } from "../tenant";
 import { scheduledBatches } from "./batches";
 import { batchSessions } from "./schedule";
-import { ensureStudentRecordTx, studentsInReach, type StudentDetails } from "./student-records";
+import { STUDENT_ROLES, ensureStudentRecordTx, studentsInReach, wasErasedTx, type StudentDetails } from "./student-records";
 
 const LEARNER_ROLES = new Set(["student", "alumni", "individual_learner", "parent"]);
 
@@ -394,6 +394,8 @@ export type StudentPage = {
   moreHappened: boolean;
   /** The viewer holds `finance.view`: amounts and invoices are filled in. */
   seesMoney: boolean;
+  /** The record was erased at the person's request. It reads "left" and can't be brought back. */
+  erased: boolean;
 };
 
 /** The records of a module whose audit entries the page may ask to have told (`also`). */
@@ -719,8 +721,9 @@ export async function getStudentPage(actor: Actor, studentId: string, opts: { al
 
     // Why a seat ended is what the removal said, not whatever note the seat carried before.
     const reasons = new Map(entries.filter((e) => e.action === "enrolment.remove" && e.entityId).map((e) => [e.entityId!, str(dataOf(e).reason) || null]));
-    for (const seat of seats) seat.note = seat.status === "ended" ? (reasons.get(seat.enrolmentId) ?? null) : null;
-    return { record, timezone, departments: depts, seats, orders: paid, happened, moreHappened, seesMoney };
+    for (const seat of seats) seat.note = seat.status === "ended" || seat.status === "cancelled" ? (reasons.get(seat.enrolmentId) ?? null) : null;
+    const erased = record.status === "left" && (await wasErasedTx(tx, universityId, record.id));
+    return { record, timezone, departments: depts, seats, orders: paid, happened, moreHappened, seesMoney, erased };
   });
 }
 
@@ -759,7 +762,7 @@ export function studentJourney(
   // The seat the journey follows: the first live batch they hold or finished, else recordings, else a seat that has since ended.
   const byDate = (a: StudentSeat, b: StudentSeat) => (a.enrolledAt?.getTime() ?? 0) - (b.enrolledAt?.getTime() ?? 0);
   const held = page.seats.filter((s) => s.status === "active" || s.status === "completed");
-  const seat = held.filter((s) => !s.recorded).sort(byDate)[0] ?? held.sort(byDate)[0] ?? page.seats.filter((s) => s.status === "ended").sort(byDate)[0];
+  const seat = held.filter((s) => !s.recorded).sort(byDate)[0] ?? held.sort(byDate)[0] ?? page.seats.filter((s) => s.status === "ended" || s.status === "cancelled").sort(byDate)[0];
   const cls = seat?.firstClass ?? null;
   const classHeld = !!cls && (cls.date < now.date || (cls.date === now.date && cls.endTime <= now.time));
   const attended = classHeld || (!!seat && !!now.attendedOn);
@@ -780,9 +783,6 @@ export function studentJourney(
 }
 
 /* ─────────────────────────── What staff can do (v2 step 3) ─────────────────────────── */
-
-/** The roles that make someone a student of an institute. Marking as left takes them away; bringing back returns one. */
-const STUDENT_ROLES = ["student", "alumni", "individual_learner"] as const;
 
 /**
  * The student's record, locked, for an action only the people who admit students may take:
@@ -846,27 +846,53 @@ export async function sendStudentSignInLink(actor: Actor, studentId: string): Pr
     const [login] = await tx.select({ email: users.email }).from(users).where(eq(users.id, record.userId));
     if (!login?.email || /\.invalid$/i.test(login.email)) throw new ConflictError(`${record.displayName}'s login has no email address to send a link to.`, "no_email");
     const [u] = await tx.select({ name: universities.name, timezone: universities.timezone }).from(universities).where(eq(universities.id, universityId));
-    const link = await createSignInLinkTx(tx, systemActorFor(universityId), record.id, { emailed: true });
+    // One link at a time, and not one a second: an earlier emailed link stops working when a new one is sent.
+    const earlier = await tx
+      .select({ id: signInLinks.id, createdAt: signInLinks.createdAt })
+      .from(signInLinks)
+      .where(and(eq(signInLinks.universityId, universityId), eq(signInLinks.studentId, record.id), eq(signInLinks.emailed, true), isNull(signInLinks.usedAt)));
+    const now = new Date();
+    if (earlier.some((l) => now.getTime() - l.createdAt.getTime() < SIGN_IN_LINK_PAUSE_MS)) {
+      throw new ConflictError(`A link was sent to ${record.displayName} a moment ago. Wait a minute before sending another.`, "too_soon");
+    }
+    if (earlier.length) await tx.update(signInLinks).set({ usedAt: now }).where(inArray(signInLinks.id, earlier.map((l) => l.id)));
+    const link = await createSignInLinkTx(tx, systemActorFor(universityId), record.id, { emailed: true, now });
+    const until = new Intl.DateTimeFormat("en-IN", { timeZone: u?.timezone ?? "Asia/Kolkata", day: "numeric", month: "short", hour: "numeric", minute: "2-digit", hour12: true }).format(link.expiresAt).toLowerCase();
+    // Sent before the trail says so: if the email can't go, nothing is saved and staff are told.
+    await sendEmail({ to: login.email, ...signInLinkEmail({ name: record.displayName, institute: u?.name ?? "your institute", sender: actor.name, url: link.url, until }), kind: "security.sign_in_link", universityId });
     await audit(tx, actor, "student.sign_in_link_sent", "student", record.id, { userId: record.userId, expiresAt: link.expiresAt.toISOString() });
-    return { link, to: login.email, name: record.displayName, institute: u?.name ?? "your institute", timezone: u?.timezone ?? "Asia/Kolkata" };
+    return { to: login.email };
   });
-  const until = new Intl.DateTimeFormat("en-IN", { timeZone: made.timezone, day: "numeric", month: "short", hour: "numeric", minute: "2-digit", hour12: true }).format(made.link.expiresAt).toLowerCase();
-  await sendEmail({ to: made.to, ...signInLinkEmail({ name: made.name, institute: made.institute, sender: actor.name, url: made.link.url, until }), kind: "security.sign_in_link", universityId });
-  return { sentTo: made.to };
+  return { sentTo: maskEmail(made.to) };
+}
+
+/** How soon another link may be sent to the same student. A new link ends the one before it. */
+const SIGN_IN_LINK_PAUSE_MS = 60_000;
+
+/** The address a person signs in with is theirs, not the institute's copy: staff are shown enough to recognise it. "sneha@demo.edu" reads "sn•••@demo.edu". */
+function maskEmail(email: string) {
+  const at = email.lastIndexOf("@");
+  if (at < 1) return "their email";
+  return `${email.slice(0, Math.min(2, at))}•••${email.slice(at)}`;
 }
 
 /**
- * Ends every session of the student: any phone or browser they are signed in on asks them to
- * sign in again. For the people who admit students; a limited session can't.
+ * Signs the student out: any phone or browser they are signed in on asks them to sign in
+ * again. For the people who admit students; a limited session can't.
+ *
+ * Every session ends when all this person is on Zinny is a learner at this institute. If
+ * they are anything more (staff here, a parent, someone at another institute), only the
+ * sessions that count inside this institute end, and `everywhere` is false: an institute
+ * does not sign people out of the rest of Zinny.
  */
-export async function signOutStudent(actor: Actor, studentId: string): Promise<void> {
+export async function signOutStudent(actor: Actor, studentId: string): Promise<{ everywhere: boolean }> {
   if (actor.limitedSession) throw new ForbiddenError("Sign in with your password to sign someone out.");
   const record = await withTenant(actor, async (tx) => {
     const r = await managedStudentTx(tx, actor, studentId);
     await audit(tx, actor, "student.sign_out", "student", r.id, { userId: r.userId });
     return r;
   });
-  await revokeAllSessions(record.userId);
+  return revokeSessionsForStudentOf(record.userId, uni(actor));
 }
 
 /**
@@ -903,15 +929,19 @@ export async function bringStudentBack(actor: Actor, studentId: string): Promise
   return withTenant(actor, async (tx) => {
     const record = await managedStudentTx(tx, actor, studentId);
     if (record.status !== "left") return record;
-    // What they were before they left is in the trail.
-    const [last] = await tx
-      .select({ data: auditLog.data })
-      .from(auditLog)
-      .where(and(eq(auditLog.universityId, universityId), eq(auditLog.action, "student.status"), eq(auditLog.entity, "student"), eq(auditLog.entityId, record.id)))
-      .orderBy(desc(auditLog.at))
+    // Erased at their own request: bringing back would undo it. They can be added afresh, as a new student.
+    if (await wasErasedTx(tx, universityId, record.id)) {
+      throw new ConflictError("This person's details were erased at their request, so they can't be brought back. Add them as a new student if they join again.", "erased");
+    }
+    // What they were before they left: the student role taken from them last.
+    const [lost] = await tx
+      .select({ role: roleAssignments.role })
+      .from(roleAssignments)
+      .where(and(eq(roleAssignments.universityId, universityId), eq(roleAssignments.userId, record.userId), inArray(roleAssignments.role, [...STUDENT_ROLES]), sql`${roleAssignments.revokedAt} is not null`))
+      .orderBy(desc(roleAssignments.revokedAt))
       .limit(1);
-    const was = (last?.data as { from?: unknown } | undefined)?.from === "alumni" ? ("alumni" as const) : ("active" as const);
-    const role = was === "alumni" ? ("alumni" as const) : ("student" as const);
+    const role = (lost?.role ?? "student") as (typeof STUDENT_ROLES)[number];
+    const was = role === "alumni" ? ("alumni" as const) : ("active" as const);
     const [has] = await tx
       .select({ id: roleAssignments.id })
       .from(roleAssignments)
@@ -931,7 +961,8 @@ export async function bringStudentBack(actor: Actor, studentId: string): Promise
 export async function hasLeftInstitute(actor: Actor): Promise<boolean> {
   if (!actor.universityId || !actor.userId) return false;
   return withTenant(actor, async (tx) => {
-    const [r] = await tx.select({ status: students.status }).from(students).where(and(eq(students.universityId, actor.universityId!), eq(students.userId, actor.userId)));
-    return r?.status === "left";
+    const [r] = await tx.select({ id: students.id, status: students.status }).from(students).where(and(eq(students.universityId, actor.universityId!), eq(students.userId, actor.userId)));
+    // Someone whose details were erased at their own request is not told "nothing has been deleted".
+    return r?.status === "left" && !(await wasErasedTx(tx, actor.universityId!, r.id));
   });
 }

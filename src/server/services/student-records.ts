@@ -17,7 +17,7 @@
  */
 import { and, asc, eq, ilike, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
 import type { Tx } from "@/db/client";
-import { batches, courses, enrolments, orders, studentDepartments, studentNoCounters, students, universities, users, type StudentSource, type StudentStatus } from "@/db/schema";
+import { auditLog, batches, courses, enrolments, orders, roleAssignments, studentDepartments, studentNoCounters, students, universities, users, type StudentSource, type StudentStatus } from "@/db/schema";
 import type { StudentRecord } from "@/contracts/core";
 import { assertCan, reach, type Actor } from "../authz/engine";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../errors";
@@ -153,7 +153,15 @@ export async function ensureStudentRecordTx(tx: Tx, actor: Actor, userId: string
   const universityId = uni(actor);
   const mine = and(eq(students.universityId, universityId), eq(students.userId, userId));
   const [existing] = await tx.select().from(students).where(mine);
-  if (existing) return { student: existing, created: false };
+  if (existing) {
+    // Let in again after having left (added again, a join request accepted, a list imported):
+    // the record says so too. A record erased at the person's request is never revived this way.
+    if (existing.status === "left" && (await holdsStudentRoleTx(tx, universityId, userId)) && !(await wasErasedTx(tx, universityId, existing.id))) {
+      const back = await setStudentStatusTx(tx, actor, userId, input.status ?? "active");
+      return { student: back ?? existing, created: false };
+    }
+    return { student: existing, created: false };
+  }
 
   const [person] = await tx.select({ name: users.name, email: users.email, phone: users.phone }).from(users).where(eq(users.id, userId));
   if (!person) throw new NotFoundError("Person");
@@ -349,6 +357,28 @@ export async function eraseStudentRecordTx(tx: Tx, actor: Actor, userId: string,
     .where(and(eq(students.universityId, uni(actor)), eq(students.userId, userId)))
     .returning({ id: students.id });
   if (row) await audit(tx, actor, "student.erase", "student", row.id, { userId });
+  return !!row;
+}
+
+/** Whether this record was erased at the person's request (privacy). Such a record reads "left" and must stay that way. */
+export async function wasErasedTx(tx: Tx, universityId: string, studentId: string): Promise<boolean> {
+  const [row] = await tx
+    .select({ id: auditLog.id })
+    .from(auditLog)
+    .where(and(eq(auditLog.universityId, universityId), eq(auditLog.action, "student.erase"), eq(auditLog.entity, "student"), eq(auditLog.entityId, studentId)))
+    .limit(1);
+  return !!row;
+}
+
+/** The roles that make someone a student of an institute. */
+export const STUDENT_ROLES = ["student", "alumni", "individual_learner"] as const;
+
+async function holdsStudentRoleTx(tx: Tx, universityId: string, userId: string): Promise<boolean> {
+  const [row] = await tx
+    .select({ id: roleAssignments.id })
+    .from(roleAssignments)
+    .where(and(eq(roleAssignments.universityId, universityId), eq(roleAssignments.userId, userId), inArray(roleAssignments.role, [...STUDENT_ROLES]), isNull(roleAssignments.revokedAt)))
+    .limit(1);
   return !!row;
 }
 

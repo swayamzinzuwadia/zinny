@@ -6,7 +6,7 @@ import type { ActionState } from "@/components/forms";
 import { attempt, str } from "@/server/action";
 import { spaceContext } from "@/server/context";
 import { ValidationError } from "@/server/errors";
-import { bringStudentBack, markStudentLeft, sendStudentSignInLink, signOutStudent, updateStudent } from "@/server/core";
+import { bringStudentBack, getStudent, markStudentLeft, sendStudentSignInLink, signOutStudent, updateStudent } from "@/server/core";
 import { moveStudentToBatch, removeFromBatch } from "@/server/services/enrolment";
 
 async function ctx(data: FormData) {
@@ -53,9 +53,11 @@ export async function sendSignInLinkAction(_: ActionState, data: FormData): Prom
 export async function signOutAction(_: ActionState, data: FormData): Promise<ActionState> {
   const { uni, actor, studentId } = await ctx(data);
   return attempt(async () => {
-    await signOutStudent(actor, studentId);
+    const { everywhere } = await signOutStudent(actor, studentId);
     refresh(uni);
-    return "Signed out everywhere. They sign in again on each phone and browser.";
+    return everywhere
+      ? "Signed out everywhere. They sign in again on each phone and browser."
+      : "Signed out of this institute. They also use Zinny in another role, so their own Zinny sign-in is theirs to end: if a phone is lost, ask them to change their password.";
   });
 }
 
@@ -75,8 +77,13 @@ export async function removeFromBatchAction(_: ActionState, data: FormData): Pro
   return attempt(async () => {
     await removeFromBatch(actor, { enrolmentId: str(data, "enrolmentId"), reason: str(data, "reason") });
     revalidatePath(`/${uni}/admin`, "layout");
-    // The seat's form goes with the seat, so the page itself says what was done.
-    redirect(`/${uni}/admin/users/students/${studentId}?done=removed`);
+    // The seat's form goes with the seat, so the page itself says what was done. A viewer who
+    // saw the student only through that seat goes back to the list.
+    const still = await getStudent(actor, studentId).then(
+      (s) => s.id,
+      () => null,
+    );
+    redirect(still ? `/${uni}/admin/users/students/${still}?done=removed` : `/${uni}/admin/users/students`);
   });
 }
 
@@ -92,8 +99,8 @@ export async function markLeftAction(_: ActionState, data: FormData): Promise<Ac
 export async function bringBackAction(_: ActionState, data: FormData): Promise<ActionState> {
   const { uni, actor, studentId } = await ctx(data);
   return attempt(async () => {
-    await bringStudentBack(actor, studentId);
+    const back = await bringStudentBack(actor, studentId);
     refresh(uni);
-    redirect(`/${uni}/admin/users/students/${studentId}?done=back`);
+    redirect(`/${uni}/admin/users/students/${back.id}?done=back`);
   });
 }

@@ -74,3 +74,20 @@ update students s
    and not exists (select 1 from role_assignments r
                     where r.user_id = s.user_id and r.university_id = s.university_id
                       and r.role in ('student', 'alumni', 'individual_learner') and r.revoked_at is null);
+
+-- The other way round: a record marked "left" whose person holds a student role again (they
+-- were added again or accepted again before step 3 kept the two in step) is a student again.
+-- A record erased at the person's own request stays as it is.
+update students s
+   set status = (case when exists (select 1 from role_assignments r
+                                    where r.user_id = s.user_id and r.university_id = s.university_id
+                                      and r.role in ('student', 'individual_learner') and r.revoked_at is null)
+                      then 'active' else 'alumni' end)::student_status,
+       updated_at = now()
+ where s.status = 'left'
+   and exists (select 1 from role_assignments r
+                where r.user_id = s.user_id and r.university_id = s.university_id
+                  and r.role in ('student', 'alumni', 'individual_learner') and r.revoked_at is null)
+   and not exists (select 1 from audit_log a
+                    where a.university_id = s.university_id and a.action = 'student.erase'
+                      and a.entity = 'student' and a.entity_id = s.id::text);

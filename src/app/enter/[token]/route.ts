@@ -1,5 +1,5 @@
 import { clientInfo } from "@/server/auth/session";
-import { redeemSignInLink } from "@/server/auth/sign-in-links";
+import { emailedSignInLink, redeemSignInLink } from "@/server/auth/sign-in-links";
 import { lockedUntil, recordFailure, throttleKey } from "@/server/auth/throttle";
 
 /**
@@ -27,6 +27,11 @@ const BACK = "Go back to your institute's website and press the button again.";
 
 export async function GET(_req: Request, ctx: { params: Promise<{ token: string }> }) {
   const { token } = await ctx.params;
+  // A link staff emailed is opened by pressing a button on Zinny's own page: mail programs and
+  // link previews fetch every address in a message, and a fetch must not use the link up.
+  if (await emailedSignInLink(token)) {
+    return new Response(null, { status: 303, headers: { location: `/enter/email/${token}`, "cache-control": "no-store", "referrer-policy": "no-referrer", "x-robots-tag": "noindex" } });
+  }
   const client = await clientInfo();
   const misses = throttleKey("enter-link-miss", client.ip ?? "unknown");
   const r = await redeemSignInLink(token, { client });

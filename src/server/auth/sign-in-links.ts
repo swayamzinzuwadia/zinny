@@ -75,6 +75,8 @@ export async function createSignInLinkTx(tx: Tx, actor: Actor, studentId: string
   const universityId = actor.universityId;
   if (!universityId) throw new ForbiddenError("No institute selected.");
   if (actor.userId) throw new ForbiddenError("A sign-in link is made by the institute's website connection, not by a person.");
+  // A link for the mailbox is made only by `sendStudentSignInLink`, with the system actor: never on a website key's word.
+  if (opts.emailed && (actor.apiKey || actor.dryRun)) throw new ForbiddenError("A website key can't make a link to be emailed.");
   assertCan(actor, "connection.manage", { universityId });
   if (!UUID.test(studentId)) throw new NotFoundError("Student");
   const now = opts.now ?? new Date();
@@ -93,8 +95,8 @@ export type RedeemResult =
   | { status: "signed_in"; userId: string; universityId: string; universitySlug: string; /** The student's learner home. */ home: string }
   /** No such link. */
   | { status: "invalid" }
-  | { status: "expired" }
-  | { status: "used" }
+  | { status: "expired"; emailed?: boolean }
+  | { status: "used"; emailed?: boolean }
   /** The link was good, but the person has left the institute or holds no learner role there now, or the institute isn't active. */
   | { status: "not_a_student" }
   /** This browser is signed in to Zinny as someone else. Nothing was changed and the link was not used up. */
@@ -137,9 +139,9 @@ export async function redeemSignInLink(token: string, opts: { jar?: CookieJar; c
     const base = { linkId: link.id, userId: link.userId, universityId: link.universityId, universitySlug: uni?.slug ?? "", studentId: link.studentId, vouched: true };
     if (link.usedAt) {
       // The browser this link signed in, coming back to it: nothing to do but go home.
-      return sameAccount && uni && existing!.scopeUniversityId === link.universityId ? { status: "claimed", ...base, again: true } : { status: "used" };
+      return sameAccount && uni && existing!.scopeUniversityId === link.universityId ? { status: "claimed", ...base, again: true } : { status: "used", ...(link.emailed ? { emailed: true } : {}) };
     }
-    if (link.expiresAt <= now) return { status: "expired" };
+    if (link.expiresAt <= now) return { status: "expired", ...(link.emailed ? { emailed: true } : {}) };
     if ((existing || parked) && !sameAccount) return { status: "other_session" };
     // Used from here on, whatever happens next: a link is never good for a second try.
     await tx.update(signInLinks).set({ usedAt: now }).where(eq(signInLinks.id, link.id));
@@ -192,14 +194,32 @@ export async function redeemSignInLink(token: string, opts: { jar?: CookieJar; c
   return home;
 }
 
-/** Housekeeping (core's daily job): links older than a day, for the actor's institute. All of them are long dead. */
+/**
+ * An emailed link, looked at without opening it: the institute it signs in to and whether it
+ * can still be used. Null for any other token (a website's link, or none at all). Opening a
+ * link from an email takes a press of a button on Zinny's own page, because mail programs
+ * fetch the addresses in a message, and a fetch must not use the link up.
+ */
+export async function emailedSignInLink(token: string, now = new Date()): Promise<{ institute: string; state: "ready" | "used" | "expired" } | null> {
+  if (typeof token !== "string" || !TOKEN_RE.test(token)) return null;
+  const [link] = await systemDb()
+    .select({ emailed: signInLinks.emailed, usedAt: signInLinks.usedAt, expiresAt: signInLinks.expiresAt, institute: universities.name })
+    .from(signInLinks)
+    .innerJoin(universities, eq(universities.id, signInLinks.universityId))
+    .where(eq(signInLinks.tokenHash, sha256(token)));
+  if (!link?.emailed) return null;
+  return { institute: link.institute, state: link.usedAt ? "used" : link.expiresAt <= now ? "expired" : "ready" };
+}
+
+/** Housekeeping (core's daily job): links that stopped working more than a day ago, for the actor's institute. */
 export async function pruneSignInLinks(actor: Actor, now = new Date()): Promise<number> {
   const universityId = actor.universityId;
   if (!universityId) return 0;
   const gone = await withTenant(actor, (tx) =>
     tx
       .delete(signInLinks)
-      .where(and(eq(signInLinks.universityId, universityId), lt(signInLinks.createdAt, new Date(now.getTime() - 86_400_000))))
+      // A day after it stopped working, whichever kind it was: until then a late click is told "this link has run out", not "no such link".
+      .where(and(eq(signInLinks.universityId, universityId), lt(signInLinks.expiresAt, new Date(now.getTime() - 86_400_000))))
       .returning({ id: signInLinks.id }),
   );
   return gone.length;

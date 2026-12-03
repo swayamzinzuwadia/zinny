@@ -26,6 +26,7 @@ export function ActionsRow({
   canGraduate,
   canLinkParent,
   showArrivals,
+  erased,
 }: {
   uni: string;
   base: string;
@@ -42,6 +43,8 @@ export function ActionsRow({
   canGraduate: boolean;
   canLinkParent: boolean;
   showArrivals: boolean;
+  /** The record was erased at the person's request: it can't be brought back. */
+  erased: boolean;
 }) {
   const ids = (
     <>
@@ -57,7 +60,7 @@ export function ActionsRow({
     <div className="mt-5 flex flex-wrap items-start gap-x-2 gap-y-2">
       {showArrivals && <ActionLink href={`${base}/arrivals`}>Open Arrivals</ActionLink>}
 
-      {manages && (
+      {manages && !erased && (
         <Unfold label="Edit details" icon="edit" panelClassName="order-last">
           <Card className="mt-2">
             <ActionForm action={editDetailsAction} resetOnSuccess={false} className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -163,7 +166,7 @@ export function ActionsRow({
               <ActionForm action={signOutAction} confirm={`Sign ${first} out on every phone and browser?`} className="space-y-2">
                 {ids}
                 <h3 className="text-[14.5px] font-medium">Sign out everywhere</h3>
-                <p className="text-[13.5px] text-muted">For a lost phone or a shared computer. {first} signs in again wherever they use Zinny.</p>
+                <p className="text-[13.5px] text-muted">For a lost phone or a shared computer. {first} signs in again on each phone and browser.</p>
                 <SubmitButton size="sm" variant="secondary" icon="hide" pendingText="Signing out…">
                   Sign out everywhere
                 </SubmitButton>
@@ -220,7 +223,7 @@ export function ActionsRow({
         </Unfold>
       )}
 
-      {manages && (
+      {manages && !erased && (
         <div className="ml-auto">
           {left ? (
             <ActionForm action={bringBackAction}>

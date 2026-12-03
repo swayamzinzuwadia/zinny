@@ -4,24 +4,26 @@
  * everyone else, and leaves an audit row.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, isNull } from "drizzle-orm";
 import { closeDb, systemDb } from "@/db/client";
 import { auditLog, enrolments, roleAssignments, sessions, signInLinks, students, users } from "@/db/schema";
 import type { MailMessage } from "@/contracts/mail";
 import type { ZinnyModule } from "@/contracts/module";
 import { loadActor } from "@/server/actor";
-import { redeemSignInLink } from "@/server/auth/sign-in-links";
+import { createSignInLinkTx, emailedSignInLink, redeemSignInLink } from "@/server/auth/sign-in-links";
 import { createSession, resolveSession, sessionCookieName, type CookieJar } from "@/server/auth/session";
 import { can } from "@/server/authz/engine";
 import {
   bringStudentBack,
   ensureStudentRecordTx,
+  ensureStudentRoleTx,
   getStudentPage,
   hasLeftInstitute,
   listStudentRows,
   markStudentLeft,
   sendStudentSignInLink,
   signOutStudent,
+  studentJourney,
   systemActorFor,
   updateStudent,
   withTenant,
@@ -32,10 +34,10 @@ import { setTestModules } from "@/server/registry";
 import { createBatch, seatsTaken } from "@/server/services/batches";
 import { createCourse } from "@/server/services/courses";
 import { addStudentToBatch, batchMoveChoices, moveStudentToBatch, removeFromBatch } from "@/server/services/enrolment";
-import { getStudentNoPrefix, setStudentNoPrefix } from "@/server/services/student-records";
+import { eraseStudentRecordTx, getStudentNoPrefix, setStudentNoPrefix } from "@/server/services/student-records";
 import { revokeRole } from "@/server/services/users";
 import { eventsOfType } from "../helpers/events";
-import { makeDepartment, person, setupCourse, slots } from "../fixtures";
+import { buyRecordings, grant, makeDepartment, person, setupCourse, slots } from "../fixtures";
 
 afterAll(() => closeDb());
 
@@ -118,7 +120,9 @@ describe("send a sign-in link", () => {
     // Staff changing the institute's copy of the email must not change where the link goes.
     await updateStudent(s.admin, a.record.id, { contactEmail: "somebody.else@example.test" });
     const sent = await sendStudentSignInLink(s.admin, a.record.id);
-    expect(sent).toEqual({ sentTo: a.email });
+    // The address someone signs in with is theirs: staff are shown enough to recognise it.
+    expect(sent.sentTo).toMatch(/^.{1,2}•••@/);
+    expect(sent.sentTo.endsWith(a.email.slice(a.email.lastIndexOf("@")))).toBe(true);
     expect(mail).toHaveLength(1);
     expect(mail[0]).toMatchObject({ to: a.email, kind: "security.sign_in_link", universityId: s.uni.id });
     const token = /\/enter\/([A-Za-z0-9_-]{43})/.exec(mail[0].text)?.[1];
@@ -139,9 +143,24 @@ describe("send a sign-in link", () => {
     const session = await resolveSession(device.all.get(sessionCookieName())!);
     expect(session).toMatchObject({ userId: a.userId, scopeUniversityId: s.uni.id });
     // Once only.
-    expect(await redeemSignInLink(token!, { jar: jar(), client })).toEqual({ status: "used" });
-    // The student's HOD may send one too.
-    await expect(sendStudentSignInLink(s.hod, a.record.id)).resolves.toEqual({ sentTo: a.email });
+    expect(await redeemSignInLink(token!, { jar: jar(), client })).toEqual({ status: "used", emailed: true });
+    // Not one a second: another is refused for a minute. Then the student's HOD may send one too, and it ends the one before it.
+    await expect(sendStudentSignInLink(s.hod, a.record.id)).resolves.toBeTruthy();
+    await expect(sendStudentSignInLink(s.admin, a.record.id)).rejects.toMatchObject({ code: "too_soon" });
+    await systemDb().execute(`update sign_in_links set created_at = created_at - interval '2 minutes' where student_id = '${a.record.id}'`);
+    mail.length = 0;
+    await sendStudentSignInLink(s.admin, a.record.id);
+    const live = await systemDb().select().from(signInLinks).where(and(eq(signInLinks.studentId, a.record.id), isNull(signInLinks.usedAt)));
+    expect(live).toHaveLength(1);
+    expect(mail).toHaveLength(1);
+    // A website's key can never make a link for the mailbox.
+    const key = { ...systemActorFor(s.uni.id), apiKey: { id: "k", name: "Website" } };
+    await expect(withTenant(key, (tx) => createSignInLinkTx(tx, key, a.record.id, { emailed: true }))).rejects.toBeInstanceOf(ForbiddenError);
+    // Looked at without being opened: a mail program's fetch uses nothing up.
+    const fresh = /\/enter\/([A-Za-z0-9_-]{43})/.exec(mail[0].text)![1];
+    expect(await emailedSignInLink(fresh)).toEqual({ institute: "Actions Institute", state: "ready" });
+    expect(await emailedSignInLink(token!)).toEqual({ institute: "Actions Institute", state: "used" });
+    expect(await emailedSignInLink("x".repeat(43))).toBeNull();
     expect((await getStudentPage(s.admin, a.record.id)).happened.map((h) => h.text)).toContain("Admin Asha sent Link a sign-in link.");
   });
 
@@ -161,10 +180,25 @@ describe("sign out everywhere", () => {
     const a = await student("Sign Out");
     await createSession(a.userId, "password", client);
     await createSession(a.userId, "phone", client, new Date(), { scopeUniversityId: s.uni.id });
-    await signOutStudent(s.hod, a.record.id);
+    expect(await signOutStudent(s.hod, a.record.id)).toEqual({ everywhere: true });
     expect(await systemDb().select().from(sessions).where(eq(sessions.userId, a.userId))).toHaveLength(0);
     expect((await audited("student.sign_out", a.record.id)).actorUserId).toBe(s.hod.userId);
     expect((await getStudentPage(s.admin, a.record.id)).happened[0].text).toBe("Hod Hema signed Sign out everywhere.");
+  });
+
+  it("ends only this institute's sessions for someone who is more than a student here", async () => {
+    // A HOD could add anyone's email as a student of their department. That must not let them sign an admin, or another institute's person, out of Zinny.
+    for (const more of ["admin here", "student elsewhere"] as const) {
+      const a = await student(`More ${more}`);
+      if (more === "admin here") await grant(a.userId, "institute_admin", { universityId: s.uni.id });
+      else await grant(a.userId, "student", { universityId: (await setupCourse({ name: uniq("Other Institute") })).uni.id });
+      await createSession(a.userId, "password", client);
+      await createSession(a.userId, "phone", client, new Date(), { scopeUniversityId: s.uni.id });
+      expect(await signOutStudent(s.hod, a.record.id), more).toEqual({ everywhere: false });
+      const left = await systemDb().select().from(sessions).where(eq(sessions.userId, a.userId));
+      expect(left, more).toHaveLength(1);
+      expect((await resolveSession((await createSession(a.userId, "password", client)).token))?.scopeUniversityId, more).toBeUndefined();
+    }
   });
 
   it("is refused to anyone else and to a limited session", async () => {
@@ -232,16 +266,26 @@ describe("remove from a batch", () => {
     const before = await withTenant(s.admin, (tx) => seatsTaken(tx, s.batch.id));
     await removeFromBatch(s.hod, { enrolmentId: a.enrolmentId, reason: "Moved to another city" });
     const [e] = await systemDb().select().from(enrolments).where(eq(enrolments.id, a.enrolmentId));
-    expect(e).toMatchObject({ status: "ended", decisionNote: "Moved to another city", batchId: s.batch.id });
+    // "cancelled", with the day they were enrolled kept and no decision date: not "ended", which is a course a graduate finished with.
+    expect(e).toMatchObject({ status: "cancelled", decisionNote: "Moved to another city", batchId: s.batch.id, decidedAt: null });
+    expect(e.enrolledAt).toBeInstanceOf(Date);
     expect(await withTenant(s.admin, (tx) => seatsTaken(tx, s.batch.id))).toBe(before - 1);
     expect((await audited("enrolment.remove", a.enrolmentId)).data).toMatchObject({ batchId: s.batch.id, userId: a.userId, reason: "Moved to another city" });
     expect((await eventsOfType("enrolment.ended", s.uni.id))[0].payload).toMatchObject({ enrolmentId: a.enrolmentId, userId: a.userId, reason: "cancelled" });
     const page = await getStudentPage(s.admin, a.record.id);
     expect(page.happened[0].text).toBe("Hod Hema removed Remove from Data Analytics, Weekday morning: Moved to another city.");
-    expect(page.seats).toEqual([expect.objectContaining({ status: "ended", note: "Moved to another city" })]);
+    expect(page.seats).toEqual([expect.objectContaining({ status: "cancelled", note: "Moved to another city" })]);
+    expect(studentJourney(page, { date: "2026-12-03", time: "12:00", certificateOn: null }).find((x) => x.key === "placed")?.state).toBe("done");
     // They are still a student of the institute, and can be given a seat again.
     expect((await systemDb().select().from(students).where(eq(students.id, a.record.id)))[0].status).toBe("active");
     await expect(addStudentToBatch(s.admin, { batchId: s.batch.id, email: a.email })).resolves.toMatchObject({ status: "enrolled" });
+  });
+
+  it("leaves a buyer's recordings alone", async () => {
+    const a = await student("Recordings Buyer", { seat: false });
+    const bought = await buyRecordings(await a.actor(), s.batch.id);
+    await systemDb().execute(`update enrolments set status = 'active', enrolled_at = now() where id = '${bought.enrolmentId}'`);
+    await expect(removeFromBatch(s.admin, { enrolmentId: bought.enrolmentId, reason: "Not a batch" })).rejects.toBeInstanceOf(ValidationError);
   });
 
   it("needs a reason, an active seat, and the right person", async () => {
@@ -293,6 +337,33 @@ describe("mark as left and bring back", () => {
     await markStudentLeft(s.admin, a.record.id);
     await refusedFor((actor) => bringStudentBack(actor, a.record.id), a);
     expect((await systemDb().select().from(students).where(eq(students.id, a.record.id)))[0].status).toBe("left");
+  });
+
+  it("returns the role they had, and never revives a record erased at the person's request", async () => {
+    // A marketplace buyer comes back as a buyer, not as a student of the institute.
+    const buyer = await person("Buyer Back", "individual_learner", { universityId: s.uni.id });
+    const { student: rec } = await withTenant(s.admin, (tx) => ensureStudentRecordTx(tx, s.admin, buyer.user.id, { source: "marketplace" }));
+    await markStudentLeft(s.admin, rec.id);
+    await bringStudentBack(s.admin, rec.id);
+    const roles = await systemDb().select().from(roleAssignments).where(and(eq(roleAssignments.userId, buyer.user.id), eq(roleAssignments.universityId, s.uni.id), isNull(roleAssignments.revokedAt)));
+    expect(roles.map((r) => r.role)).toEqual(["individual_learner"]);
+
+    // Erased: it reads "left", but "Bring back" is refused, the page says why, and the person is not told "nothing has been deleted".
+    const a = await student("To Be Erased");
+    await withTenant(s.admin, (tx) => eraseStudentRecordTx(tx, s.admin, a.userId, "Erased user"));
+    await expect(bringStudentBack(s.admin, a.record.id)).rejects.toMatchObject({ code: "erased" });
+    expect((await getStudentPage(s.admin, a.record.id)).erased).toBe(true);
+    expect(await hasLeftInstitute(await loadActor(a.userId, s.uni.id))).toBe(false);
+    expect((await systemDb().select().from(students).where(eq(students.id, a.record.id)))[0].status).toBe("left");
+  });
+
+  it("is a student again when staff add them again after they left", async () => {
+    const a = await student("Added Again");
+    await markStudentLeft(s.admin, a.record.id);
+    await withTenant(s.admin, (tx) => ensureStudentRoleTx(tx, s.admin, a.userId, { source: "staff" }));
+    const [row] = await systemDb().select().from(students).where(eq(students.id, a.record.id));
+    expect(row).toMatchObject({ status: "active", studentNo: a.record.studentNo });
+    expect(can(await loadActor(a.userId, s.uni.id), "self.view_learning", { universityId: s.uni.id, ownerUserId: a.userId })).toBe(true);
   });
 
   it("marks a student as left when their student role is removed the old way", async () => {

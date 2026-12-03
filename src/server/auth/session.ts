@@ -245,6 +245,30 @@ export async function revokeSessionsLimitedTo(userId: string, universityId: stri
   return gone.length;
 }
 
+/** The roles that make someone a learner at an institute and nothing more. */
+const LEARNER_ONLY_ROLES = ["student", "alumni", "individual_learner"];
+
+/**
+ * Ends a student's sessions on one institute's word. If all this person is on Zinny is a
+ * learner at that institute, every session ends. If they are anything else too (staff here, a
+ * parent, anyone at another institute, the Zinny team), the institute speaks only for the
+ * sessions that count inside it: an institute's staff must not be able to sign another
+ * institute's people, or their own admins, out of Zinny.
+ */
+export async function revokeSessionsForStudentOf(userId: string, universityId: string, now = new Date()): Promise<{ everywhere: boolean }> {
+  const roles = await systemDb()
+    .select({ role: roleAssignments.role, universityId: roleAssignments.universityId, endsAt: roleAssignments.endsAt })
+    .from(roleAssignments)
+    .where(and(eq(roleAssignments.userId, userId), isNull(roleAssignments.revokedAt)));
+  const more = roles.some((r) => (!r.endsAt || r.endsAt > now) && !(r.universityId === universityId && LEARNER_ONLY_ROLES.includes(r.role)));
+  if (more) {
+    await revokeSessionsLimitedTo(userId, universityId);
+    return { everywhere: false };
+  }
+  await revokeAllSessions(userId);
+  return { everywhere: true };
+}
+
 export type SessionInfo = {
   id: string;
   createdAt: Date;

@@ -258,7 +258,9 @@ export default async function StudentPage({ params, searchParams }: { params: Pr
       )}
       {s.status === "left" && (
         <p className="mt-5 rounded-2xl bg-canvas px-4 py-3 text-[14.5px] text-muted ring-1 ring-line">
-          {s.displayName} has left. They can&apos;t open {university.name}&apos;s portal; every record is kept. Bring them back to let them in again.
+          {page.erased
+            ? `This person's details were erased at their request. The record and its student ID are kept because invoices point to them. They can't be brought back; add them as a new student if they join again.`
+            : `${s.displayName} has left. They can't open ${university.name}'s portal; every record is kept. Bring them back to let them in again.`}
         </p>
       )}
       <ActionsRow
@@ -273,6 +275,7 @@ export default async function StudentPage({ params, searchParams }: { params: Pr
         canGraduate={canGraduate}
         canLinkParent={canLinkParent}
         showArrivals={waiting && places}
+        erased={page.erased}
       />
 
       <div className="mt-5 grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">

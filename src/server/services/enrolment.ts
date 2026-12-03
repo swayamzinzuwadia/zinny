@@ -1291,8 +1291,8 @@ export async function moveStudentToBatch(actor: Actor, input: { enrolmentId: str
 }
 
 /**
- * Staff remove a student from a batch: the seat is free again and the enrolment ends, with
- * the reason kept on it. Attendance, marks, payments and invoices stay as they are, and the
+ * Staff remove a student from a batch: the seat is free again and the enrolment ends (it
+ * becomes "cancelled", keeping the day they were enrolled), with the reason kept on it. Attendance, marks, payments and invoices stay as they are, and the
  * student stays a student of the institute. Needs `user.admit` for the batch's department.
  * Emits `enrolment.ended`.
  */
@@ -1303,8 +1303,12 @@ export async function removeFromBatch(actor: Actor, input: { enrolmentId: string
   return withTenant(actor, async (tx) => {
     const { e, batch, name } = await managedSeatTx(tx, actor, input.enrolmentId);
     if (e.status !== "active") throw new ConflictError(`${name} has no seat in ${batch.name} now.`, "not_active");
+    if (batch.recorded) throw new ValidationError("Recordings someone bought are not a seat in a batch. A refund is made from Sales.");
     const [course] = await tx.select().from(courses).where(eq(courses.id, e.courseId));
-    await tx.update(enrolments).set({ status: "ended", decidedAt: new Date(), decidedBy: actor.userId || null, decisionNote: reason }).where(eq(enrolments.id, e.id));
+    // "cancelled", not "ended": "ended" is a course a graduate finished with, which certificates and
+    // reports still count. No decision date, so it never reads as a request that was declined
+    // (those have one, and never had `enrolledAt`).
+    await tx.update(enrolments).set({ status: "cancelled", decidedAt: null, decidedBy: actor.userId || null, decisionNote: reason }).where(eq(enrolments.id, e.id));
     await closeSwitchRequestsTx(tx, actor, e.id, `${actor.name} removed ${name} from ${batch.name}.`);
     await notify(tx, uni(actor), [e.userId], {
       kind: "enrolment.ended",
