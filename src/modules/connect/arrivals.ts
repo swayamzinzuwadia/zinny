@@ -437,8 +437,15 @@ export async function placeArrival(actor: Actor, key: string, batchId: string): 
       orderId = id;
       [held] = await tx.select().from(connOrders).where(and(eq(connOrders.universityId, uni(actor)), eq(connOrders.orderId, id)));
     }
-    const [order] = await tx.select({ courseId: orders.courseId, userId: orders.userId, channel: orders.channel }).from(orders).where(and(eq(orders.universityId, uni(actor)), eq(orders.id, orderId)));
+    const [order] = await tx
+      .select({ courseId: orders.courseId, userId: orders.userId, channel: orders.channel, basePaise: orders.basePaise, totalPaise: orders.totalPaise })
+      .from(orders)
+      .where(and(eq(orders.universityId, uni(actor)), eq(orders.id, orderId)));
     if (!order || order.channel !== "website") throw new NotFoundError("Arrival");
+    // A student who paid an amount that isn't the fee is placed only by someone who looks after fees.
+    if (!feeMatches(target.course.pricePaise, order.basePaise, order.totalPaise) && !can(actor, "finance.manage", { universityId: uni(actor) })) {
+      throw new ForbiddenError("This student paid an amount that isn't the fee. Someone who looks after fees places them.");
+    }
     if (order.courseId !== target.course.id) {
       const [c] = await tx.select({ title: courses.title }).from(courses).where(eq(courses.id, order.courseId));
       throw new ConflictError(`This order is for ${c?.title ?? "another course"}. Choose one of its batches.`, "other_course");
@@ -469,6 +476,11 @@ export async function placeAllSuggested(actor: Actor): Promise<PlaceAllResult> {
   const result: PlaceAllResult = { placed: [], left: [] };
   for (const a of await listArrivals(actor)) {
     if (!a.suggestion) continue;
+    // A payment that isn't the fee is a person's decision, one student at a time.
+    if (a.reason?.kind === "amount_differs") {
+      result.left.push({ student: a.student.name, why: a.reason.text });
+      continue;
+    }
     try {
       result.placed.push(await placeArrival(actor, a.key, a.suggestion.id));
     } catch (e) {

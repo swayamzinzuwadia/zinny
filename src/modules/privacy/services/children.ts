@@ -41,7 +41,11 @@ export async function trackingAllowed(userId: string): Promise<boolean> {
 }
 
 export async function myMinorState(actor: Actor): Promise<MinorState> {
-  return minorState(selfOf(actor).userId);
+  const s = await minorState(selfOf(actor).userId);
+  // A session limited to one institute is told the state, not who the guardian is: that is the
+  // person's own record, kept across Zinny. Their first name is enough to recognise them.
+  if (s.minor && actor.limitedSession) return { ...s, guardianName: s.guardianName.trim().split(/\s+/)[0] ?? "your guardian" };
+  return s;
 }
 
 function maskContact(c: string): string {

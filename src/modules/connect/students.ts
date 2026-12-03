@@ -16,7 +16,7 @@
 import { and, eq, sql } from "drizzle-orm";
 import type { Tx } from "@/db/client";
 import { students, users } from "@/db/schema";
-import { allowWebsiteSignInTx, assertCan, audit, createSignInLinkTx, ensureStudentRoleTx, updateStudentTx, upsertPerson, withTenant, type Actor, type StudentDetails } from "@/server/core";
+import { allowWebsiteSignInTx, assertCan, audit, createSignInLinkTx, ensureStudentRoleTx, updateStudentTx, upsertPerson, wasErasedTx, withTenant, type Actor, type StudentDetails } from "@/server/core";
 import { AppError, ConflictError, ForbiddenError, ValidationError, isUniqueViolation } from "@/server/errors";
 import { normalizePhone } from "@/server/auth/phone";
 import { logEventTx } from "./events";
@@ -113,6 +113,8 @@ export async function sendStudentTx(tx: Tx, actor: Actor, rawRef: string, input:
       // Their own student, under another of their own IDs: nothing about Zinny accounts is told here.
       throw new ConflictError(`Your student ${before.sourceRef} already uses this email. Each student needs their own email.`, "email_in_use");
     }
+    // A record erased at the person's own request is never filled in again, by anyone.
+    if (before && (await wasErasedTx(tx, uni(actor), before.id))) throw new ConflictError("This student asked your institute to erase their details, so Zinny keeps none for them. If they join again, ask them to sign up afresh with your institute.", "student_erased");
     if (before) {
       // Someone the institute already had (added by staff, or imported): now tied to the website's ID.
       student = await updateStudentTx(tx, actor, before.id, { ...details, sourceRef: ref });

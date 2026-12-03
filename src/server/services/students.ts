@@ -789,7 +789,7 @@ export function studentJourney(
  * an admin for anyone, a HOD for students of their own department (`user.admit` for one of
  * the student's departments). Anyone else is refused before anything is changed.
  */
-async function managedStudentTx(tx: Tx, actor: Actor, studentId: string): Promise<StudentRecord> {
+async function managedStudentTx(tx: Tx, actor: Actor, studentId: string, opts: { everyDepartment?: boolean } = {}): Promise<StudentRecord> {
   const universityId = uni(actor);
   if (!UUID_RE.test(studentId)) throw new NotFoundError("Student");
   const [record] = await tx.select().from(students).where(and(eq(students.universityId, universityId), eq(students.id, studentId))).for("update");
@@ -799,6 +799,9 @@ async function managedStudentTx(tx: Tx, actor: Actor, studentId: string): Promis
     .from(studentDepartments)
     .where(and(eq(studentDepartments.universityId, universityId), eq(studentDepartments.userId, record.userId)));
   assertCan(actor, "user.admit", { universityId, departmentIds: depts.map((d) => d.departmentId) });
+  // What changes the student's place in the whole institute (leaving, coming back) is for
+  // someone who admits students to every department they are in: one HOD doesn't decide for another.
+  if (opts.everyDepartment) for (const d of depts) assertCan(actor, "user.admit", { universityId, departmentIds: [d.departmentId] });
   return record;
 }
 
@@ -904,7 +907,7 @@ export async function signOutStudent(actor: Actor, studentId: string): Promise<{
 export async function markStudentLeft(actor: Actor, studentId: string): Promise<StudentRecord> {
   const universityId = uni(actor);
   const out = await withTenant(actor, async (tx) => {
-    const record = await managedStudentTx(tx, actor, studentId);
+    const record = await managedStudentTx(tx, actor, studentId, { everyDepartment: true });
     if (record.status === "left") return { record, changed: false };
     const roles = await tx
       .update(roleAssignments)
@@ -927,7 +930,7 @@ export async function markStudentLeft(actor: Actor, studentId: string): Promise<
 export async function bringStudentBack(actor: Actor, studentId: string): Promise<StudentRecord> {
   const universityId = uni(actor);
   return withTenant(actor, async (tx) => {
-    const record = await managedStudentTx(tx, actor, studentId);
+    const record = await managedStudentTx(tx, actor, studentId, { everyDepartment: true });
     if (record.status !== "left") return record;
     // Erased at their own request: bringing back would undo it. They can be added afresh, as a new student.
     if (await wasErasedTx(tx, universityId, record.id)) {

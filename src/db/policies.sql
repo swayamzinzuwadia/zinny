@@ -198,7 +198,7 @@ create policy visible_users on users
   );
 revoke all on users from zinny_app;
 grant select on users to zinny_app;
-grant update (name, email, phone, password_hash) on users to zinny_app;
+grant update (name, email, phone, phone_bound_university_id, phone_bound_by, password_hash) on users to zinny_app;
 
 -- Creating people happens through this function, because the new person is not yet
 -- visible to the app. It never overwrites someone who already exists.
@@ -207,7 +207,14 @@ create or replace function zinny_upsert_user(p_email text, p_name text, p_phone 
   language plpgsql security definer set search_path = public as $$
 declare uid uuid;
 begin
-  insert into users (email, name, phone) values (lower(trim(p_email)), trim(p_name), nullif(trim(p_phone), ''))
+  -- A number typed in by staff belongs to their institute until the person confirms one
+  -- themselves: it can't sign them in anywhere else (users.phone_bound_university_id).
+  insert into users (email, name, phone, phone_bound_university_id, phone_bound_by)
+  values (
+    lower(trim(p_email)), trim(p_name), nullif(trim(p_phone), ''),
+    case when nullif(trim(p_phone), '') is not null then zinny_current_university() end,
+    case when nullif(trim(p_phone), '') is not null and zinny_current_university() is not null then 'staff' end
+  )
   on conflict ((lower(email))) do nothing
   returning id into uid;
   if uid is null then

@@ -18,7 +18,7 @@ import { ForbiddenError, NotFoundError, ValidationError } from "@/server/errors"
 import { AUTH, LIMITS, humanDuration } from "@/server/auth/config";
 import { deferAfterResponse, type Defer } from "@/server/auth/defer";
 import { checkNewPassword, verifyPassword } from "@/server/auth/passwords";
-import { maskPhone, normalizePhone } from "@/server/auth/phone";
+import { maskEmail, maskPhone, normalizePhone } from "@/server/auth/phone";
 import { listSessions, revokeAllSessions, revokeSession, type SessionInfo } from "@/server/auth/session";
 import { clearThrottle, consume, lockedUntil, recordFailure, throttleKey } from "@/server/auth/throttle";
 import { hmac, sameHex, sixDigitCode } from "@/server/auth/tokens";
@@ -174,11 +174,14 @@ export async function getProfile(actor: Actor, userId: string, now = new Date())
       .where(eq(users.id, userId));
     if (!u) throw new NotFoundError("Profile");
     const [photo] = await tx.select().from(idnPhotos).where(eq(idnPhotos.userId, userId));
+    // The login's email and mobile belong to the whole account: a session one institute opened
+    // shows them masked, enough to recognise, never to copy.
+    const phone = normalizePhone(u.phone) ?? u.phone;
     return {
       id: u.id,
       name: u.name,
-      email: u.email,
-      phone: normalizePhone(u.phone) ?? u.phone,
+      email: actor.limitedSession ? maskEmail(u.email) : u.email,
+      phone: actor.limitedSession && phone ? maskPhone(phone) : phone,
       photoUrl: photo ? await storage().signedUrl(photo.storageKey, 3600) : null,
       hasPassword: !!u.passwordHash,
       pendingPhone: await pendingPhone(tx, userId, now),
@@ -299,8 +302,12 @@ export async function verifyPhoneChange(actor: Actor, userId: string, input: { c
     if (!sameHex(hmac(code, c.id), c.codeHash)) return { kind: "wrong" as const, left: AUTH.otp.maxAttempts - attempts, phone: c.phone };
     await tx.update(idnOtpChallenges).set({ consumedAt: now }).where(eq(idnOtpChallenges.id, c.id));
     const [before] = await tx.select({ phone: users.phone }).from(users).where(eq(users.id, userId));
-    await tx.update(users).set({ phone: c.phone }).where(eq(users.id, userId));
-    await audit(tx, actor, "profile.update_phone", "user", userId, { from: before?.phone ? maskPhone(normalizePhone(before.phone) ?? before.phone) : null, to: maskPhone(c.phone) });
+    // Confirmed in a session a website opened, the number is the institute's word, not the
+    // owner's: it signs them in only there, with learner roles only (users.phone_bound_*). The
+    // owner confirming a number from a full session makes it theirs everywhere.
+    const tie = actor.limitedSession === "website" ? { phoneBoundUniversityId: uni(actor), phoneBoundBy: "website" } : { phoneBoundUniversityId: null, phoneBoundBy: null };
+    await tx.update(users).set({ phone: c.phone, ...tie }).where(eq(users.id, userId));
+    await audit(tx, actor, "profile.update_phone", "user", userId, { from: before?.phone ? maskPhone(normalizePhone(before.phone) ?? before.phone) : null, to: maskPhone(c.phone), tiedToInstitute: !!tie.phoneBoundUniversityId }); 
     return { kind: "ok" as const, phone: c.phone };
   });
   switch (result.kind) {

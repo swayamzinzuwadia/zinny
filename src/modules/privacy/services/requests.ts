@@ -81,7 +81,8 @@ export async function myRequests(actor: Actor): Promise<RequestRow[]> {
   const where = (extra?: ReturnType<typeof isNull>) => and(eq(dpdpRequests.userId, me.userId), extra);
   const [here, ours] = await Promise.all([
     me.universityId ? withTenant(actor, (tx) => tx.select().from(dpdpRequests).where(where()).orderBy(desc(dpdpRequests.createdAt))) : Promise.resolve([]),
-    zinny().select().from(dpdpRequests).where(where(isNull(dpdpRequests.universityId))).orderBy(desc(dpdpRequests.createdAt)),
+    // A session limited to this institute doesn't see the requests the person made to Zinny itself.
+    actor.limitedSession ? Promise.resolve([]) : zinny().select().from(dpdpRequests).where(where(isNull(dpdpRequests.universityId))).orderBy(desc(dpdpRequests.createdAt)),
   ]);
   return [...here, ...ours];
 }

@@ -29,6 +29,7 @@ import { expireStaleHolds, firmClashesTx } from "./enrolment";
 import { issueInvoice } from "./finance";
 import { notify, settleNotifications } from "./notifications";
 import { addStudentDepartmentsTx, ensureStudentRoleTx } from "./students";
+import { wasErasedTx } from "./student-records";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -176,6 +177,10 @@ export async function recordExternalOrderTx(tx: Tx, actor: Actor, input: Externa
   const externalRef = checkInput(input);
   const [student] = await tx.select().from(students).where(and(eq(students.universityId, uni(actor)), eq(students.id, input.studentId)));
   if (!student) throw new NotFoundError("Student");
+  // An order never makes a person whose details were erased at their request a student again.
+  if (student.status === "left" && (await wasErasedTx(tx, uni(actor), student.id))) {
+    throw new ConflictError("This student asked your institute to erase their details, so Zinny keeps none for them. If they join again, ask them to sign up afresh with your institute.", "student_erased");
+  }
   const [before] = await tx.select().from(orders).where(and(eq(orders.universityId, uni(actor)), eq(orders.externalRef, externalRef)));
   if (before) {
     if (before.userId !== student.userId || before.courseId !== input.courseId || before.totalPaise !== input.totalPaise) {

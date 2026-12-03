@@ -135,9 +135,22 @@ export const users = pgTable("users", {
   email: text("email").notNull(),
   name: text("name").notNull(),
   phone: text("phone"),
+  /**
+   * Set when somebody other than the person put this mobile number on their login: staff
+   * adding them, or the first visit in a session an institute's website opened. The number
+   * then signs them in only at that institute (and, when a website set it, with learner roles
+   * only), until they confirm a number themselves from a full session. Null: their own.
+   */
+  phoneBoundUniversityId: uuid("phone_bound_university_id").references(() => universities.id, { onDelete: "set null" }),
+  /** Who set a tied number: "staff" or "website". */
+  phoneBoundBy: text("phone_bound_by"),
   passwordHash: text("password_hash"),
   createdAt: createdAt(),
-}, (t) => [uniqueIndex("users_email_lower_uq").on(sql`lower(${t.email})`)]);
+}, (t) => [
+  uniqueIndex("users_email_lower_uq").on(sql`lower(${t.email})`),
+  check("users_phone_bound_by", sql`${t.phoneBoundBy} is null or ${t.phoneBoundBy} in ('staff', 'website')`),
+  check("users_phone_bound_both", sql`(${t.phoneBoundUniversityId} is null) = (${t.phoneBoundBy} is null)`),
+]);
 
 export const sessions = pgTable(
   "sessions",

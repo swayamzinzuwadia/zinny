@@ -55,6 +55,7 @@ export async function loadActor(userId: string, universityId: string | null, opt
   // it, only that institute's (never a Zinny team role, so never support mode either).
   const scope = session && session.userId === userId ? (session.scopeUniversityId ?? null) : null;
   const limitedBy = scope ? (session?.limitedBy ?? "phone") : undefined;
+  const learnerOnly = limitedBy === "website" || (limitedBy === "phone" && user.phoneBoundBy === "website");
   if (scope && scope !== universityId) {
     return { userId: user.id, name: user.name, email: user.email, universityId, assignments: [], supportSessionId: null, limitedSession: limitedBy };
   }
@@ -114,7 +115,9 @@ export async function loadActor(userId: string, universityId: string | null, opt
     // A website's link is for the student: it opens their learning, and none of the staff
     // roles the same person may hold there. Otherwise whoever holds the website's API key
     // could ask for a link for a student who is also an admin, and walk in as that admin.
-    assignments: scope ? assignments.filter((a) => a.universityId === scope && (limitedBy !== "website" || WEBSITE_LINK_ROLES.includes(a.role))) : assignments,
+    // The same holds for a mobile code to a number a website put on the login (the first visit):
+    // the website's word opens learning, never staff roles (users.phone_bound_by).
+    assignments: scope ? assignments.filter((a) => a.universityId === scope && (!learnerOnly || WEBSITE_LINK_ROLES.includes(a.role))) : assignments,
     supportSessionId: null,
   };
   if (limitedBy) actor.limitedSession = limitedBy;

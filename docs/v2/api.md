@@ -120,13 +120,14 @@ curl -X PUT https://ZINNY/api/v1/students/1042 \
 Three things to know:
 
 - **Sending again changes only your institute's record.** If the student has since changed their own name or email inside Zinny, their sign-in stays as they set it.
-- **Zinny never says whether an email already had a Zinny account.** The answer is the same either way.
+- **This answer never says whether an email already had a Zinny account**: it is the same either way. If it had one, the student's sign-in link (call 4) asks them to sign in to it themselves the first time, so a website can never open an account somebody already held.
 - **No email is sent.** The student comes in through your "Go to my classes" button (call 4).
 
 | Status | `code` | Meaning |
 |---|---|---|
 | 422 | `invalid` | A field is missing or wrong, or the mobile isn't a number Zinny can use |
 | 409 | `email_in_use` | Another of your students (named in the message) already uses this email |
+| 409 | `student_erased` | This person asked your institute to erase their details. Zinny keeps none for them and won't take them back from the website |
 
 ## 2. Send an order
 
@@ -213,6 +214,7 @@ The fee is met when the course's fee in Zinny equals `amount_paise`, or equals `
 | Status | `code` | Meaning |
 |---|---|---|
 | 404 | `student_not_found` | No student with that `student_ref`. Send the student first. |
+| 409 | `student_erased` | This person asked your institute to erase their details, so no order is recorded for them |
 | 422 | `invalid` | A field is missing or wrong (amounts are whole paise; tax can't exceed the amount; the paid time can't be in the future) |
 | 409 | `external_ref_reused` | This order `ref` was already used for a different student, course or amount |
 

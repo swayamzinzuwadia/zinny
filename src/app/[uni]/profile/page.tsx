@@ -180,7 +180,7 @@ export default async function ProfilePage({ params }: { params: Promise<{ uni: s
         ) : (
           <Notice tone="gold">
             You haven&apos;t set a password yet, so you sign in with a code to your phone.{" "}
-            <Link href={`/reset?email=${encodeURIComponent(profile.email)}`} className="font-medium underline underline-offset-2">
+            <Link href={actor.limitedSession ? "/reset" : `/reset?email=${encodeURIComponent(profile.email)}`} className="font-medium underline underline-offset-2">
               Set a password by email
             </Link>
           </Notice>
