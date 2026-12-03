@@ -413,6 +413,46 @@ Reads added to modules for these screens (a page composes them; core never queri
 
 Copy: a curriculum section is a **chapter** and a batch plan's section is a **subject** wherever a person reads it. Code, tables, routes and events keep "section".
 
+### Added after the first release: fees (v2 fees)
+
+Every fee number, list and schedule is a row. Zinny's own rules and lists are core tables with no `university_id` (system connection only: `fee_defaults`, `fee_templates`, `fee_concession_types`), and each institute's own rules are `fee_institute_rules` (row-level security). The fee work itself is the payments module (`pay_fee_plans`, `pay_fee_dues`, `pay_fee_concessions`). Starting values are in `src/db/backfill.sql`.
+
+```ts
+// Core, from @/server/core (src/server/services/fee-rules.ts).
+feeRulesFor(universityId) → FeeRules                // the rules in force: { reminders, lateFees, limits, source }. No permission check; callers check their own
+readFeeDefaults() / listFeeTemplates({ includeArchived? }) / listConcessionTypes({ includeArchived? })
+canManageFeeRules(actor)                            // platform.finance: the Super Admin and Zinny's Finance role
+saveFeeDefaults(actor, { reminders?, lateFees?, limits?, institutesMay? })
+createFeeTemplate / updateFeeTemplate / setFeeTemplateArchived      // parts: shares in basis points adding to 10,000, days after the seat in order
+createConcessionType / updateConcessionType / setConcessionTypeArchived   // percent (basis points) or flat (paise), a usual value and a most
+moveFeeListItem(actor, "templates" | "concessions", id, "up" | "down")
+listFeeRuleInstitutes(actor) → FeeRuleInstitute[]   // platform.finance
+getInstituteFeeRules(actor, universityId) → { institute, zinny, own, inForce, mayChange }
+saveInstituteFeeRules(actor, universityId, { reminders?, lateFees?, limits? })   // each a value or null for "Zinny's default"
+
+// payments (src/modules/payments/fee-plans.ts, fee-dues.ts, fee-jobs.ts, fee-report.ts)
+listFeePlans / getFeePlan / feePlanChoices(actor)   // finance.view
+saveFeePlan(actor, input) / stopFeePlan(actor, id)  // finance.manage; within the limits in force
+feePlanForSeatTx(tx, courseId, batchId)             // the batch's live plan, else the course's
+createDuesForSeatTx(tx, actor, seat)                // from the enrolment.confirmed handler, and setUpFees
+listDues(actor, filter) / studentFees(actor, userId) / overdueDues(actor)   // finance.view
+myDues(actor)                                       // self.view_invoices: the learner's own
+setUpFees / recordDuePayment / waiveDue / remindDue / giveConcession / waiveLateFee / undoDuePayment   // finance.manage, audited
+runFeeDuesDaily(actor, now?)                        // the daily job payments.fee-dues
+```
+
+Rules that bind everyone:
+
+- **No fee number in code.** Code holds only bounds that keep data sane (a fee up to ₹1 crore, 730 days, real dates this century). Read rules through `feeRulesFor`; never copy them.
+- **Who changes what.** Zinny's rules and lists: `platform.finance`, on the panel's own screens. An institute's own reminders and late fees: its `finance.manage`, only while `institutes_may` allows, never a group the Super Admin set for it (`fee_institute_rules.set_by_zinny`), never in a limited session. Limits: only Zinny. A Zinny person working inside an institute (support mode) acts with the institute's rights there.
+- **Which values count.** A group the Super Admin set for an institute always counts. A group the institute set counts while `institutes_may` allows it. Otherwise Zinny's default.
+- **Dues are copied, not linked.** A due keeps its amount, GST rate and date from the plan in force when the seat was given. Changing or stopping a plan never changes dues. An order paid for that very seat (`orders.enrolment_id`, status `paid`) covers instalments from the first; paid in full, the seat owes nothing. A self-paced (recorded) seat owes nothing.
+- **A receipt that clears a due changes only with the due.** `recordDuePayment` issues a Course fees receipt (a manual invoice, paid). Editing it, marking it unpaid or cancelling it on its own is refused; `undoDuePayment` cancels it and opens the due again.
+- **A seat that ends owes nothing more.** On `enrolment.ended` with reason `cancelled`, open dues not yet due are waived. What fell due while the seat was held stays owed.
+- **Amounts shown are what the receipt will charge:** amount less concession plus late fee, with GST only if the institute charges GST today (`duePayable(d, gstOn)`).
+
+Slots, jobs, events and reports added (payments): `adminCourseTabs` `fees` 600; `learnerHomeCards` `fees-due` 250; `learnerHubSections` `fees` 690; `dashboardCards` `fees-overdue` 705 (a "Needs you" row only); daily job `payments.fee-dues`; handlers `payments.fee-dues` (`enrolment.confirmed`) and `payments.fee-dues-end` (`enrolment.ended`); report `payments.fee-collection`. `studentFeeStates` now also counts instalments that have fallen due, and returns `upcomingPaise` and `nextDueDate`.
+
 ## 9. Permissions
 
 All actions for every module are registered up front in `src/server/authz/roles.ts` by foundation-lock. Use exactly these names. Faculty powers always come from batch assignments (scope = batch). Every `self.*` action needs `ownerUserId: actor.userId` in the target, and passes for any active role in the university that grants it, whatever that role's scope.
@@ -457,7 +497,7 @@ All actions for every module are registered up front in `src/server/authz/roles.
 
 `connect` (v2 step 2) uses `conn_`: `conn_courses`, `conn_orders`, `conn_events`, and the enum `conn_event_kind`.
 
-Core tables carry no prefix. Added in v2 step 1: `students`, `student_no_counters`, `api_keys`, `api_idempotency`, `sign_in_links`, and the enums `student_source`, `student_status`, `order_channel`, `api_key_mode`.
+Core tables carry no prefix. Added in v2 step 1: `students`, `student_no_counters`, `api_keys`, `api_idempotency`, `sign_in_links`, and the enums `student_source`, `student_status`, `order_channel`, `api_key_mode`. Added for fees: `fee_defaults`, `fee_institute_rules`, `fee_templates`, `fee_concession_types` (core), and `pay_fee_plans`, `pay_fee_dues`, `pay_fee_concessions` (payments).
 
 ## 11. The keyed API — `/api/v1` (v2 first release, step 1)
 
