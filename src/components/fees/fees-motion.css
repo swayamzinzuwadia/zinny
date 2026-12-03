@@ -24,6 +24,37 @@
     transform: scale(0.96);
   }
 }
+/* A fee plan's row grows into its page, and the page shrinks back into the row. */
+::view-transition-group(.fee-morph) {
+  animation-duration: 420ms;
+  animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
+  border-radius: 16px;
+  overflow: clip;
+}
+::view-transition-old(.fee-morph),
+::view-transition-new(.fee-morph) {
+  height: 100%;
+  width: 100%;
+  object-fit: none;
+  object-position: left top;
+}
+::view-transition-old(.fee-morph) {
+  animation: 140ms ease-out both fee-fade-out;
+}
+::view-transition-new(.fee-morph) {
+  animation: 240ms ease-out 130ms both fee-fade-in;
+}
+@keyframes fee-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes fee-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
 /* A row taken out of a form (a part, an instalment) shrinks and fades before it goes. */
 .fee-row-leave {
   animation: fee-leave 180ms ease-in forwards;
@@ -33,6 +64,9 @@
   .fee-row-leave {
     animation: none;
   }
+  ::view-transition-group(.fee-morph),
+  ::view-transition-old(.fee-morph),
+  ::view-transition-new(.fee-morph),
   ::view-transition-old(.fee-leave),
   ::view-transition-new(.fee-arrive),
   ::view-transition-group(.fee-move) {

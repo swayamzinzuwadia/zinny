@@ -5,7 +5,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { desc, eq } from "drizzle-orm";
 import { closeDb, systemDb } from "@/db/client";
-import { auditLog, courses } from "@/db/schema";
+import { auditLog, batches, courses } from "@/db/schema";
 import { loadActor, systemActorFor } from "@/server/actor";
 import { listFeeTemplates, saveInstituteFeeRules, withTenant, type Actor } from "@/server/core";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "@/server/errors";
@@ -166,6 +166,55 @@ describe("fee plans", () => {
     await expect(saveFeePlan(other.admin, { ...input, id: plan.id })).rejects.toBeInstanceOf(NotFoundError);
     await expect(saveFeePlan(other.admin, { ...input, batchId: null })).rejects.toThrow("Pick the course this plan is for.");
     expect((await listFeePlans(other.admin)).map((p) => p.id)).not.toContain(plan.id);
+  });
+
+  it("say they came from a template only while their instalments are its split of the fee", async () => {
+    const shop = await setupCourse({ name: "Plan Template", pricePaise: 900_000 });
+    const two = (await listFeeTemplates()).find((t) => t.parts.length === 2)!;
+    const split = splitByTemplate(900_000, two.parts);
+    const plan = await saveFeePlan(shop.admin, { courseId: shop.course.id, feePaise: 900_000, schedule: "after_seat", instalments: split, templateId: two.id });
+    expect(plan.templateName).toBe(two.name);
+    // Saved again unchanged (the form sends no template), it keeps the name.
+    expect((await saveFeePlan(shop.admin, { id: plan.id, courseId: shop.course.id, feePaise: 900_000, schedule: "after_seat", instalments: split, templateId: null })).templateName).toBe(two.name);
+    // Changed by hand, it no longer says so, even if the form still names the template.
+    const byHand = [
+      { amountPaise: 300_000, afterDays: 0 },
+      { amountPaise: 600_000, afterDays: 45 },
+    ];
+    expect((await saveFeePlan(shop.admin, { id: plan.id, courseId: shop.course.id, feePaise: 900_000, schedule: "after_seat", instalments: byHand, templateId: two.id })).templateName).toBeNull();
+    expect((await lastAudit("fees.plan_update")).data).toMatchObject({ before: { templateName: two.name }, after: { templateName: null } });
+  });
+
+  it("turn two adds at once into one plan and a sentence for the other", async () => {
+    const shop = await setupCourse({ name: "Plan Race", pricePaise: 500_000 });
+    const input = { courseId: shop.course.id, feePaise: 500_000, schedule: "after_seat", instalments: [{ amountPaise: 500_000, afterDays: 0 }] };
+    const results = await Promise.allSettled([saveFeePlan(shop.admin, input), saveFeePlan(shop.admin, input)]);
+    expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+    const refused = results.find((r) => r.status === "rejected") as PromiseRejectedResult;
+    expect(refused.reason).toBeInstanceOf(ConflictError);
+    expect(refused.reason.message).toBe("This course already has a fee plan. Change that one instead.");
+  });
+
+  it("keep fixed dates to one batch and to real dates, and refuse archived courses and self-paced batches", async () => {
+    const shop = await setupCourse({ name: "Plan Dates", pricePaise: 500_000 });
+    const onDate = (dueOn: string) => [{ amountPaise: 500_000, dueOn }];
+    await expect(saveFeePlan(shop.admin, { courseId: shop.course.id, feePaise: 500_000, schedule: "dates", instalments: onDate("2027-01-05") })).rejects.toThrow("Fixed dates are for one batch.");
+    for (const bad of ["0000-01-01", "1999-12-31", "2027-13-01"]) {
+      await expect(saveFeePlan(shop.admin, { courseId: shop.course.id, batchId: shop.batch.id, feePaise: 500_000, schedule: "dates", instalments: onDate(bad) })).rejects.toThrow("pick the date it falls due");
+    }
+    const sys = systemActorFor(shop.uni.id);
+    const recorded = await withTenant(sys, async (tx) => {
+      const [b] = await tx.select().from(batches).where(eq(batches.id, shop.batch.id));
+      const [row] = await tx.insert(batches).values({ ...b, id: undefined, name: "Self-paced", recorded: true }).returning();
+      return row;
+    });
+    await expect(saveFeePlan(shop.admin, { courseId: shop.course.id, batchId: recorded.id, feePaise: 500_000, schedule: "after_seat", instalments: [{ amountPaise: 500_000, afterDays: 0 }] })).rejects.toThrow(
+      "Pick a batch of this course",
+    );
+    await systemDb().update(courses).set({ status: "archived" }).where(eq(courses.id, shop.course.id));
+    await expect(saveFeePlan(shop.admin, { courseId: shop.course.id, feePaise: 500_000, schedule: "after_seat", instalments: [{ amountPaise: 500_000, afterDays: 0 }] })).rejects.toThrow(
+      "This course is archived.",
+    );
   });
 
   it("are kept apart between institutes", () =>

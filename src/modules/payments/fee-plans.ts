@@ -13,7 +13,7 @@ import { and, asc, eq, isNull, sql } from "drizzle-orm";
 import type { Tx } from "@/db/client";
 import { batches, courses } from "@/db/schema";
 import { assertCan, audit, feeRulesFor, listFeeTemplates, withTenant, type Actor, type Limits, type TemplatePart } from "@/server/core";
-import { ConflictError, NotFoundError, ValidationError } from "@/server/errors";
+import { ConflictError, NotFoundError, ValidationError, isUniqueViolation } from "@/server/errors";
 import { UUID_RE, uni, universityRow } from "./internal";
 import { inr } from "./money";
 import { payFeePlans, type FeePlanInstalment } from "./schema";
@@ -46,10 +46,15 @@ export type FeePlanInput = {
   templateId?: string | null;
 };
 
-/** The most a fee may be: ₹1 crore. */
+/** Fixed dates suit one batch; a whole course's later batches would owe everything on their first day. */
+const DATES_NEED_A_BATCH = "Fixed dates are for one batch. Pick the batch, or use days after the seat for the whole course.";
+
+/** The most a fee may be: ₹1 crore (a sanity bound, like the 730 days below, not a fee rule). */
 const MAX_FEE = 1_000_000_000;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
-const isDate = (v: string) => DATE_RE.test(v) && !Number.isNaN(Date.parse(`${v}T00:00:00Z`)) && new Date(`${v}T00:00:00Z`).toISOString().slice(0, 10) === v;
+/** A real day, this century (a typo like 0000-01-01 or 20270-… is refused here, not by the database later). */
+const isDate = (v: string) =>
+  DATE_RE.test(v) && v >= "2000-01-01" && v <= "2099-12-31" && !Number.isNaN(Date.parse(`${v}T00:00:00Z`)) && new Date(`${v}T00:00:00Z`).toISOString().slice(0, 10) === v;
 
 /**
  * A fee split by a template's shares, in whole paise. What rounding leaves over goes on
@@ -199,11 +204,15 @@ export async function saveFeePlan(actor: Actor, input: FeePlanInput & { id?: str
   if (input.feePaise > MAX_FEE) throw new ValidationError(`A fee can't be more than ${inr(MAX_FEE)}.`);
   const { limits } = await feeRulesFor(uni(actor));
   const checked = checkInstalments(input.feePaise, input.schedule, input.instalments, limits);
-  let templateName: string | null = null;
-  if (input.templateId) {
-    const t = (await listFeeTemplates()).find((x) => x.id === input.templateId);
-    templateName = t?.name ?? null;
-  }
+  // A plan is "from" a template only while its instalments are that template's split of the fee.
+  const template = input.templateId ? (await listFeeTemplates()).find((x) => x.id === input.templateId) : undefined;
+  // By value: jsonb keeps keys in its own order, so the stored rows can't be compared as text.
+  const key = (xs: FeePlanInstalment[]) => xs.map((x) => `${x.amountPaise}|${x.afterDays ?? ""}|${x.dueOn ?? ""}`).join(",");
+  const sameAs = (a: FeePlanInstalment[], b: FeePlanInstalment[]) => key(a) === key(b);
+  const fromTemplate = template && checked.schedule === "after_seat" && sameAs(checked.instalments, splitByTemplate(input.feePaise, template.parts)) ? template.name : null;
+  const exists = (batchId: string | null) =>
+    new ConflictError(batchId ? "This batch already has a fee plan. Change that one instead." : "This course already has a fee plan. Change that one instead.", "plan_exists");
+  let wantedBatch: string | null = null;
   const id = await withTenant(actor, async (tx) => {
     const u = await universityRow(tx);
     if (input.id) {
@@ -211,31 +220,40 @@ export async function saveFeePlan(actor: Actor, input: FeePlanInput & { id?: str
       const [before] = await tx.select().from(payFeePlans).where(eq(payFeePlans.id, input.id)).for("update");
       if (!before) throw new NotFoundError("Fee plan");
       if (before.archivedAt) throw new ConflictError("This plan was stopped. Add a new plan instead.", "plan_stopped");
+      if (checked.schedule === "dates" && !before.batchId) throw new ValidationError(DATES_NEED_A_BATCH);
       const [course] = await tx.select({ gstRateBp: courses.gstRateBp }).from(courses).where(eq(courses.id, before.courseId));
       const gstRateBp = u.gstEnabled ? (course?.gstRateBp ?? 0) : 0;
-      const next = { feePaise: input.feePaise, gstRateBp, schedule: checked.schedule, instalments: checked.instalments, templateName: templateName ?? (input.templateId === undefined ? before.templateName : null) };
+      const unchanged = before.feePaise === input.feePaise && before.schedule === checked.schedule && sameAs(before.instalments, checked.instalments);
+      const templateName = fromTemplate ?? (unchanged ? before.templateName : null);
+      const next = { feePaise: input.feePaise, gstRateBp, schedule: checked.schedule, instalments: checked.instalments, templateName };
       await tx.update(payFeePlans).set({ ...next, updatedBy: actor.userId || null, updatedAt: new Date() }).where(eq(payFeePlans.id, before.id));
       await audit(tx, actor, "fees.plan_update", "pay_fee_plan", before.id, {
-        before: { feePaise: before.feePaise, gstRateBp: before.gstRateBp, schedule: before.schedule, instalments: before.instalments },
-        after: { feePaise: next.feePaise, gstRateBp: next.gstRateBp, schedule: next.schedule, instalments: next.instalments },
+        before: { feePaise: before.feePaise, gstRateBp: before.gstRateBp, schedule: before.schedule, instalments: before.instalments, templateName: before.templateName },
+        after: next,
       });
       return before.id;
     }
     if (!UUID_RE.test(input.courseId)) throw new ValidationError("Pick the course this plan is for.");
-    const [course] = await tx.select({ id: courses.id, gstRateBp: courses.gstRateBp }).from(courses).where(eq(courses.id, input.courseId));
+    const [course] = await tx.select({ id: courses.id, gstRateBp: courses.gstRateBp, status: courses.status }).from(courses).where(eq(courses.id, input.courseId));
     if (!course) throw new ValidationError("Pick the course this plan is for.");
+    if (course.status === "archived") throw new ValidationError("This course is archived. Restore it before adding a fee plan.");
     let batchId: string | null = null;
     if (input.batchId) {
-      const [b] = UUID_RE.test(input.batchId) ? await tx.select({ id: batches.id, courseId: batches.courseId }).from(batches).where(eq(batches.id, input.batchId)) : [];
-      if (!b || b.courseId !== course.id) throw new ValidationError("Pick a batch of this course, or the whole course.");
+      const [b] = UUID_RE.test(input.batchId)
+        ? await tx.select({ id: batches.id, courseId: batches.courseId, status: batches.status, recorded: batches.recorded }).from(batches).where(eq(batches.id, input.batchId))
+        : [];
+      if (!b || b.courseId !== course.id || b.recorded) throw new ValidationError("Pick a batch of this course, or the whole course.");
+      if (b.status === "archived") throw new ValidationError("This batch is archived. Pick another batch, or the whole course.");
       batchId = b.id;
     }
-    // One live plan per course and per batch; the unique indexes back this up.
+    wantedBatch = batchId;
+    if (checked.schedule === "dates" && !batchId) throw new ValidationError(DATES_NEED_A_BATCH);
+    // One live plan per course and per batch; the unique indexes back this up when two saves race.
     const [taken] = await tx
       .select({ id: payFeePlans.id })
       .from(payFeePlans)
       .where(and(eq(payFeePlans.courseId, course.id), isNull(payFeePlans.archivedAt), batchId ? eq(payFeePlans.batchId, batchId) : isNull(payFeePlans.batchId)));
-    if (taken) throw new ConflictError(batchId ? "This batch already has a fee plan. Change that one instead." : "This course already has a fee plan. Change that one instead.", "plan_exists");
+    if (taken) throw exists(batchId);
     const gstRateBp = u.gstEnabled ? course.gstRateBp : 0;
     const [row] = await tx
       .insert(payFeePlans)
@@ -247,13 +265,16 @@ export async function saveFeePlan(actor: Actor, input: FeePlanInput & { id?: str
         gstRateBp,
         schedule: checked.schedule,
         instalments: checked.instalments,
-        templateName,
+        templateName: fromTemplate,
         createdBy: actor.userId || null,
         updatedBy: actor.userId || null,
       })
       .returning({ id: payFeePlans.id });
-    await audit(tx, actor, "fees.plan_create", "pay_fee_plan", row.id, { courseId: course.id, batchId, feePaise: input.feePaise, gstRateBp, schedule: checked.schedule, instalments: checked.instalments, templateName });
+    await audit(tx, actor, "fees.plan_create", "pay_fee_plan", row.id, { courseId: course.id, batchId, feePaise: input.feePaise, gstRateBp, schedule: checked.schedule, instalments: checked.instalments, templateName: fromTemplate });
     return row.id;
+  }).catch((e) => {
+    if (isUniqueViolation(e)) throw exists(wantedBatch);
+    throw e;
   });
   return getFeePlan(actor, id);
 }

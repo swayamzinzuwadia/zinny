@@ -58,7 +58,8 @@ export function FeePlanEditor({ action, courses, templates, limits, gstEnabled, 
       ? plan.instalments.map((x, i) => ({ key: i, amount: rupeesText(x.amountPaise), afterDays: x.afterDays == null ? "" : String(x.afterDays), dueOn: x.dueOn ?? "" }))
       : [{ key: 0, amount: course && course.pricePaise > 0 ? rupeesText(course.pricePaise) : "", afterDays: "0", dueOn: "" }],
   );
-  const [arrived, setArrived] = useState<number | null>(null);
+  // Rows that just arrived (an added one, or a template's) settle in.
+  const [arrived, setArrived] = useState<number[]>([]);
   const { leaving, leave } = useLeaving((key) => setRows((rs) => rs.filter((x) => x.key !== key)));
   const live = rows.filter((r) => !leaving.includes(r.key));
 
@@ -74,6 +75,7 @@ export function FeePlanEditor({ action, courses, templates, limits, gstEnabled, 
   function pickCourse(id: string) {
     setCourseId(id);
     setBatchId("");
+    if (schedule === "dates") setSchedule("after_seat");
     const c = courses.find((x) => x.id === id);
     if (c && !feeTouched && c.pricePaise > 0) {
       setFee(rupeesText(c.pricePaise));
@@ -85,15 +87,18 @@ export function FeePlanEditor({ action, courses, templates, limits, gstEnabled, 
     if (!t || !Number.isFinite(feePaise) || feePaise <= 0) return;
     const amounts = split(feePaise, t.parts);
     setSchedule("after_seat");
-    setRows(t.parts.map((p, i) => ({ key: next.current++, amount: rupeesText(amounts[i]), afterDays: String(p.afterDays), dueOn: "" })));
+    const fresh = t.parts.map((p, i) => ({ key: next.current++, amount: rupeesText(amounts[i]), afterDays: String(p.afterDays), dueOn: "" }));
+    setRows(fresh);
+    setArrived(fresh.map((r) => r.key));
     setUsedTemplate(t.id);
   }
   function addRow() {
     const last = live[live.length - 1];
     const left = Number.isFinite(feePaise) ? Math.max(0, feePaise - total) : 0;
     const key = next.current++;
-    setRows([...live, { key, amount: left > 0 ? rupeesText(left) : "", afterDays: last && last.afterDays !== "" ? String(Number(last.afterDays) + 30) : "", dueOn: "" }]);
-    setArrived(key);
+    const lastDays = last ? Number(last.afterDays) : Number.NaN;
+    setRows((rs) => [...rs, { key, amount: left > 0 ? rupeesText(left) : "", afterDays: last && last.afterDays !== "" && Number.isFinite(lastDays) ? String(lastDays + 30) : "", dueOn: "" }]);
+    setArrived([key]);
   }
   const set = (key: number, patch: Partial<Row>) => setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...patch } : r)));
 
@@ -126,7 +131,14 @@ export function FeePlanEditor({ action, courses, templates, limits, gstEnabled, 
             </Select>
           </Field>
           <Field label="For" hint="A batch's own plan wins over the course's">
-            <Select value={batchId} onChange={(e) => setBatchId(e.target.value)} disabled={editing || !course}>
+            <Select
+              value={batchId}
+              onChange={(e) => {
+                setBatchId(e.target.value);
+                if (!e.target.value && schedule === "dates") setSchedule("after_seat");
+              }}
+              disabled={editing || !course}
+            >
               <option value="">Every batch of the course</option>
               {(course?.batches ?? []).map((b) => (
                 <option key={b.id} value={b.id}>
@@ -183,22 +195,28 @@ export function FeePlanEditor({ action, courses, templates, limits, gstEnabled, 
               ["after_seat", "Days after the student's seat"],
               ["dates", "On fixed dates"],
             ] as const
-          ).map(([value, label]) => (
-            <label
-              key={value}
-              className={cx(
-                "flex cursor-pointer items-center gap-2 rounded-full border px-3.5 py-1.5 text-[14px] transition-colors",
-                schedule === value ? "border-brand bg-brand-soft/50 font-medium" : "border-line hover:border-brand/40",
-              )}
-            >
-              <input type="radio" name="scheduleChoice" checked={schedule === value} onChange={() => setSchedule(value)} className="h-4 w-4 accent-brand" />
-              {label}
-            </label>
-          ))}
+          ).map(([value, label]) => {
+            // Fixed dates are for one batch: a whole course's later batches would owe everything on day one.
+            const off = value === "dates" && !batchId;
+            return (
+              <label
+                key={value}
+                className={cx(
+                  "flex items-center gap-2 rounded-full border px-3.5 py-1.5 text-[14px] transition-colors",
+                  off ? "cursor-not-allowed border-line opacity-60" : "cursor-pointer",
+                  schedule === value ? "border-brand bg-brand-soft/50 font-medium" : !off && "border-line hover:border-brand/40",
+                )}
+              >
+                <input type="radio" name="scheduleChoice" checked={schedule === value} disabled={off} onChange={() => setSchedule(value)} className="h-4 w-4 accent-brand" />
+                {label}
+              </label>
+            );
+          })}
         </div>
+        {!batchId && <p className="-mt-2 text-[12px] text-muted">Fixed dates are for one batch. Pick a batch above to use them.</p>}
         <ol className="space-y-2">
           {rows.map((r, i) => (
-            <li key={r.key} className={cx("grid grid-cols-[2rem_1fr] items-end gap-3 sm:grid-cols-[2rem_1fr_1fr_auto]", r.key === arrived && "pop-in", leaving.includes(r.key) && "fee-row-leave")}>
+            <li key={r.key} className={cx("grid grid-cols-[2rem_1fr] items-end gap-3 sm:grid-cols-[2rem_1fr_1fr_auto]", arrived.includes(r.key) && "pop-in", leaving.includes(r.key) && "fee-row-leave")}>
               <span className="tabular pb-2.5 text-[14px] text-muted">{i + 1}</span>
               <Field label="Amount (₹)">
                 <input aria-label={`Instalment ${i + 1}: amount in rupees`} inputMode="decimal" value={r.amount} onChange={(e) => set(r.key, { amount: e.target.value })} className={inputClass} />

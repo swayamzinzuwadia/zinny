@@ -23,8 +23,9 @@ export async function saveFeePlanAction(uni: string, _: ActionState, d: FormData
     try {
       posted = JSON.parse(str(d, "plan") || "{}") as Posted;
     } catch {
-      throw new ValidationError("The form didn't send the plan. Reload the page and try again.");
+      posted = null as unknown as Posted;
     }
+    if (!posted || typeof posted !== "object") throw new ValidationError("The form didn't send the plan. Reload the page and try again.");
     const schedule = text(posted.schedule);
     const rows = Array.isArray(posted.instalments) ? (posted.instalments as { amount?: unknown; afterDays?: unknown; dueOn?: unknown }[]) : [];
     const plan = await saveFeePlan(actor, {

@@ -152,6 +152,13 @@ const nameClash = (what: string, name: string) => (e: unknown) => {
   throw e;
 };
 
+/** Equal by value. Stored groups come back from jsonb with their keys in another order, so text won't do. */
+function same(a: unknown, b: unknown): boolean {
+  const norm = (v: unknown): unknown =>
+    Array.isArray(v) ? v.map(norm) : v && typeof v === "object" ? Object.fromEntries(Object.entries(v as Record<string, unknown>).sort(([x], [y]) => x.localeCompare(y)).map(([k, x]) => [k, norm(x)])) : v;
+  return JSON.stringify(norm(a)) === JSON.stringify(norm(b));
+}
+
 /* ─────────────────────────── Reading ─────────────────────────── */
 
 /** Zinny's rules as they stand. No permission check: the values are not secret, and jobs and services need them. */
@@ -298,7 +305,7 @@ export async function saveFeeDefaults(actor: Actor, patch: FeeDefaultsPatch): Pr
       institutesMay: patch.institutesMay !== undefined ? checkGroup(institutesMaySchema, patch.institutesMay, "What institutes may change") : before.institutesMay,
       updatedAt: new Date(),
     };
-    const changed = (["reminders", "lateFees", "limits", "institutesMay"] as const).filter((k) => JSON.stringify(before[k]) !== JSON.stringify(next[k]));
+    const changed = (["reminders", "lateFees", "limits", "institutesMay"] as const).filter((k) => !same(before[k], next[k]));
     if (changed.length === 0) return before;
     await tx
       .update(feeDefaults)
@@ -589,7 +596,7 @@ export async function saveInstituteFeeRules(actor: Actor, universityId: string, 
     if (patch.limits !== undefined) next.limits = patch.limits === null ? null : checkLimits(patch.limits);
     // Who holds each group after this save: Zinny for what it set (and not for "Zinny's default").
     const setByZinny = GROUPS.filter((g) => (groups.includes(g) ? byZinny && next[g] !== null : before.setByZinny.includes(g)));
-    const changed = groups.filter((g) => JSON.stringify(before[g]) !== JSON.stringify(next[g]) || before.setByZinny.includes(g) !== setByZinny.includes(g));
+    const changed = groups.filter((g) => !same(before[g], next[g]) || before.setByZinny.includes(g) !== setByZinny.includes(g));
     if (changed.length === 0) return;
     await tx
       .update(feeInstituteRules)

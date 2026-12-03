@@ -3,6 +3,7 @@ import { ActionLink, Badge, ButtonLink, Empty, Notice, PageHeader, Table, Td } f
 import { spaceContext } from "@/server/context";
 import { can } from "@/server/core";
 import { FeesTabs } from "@/modules/payments/components/fees-tabs";
+import { PlanMorph } from "@/modules/payments/components/fee-motion";
 import { describeFee, describeInstalments, listFeePlans } from "@/modules/payments/fee-plans";
 import { stopFeePlanAction } from "./plans/actions";
 
@@ -53,8 +54,12 @@ export default async function FeePlansPage({ params, searchParams }: { params: P
           {plans.map((p) => (
             <tr key={p.id} className={p.archived ? "text-muted" : undefined}>
               <Td>
-                <div className="font-medium text-ink">{p.courseTitle}</div>
-                <div className="text-[13px] text-muted">{p.batchName ?? "Every batch"}</div>
+                <PlanMorph planId={p.id}>
+                  <div>
+                    <div className="font-medium text-ink">{p.courseTitle}</div>
+                    <div className="text-[13px] text-muted">{p.batchName ?? "Every batch"}</div>
+                  </div>
+                </PlanMorph>
                 {p.archived && (
                   <div className="pt-1">
                     <Badge>Stopped</Badge>

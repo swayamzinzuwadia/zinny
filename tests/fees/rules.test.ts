@@ -173,6 +173,16 @@ describe("concession types", () => {
   });
 });
 
+describe("saving what is already there", () => {
+  it("changes and logs nothing", async () => {
+    const count = async () => (await systemDb().select().from(auditLog).where(eq(auditLog.action, "fees.defaults_update"))).length;
+    const now = await readFeeDefaults();
+    const before = await count();
+    await saveFeeDefaults(superAdmin, { reminders: now.reminders, lateFees: now.lateFees, limits: now.limits, institutesMay: now.institutesMay });
+    expect(await count()).toBe(before);
+  });
+});
+
 describe("an institute's own rules", () => {
   const ownReminders = { on: true, daysBefore: [2], onDueDate: true, everyDaysAfter: 3, maxAfter: 5 };
 
