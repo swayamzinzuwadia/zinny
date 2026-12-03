@@ -26,9 +26,10 @@ const SERIF = display.className;
 /** A cloth-bound book, as the marketplace draws them, at thumbnail size. */
 function MiniBook({ title, cloth, sticker }: { title: string; cloth: string; sticker?: string }) {
   return (
-    <div className={`relative aspect-[3/4] w-full overflow-hidden rounded-[2px_6px_6px_2px] ${cloth} shadow-[0_10px_18px_-10px_rgb(6_58_47/0.8)]`}>
+    <div className={`@container relative aspect-[3/4] w-full overflow-hidden rounded-[2px_6px_6px_2px] ${cloth} shadow-[0_10px_18px_-10px_rgb(6_58_47/0.8)]`}>
       <span className="absolute inset-y-0 left-0 w-[8%] bg-black/20" />
-      <span className={`${SERIF} absolute right-[10%] bottom-[16%] left-[18%] text-[10px] leading-[1.1] font-semibold`}>{title}</span>
+      {/* Sized to the book, so a long word like "Analytics" fits on the smallest cover. */}
+      <span className={`${SERIF} absolute right-[6%] bottom-[16%] left-[14%] text-[clamp(6px,16cqw,10px)] leading-[1.1] font-semibold`}>{title}</span>
       {sticker && (
         <span className="absolute -top-[6%] -right-[8%] flex size-[34%] rotate-[-9deg] items-center justify-center rounded-full bg-gold text-[8px] font-bold text-brand-deep">
           {sticker}
