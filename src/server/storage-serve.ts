@@ -86,5 +86,47 @@ export async function serveLocalFile(req: Request, parts: string[]): Promise<Res
     return new Response("not found", { status: 404 });
   }
   if (!file) return new Response("not found", { status: 404 });
-  return new Response(new Uint8Array(file.body), { headers: fileHeaders(file, key, name) });
+  const range = byteRange(req.headers.get("range"), file.size);
+  if (range === "unsatisfiable") {
+    return new Response("That part of the file doesn't exist.", { status: 416, headers: { "content-range": `bytes */${file.size}`, "accept-ranges": "bytes" } });
+  }
+  if (range) {
+    const part = file.body.subarray(range.start, range.end + 1);
+    const headers = fileHeaders({ contentType: file.contentType, size: part.length }, key, name);
+    return new Response(new Uint8Array(part), {
+      status: 206,
+      headers: { ...headers, "accept-ranges": "bytes", "content-range": `bytes ${range.start}-${range.end}/${file.size}` },
+    });
+  }
+  return new Response(new Uint8Array(file.body), { headers: { ...fileHeaders(file, key, name), "accept-ranges": "bytes" } });
+}
+
+/**
+ * The most one ranged response carries. Serverless hosts cap a response body (Vercel: 4.5 MB),
+ * and a video player asks for the rest as it plays, so a long lesson video still streams.
+ */
+export const MAX_RANGE_BYTES = 4 * 1024 * 1024;
+
+/**
+ * A single `Range: bytes=…` request, clamped to the file and to MAX_RANGE_BYTES. Null means
+ * "send the whole file" (no header, several ranges, or a unit other than bytes). Safari plays
+ * <video> only from servers that answer ranges.
+ */
+export function byteRange(header: string | null, size: number): { start: number; end: number } | "unsatisfiable" | null {
+  const m = /^bytes=(\d*)-(\d*)$/i.exec(header?.trim() ?? "");
+  if (!m || (m[1] === "" && m[2] === "")) return null;
+  let start: number;
+  let end: number;
+  if (m[1] === "") {
+    // The last N bytes.
+    const n = Number(m[2]);
+    if (n === 0) return "unsatisfiable";
+    start = Math.max(0, size - n);
+    end = size - 1;
+  } else {
+    start = Number(m[1]);
+    end = m[2] === "" ? size - 1 : Math.min(Number(m[2]), size - 1);
+  }
+  if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start >= size || end < start) return "unsatisfiable";
+  return { start, end: Math.min(end, start + MAX_RANGE_BYTES - 1) };
 }
