@@ -191,3 +191,12 @@ export function PickOne({ name, defaultValue, options }: { name: string; default
     </div>
   );
 }
+
+/** A list row with nothing to open, sharing its motion with an EditRow of the same `itemId` (a due that was just paid stays in place). */
+export function StillRow({ itemId, className, children }: { itemId: string; className?: string; children: ReactNode }) {
+  return (
+    <ViewTransition name={`fee-${itemId.replace(/[^a-zA-Z0-9]/g, "-")}`} enter="fee-arrive" exit="fee-leave" update="fee-move" default="none">
+      <li className={className ?? "px-5 py-3"}>{children}</li>
+    </ViewTransition>
+  );
+}

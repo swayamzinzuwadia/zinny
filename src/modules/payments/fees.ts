@@ -116,6 +116,9 @@ export type StudentFeeState = {
   dueDate: string | null;
   /** Paid in all: orders (the portal, the desk, the website) and raised invoices marked paid. */
   paidPaise: number;
+  /** Fee instalments still to come (not yet due), and the next one's date. Only when asked about `userIds`. */
+  upcomingPaise: number;
+  nextDueDate: string | null;
 };
 
 /**
@@ -129,7 +132,7 @@ export async function studentFeeStates(actor: Actor, userIds?: readonly string[]
   if (userIds && userIds.length === 0) return out;
   const get = (userId: string) => {
     let s = out.get(userId);
-    if (!s) out.set(userId, (s = { userId, duePaise: 0, dueDate: null, paidPaise: 0 }));
+    if (!s) out.set(userId, (s = { userId, duePaise: 0, dueDate: null, paidPaise: 0, upcomingPaise: 0, nextDueDate: null }));
     return s;
   };
   await withTenant(actor, async (tx) => {
@@ -158,11 +161,14 @@ export async function studentFeeStates(actor: Actor, userIds?: readonly string[]
       } else s.paidPaise += r.totalPaise;
     }
     // Instalments that have fallen due and are still open. Paid ones are counted by their receipts above.
-    const today = todayIn((await universityRow(tx)).timezone);
-    for (const [userId, d] of await openDueTotals(tx, today, userIds)) {
+    const u = await universityRow(tx);
+    for (const [userId, d] of await openDueTotals(tx, todayIn(u.timezone), u.gstEnabled, userIds)) {
+      if (!userIds && d.duePaise === 0) continue;
       const s = get(userId);
       s.duePaise += d.duePaise;
-      s.dueDate = s.dueDate && s.dueDate < d.dueDate ? s.dueDate : d.dueDate;
+      if (d.dueDate) s.dueDate = s.dueDate && s.dueDate < d.dueDate ? s.dueDate : d.dueDate;
+      s.upcomingPaise += d.upcomingPaise;
+      s.nextDueDate = d.nextDate;
     }
     if (!userIds) return;
     const paid = await tx

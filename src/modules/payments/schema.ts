@@ -401,6 +401,9 @@ export const payFeeDues = pgTable(
     /** Late fees charged so far, and the last day one was (part 4). */
     lateFeesCharged: integer("late_fees_charged").notNull().default(0),
     lastLateFeeOn: date("last_late_fee_on"),
+    /** Set when staff waive the late fee: it goes to 0 and no more is charged on this due. */
+    lateFeeWaivedAt: timestamp("late_fee_waived_at", { withTimezone: true }),
+    lateFeeWaivedReason: text("late_fee_waived_reason"),
     createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),

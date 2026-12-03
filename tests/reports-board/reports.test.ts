@@ -49,7 +49,8 @@ describe("who can open the Reports page", () => {
     const ids = (a: typeof w.admin) => runnableReports(a).map((r) => r.id);
     expect(ids(w.admin)).toEqual(expect.arrayContaining([ENROLMENTS_REPORT, TRANSACTIONS_REPORT]));
     expect(ids(w.board)).toEqual(expect.arrayContaining([ENROLMENTS_REPORT, TRANSACTIONS_REPORT]));
-    expect(ids(w.accounts)).toEqual([TRANSACTIONS_REPORT]);
+    // Accounts runs the money reports: transactions, and fees collected and outstanding (v2 fees).
+    expect([...ids(w.accounts)].sort()).toEqual(["payments.fee-collection", TRANSACTIONS_REPORT].sort());
     expect(ids(w.hod)).toContain(ENROLMENTS_REPORT);
     expect(ids(w.hod)).not.toContain(TRANSACTIONS_REPORT);
   });

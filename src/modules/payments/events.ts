@@ -3,7 +3,7 @@
  * the email is claimed with a row update, so a redelivery never sends it twice.
  */
 import { defineHandler, type EventHandler } from "@/contracts/events";
-import { createDuesForSeatTx, seatOf } from "./fee-dues";
+import { createDuesForSeatTx, endSeatDuesTx, seatOf } from "./fee-dues";
 import { renderAndEmailInvoice } from "./invoices";
 
 export const handlers: EventHandler[] = [
@@ -24,6 +24,15 @@ export const handlers: EventHandler[] = [
       const seat = await seatOf(tx, event.payload.enrolmentId);
       if (seat.status !== "active") return;
       await createDuesForSeatTx(tx, actor, seat);
+    },
+  }),
+  // v2 fees: a seat removed (not finished) owes nothing that hadn't fallen due yet.
+  defineHandler({
+    id: "payments.fee-dues-end",
+    on: ["enrolment.ended"],
+    async handle({ tx, actor, event }) {
+      if (!event.universityId || event.payload.reason !== "cancelled") return;
+      await endSeatDuesTx(tx, actor, event.payload.enrolmentId);
     },
   }),
 ];

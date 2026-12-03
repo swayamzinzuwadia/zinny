@@ -1,25 +1,25 @@
 import { ActionForm, SubmitButton, type FormAction } from "@/components/forms";
 import { describeConcession } from "@/components/fees/describe";
-import { AddPanel, EditRow } from "@/components/fees/fold";
+import { AddPanel, EditRow, StillRow } from "@/components/fees/fold";
 import { Field, Input, Select } from "@/components/ui";
 import { can, listConcessionTypes, type Actor } from "@/server/core";
-import { studentFees } from "../fee-dues";
+import type { SeatFees } from "../fee-dues";
 import { inr } from "../money";
-import { DueActions, DueBadge, DueLine } from "./due-parts";
+import { DueActions, DueBadge, DueLine, PaidDueActions } from "./due-parts";
 
 /**
  * The student page's instalments (v2 fees): each seat's dues with what to do about them,
  * the concessions given, "Give a concession", and "Set up fees" for a seat that has none yet.
  * Shown to people who see Finance; actions for people who manage it.
  */
-export type DueFormActions = { pay: FormAction; waive: FormAction; remind: FormAction; setUp: FormAction; give: FormAction };
+export type DueFormActions = { pay: FormAction; waive: FormAction; remind: FormAction; setUp: FormAction; give: FormAction; waiveLate: FormAction; undo: FormAction };
 
-export async function StudentDues({ actor, userId, today, actions }: { actor: Actor; userId: string; today: string; actions: DueFormActions }) {
-  const seats = await studentFees(actor, userId);
+/** `seats` from `studentFees`; `back` is the student page, to come back to after an action. */
+export async function StudentDues({ uni, actor, seats, today, back, actions }: { uni: string; actor: Actor; seats: SeatFees[]; today: string; back: string; actions: DueFormActions }) {
   if (seats.length === 0) return null;
   const manages = !!actor.universityId && can(actor, "finance.manage", { universityId: actor.universityId });
   const types = manages ? await listConcessionTypes() : [];
-  const { pay, waive, remind, setUp, give } = actions;
+  const { pay, waive, remind, setUp, give, waiveLate, undo } = actions;
   return (
     <div className="mt-5 space-y-5 border-t border-line pt-4">
       <h3 className="text-[15px] font-semibold">Instalments</h3>
@@ -49,14 +49,29 @@ export async function StudentDues({ actor, userId, today, actions }: { actor: Ac
                     <DueBadge due={d} />
                   </div>
                 );
-                return manages && d.status === "open" ? (
-                  <EditRow key={d.id} itemId={`due-${d.id}`} editLabel="Manage" editIcon="settings" form={<DueActions due={d} today={today} pay={pay} waive={waive} remind={remind} />}>
+                if (manages && (d.status === "open" || d.status === "paid")) {
+                  return (
+                    <EditRow
+                      key={d.id}
+                      itemId={`due-${d.id}`}
+                      editLabel="Manage"
+                      editIcon="settings"
+                      form={
+                        d.status === "open" ? (
+                          <DueActions due={d} today={today} pay={pay} waive={waive} remind={remind} waiveLate={waiveLate} back={back} />
+                        ) : (
+                          <PaidDueActions uni={uni} due={d} undo={undo} back={back} />
+                        )
+                      }
+                    >
+                      {line}
+                    </EditRow>
+                  );
+                }
+                return (
+                  <StillRow key={d.id} itemId={`due-${d.id}`} className="px-5 py-2.5">
                     {line}
-                  </EditRow>
-                ) : (
-                  <li key={d.id} className="px-5 py-2.5">
-                    {line}
-                  </li>
+                  </StillRow>
                 );
               })}
             </ol>

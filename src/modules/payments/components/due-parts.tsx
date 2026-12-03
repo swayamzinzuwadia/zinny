@@ -1,5 +1,5 @@
 import { ActionForm, SubmitButton, type FormAction } from "@/components/forms";
-import { Badge, Field, Input, Select } from "@/components/ui";
+import { ActionLink, Badge, Field, Input, Notice, Select } from "@/components/ui";
 import type { DueRow } from "../fee-dues";
 import { MODE_LABEL } from "../manual-invoices";
 import { inr } from "../money";
@@ -29,11 +29,29 @@ export function DueLine({ due }: { due: DueRow }) {
 }
 
 /** Record a payment, waive, remind: the forms for one open due. Actions are bound to the institute. */
-export function DueActions({ due, today, pay, waive, remind }: { due: DueRow; today: string; pay: FormAction; waive: FormAction; remind: FormAction }) {
+export function DueActions({
+  due,
+  today,
+  pay,
+  waive,
+  remind,
+  waiveLate,
+  back,
+}: {
+  due: DueRow;
+  today: string;
+  pay: FormAction;
+  waive: FormAction;
+  remind: FormAction;
+  waiveLate: FormAction;
+  /** The page to come back to, with what happened. */
+  back: string;
+}) {
   return (
     <div className="grid gap-5 lg:grid-cols-[1.4fr_1fr]">
       <ActionForm action={pay} resetOnSuccess={false} className="space-y-3">
         <input type="hidden" name="dueId" value={due.id} />
+        <input type="hidden" name="back" value={back} />
         <h3 className="text-[14px] font-medium">Record a payment of {inr(due.payablePaise)}</h3>
         <div className="grid gap-3 sm:grid-cols-3">
           <Field label="Paid by">
@@ -59,6 +77,7 @@ export function DueActions({ due, today, pay, waive, remind }: { due: DueRow; to
       <div className="space-y-4">
         <ActionForm action={waive} resetOnSuccess={false} className="space-y-3">
           <input type="hidden" name="dueId" value={due.id} />
+          <input type="hidden" name="back" value={back} />
           <Field label="Waive it, because">
             <Input name="reason" maxLength={300} required placeholder="Hardship, agreed with the principal" />
           </Field>
@@ -66,13 +85,75 @@ export function DueActions({ due, today, pay, waive, remind }: { due: DueRow; to
             Waive instalment
           </SubmitButton>
         </ActionForm>
-        <ActionForm action={remind}>
-          <input type="hidden" name="dueId" value={due.id} />
-          <SubmitButton size="sm" variant="quiet" pendingText="Sending…">
-            {due.lastRemindedOn === today ? "Send reminder (one went today)" : "Send reminder now"}
-          </SubmitButton>
-        </ActionForm>
+        {due.lateFeePaise > 0 && (
+          <ActionForm action={waiveLate} resetOnSuccess={false} className="space-y-3">
+            <input type="hidden" name="dueId" value={due.id} />
+            <Field label={`Waive the ${inr(due.lateFeePaise)} late fee, because`}>
+              <Input name="reason" maxLength={300} required placeholder="Paid on time at the bank" />
+            </Field>
+            <SubmitButton size="sm" variant="secondary" icon="close" pendingText="Waiving…">
+              Waive late fee
+            </SubmitButton>
+          </ActionForm>
+        )}
+        {due.lastRemindedOn === today ? (
+          <p className="text-[13px] text-muted">Reminded today. The next reminder can go tomorrow.</p>
+        ) : (
+          <ActionForm action={remind}>
+            <input type="hidden" name="dueId" value={due.id} />
+            <SubmitButton size="sm" variant="quiet" pendingText="Sending…">
+              Send reminder now
+            </SubmitButton>
+          </ActionForm>
+        )}
       </div>
     </div>
   );
+}
+
+/** For a paid due: its receipt, and undoing the payment (a cheque that bounced). */
+export function PaidDueActions({ uni, due, undo, back }: { uni: string; due: DueRow; undo: FormAction; back: string }) {
+  return (
+    <div className="space-y-4">
+      {due.invoiceId && (
+        <ActionLink href={`/${uni}/admin/finance/invoices/${due.invoiceId}`} icon="open">
+          {`Open receipt ${due.invoiceNumber ?? ""}`.trim()}
+        </ActionLink>
+      )}
+      {due.invoiceId ? (
+        <ActionForm action={undo} resetOnSuccess={false} className="space-y-3">
+          <input type="hidden" name="dueId" value={due.id} />
+          <input type="hidden" name="back" value={back} />
+          <Field label="Undo the payment, because" hint="The receipt is cancelled and the instalment is owed again.">
+            <Input name="reason" maxLength={300} required placeholder="The cheque bounced" />
+          </Field>
+          <SubmitButton size="sm" variant="secondary" pendingText="Undoing…">
+            Undo payment
+          </SubmitButton>
+        </ActionForm>
+      ) : (
+        <p className="text-[13px] text-muted">An order paid this instalment. Refund the order in Finance, Sales if it needs undoing.</p>
+      )}
+    </div>
+  );
+}
+
+/** What just happened to a due, after the page came back from an action (`?fee=`). */
+export function FeeNotice({ uni, fee, receipt, no }: { uni: string; fee?: string; receipt?: string; no?: string }) {
+  if (fee === "paid")
+    return (
+      <Notice>
+        <span className="flex flex-wrap items-center justify-between gap-2">
+          <span>Payment recorded{no ? `. Receipt ${no} is ready.` : "."}</span>
+          {receipt && /^[0-9a-f-]{36}$/i.test(receipt) && (
+            <ActionLink href={`/${uni}/admin/finance/invoices/${receipt}`} icon="open">
+              Open receipt
+            </ActionLink>
+          )}
+        </span>
+      </Notice>
+    );
+  if (fee === "waived") return <Notice>Instalment waived.</Notice>;
+  if (fee === "undone") return <Notice>Payment undone. The receipt is cancelled and the instalment is owed again.</Notice>;
+  return null;
 }

@@ -5,12 +5,13 @@
  * to the address's institute; the services check `finance.manage` and log every change.
  */
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 import type { ActionState } from "@/components/forms";
 import { bpOf, paiseOf } from "@/components/fees/parse";
 import { attempt, str } from "@/server/action";
 import { spaceContext } from "@/server/context";
 import { listConcessionTypes } from "@/server/core";
-import { giveConcession, recordDuePayment, remindDue, setUpFees, waiveDue } from "@/modules/payments/fee-dues";
+import { giveConcession, recordDuePayment, remindDue, setUpFees, undoDuePayment, waiveDue, waiveLateFee } from "@/modules/payments/fee-dues";
 import { inr } from "@/modules/payments/money";
 
 const refresh = (uni: string) => {
@@ -18,11 +19,25 @@ const refresh = (uni: string) => {
   revalidatePath(`/${uni}/admin/users/students`, "layout");
 };
 
+/**
+ * Back to the page the form was on, saying what happened (the row it was on has moved or
+ * changed, so a message inside it would be lost). Only pages of this institute's admin.
+ */
+function backWith(uni: string, d: FormData, said: Record<string, string>) {
+  const back = str(d, "back");
+  if (!back.startsWith(`/${uni}/admin/`) || back.includes("//")) return;
+  const url = new URL(back, "http://x");
+  for (const k of ["fee", "receipt", "no"]) url.searchParams.delete(k);
+  for (const [k, v] of Object.entries(said)) url.searchParams.set(k, v);
+  redirect(`${url.pathname}?${url.searchParams.toString()}`);
+}
+
 export async function payDueAction(uni: string, _: ActionState, d: FormData): Promise<ActionState> {
   const { actor } = await spaceContext(uni);
   return attempt(async () => {
     const r = await recordDuePayment(actor, str(d, "dueId"), { mode: str(d, "mode"), reference: str(d, "reference"), paidOn: str(d, "paidOn") });
     refresh(uni);
+    backWith(uni, d, { fee: "paid", receipt: r.invoiceId, no: r.number });
     return `Payment of ${inr(r.totalPaise)} recorded. Receipt ${r.number} is ready.`;
   });
 }
@@ -32,6 +47,7 @@ export async function waiveDueAction(uni: string, _: ActionState, d: FormData): 
   return attempt(async () => {
     await waiveDue(actor, str(d, "dueId"), str(d, "reason"));
     refresh(uni);
+    backWith(uni, d, { fee: "waived" });
     return "Instalment waived.";
   });
 }
@@ -65,5 +81,24 @@ export async function giveConcessionAction(uni: string, _: ActionState, d: FormD
     const r = await giveConcession(actor, { enrolmentId: str(d, "enrolmentId"), typeId, value, reason: str(d, "reason") });
     refresh(uni);
     return `Concession of ${inr(r.amountPaise)} given, before GST.`;
+  });
+}
+
+export async function waiveLateFeeAction(uni: string, _: ActionState, d: FormData): Promise<ActionState> {
+  const { actor } = await spaceContext(uni);
+  return attempt(async () => {
+    await waiveLateFee(actor, str(d, "dueId"), str(d, "reason"));
+    refresh(uni);
+    return "Late fee waived. No more is charged on this instalment.";
+  });
+}
+
+export async function undoDuePaymentAction(uni: string, _: ActionState, d: FormData): Promise<ActionState> {
+  const { actor } = await spaceContext(uni);
+  return attempt(async () => {
+    await undoDuePayment(actor, str(d, "dueId"), str(d, "reason"));
+    refresh(uni);
+    backWith(uni, d, { fee: "undone" });
+    return "Payment undone. The receipt is cancelled and the instalment is owed again.";
   });
 }

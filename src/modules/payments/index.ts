@@ -2,10 +2,12 @@ import type { ZinnyModule } from "@/contracts/module";
 import type { PaymentGateway } from "@/contracts/payments";
 import { CourseFeesTab } from "./components/course-fees-tab";
 import { FeesDueCard, FeesHubSection } from "./components/learner-fees";
+import { FeesOverdueCard, overdueFeeRows } from "./components/fees-attention";
 import { RefundsDueCard, failedRefundRows } from "./components/finance-card";
 import { InvoicesHubSection } from "./components/invoices-hub-section";
 import { razorpayFromEnv } from "./config";
 import { handlers } from "./events";
+import { feeCollectionReport } from "./fee-report";
 import { jobs } from "./jobs";
 import { seed } from "./seed";
 
@@ -25,6 +27,7 @@ const payments: ZinnyModule = {
   },
   eventHandlers: handlers,
   jobs,
+  reports: [feeCollectionReport],
   seed,
   learnerHubSections: [
     // v2 fees: the learner's instalments, just above their invoices.
@@ -34,7 +37,11 @@ const payments: ZinnyModule = {
   learnerHomeCards: [{ key: "fees-due", order: 250, action: "self.view_invoices", component: FeesDueCard }],
   // A course's fee plans (v2 fees), for people who see Finance.
   adminCourseTabs: [{ key: "fees", label: "Fees", order: 600, action: "finance.view", component: CourseFeesTab }],
-  dashboardCards: [{ key: "refunds-due", order: 700, action: "finance.refund", component: RefundsDueCard, needsYou: failedRefundRows }],
+  dashboardCards: [
+    { key: "refunds-due", order: 700, action: "finance.refund", component: RefundsDueCard, needsYou: failedRefundRows },
+    // v2 fees: overdue instalments, as a row in "Needs you".
+    { key: "fees-overdue", order: 705, action: "finance.view", component: FeesOverdueCard, needsYou: overdueFeeRows },
+  ],
 };
 
 export default payments;

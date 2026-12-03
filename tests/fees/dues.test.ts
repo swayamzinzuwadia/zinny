@@ -4,21 +4,21 @@
  * the limits; the students list and the learner read them.
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 import { closeDb, systemDb } from "@/db/client";
-import { auditLog, batches, courses, departments, enrolments, notifications } from "@/db/schema";
+import { auditLog, batches, courses, departments, enrolments, notifications, orders, universities } from "@/db/schema";
 import { loadActor, systemActorFor } from "@/server/actor";
 import { listConcessionTypes, saveInstituteFeeRules, todayIn, withTenant } from "@/server/core";
-import { addStudentToBatch } from "@/server/services/enrolment";
+import { addStudentToBatch, removeFromBatch } from "@/server/services/enrolment";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "@/server/errors";
-import { createDuesForSeatTx, giveConcession, listDues, myDues, recordDuePayment, remindDue, seatOf, setUpFees, studentFees, waiveDue, DUE_REMINDER_KIND } from "@/modules/payments/fee-dues";
+import { createDuesForSeatTx, giveConcession, listDues, myDues, recordDuePayment, remindDue, seatOf, setUpFees, studentFees, undoDuePayment, waiveDue, DUE_REMINDER_KIND } from "@/modules/payments/fee-dues";
+import { cancelManualInvoice, markManualUnpaid } from "@/modules/payments/manual-invoices";
 import { saveFeePlan } from "@/modules/payments/fee-plans";
 import { studentFeeStates } from "@/modules/payments/fees";
 import { payFeeConcessions, payFeeDues, payManualInvoices } from "@/modules/payments/schema";
 import { expectTenantIsolated } from "../helpers/isolation";
 import { drainEvents } from "../helpers/events";
 import { grant, makeUser, person, setupCourse, uniqueCode } from "../fixtures";
-import { rawPaidOrder } from "../payments/helpers";
 
 afterAll(() => closeDb());
 
@@ -107,12 +107,66 @@ describe("dues on getting a seat", () => {
     await expect(setUpFees(shop.admin, seat.enrolmentId)).rejects.toBeInstanceOf(ConflictError);
   });
 
-  it("aren't made for a seat paid in full by an order", async () => {
-    const { order } = await rawPaidOrder(a.shop.uni.id);
-    const sys = systemActorFor(a.shop.uni.id);
-    await saveFeePlan(a.shop.admin, { courseId: order.courseId, feePaise: 10_000, schedule: "after_seat", instalments: [{ amountPaise: 10_000, afterDays: 0 }] });
-    const made = await withTenant(sys, (tx) => createDuesForSeatTx(tx, sys, { enrolmentId: a.enrolmentId, userId: order.userId, courseId: order.courseId, batchId: order.batchId!, seatDate: today }));
-    expect(made).toBe(0);
+  it("count an order paid for that very seat: in full it owes nothing, in part it comes off the first instalments", async () => {
+    const shop = await setupCourse({ name: "Dues Orders", pricePaise: 1_000_000 });
+    const seatFor = async (name: string, paidPaise: number) => {
+      const student = await person(name, "student", { universityId: shop.uni.id });
+      const seat = await addStudentToBatch(shop.admin, { batchId: shop.batch.id, email: student.user.email });
+      await systemDb()
+        .insert(orders)
+        .values({ universityId: shop.uni.id, userId: student.user.id, courseId: shop.course.id, batchId: shop.batch.id, enrolmentId: seat.enrolmentId, basePaise: paidPaise, gstPaise: 0, totalPaise: paidPaise, status: "paid", gatewayPaymentId: `mock_${name}` });
+      return { student, enrolmentId: seat.enrolmentId };
+    };
+    const full = await seatFor("Dues Paid Full", 1_000_000);
+    const part = await seatFor("Dues Paid Part", 500_000);
+    // An order for the course on another seat (an old one, refunded) counts for nothing here.
+    const fresh = await person("Dues Paid None", "student", { universityId: shop.uni.id });
+    const freshSeat = await addStudentToBatch(shop.admin, { batchId: shop.batch.id, email: fresh.user.email });
+    await systemDb()
+      .insert(orders)
+      .values({ universityId: shop.uni.id, userId: fresh.user.id, courseId: shop.course.id, basePaise: 1_000_000, gstPaise: 0, totalPaise: 1_000_000, status: "refund_due", gatewayPaymentId: "mock_old" });
+    await drainEvents();
+    await saveFeePlan(shop.admin, { courseId: shop.course.id, feePaise: 1_000_000, schedule: "after_seat", instalments: three });
+    await expect(setUpFees(shop.admin, full.enrolmentId)).rejects.toThrow("paid for in full by an order");
+    expect(await setUpFees(shop.admin, part.enrolmentId)).toBe(3);
+    const [p] = await studentFees(shop.admin, part.student.user.id);
+    // ₹5,000 paid: instalment 1 (₹4,000) is paid, ₹1,000 comes off instalment 2.
+    expect(p.dues.map((d) => [d.status, d.amountPaise])).toEqual([
+      ["paid", 400_000],
+      ["open", 200_000],
+      ["open", 300_000],
+    ]);
+    expect(await setUpFees(shop.admin, freshSeat.enrolmentId)).toBe(3);
+  });
+
+  it("set up late count from today, and a self-paced seat has none", async () => {
+    const shop = await setupCourse({ name: "Dues Late Seat", pricePaise: 1_000_000 });
+    const student = await person("Dues Old Seat", "student", { universityId: shop.uni.id });
+    const seat = await addStudentToBatch(shop.admin, { batchId: shop.batch.id, email: student.user.email });
+    await drainEvents();
+    await systemDb().update(enrolments).set({ enrolledAt: new Date("2025-01-15T06:00:00Z") }).where(eq(enrolments.id, seat.enrolmentId));
+    await saveFeePlan(shop.admin, { courseId: shop.course.id, feePaise: 1_000_000, schedule: "after_seat", instalments: three });
+    await setUpFees(shop.admin, seat.enrolmentId);
+    expect((await studentFees(shop.admin, student.user.id))[0].dues.map((d) => d.dueOn)).toEqual([today, addDays(today, 30), addDays(today, 60)]);
+    // The event for a self-paced seat makes nothing.
+    const sys = systemActorFor(shop.uni.id);
+    const selfPaced = await withTenant(sys, async (tx) => {
+      const [b] = await tx.select().from(batches).where(eq(batches.id, shop.batch.id));
+      const [row] = await tx.insert(batches).values({ ...b, id: undefined, name: "Self-paced", recorded: true }).returning();
+      return row;
+    });
+    expect(await withTenant(sys, (tx) => createDuesForSeatTx(tx, sys, { enrolmentId: seat.enrolmentId, userId: student.user.id, courseId: shop.course.id, batchId: selfPaced.id, seatDate: today }))).toBe(0);
+  });
+
+  it("not yet due are let go when the student is removed from the batch", async () => {
+    const s = await seated("Dues Removed");
+    const dues = (await studentFees(s.accounts, s.student.user.id))[0].dues;
+    await systemDb().update(payFeeDues).set({ dueOn: "2024-03-01" }).where(eq(payFeeDues.id, dues[0].id));
+    await removeFromBatch(s.shop.admin, { enrolmentId: s.enrolmentId, reason: "Moved to another city" });
+    await drainEvents();
+    const after = await systemDb().select().from(payFeeDues).where(eq(payFeeDues.enrolmentId, s.enrolmentId)).orderBy(payFeeDues.position);
+    expect(after.map((d) => d.status)).toEqual(["open", "waived", "waived"]);
+    expect(after[1].waivedReason).toBe("The seat ended before this fell due");
   });
 });
 
@@ -161,6 +215,43 @@ describe("paying, waiving and reminding", () => {
   });
 });
 
+describe("undoing and the rest", () => {
+  it("undoing a payment cancels the receipt and opens the instalment again; the receipt can't be changed on its own", async () => {
+    const s = await seated("Dues Undo");
+    const [first] = (await studentFees(s.accounts, s.student.user.id))[0].dues;
+    const receipt = await recordDuePayment(s.accounts, first.id, { mode: "cheque", reference: "CHQ 1001" });
+    await expect(markManualUnpaid(s.accounts, receipt.invoiceId)).rejects.toThrow("This receipt clears a fee instalment.");
+    await expect(cancelManualInvoice(s.accounts, receipt.invoiceId, "Bounced")).rejects.toThrow("This receipt clears a fee instalment.");
+    const board = await (await person("Dues Undo Board", "board_owner", { universityId: s.shop.uni.id })).actor();
+    await expect(undoDuePayment(board, first.id, "The cheque bounced")).rejects.toBeInstanceOf(ForbiddenError);
+    await undoDuePayment(s.accounts, first.id, "The cheque bounced");
+    const [inv] = await systemDb().select().from(payManualInvoices).where(eq(payManualInvoices.id, receipt.invoiceId));
+    expect(inv).toMatchObject({ status: "cancelled", cancelReason: "Payment undone: The cheque bounced", paidOn: null });
+    const [open] = (await studentFees(s.accounts, s.student.user.id))[0].dues;
+    expect(open).toMatchObject({ status: "open", paidOn: null, invoiceId: null });
+    expect(await lastAudit("fees.due_reopen")).toMatchObject({ entityId: first.id });
+    await expect(undoDuePayment(s.accounts, first.id, "Again")).rejects.toBeInstanceOf(ConflictError);
+  });
+
+  it("only Finance in full reminds, and nobody who left", async () => {
+    const s = await seated("Dues Remind Who");
+    const [first] = (await studentFees(s.accounts, s.student.user.id))[0].dues;
+    for (const who of [s.shop.hod, await (await person("Dues Remind Board", "board_owner", { universityId: s.shop.uni.id })).actor()]) {
+      await expect(remindDue(who, first.id)).rejects.toBeInstanceOf(ForbiddenError);
+    }
+    await systemDb().execute(sql`update role_assignments set revoked_at = now() where user_id = ${s.student.user.id}`);
+    await expect(remindDue(s.accounts, first.id)).rejects.toThrow("no longer belongs to the institute");
+  });
+
+  it("show what a receipt will charge when the institute stops charging GST", async () => {
+    const s = await seated("Dues No GST");
+    await systemDb().update(universities).set({ gstEnabled: false }).where(eq(universities.id, s.shop.uni.id));
+    const [first] = (await studentFees(s.accounts, s.student.user.id))[0].dues;
+    expect(first.payablePaise).toBe(400_000);
+    expect((await recordDuePayment(s.accounts, first.id, { mode: "cash" })).totalPaise).toBe(400_000);
+  });
+});
+
 describe("concessions", () => {
   it("come off the last instalments first, within the type's most and Zinny's limit, with a reason", async () => {
     const s = await seated("Dues Concession");
@@ -180,7 +271,7 @@ describe("concessions", () => {
     await grant(u.id, "super_admin");
     await saveInstituteFeeRules(await loadActor(u.id, null), s.shop.uni.id, { limits: { maxInstalments: 12, minInstalmentPaise: 0, maxConcessionBp: 3_000 } });
     await expect(giveConcession(s.accounts, { enrolmentId: s.enrolmentId, typeId: big.id, value: 2_500, reason: "Merit" })).rejects.toThrow("at most ₹3,000 (30% of the fee). ₹1,000 is already given.");
-    // 20% more: ₹2,000 covers the rest of the last instalment, which is then waived, and ₹200 of the second.
+    // 20% more: ₹2,000 covers the rest of the last instalment (₹2,000), which is then waived.
     await giveConcession(s.accounts, { enrolmentId: s.enrolmentId, typeId: big.id, value: 2_000, reason: "Merit" });
     [seat] = await studentFees(s.accounts, s.student.user.id);
     expect(seat.dues.map((d) => [d.concessionPaise, d.status])).toEqual([

@@ -1,19 +1,19 @@
 import Link from "next/link";
-import { EditRow } from "@/components/fees/fold";
+import { EditRow, StillRow } from "@/components/fees/fold";
 import { Empty, Field, PageHeader, Select, Stat, buttonClass, cx } from "@/components/ui";
 import { spaceContext } from "@/server/context";
 import { can } from "@/server/core";
-import { DueActions, DueBadge, DueLine } from "@/modules/payments/components/due-parts";
+import { DueActions, DueBadge, DueLine, FeeNotice, PaidDueActions } from "@/modules/payments/components/due-parts";
 import { FeesTabs } from "@/modules/payments/components/fees-tabs";
 import { feePlanChoices } from "@/modules/payments/fee-plans";
 import { listDues, type DueStatus, type DuesFilter } from "@/modules/payments/fee-dues";
 import { inr } from "@/modules/payments/money";
-import { payDueAction, remindDueAction, waiveDueAction } from "./actions";
+import { payDueAction, remindDueAction, undoDuePaymentAction, waiveDueAction, waiveLateFeeAction } from "./actions";
 
 export const metadata = { title: "Dues" };
 export const dynamic = "force-dynamic";
 
-type Search = { status?: string; course?: string; batch?: string; when?: string };
+type Search = { status?: string; course?: string; batch?: string; when?: string; fee?: string; receipt?: string; no?: string };
 
 const STATUS: { value: DueStatus | "all"; label: string }[] = [
   { value: "open", label: "Still owed" },
@@ -46,12 +46,19 @@ export default async function DuesPage({ params, searchParams }: { params: Promi
     return s ? `${base}?${s}` : base;
   };
   const course = choices.courses.find((c) => c.id === sp.course);
-  const [pay, waive, remind] = [payDueAction.bind(null, uni), waiveDueAction.bind(null, uni), remindDueAction.bind(null, uni)];
+  const [pay, waive, remind, waiveLate, undo] = [payDueAction, waiveDueAction, remindDueAction, waiveLateFeeAction, undoDuePaymentAction].map((a) => a.bind(null, uni));
+  // Back here after an action, with the same filters.
+  const back = link({});
 
   return (
     <>
       <PageHeader title="Fees" subtitle="Who owes what, and when. Overdue instalments come first. Record a payment at the desk and the student gets a receipt." />
       <FeesTabs uni={uni} active="dues" />
+      {sp.fee && (
+        <div className="mb-5">
+          <FeeNotice uni={uni} fee={sp.fee} receipt={sp.receipt} no={sp.no} />
+        </div>
+      )}
       <div className="mb-6 grid gap-3 sm:grid-cols-3">
         <Link href={link({ when: "overdue", status: "" })} className={cx("rounded-2xl transition-shadow hover:shadow-sm", list.totals.overdueCount > 0 && "ring-2 ring-gold/60")}>
           <Stat label="Overdue" value={inr(list.totals.overduePaise)} hint={`${list.totals.overdueCount} ${list.totals.overdueCount === 1 ? "instalment" : "instalments"}`} />
@@ -140,14 +147,24 @@ export default async function DuesPage({ params, searchParams }: { params: Promi
                 <DueBadge due={d} />
               </div>
             );
-            return manages && d.status === "open" ? (
-              <EditRow key={d.id} itemId={`due-${d.id}`} editLabel="Manage" editIcon="settings" form={<DueActions due={d} today={list.today} pay={pay} waive={waive} remind={remind} />}>
+            if (manages && d.status === "open") {
+              return (
+                <EditRow key={d.id} itemId={`due-${d.id}`} editLabel="Manage" editIcon="settings" form={<DueActions due={d} today={list.today} pay={pay} waive={waive} remind={remind} waiveLate={waiveLate} back={back} />}>
+                  {summary}
+                </EditRow>
+              );
+            }
+            if (manages && d.status === "paid") {
+              return (
+                <EditRow key={d.id} itemId={`due-${d.id}`} editLabel="Manage" editIcon="settings" form={<PaidDueActions uni={uni} due={d} undo={undo} back={back} />}>
+                  {summary}
+                </EditRow>
+              );
+            }
+            return (
+              <StillRow key={d.id} itemId={`due-${d.id}`}>
                 {summary}
-              </EditRow>
-            ) : (
-              <li key={d.id} className="px-5 py-3">
-                {summary}
-              </li>
+              </StillRow>
             );
           })}
         </ol>

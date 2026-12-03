@@ -28,7 +28,7 @@ import { COURSE_FEES_ID, COURSE_FEES_NAME, GST_RATES_BP } from "./categories";
 import { UUID_RE, uni, universityRow } from "./internal";
 import { GST_STATES, inr, invoiceAmounts } from "./money";
 import { invoiceDate, renderInvoicePdf, type InvoicePdfData } from "./pdf/invoice-pdf";
-import { PAYMENT_MODES, payInvoiceCategories, payManualInvoiceLines, payManualInvoices, type PaymentMode } from "./schema";
+import { PAYMENT_MODES, payFeeDues, payInvoiceCategories, payManualInvoiceLines, payManualInvoices, type PaymentMode } from "./schema";
 import { settingsFor } from "./settings";
 
 export type ManualInvoiceRow = typeof payManualInvoices.$inferSelect;
@@ -317,6 +317,7 @@ export async function updateManualInvoice(actor: Actor, id: string, input: Invoi
   const notes = cleanNotes(input.notes);
   return withTenant(actor, async (tx) => {
     const before = await loadForUpdate(tx, id);
+    await refuseFeeReceipt(tx, id);
     if (before.status === "paid") throw new ValidationError("This invoice is paid, so it's locked. Mark it unpaid first if it needs changing.");
     if (before.status === "cancelled") throw new ValidationError("A cancelled invoice can't be changed. Create a new invoice instead.");
     const u = await universityRow(tx);
@@ -402,10 +403,21 @@ export async function recordManualPaymentTx(tx: Tx, actor: Actor, id: string, in
 }
 
 /** Takes a recorded payment back (a bounced cheque, a wrong entry): the invoice is unpaid and editable again. Needs `finance.manage`. */
+/**
+ * A receipt that clears a fee instalment (v2 fees) changes only with its instalment: "Undo
+ * payment" there cancels it and opens the instalment again. Editing it, marking it unpaid or
+ * cancelling it here would leave the instalment saying paid.
+ */
+async function refuseFeeReceipt(tx: Tx, invoiceId: string) {
+  const [due] = await tx.select({ id: payFeeDues.id }).from(payFeeDues).where(eq(payFeeDues.invoiceId, invoiceId)).limit(1);
+  if (due) throw new ValidationError("This receipt clears a fee instalment. To undo the payment, use Undo payment on the instalment, in Finance, Fees, Dues or on the student's page.");
+}
+
 export async function markManualUnpaid(actor: Actor, id: string): Promise<ManualInvoiceRow> {
   assertCan(actor, "finance.manage", { universityId: uni(actor) });
   return withTenant(actor, async (tx) => {
     const before = await loadForUpdate(tx, id);
+    await refuseFeeReceipt(tx, id);
     if (before.status === "unpaid") throw new ValidationError("This invoice is already unpaid.");
     if (before.status === "cancelled") throw new ValidationError("A cancelled invoice can't be reopened. Create a new invoice instead.");
     const [row] = await tx
@@ -429,6 +441,7 @@ export async function cancelManualInvoice(actor: Actor, id: string, reason: stri
   if (why.length > 200) throw new ValidationError("Keep the reason under 200 characters.");
   return withTenant(actor, async (tx) => {
     const before = await loadForUpdate(tx, id);
+    await refuseFeeReceipt(tx, id);
     if (before.status === "cancelled") throw new ValidationError("This invoice is already cancelled.");
     if (before.status === "paid") throw new ValidationError("This invoice is paid. Mark it unpaid first, then cancel it.");
     const [row] = await tx
