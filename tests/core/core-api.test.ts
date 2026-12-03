@@ -57,6 +57,7 @@ const CONTRACT_EXPORTS = [
       "wasErasedTx",
       // v2 fees, part 1: the rules.
       "feeRulesFor",
+      "listFeeRuleInstitutes",
       "readFeeDefaults",
       "listFeeTemplates",
       "listConcessionTypes",

@@ -304,8 +304,8 @@ describe("the menu", () => {
   it("shows Plans and billing to licence and finance roles, not to support or content QA", () => {
     const billing = (a: Actor) => navFor(a).find((s) => s.key === "billing");
     expect(billing(sa)?.label).toBe("Plans and billing");
-    expect(billing(sa)?.items.map((i) => i.href)).toEqual(["/plans", "/licences", "/billing", "/billing/settings"]);
-    expect(billing(fin)?.items.map((i) => i.label)).toEqual(["Plans and prices", "Licences", "Invoices", "Billing settings"]);
+    expect(billing(sa)?.items.map((i) => i.href)).toEqual(["/plans", "/licences", "/billing", "/billing/settings", "/fees"]);
+    expect(billing(fin)?.items.map((i) => i.label)).toEqual(["Plans and prices", "Licences", "Invoices", "Billing settings", "Fees"]);
     expect(billing(am)?.items.map((i) => i.label)).toEqual(["Plans and prices", "Licences"]);
     expect(billing(sup)).toBeUndefined();
     expect(billing(qa)).toBeUndefined();

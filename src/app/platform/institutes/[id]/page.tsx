@@ -80,6 +80,11 @@ export default async function UniversityPage({ params, searchParams }: { params:
                 Activity log
               </Link>
             )}
+            {can.finance && (
+              <Link href={`/platform/fees/institutes/${u.id}`} className={cx(buttonClass("secondary"), "whitespace-nowrap")}>
+                Fee rules
+              </Link>
+            )}
             {can.licences && (
               <Link href={`/platform/licences/${u.id}`} className={cx(buttonClass("primary"), "whitespace-nowrap")}>
                 {licence ? "Edit licence" : "Set up licence"}

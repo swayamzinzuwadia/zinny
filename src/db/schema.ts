@@ -575,7 +575,11 @@ export const feeDefaults = pgTable(
   (t) => [check("fee_defaults_one_row", sql`${t.id} = 'zinny'`)],
 );
 
-/** An institute's own fee rules, group by group. An empty group means "Zinny's default". */
+/**
+ * An institute's own fee rules, group by group. An empty group means "Zinny's default".
+ * `set_by_zinny` names the groups the Super Admin set for this institute: those always count
+ * and the institute can't change them; groups the institute set count while Zinny allows it.
+ */
 export const feeInstituteRules = pgTable("fee_institute_rules", {
   universityId: uuid("university_id")
     .primaryKey()
@@ -583,6 +587,7 @@ export const feeInstituteRules = pgTable("fee_institute_rules", {
   reminders: jsonb("reminders"),
   lateFees: jsonb("late_fees"),
   limits: jsonb("limits"),
+  setByZinny: text("set_by_zinny").array().notNull().default(sql`'{}'::text[]`),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   updatedBy: uuid("updated_by").references(() => users.id, { onDelete: "set null" }),
 });

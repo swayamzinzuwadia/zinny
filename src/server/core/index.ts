@@ -62,6 +62,7 @@ export { sendStudentSignInLink, signOutStudent, markStudentLeft, bringStudentBac
 // Fee rules (v2 fees, part 1): Zinny-wide rules and lists, an institute's own rules, and the rules in force.
 export {
   feeRulesFor,
+  listFeeRuleInstitutes,
   readFeeDefaults,
   listFeeTemplates,
   listConcessionTypes,
@@ -77,7 +78,7 @@ export {
   getInstituteFeeRules,
   saveInstituteFeeRules,
 } from "../services/fee-rules";
-export type { FeeRules, FeeDefaults, FeeTemplate, TemplatePart, ConcessionType, ConcessionKind, Reminders, LateFees, Limits, InstitutesMay, InstituteFeeRules } from "../services/fee-rules";
+export type { FeeRules, FeeDefaults, FeeTemplate, TemplatePart, ConcessionType, ConcessionKind, Reminders, LateFees, Limits, InstitutesMay, InstituteFeeRules, FeeRuleInstitute } from "../services/fee-rules";
 export type { StudentList, StudentListInput, StudentRow, StudentView, StudentPage, StudentSeat, StudentOrder, StudentHappening, JourneyStep, ParentRow } from "../services/students";
 export { storage, sendEmail, sendSms } from "../messaging";
 export { gateway } from "../payments/gateway";

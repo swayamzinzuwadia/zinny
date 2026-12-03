@@ -108,6 +108,11 @@ describe("PRD page 3: who sees what in the admin menu", () => {
     expect(sections(hodCS).finance).toBeUndefined();
     expect(items(admin, "insights")).not.toContain("/finance/reports");
     expect(items(admin, "finance")).toContain("/finance/reports");
+    // Fee rules sit with the rest of Finance, for everyone who has it.
+    expect(items(admin, "finance")).toContain("/finance/fees/rules");
+    expect(items(accounts, "finance")).toContain("/finance/fees/rules");
+    expect(items(board, "finance")).toContain("/finance/fees/rules");
+    expect(items(hodCS, "insights")).not.toContain("/finance/fees/rules");
     expect(items(board, "insights")).not.toContain("/finance/reports");
   });
   it("Settings lists the settings hub, Notifications, Website connection, Seats, Privacy and Documents for the Institute Admin", () => {

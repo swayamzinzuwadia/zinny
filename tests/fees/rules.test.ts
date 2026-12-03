@@ -14,6 +14,7 @@ import {
   createConcessionType,
   createFeeTemplate,
   feeRulesFor,
+  listFeeRuleInstitutes,
   getInstituteFeeRules,
   listConcessionTypes,
   listFeeTemplates,
@@ -206,6 +207,31 @@ describe("an institute's own rules", () => {
     expect((await feeRulesFor(shop.uni.id)).source.reminders).toBe("institute");
   });
 
+  it("set by Zinny for one institute count even where institutes may not set them, and the institute can't change them", async () => {
+    const shop = await setupCourse({ name: uniq("Zinny Set") });
+    const before = await readFeeDefaults();
+    try {
+      await saveFeeDefaults(superAdmin, { institutesMay: { reminders: false, lateFees: before.institutesMay.lateFees } });
+      const set = await saveInstituteFeeRules(superAdmin, shop.uni.id, { reminders: ownReminders });
+      expect(set.own.setByZinny).toEqual(["reminders"]);
+      expect(set.inForce.reminders).toEqual(ownReminders);
+      expect(set.inForce.source.reminders).toBe("institute");
+      // Even once institutes may set reminders again, the institute can't change the ones Zinny set for it.
+      await saveFeeDefaults(superAdmin, { institutesMay: { reminders: true, lateFees: before.institutesMay.lateFees } });
+      const theirs = await getInstituteFeeRules(shop.admin, shop.uni.id);
+      expect(theirs.mayChange.reminders).toBe(false);
+      await expect(saveInstituteFeeRules(shop.admin, shop.uni.id, { reminders: null })).rejects.toThrow("Zinny set your reminders. Ask Zinny to change them.");
+      // Zinny putting it back to the default hands the group back to the institute.
+      const back = await saveInstituteFeeRules(finance, shop.uni.id, { reminders: null });
+      expect(back.own.setByZinny).toEqual([]);
+      expect(back.inForce.source.reminders).toBe("zinny");
+      expect((await getInstituteFeeRules(shop.admin, shop.uni.id)).mayChange.reminders).toBe(true);
+      expect(await lastAudit("fees.institute_rules_update")).toMatchObject({ data: expect.objectContaining({ setByZinny: { before: ["reminders"], after: [] } }) });
+    } finally {
+      await saveFeeDefaults(superAdmin, { institutesMay: before.institutesMay });
+    }
+  });
+
   it("are read by Zinny and by the institute's people who see Finance, and nobody else", async () => {
     await expect(getInstituteFeeRules(superAdmin, s.uni.id)).resolves.toMatchObject({ mayChange: { limits: true } });
     await expect(getInstituteFeeRules(accounts, s.uni.id)).resolves.toMatchObject({ mayChange: { limits: false } });
@@ -217,6 +243,14 @@ describe("an institute's own rules", () => {
     await expect(saveInstituteFeeRules(other.admin, s.uni.id, { reminders: ownReminders })).rejects.toBeInstanceOf(ForbiddenError);
     await expect(saveInstituteFeeRules({ ...s.admin, limitedSession: "phone" }, s.uni.id, { reminders: ownReminders })).rejects.toBeInstanceOf(ForbiddenError);
     expect(await systemDb().select().from(feeInstituteRules).where(and(eq(feeInstituteRules.universityId, s.uni.id)))).toEqual([]);
+  });
+
+  it("are listed, institute by institute, for Zinny's fee team only", async () => {
+    const shop = await setupCourse({ name: uniq("Listed") });
+    await saveInstituteFeeRules(superAdmin, shop.uni.id, { limits: { maxInstalments: 3, minInstalmentPaise: 0, maxConcessionBp: 5000 } });
+    const row = (await listFeeRuleInstitutes(finance)).find((u) => u.id === shop.uni.id);
+    expect(row).toMatchObject({ name: shop.uni.name, own: { reminders: false, lateFees: false, limits: true } });
+    for (const actor of [accountManager, s.admin, accounts]) await expect(listFeeRuleInstitutes(actor)).rejects.toBeInstanceOf(ForbiddenError);
   });
 
   it("are kept apart between institutes", async () => {

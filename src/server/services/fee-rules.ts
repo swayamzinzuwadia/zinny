@@ -76,7 +76,15 @@ export type FeeGroups = { reminders: Reminders; lateFees: LateFees; limits: Limi
 export type FeeDefaults = FeeGroups & { institutesMay: InstitutesMay; updatedAt: Date | null };
 
 /** One part of a template: its share of the fee (basis points) and the days after the seat it falls due. */
-export const templatePartSchema = z.strictObject({ shareBp: int(1, 10_000, "A part's share"), afterDays: int(0, 730, "Days after the seat") });
+export const templatePartSchema = z.strictObject({
+  /** Basis points of the fee (2,500 is 25%). */
+  shareBp: z
+    .number({ message: "Give each part its share of the fee." })
+    .int("Give each part's share with at most two decimals.")
+    .min(1, "Give each part its share of the fee.")
+    .max(10_000, "A part can't be more than 100% of the fee."),
+  afterDays: int(0, 730, "Days after the seat"),
+});
 export type TemplatePart = z.infer<typeof templatePartSchema>;
 
 export type FeeTemplate = { id: string; name: string; parts: TemplatePart[]; position: number; archived: boolean };
@@ -137,8 +145,11 @@ export async function readFeeDefaults(): Promise<FeeDefaults> {
   };
 }
 
-/** An institute's own groups; null where it follows Zinny. */
-export type InstituteOwn = { reminders: Reminders | null; lateFees: LateFees | null; limits: Limits | null; updatedAt: Date | null };
+export type RuleGroup = "reminders" | "lateFees" | "limits";
+const GROUPS = ["reminders", "lateFees", "limits"] as const;
+
+/** An institute's own groups; null where it follows Zinny. `setByZinny`: the groups the Super Admin set for it. */
+export type InstituteOwn = { reminders: Reminders | null; lateFees: LateFees | null; limits: Limits | null; setByZinny: RuleGroup[]; updatedAt: Date | null };
 
 async function readOwn(universityId: string): Promise<InstituteOwn> {
   const [row] = await systemDb().select().from(feeInstituteRules).where(eq(feeInstituteRules.universityId, universityId));
@@ -146,6 +157,7 @@ async function readOwn(universityId: string): Promise<InstituteOwn> {
     reminders: row?.reminders ? readGroup(remindersSchema, row.reminders, null as unknown as Reminders) : null,
     lateFees: row?.lateFees ? readGroup(lateFeesSchema, row.lateFees, null as unknown as LateFees) : null,
     limits: row?.limits ? readGroup(limitsSchema, row.limits, null as unknown as Limits) : null,
+    setByZinny: GROUPS.filter((g) => row?.setByZinny?.includes(g)),
     updatedAt: row?.updatedAt ?? null,
   };
 }
@@ -155,13 +167,15 @@ export type FeeRules = FeeGroups & { source: { reminders: "zinny" | "institute";
 
 /**
  * The fee rules in force at one institute. No permission check, like `readFeeDefaults`: the
- * caller has checked its own. An institute's own reminders or late fees count only while
- * Zinny allows institutes to set them; limits an institute has are always the Super Admin's.
+ * caller has checked its own. Values the Super Admin set for the institute always count
+ * (limits are only ever theirs); reminders or late fees the institute set itself count only
+ * while Zinny allows institutes to set them.
  */
 export async function feeRulesFor(universityId: string): Promise<FeeRules> {
   const [d, own] = await Promise.all([readFeeDefaults(), readOwn(universityId)]);
-  const reminders = own.reminders && d.institutesMay.reminders ? own.reminders : null;
-  const lateFees = own.lateFees && d.institutesMay.lateFees ? own.lateFees : null;
+  const counts = (g: "reminders" | "lateFees") => own.setByZinny.includes(g) || d.institutesMay[g];
+  const reminders = own.reminders && counts("reminders") ? own.reminders : null;
+  const lateFees = own.lateFees && counts("lateFees") ? own.lateFees : null;
   return {
     reminders: reminders ?? d.reminders,
     lateFees: lateFees ?? d.lateFees,
@@ -344,7 +358,7 @@ function checkConcession(input: { kind?: unknown; defaultValue?: unknown; maxVal
   const what = kind === "percent" ? "percent" : "amount";
   const value = (v: unknown, fallback: number | undefined, label: string) => {
     const n = v !== undefined ? v : fallback;
-    if (typeof n !== "number" || !Number.isInteger(n) || n < 0 || n > top) throw new ValidationError(`Give the ${label} ${what} as a whole number between 0 and ${kind === "percent" ? "100%" : "₹10,00,000"}.`);
+    if (typeof n !== "number" || !Number.isInteger(n) || n < 0 || n > top) throw new ValidationError(`Give the ${label} ${what} as a number from 0 to ${kind === "percent" ? "100%" : "₹10,00,000"}.`);
     return n;
   };
   const maxValue = value(input.maxValue, before?.maxValue, "most");
@@ -419,7 +433,30 @@ export async function moveFeeListItem(actor: Actor, list: "templates" | "concess
 
 /* ─────────────────────────── An institute's rules ─────────────────────────── */
 
+/** One institute as the panel's fees page lists it: which groups it sets itself. */
+export type FeeRuleInstitute = { id: string; name: string; slug: string; own: { reminders: boolean; lateFees: boolean; limits: boolean } };
+
+/** Every institute, by name, with the groups each sets itself. For the panel's fees page. Needs `platform.finance`. */
+export async function listFeeRuleInstitutes(actor: Actor): Promise<FeeRuleInstitute[]> {
+  assertManageFeeRules(actor);
+  const rows = await systemDb()
+    .select({
+      id: universities.id,
+      name: universities.name,
+      slug: universities.slug,
+      reminders: sql<boolean>`${feeInstituteRules.reminders} is not null`,
+      lateFees: sql<boolean>`${feeInstituteRules.lateFees} is not null`,
+      limits: sql<boolean>`${feeInstituteRules.limits} is not null`,
+    })
+    .from(universities)
+    .leftJoin(feeInstituteRules, eq(feeInstituteRules.universityId, universities.id))
+    .orderBy(asc(universities.name));
+  return rows.map((r) => ({ id: r.id, name: r.name, slug: r.slug, own: { reminders: !!r.reminders, lateFees: !!r.lateFees, limits: !!r.limits } }));
+}
+
+
 export type InstituteFeeRules = {
+  institute: { id: string; name: string; slug: string };
   zinny: FeeDefaults;
   own: InstituteOwn;
   inForce: FeeRules;
@@ -427,11 +464,15 @@ export type InstituteFeeRules = {
   mayChange: { reminders: boolean; lateFees: boolean; limits: boolean };
 };
 
-/** Whether this actor speaks for Zinny (any institute) or for the institute itself. */
-function institutePower(actor: Actor, universityId: string, defaults: FeeDefaults): InstituteFeeRules["mayChange"] {
+/**
+ * What this actor may change: Zinny (any institute) every group; the institute itself the
+ * groups Zinny allows institutes, except one the Super Admin set for it.
+ */
+function institutePower(actor: Actor, universityId: string, defaults: FeeDefaults, own: InstituteOwn): InstituteFeeRules["mayChange"] {
   if (canManageFeeRules(actor)) return { reminders: true, lateFees: true, limits: true };
-  const own = actor.universityId === universityId && !actor.limitedSession && can(actor, "finance.manage", { universityId });
-  return { reminders: own && defaults.institutesMay.reminders, lateFees: own && defaults.institutesMay.lateFees, limits: false };
+  const self = actor.universityId === universityId && !actor.limitedSession && can(actor, "finance.manage", { universityId });
+  const may = (g: "reminders" | "lateFees") => self && defaults.institutesMay[g] && !own.setByZinny.includes(g);
+  return { reminders: may("reminders"), lateFees: may("lateFees"), limits: false };
 }
 
 /**
@@ -442,8 +483,14 @@ export async function getInstituteFeeRules(actor: Actor, universityId: string): 
   if (!UUID_RE.test(universityId)) throw new NotFoundError("Institute");
   const sees = canManageFeeRules(actor) || (actor.universityId === universityId && can(actor, "finance.view", { universityId }));
   if (!sees) throw new ForbiddenError();
-  const [zinny, own, inForce] = await Promise.all([readFeeDefaults(), readOwn(universityId), feeRulesFor(universityId)]);
-  return { zinny, own, inForce, mayChange: institutePower(actor, universityId, zinny) };
+  const [[institute], zinny, own, inForce] = await Promise.all([
+    systemDb().select({ id: universities.id, name: universities.name, slug: universities.slug }).from(universities).where(eq(universities.id, universityId)),
+    readFeeDefaults(),
+    readOwn(universityId),
+    feeRulesFor(universityId),
+  ]);
+  if (!institute) throw new NotFoundError("Institute");
+  return { institute, zinny, own, inForce, mayChange: institutePower(actor, universityId, zinny, own) };
 }
 
 /** Each group: its own values, or null for "Zinny's default". Groups left out stay as they are. */
@@ -451,18 +498,25 @@ export type InstituteRulesPatch = Partial<{ reminders: unknown; lateFees: unknow
 
 /**
  * Sets an institute's own fee rules. The Super Admin and Zinny's Finance role may set any
- * group, limits included; the institute's own `finance.manage` only reminders and late fees,
- * and only while Zinny allows it. A limited session can't.
+ * group, limits included, and what they set stays theirs; the institute's own
+ * `finance.manage` only reminders and late fees, only while Zinny allows it, and not a group
+ * Zinny set for it. A limited session can't.
  */
 export async function saveInstituteFeeRules(actor: Actor, universityId: string, patch: InstituteRulesPatch): Promise<InstituteFeeRules> {
   if (!UUID_RE.test(universityId)) throw new NotFoundError("Institute");
-  const zinny = await readFeeDefaults();
-  const may = institutePower(actor, universityId, zinny);
-  const groups = (["reminders", "lateFees", "limits"] as const).filter((g) => patch[g] !== undefined);
+  const [zinny, current] = await Promise.all([readFeeDefaults(), readOwn(universityId)]);
+  const may = institutePower(actor, universityId, zinny, current);
+  const byZinny = canManageFeeRules(actor);
+  const groups = GROUPS.filter((g) => patch[g] !== undefined);
   for (const g of groups) {
     if (!may[g]) {
+      const what = g === "reminders" ? "reminders" : "late fees";
       throw new ForbiddenError(
-        g === "limits" ? "Only Zinny sets an institute's fee limits." : `Zinny sets the ${g === "reminders" ? "reminders" : "late fees"} for every institute. Ask Zinny to change them.`,
+        g === "limits"
+          ? "Only Zinny sets an institute's fee limits."
+          : current.setByZinny.includes(g)
+            ? `Zinny set your ${what}. Ask Zinny to change them.`
+            : `Zinny sets the ${what} for every institute. Ask Zinny to change them.`,
       );
     }
   }
@@ -473,17 +527,20 @@ export async function saveInstituteFeeRules(actor: Actor, universityId: string, 
   if (patch.lateFees !== undefined) next.lateFees = patch.lateFees === null ? null : checkLateFees(patch.lateFees);
   if (patch.limits !== undefined) next.limits = patch.limits === null ? null : checkLimits(patch.limits);
   if (groups.length > 0) {
-    const before = await readOwn(universityId);
-    const changed = groups.filter((g) => JSON.stringify(before[g]) !== JSON.stringify(next[g]));
+    const before = current;
+    // Who holds each group after this save: Zinny for what it set (and not for "Zinny's default").
+    const setByZinny = GROUPS.filter((g) => (groups.includes(g) ? byZinny && next[g] !== null : before.setByZinny.includes(g)));
+    const changed = groups.filter((g) => JSON.stringify(before[g]) !== JSON.stringify(next[g]) || before.setByZinny.includes(g) !== setByZinny.includes(g));
     if (changed.length > 0) {
       await systemDb().transaction(async (tx) => {
-        const set = { ...Object.fromEntries(changed.map((g) => [g, next[g]])), updatedAt: new Date(), updatedBy: actor.userId || null };
+        const set = { ...Object.fromEntries(changed.map((g) => [g, next[g]])), setByZinny, updatedAt: new Date(), updatedBy: actor.userId || null };
         await tx.insert(feeInstituteRules).values({ universityId, ...set }).onConflictDoUpdate({ target: feeInstituteRules.universityId, set });
         await auditTx(tx, actor, universityId, "fees.institute_rules_update", "fee_institute_rules", universityId, {
           changed,
-          byZinny: canManageFeeRules(actor),
+          byZinny,
           before: Object.fromEntries(changed.map((g) => [g, before[g]])),
           after: Object.fromEntries(changed.map((g) => [g, next[g]])),
+          setByZinny: { before: before.setByZinny, after: setByZinny },
         });
       });
     }
