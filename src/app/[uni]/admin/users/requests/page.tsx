@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { ActionForm, SubmitButton } from "@/components/forms";
-import { Avatar, Badge, Card, CardTitle, Empty, Notice, PageHeader, buttonClass, inputClass, ActionLink } from "@/components/ui";
+import { Avatar, Badge, Card, CardTitle, Empty, Notice, PageHeader, buttonClass, inputClass, ActionLink, ButtonLabel } from "@/components/ui";
 import { can, reach } from "@/server/authz/engine";
 import { spaceContext } from "@/server/context";
 import { listDepartments } from "@/server/services/departments";
@@ -93,10 +93,10 @@ export default async function JoinRequestsPage({ params, searchParams }: { param
                 <input name="note" maxLength={300} placeholder="A note for the student (optional)" className={inputClass} />
                 <div className="flex flex-wrap gap-2">
                   <button type="submit" name="choice" value="accept" className={buttonClass("primary", "sm")}>
-                    Accept into ticked departments
+                    <ButtonLabel>Accept into ticked departments</ButtonLabel>
                   </button>
                   <button type="submit" name="choice" value="decline" className={buttonClass("ghost", "sm")}>
-                    Decline
+                    <ButtonLabel>Decline</ButtonLabel>
                   </button>
                 </div>
               </ActionForm>
@@ -169,7 +169,7 @@ export default async function JoinRequestsPage({ params, searchParams }: { param
               </ActionForm>
               <ActionForm action={newJoinCodeAction} className="mt-4 border-t border-line pt-4" confirm="The old code will stop working. Make a new one?">
                 <input type="hidden" name="uni" value={uni} />
-                <SubmitButton size="sm" variant="ghost" pendingText="Making a new code…">
+                <SubmitButton size="sm" variant="ghost" icon="resend" pendingText="Making a new code…">
                   Make a new code
                 </SubmitButton>
               </ActionForm>

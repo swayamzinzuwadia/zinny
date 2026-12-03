@@ -1,6 +1,5 @@
-import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { Notice } from "@/components/ui";
+import { ButtonLink, Notice } from "@/components/ui";
 import { currentUserId } from "@/server/auth/session";
 import { universityBySlug } from "@/server/context";
 import { ForbiddenError } from "@/server/errors";
@@ -80,12 +79,12 @@ export default async function SignUpPhonePage({ searchParams }: { searchParams: 
         cancel={cancelSignUpPhoneAction}
         remove={noRemoveAction}
       />
-      <p className="mt-8 text-[14px] text-muted">
-        <Link href={next} className="font-medium text-brand hover:underline">
+      <div className="mt-8 border-t border-line pt-6">
+        <ButtonLink href={next} variant="secondary" icon="forward">
           Skip for now
-        </Link>
-        . You can add your number later from your profile.
-      </p>
+        </ButtonLink>
+        <p className="mt-2 text-[14px] text-muted">You can add your number later from your profile.</p>
+      </div>
     </AuthShell>
   );
 }

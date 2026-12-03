@@ -8,7 +8,7 @@
 import Link from "next/link";
 import { useActionState, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { useFormStatus } from "react-dom";
-import { Select, buttonClass, cx, inputClass } from "@/components/ui";
+import { ButtonLabel, Select, buttonClass, cx, inputClass } from "@/components/ui";
 import { DemoNote } from "./demo-note";
 import { PhoneField } from "./phone-field";
 
@@ -490,10 +490,10 @@ export function ResetRequestForm({ action, defaultEmail, demo = false }: { actio
           <DemoNote>
             {state.demoLink ? (
               <>
-                This demo site doesn&apos;t send emails, so here is the link we would have sent.{" "}
-                <a href={state.demoLink} className="font-medium break-all underline underline-offset-2">
-                  Choose a new password
-                </a>
+                <p>This demo site doesn&apos;t send emails, so here is the link we would have sent.</p>
+                <Link href={state.demoLink} className={cx(buttonClass("primary"), "mt-3 h-10 w-full text-[14px]")}>
+                  <ButtonLabel icon="forward">Choose a new password</ButtonLabel>
+                </Link>
               </>
             ) : (
               <>
