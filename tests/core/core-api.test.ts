@@ -52,6 +52,7 @@ const CONTRACT_EXPORTS = [
       "markStudentLeft",
       "bringStudentBack",
       "hasLeftInstitute",
+      "getStudentNoPrefix",
 ];
 
 describe("contracts section 8: the core API facade", () => {

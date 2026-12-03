@@ -34,6 +34,7 @@ export {
   studentOfUserTx,
   listStudents,
   setStudentNoPrefix,
+  getStudentNoPrefix,
   studentNoPrefix,
   formatStudentNo,
   allowWebsiteSignInTx,

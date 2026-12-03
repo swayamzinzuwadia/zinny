@@ -2,7 +2,11 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ActionForm, SubmitButton } from "@/components/forms";
 import { Card, CardTitle, Field, Input, PageHeader } from "@/components/ui";
+import { can } from "@/server/authz/engine";
 import { menuFor } from "@/server/authz/menu";
+import { getStudentNoPrefix } from "@/server/core";
+import { todayIn } from "@/server/lib/dates";
+import { setStudentNoPrefixAction } from "../users/students/actions";
 import { spaceContext } from "@/server/context";
 import { canAdmit, getJoinSettings } from "@/modules/identity/joining";
 import { setThresholdAction } from "@/modules/live-classes/actions";
@@ -19,10 +23,12 @@ export default async function SettingsHub({ params }: { params: Promise<{ uni: s
 
   const open = new Set(menu.flatMap((s) => s.items.map((i) => i.href)));
   const showThreshold = canSetThreshold(actor);
-  const [threshold, joining] = await Promise.all([
+  const [threshold, joining, prefix] = await Promise.all([
     showThreshold ? attendanceThreshold(actor) : Promise.resolve(null),
     canAdmit(actor) ? getJoinSettings(actor) : Promise.resolve(null),
+    can(actor, "settings.manage", { universityId: university.id }) ? getStudentNoPrefix(actor) : Promise.resolve(null),
   ]);
+  const yy = todayIn(university.timezone).slice(2, 4);
 
   const base = `/${uni}/admin`;
   const cards: { href: string; opens: string; title: string; line: string; now?: string }[] = [
@@ -92,6 +98,7 @@ export default async function SettingsHub({ params }: { params: Promise<{ uni: s
               </Link>
             ))}
         </div>
+        <div className="grid h-fit gap-6">
         {threshold !== null && (
           <Card className="h-fit">
             <CardTitle>Attendance threshold</CardTitle>
@@ -107,6 +114,19 @@ export default async function SettingsHub({ params }: { params: Promise<{ uni: s
             </ActionForm>
           </Card>
         )}
+        {prefix !== null && (
+          <Card className="h-fit">
+            <CardTitle>Student ID format</CardTitle>
+            <ActionForm action={setStudentNoPrefixAction} resetOnSuccess={false} className="space-y-3">
+              <input type="hidden" name="uni" value={uni} />
+              <Field label="Starts with" hint={`1 to 6 letters or digits. A new student gets an ID like ${prefix}/${yy}/0042: these letters, the year, then a running number. Changing it affects new students only; nobody is renumbered.`}>
+                <Input name="prefix" defaultValue={prefix} required minLength={1} maxLength={6} pattern="[A-Za-z0-9]{1,6}" className="w-32 uppercase" autoComplete="off" />
+              </Field>
+              <SubmitButton variant="secondary">Save student ID format</SubmitButton>
+            </ActionForm>
+          </Card>
+        )}
+        </div>
       </div>
     </>
   );

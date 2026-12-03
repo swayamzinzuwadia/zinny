@@ -1,6 +1,5 @@
 import { notFound } from "next/navigation";
-import { ActionForm, SubmitButton } from "@/components/forms";
-import { ActionAnchor, ActionLink, Card, Input, cx } from "@/components/ui";
+import { ActionAnchor, ActionLink, Card, Notice, cx } from "@/components/ui";
 import { searchCertificates } from "@/modules/certificates/service";
 import { studentWaiting } from "@/modules/connect/arrivals";
 import { recentClasses, type ClassDot } from "@/modules/live-classes/students";
@@ -15,13 +14,10 @@ import {
 import { ForbiddenError, NotFoundError } from "@/server/errors";
 import { addDays, formatDate, todayIn } from "@/server/lib/dates";
 import { listDepartments } from "@/server/services/departments";
-import {
-  graduateAction,
-  linkParentAction,
-  studentDepartmentsAction,
-} from "../../../actions";
+import { batchMoveChoices } from "@/server/services/enrolment";
 import { ClassDots, Pill, SOURCE_LINE, rupees, showPhone } from "../parts";
-import { StudentMorph, Unfold } from "../student-motion";
+import { StudentMorph } from "../student-motion";
+import { ActionsRow } from "./actions-row";
 import { Journey, shortDay } from "./journey";
 
 export const metadata = { title: "Student" };
@@ -81,13 +77,16 @@ function extraLine(extra: Record<string, unknown>) {
     .join("; ");
 }
 
+/** What the page says after an action that takes its own form away. */
+const DONE: Record<string, string> = {
+  removed: "Removed from the batch. The seat is free, and the reason is kept under What has happened.",
+  back: "They are back, and can open the portal again.",
+};
+
 /** One student: their card, where they are on the way, their details, classes, fees and what has happened. */
-export default async function StudentPage({
-  params,
-}: {
-  params: Promise<{ uni: string; id: string }>;
-}) {
+export default async function StudentPage({ params, searchParams }: { params: Promise<{ uni: string; id: string }>; searchParams: Promise<{ done?: string }> }) {
   const { uni, id } = await params;
+  const done = DONE[(await searchParams).done ?? ""];
   const { actor, university } = await spaceContext(uni);
   const base = `/${uni}/admin`;
 
@@ -176,6 +175,9 @@ export default async function StudentPage({
   const canLinkParent =
     can(actor, "user.link_parent", { universityId: university.id }) &&
     s.status !== "left";
+  // The people who admit students of one of this student's departments may edit, send a link, sign out, mark as left.
+  const manages = can(actor, "user.admit", { universityId: university.id, departmentIds: page.departments.map((d) => d.id) });
+  const moves = await batchMoveChoices(actor, userId);
   // Arrivals is for the people who place students.
   const places = admits.all || admits.departmentIds.size > 0;
   const initials = s.displayName
@@ -249,103 +251,29 @@ export default async function StudentPage({
         </section>
       </StudentMorph>
 
-      <div className="mt-5 flex flex-wrap items-center gap-x-2 gap-y-2">
-        {waiting && places && (
-          <ActionLink href={`${base}/arrivals`}>Open Arrivals</ActionLink>
-        )}
-        {admitDepts.length > 0 && (
-          <Unfold
-            label="Change departments"
-            icon="edit"
-            panelClassName="order-last"
-          >
-            <Card className="mt-2 max-w-md">
-              <ActionForm
-                action={studentDepartmentsAction}
-                className="space-y-2.5"
-              >
-                <input type="hidden" name="uni" value={uni} />
-                <input type="hidden" name="userId" value={userId} />
-                <p className="text-[13.5px] text-muted">
-                  A student sees the courses of their departments.
-                </p>
-                {admitDepts.map((d) => (
-                  <label
-                    key={d.id}
-                    className="flex items-center gap-2 text-[14.5px]"
-                  >
-                    <input
-                      type="checkbox"
-                      name="studentDepartmentId"
-                      value={d.id}
-                      defaultChecked={page.departments.some(
-                        (x) => x.id === d.id,
-                      )}
-                      className="h-4 w-4 accent-brand"
-                    />
-                    {d.name}
-                  </label>
-                ))}
-                {/* Departments this viewer can't change stay as they are. */}
-                {page.departments
-                  .filter((x) => !admitDepts.some((d) => d.id === x.id))
-                  .map((x) => (
-                    <input
-                      key={x.id}
-                      type="hidden"
-                      name="studentDepartmentId"
-                      value={x.id}
-                    />
-                  ))}
-                <SubmitButton size="sm" variant="secondary">
-                  Save departments
-                </SubmitButton>
-              </ActionForm>
-            </Card>
-          </Unfold>
-        )}
-        {canLinkParent && (
-          <Unfold label="Link a parent" icon="add" panelClassName="order-last">
-            <Card className="mt-2 max-w-md">
-              <ActionForm action={linkParentAction} className="space-y-2.5">
-                <input type="hidden" name="uni" value={uni} />
-                <input type="hidden" name="userId" value={userId} />
-                <p className="text-[13.5px] text-muted">
-                  A parent gets a read-only view of this student.
-                </p>
-                <Input
-                  name="parentName"
-                  placeholder="Parent's name"
-                  aria-label="Parent's name"
-                  required
-                />
-                <Input
-                  name="parentEmail"
-                  type="email"
-                  placeholder="Parent's email"
-                  aria-label="Parent's email"
-                  required
-                />
-                <SubmitButton size="sm" variant="secondary">
-                  Link parent
-                </SubmitButton>
-              </ActionForm>
-            </Card>
-          </Unfold>
-        )}
-        {canGraduate && (
-          <ActionForm
-            action={graduateAction}
-            confirm={`Move ${s.displayName} to alumni? Program courses will be removed; certificates stay.`}
-          >
-            <input type="hidden" name="uni" value={uni} />
-            <input type="hidden" name="userId" value={userId} />
-            <SubmitButton size="sm" variant="quiet" icon="forward">
-              Graduate to alumni
-            </SubmitButton>
-          </ActionForm>
-        )}
-      </div>
+      {done && (
+        <div className="mt-5">
+          <Notice>{done}</Notice>
+        </div>
+      )}
+      {s.status === "left" && (
+        <p className="mt-5 rounded-2xl bg-canvas px-4 py-3 text-[14.5px] text-muted ring-1 ring-line">
+          {s.displayName} has left. They can&apos;t open {university.name}&apos;s portal; every record is kept. Bring them back to let them in again.
+        </p>
+      )}
+      <ActionsRow
+        uni={uni}
+        base={base}
+        institute={university.name}
+        student={s}
+        departments={page.departments}
+        admitDepts={admitDepts}
+        moves={moves}
+        manages={manages}
+        canGraduate={canGraduate}
+        canLinkParent={canLinkParent}
+        showArrivals={waiting && places}
+      />
 
       <div className="mt-5 grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
         <Card>
