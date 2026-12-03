@@ -526,7 +526,8 @@ async function addOverrideTx(tx: Tx, actor: Actor, batch: typeof batches.$inferS
   if (input.kind !== "extra" && !opts.exact && usualClasses(sched, date).length === 0) {
     // No usual class that day: the class meant is one moved there, changed by its original date,
     // or the date's own class if it was moved before the batch stopped meeting that day.
-    const movedHere = standing.filter((o) => o.kind === "rescheduled" && o.newDate === date);
+    // Classes moved here from another day (a class moved within its own day is the day's own change).
+    const movedHere = standing.filter((o) => o.kind === "rescheduled" && o.newDate === date && o.date !== date);
     const mine = own(date);
     const ownMove = mine?.kind === "rescheduled" && mine.newDate ? mine : undefined;
     if (movedHere.length > 1)

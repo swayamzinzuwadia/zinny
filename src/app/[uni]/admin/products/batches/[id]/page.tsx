@@ -164,7 +164,7 @@ export default async function BatchPage({ params, searchParams }: { params: Prom
       {tab === "overview" && done && <p className="mb-6 rounded-2xl bg-brand-soft px-4 py-3 text-[14px] text-brand-strong">{done.slice(0, 300)}</p>}
       {tab === "overview" && changed && (
         <div className="mb-6">
-          <Notice tone="gold">A change you pressed was taken back or replaced in the meantime. Changes made below shows the changes that stand.</Notice>
+          <Notice tone="gold">The change you pressed was taken back or replaced in the meantime, so nothing was done. This page now shows the classes as they stand.</Notice>
         </div>
       )}
       {tab === "overview" && (

@@ -477,6 +477,15 @@ describe("times and days that changed", () => {
     expect(classNotOver(MON, "09:00", "11:00", MON, 11 * 60)).toBe(false);
   });
 
+  it("treats a class moved within its own day as that day's change once the batch stops meeting then", async () => {
+    const s = await shop();
+    await addSessionOverride(s.hod, s.batch.id, move(MON, "16:00", "17:00"));
+    await updateBatch(s.hod, s.batch.id, { slots: slots([2, 3, 4, 5], "09:00", "11:00") });
+    await addSessionOverride(s.hod, s.batch.id, { date: MON, kind: "cancelled" });
+    expect((await read(s)).week.some((x) => x.startsWith(MON))).toBe(false);
+    expect((await titles(s.studentUserId))[0]).toContain("the class moved to Mon, 4 Nov is cancelled");
+  });
+
   it("on a day the batch no longer meets, an old cancel doesn't hide that day's extra classes", async () => {
     const s = await shop();
     await addSessionOverride(s.hod, s.batch.id, { date: "2030-11-08", kind: "cancelled", note: "Holiday" });
