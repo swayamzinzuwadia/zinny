@@ -16,6 +16,7 @@ import { courses, notifications, orders, roleAssignments, users } from "@/db/sch
 import { assertCan, audit, can, notify, todayIn, withTenant, type Actor } from "@/server/core";
 import { ValidationError } from "@/server/errors";
 import { COURSE_FEES_ID } from "./categories";
+import { openDueTotals } from "./fee-dues";
 import { UUID_RE, uni, universityRow } from "./internal";
 import { MODE_LABEL, createManualInvoiceTx, recordManualPaymentTx, type ManualInvoiceRow } from "./manual-invoices";
 import { inr } from "./money";
@@ -110,7 +111,7 @@ export async function overdueFees(actor: Actor): Promise<OverdueSummary> {
 
 export type StudentFeeState = {
   userId: string;
-  /** Unpaid raised invoices: their total, and the earliest due date among them. */
+  /** Unpaid raised invoices and fee instalments that have fallen due (v2 fees): their total, and the earliest due date among them. */
   duePaise: number;
   dueDate: string | null;
   /** Paid in all: orders (the portal, the desk, the website) and raised invoices marked paid. */
@@ -155,6 +156,13 @@ export async function studentFeeStates(actor: Actor, userIds?: readonly string[]
         s.duePaise += r.totalPaise;
         s.dueDate = r.dueDate;
       } else s.paidPaise += r.totalPaise;
+    }
+    // Instalments that have fallen due and are still open. Paid ones are counted by their receipts above.
+    const today = todayIn((await universityRow(tx)).timezone);
+    for (const [userId, d] of await openDueTotals(tx, today, userIds)) {
+      const s = get(userId);
+      s.duePaise += d.duePaise;
+      s.dueDate = s.dueDate && s.dueDate < d.dueDate ? s.dueDate : d.dueDate;
     }
     if (!userIds) return;
     const paid = await tx

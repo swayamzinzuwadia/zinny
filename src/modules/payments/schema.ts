@@ -8,7 +8,7 @@
  */
 import { sql } from "drizzle-orm";
 import { boolean, check, date, index, integer, jsonb, pgEnum, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
-import { batches, courses, invoices, orders, universities, users } from "@/db/schema";
+import { batches, courses, enrolments, invoices, orders, universities, users } from "@/db/schema";
 
 const uniRef = () =>
   uuid("university_id")
@@ -355,5 +355,99 @@ export const payFeePlans = pgTable(
     check("pay_fee_plans_fee", sql`${t.feePaise} > 0`),
     check("pay_fee_plans_gst", sql`${t.gstRateBp} between 0 and 2800`),
     check("pay_fee_plans_schedule", sql`${t.schedule} in ('after_seat', 'dates')`),
+  ],
+);
+
+/**
+ * What a student owes for a seat: one row per instalment of the plan in force when they got
+ * it, with its own amount, GST rate and due date, so a later change to the plan never
+ * changes it. `concession_paise` is the part of the amount a concession took off;
+ * `late_fee_paise` what lateness added (part 4). What is paid is the amount less the
+ * concession plus the late fee, with GST on it, on a receipt (a manual invoice, marked paid).
+ * open: still owed · paid: a receipt clears it · waived: let go, with a reason.
+ */
+export const payFeeDues = pgTable(
+  "pay_fee_dues",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    universityId: uniRef(),
+    enrolmentId: uuid("enrolment_id")
+      .notNull()
+      .references(() => enrolments.id, { onDelete: "cascade" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    courseId: uuid("course_id")
+      .notNull()
+      .references(() => courses.id, { onDelete: "cascade" }),
+    planId: uuid("plan_id").references(() => payFeePlans.id, { onDelete: "set null" }),
+    /** Instalment number, from 1, and how many the plan had. */
+    position: integer("position").notNull(),
+    ofCount: integer("of_count").notNull(),
+    amountPaise: integer("amount_paise").notNull(),
+    gstRateBp: integer("gst_rate_bp").notNull().default(0),
+    concessionPaise: integer("concession_paise").notNull().default(0),
+    lateFeePaise: integer("late_fee_paise").notNull().default(0),
+    dueOn: date("due_on").notNull(),
+    status: text("status").$type<"open" | "paid" | "waived">().notNull().default("open"),
+    paidOn: date("paid_on"),
+    invoiceId: uuid("invoice_id").references(() => payManualInvoices.id, { onDelete: "set null" }),
+    waivedReason: text("waived_reason"),
+    waivedBy: uuid("waived_by").references(() => users.id, { onDelete: "set null" }),
+    waivedAt: timestamp("waived_at", { withTimezone: true }),
+    /** Reminders sent after the due date, and the last day one was sent (part 4 and "Remind now"). */
+    remindersAfter: integer("reminders_after").notNull().default(0),
+    lastRemindedOn: date("last_reminded_on"),
+    /** Late fees charged so far, and the last day one was (part 4). */
+    lateFeesCharged: integer("late_fees_charged").notNull().default(0),
+    lastLateFeeOn: date("last_late_fee_on"),
+    createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("pay_fee_dues_enrolment_uq").on(t.enrolmentId, t.position),
+    index("pay_fee_dues_list_idx").on(t.universityId, t.status, t.dueOn),
+    index("pay_fee_dues_user_idx").on(t.userId),
+    check("pay_fee_dues_amount", sql`${t.amountPaise} > 0`),
+    check("pay_fee_dues_concession", sql`${t.concessionPaise} >= 0 and ${t.concessionPaise} <= ${t.amountPaise}`),
+    check("pay_fee_dues_late_fee", sql`${t.lateFeePaise} >= 0`),
+    check("pay_fee_dues_position", sql`${t.position} >= 1 and ${t.position} <= ${t.ofCount}`),
+    check("pay_fee_dues_status", sql`${t.status} in ('open', 'paid', 'waived')`),
+    check("pay_fee_dues_paid", sql`(${t.status} = 'paid') = (${t.paidOn} is not null)`),
+    check("pay_fee_dues_waived", sql`(${t.status} = 'waived') = (${t.waivedReason} is not null)`),
+  ],
+);
+
+/**
+ * A concession given on a seat's fee: one of Zinny's concession types (its name and kind
+ * copied in), the value chosen, what it took off before GST, and why. The amount is taken
+ * off the open instalments from the last one back (`pay_fee_dues.concession_paise`).
+ */
+export const payFeeConcessions = pgTable(
+  "pay_fee_concessions",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    universityId: uniRef(),
+    enrolmentId: uuid("enrolment_id")
+      .notNull()
+      .references(() => enrolments.id, { onDelete: "cascade" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    typeId: uuid("type_id"),
+    typeName: text("type_name").notNull(),
+    kind: text("kind").$type<"percent" | "flat">().notNull(),
+    /** Basis points of the fee for "percent", paise for "flat". */
+    value: integer("value").notNull(),
+    amountPaise: integer("amount_paise").notNull(),
+    reason: text("reason").notNull(),
+    createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("pay_fee_concessions_enrolment_idx").on(t.enrolmentId),
+    check("pay_fee_concessions_kind", sql`${t.kind} in ('percent', 'flat')`),
+    check("pay_fee_concessions_amount", sql`${t.amountPaise} > 0 and ${t.value} > 0`),
   ],
 );

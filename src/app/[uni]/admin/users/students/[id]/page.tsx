@@ -4,6 +4,8 @@ import { searchCertificates } from "@/modules/certificates/service";
 import { studentWaiting } from "@/modules/connect/arrivals";
 import { recentClasses, type ClassDot } from "@/modules/live-classes/students";
 import { studentFeeStates, studentInvoices } from "@/modules/payments/fees";
+import { StudentDues } from "@/modules/payments/components/student-dues";
+import { giveConcessionAction, payDueAction, remindDueAction, setUpFeesAction, waiveDueAction } from "../../../finance/fees/dues/actions";
 import { can, reach } from "@/server/authz/engine";
 import { spaceContext } from "@/server/context";
 import {
@@ -408,6 +410,18 @@ export default async function StudentPage({ params, searchParams }: { params: Pr
                   </li>
                 ))}
               </ul>
+              <StudentDues
+                actor={actor}
+                userId={userId}
+                today={today}
+                actions={{
+                  pay: payDueAction.bind(null, uni),
+                  waive: waiveDueAction.bind(null, uni),
+                  remind: remindDueAction.bind(null, uni),
+                  setUp: setUpFeesAction.bind(null, uni),
+                  give: giveConcessionAction.bind(null, uni),
+                }}
+              />
             </Card>
           )}
 

@@ -2,7 +2,7 @@
 
 import { ViewTransition, useId, useState, type ReactNode } from "react";
 import "./fees-motion.css";
-import { ButtonLabel, actionClass, cx } from "../ui";
+import { ButtonLabel, actionClass, cx, type ActionIconName } from "../ui";
 
 /**
  * Opens downward out of whatever is above it and folds back into it. The content stays
@@ -107,7 +107,21 @@ export function FollowOrOwn({
  * it back on Close. `actions` follow Edit on the line under the row (move, archive). The row glides when the
  * list is reordered, and fades out when it leaves.
  */
-export function EditRow({ itemId, children, actions, form, editLabel = "Edit" }: { itemId: string; children: ReactNode; actions?: ReactNode; form: ReactNode; editLabel?: string }) {
+export function EditRow({
+  itemId,
+  children,
+  actions,
+  form,
+  editLabel = "Edit",
+  editIcon = "edit",
+}: {
+  itemId: string;
+  children: ReactNode;
+  actions?: ReactNode;
+  form: ReactNode;
+  editLabel?: string;
+  editIcon?: ActionIconName;
+}) {
   const [open, setOpen] = useState(false);
   const id = useId();
   return (
@@ -116,7 +130,7 @@ export function EditRow({ itemId, children, actions, form, editLabel = "Edit" }:
       <div className="min-w-0">{children}</div>
       <div className="-ml-2.5 mt-1.5 flex flex-wrap items-center gap-1">
         <button type="button" aria-expanded={open} aria-controls={id} onClick={() => setOpen((o) => !o)} className={actionClass()}>
-          <ButtonLabel icon={open ? "close" : "edit"}>{open ? "Close" : editLabel}</ButtonLabel>
+          <ButtonLabel icon={open ? "close" : editIcon}>{open ? "Close" : editLabel}</ButtonLabel>
         </button>
         {actions}
       </div>
@@ -129,13 +143,13 @@ export function EditRow({ itemId, children, actions, form, editLabel = "Edit" }:
 }
 
 /** A button that opens what is underneath it ("Add template", "Show archived"), and folds it back on Close. */
-export function AddPanel({ label, children }: { label: string; children: ReactNode }) {
+export function AddPanel({ label, icon, children }: { label: string; icon?: ActionIconName; children: ReactNode }) {
   const [open, setOpen] = useState(false);
   const id = useId();
   return (
     <div>
       <button type="button" aria-expanded={open} aria-controls={id} onClick={() => setOpen((o) => !o)} className={actionClass(label, "md")}>
-        <ButtonLabel icon={open ? "close" : undefined}>{open ? "Close" : label}</ButtonLabel>
+        <ButtonLabel icon={open ? "close" : icon}>{open ? "Close" : label}</ButtonLabel>
       </button>
       <Fold open={open} id={id}>
         <div className="mt-3 rounded-xl border border-line bg-canvas/60 p-4">{children}</div>
