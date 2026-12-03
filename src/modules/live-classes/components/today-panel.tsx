@@ -48,7 +48,11 @@ export function TodayPanel({
         <ul className="divide-y divide-line">
           {classes.map((s) => {
             const target = { universityId: actor.universityId!, departmentIds: [s.departmentId], batchIds: [s.batchId] };
-            const canEdit = can(actor, "batch.update", target) && s.kind === "regular" && s.state !== "ended";
+            // A cancel or move takes all of the batch's usual classes that day, so none of them may be over.
+            const dayClasses = classes.filter((c) => c.batchId === s.batchId && c.kind === "regular");
+            const canEdit = can(actor, "batch.update", target) && s.kind === "regular" && dayClasses.every((c) => c.state !== "ended");
+            const several = dayClasses.length > 1;
+            const times = dayClasses.map((c) => formatTime(c.startTime)).join(" and ");
             const locked = !!s.live?.lockedAt;
             const markable = s.canMark && s.state !== "upcoming" && !locked;
             const fresh = markable && s.entries.every((e) => !e.status);
@@ -122,7 +126,11 @@ export function TodayPanel({
                   )}
                   {s.canMark && s.state === "upcoming" && <span className="text-[13px] text-muted">Attendance opens at {clockIn(s.window.opensAt, tz)}</span>}
                   {canEdit && (
-                    <ActionForm action={cancelAction} resetOnSuccess={false} confirm={`Cancel ${s.courseTitle}, ${s.batchName} at ${formatTime(s.startTime)} today? Its students are told straight away.`}>
+                    <ActionForm action={cancelAction} resetOnSuccess={false} confirm={
+                        several
+                          ? `Cancel ${dayClasses.length === 2 ? "both" : "all"} of today's classes of ${s.courseTitle}, ${s.batchName} (${times})? A cancel takes the whole day. Its students are told straight away.`
+                          : `Cancel ${s.courseTitle}, ${s.batchName} at ${formatTime(s.startTime)} today? Its students are told straight away.`
+                      }>
                       {hidden}
                       <SubmitButton size="sm" variant="quiet" pendingText="Cancelling…">
                         Cancel class
@@ -136,6 +144,9 @@ export function TodayPanel({
                       </summary>
                       <ActionForm action={moveAction} resetOnSuccess={false} className="mt-3 grid grid-cols-1 gap-3 rounded-xl bg-canvas p-4 sm:grid-cols-3">
                         {hidden}
+                        {several && (
+                          <p className="text-[13px] text-muted sm:col-span-3">Today&apos;s classes at {times} move together, as one class at the new time.</p>
+                        )}
                         <Field label="New day">
                           <Input type="date" name="newDate" defaultValue={addDays(today, 1)} min={today} required />
                         </Field>

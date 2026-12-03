@@ -8,7 +8,8 @@ import type { RoleName } from "@/db/schema";
 import { attempt, num, rupeesToPaise, str } from "@/server/action";
 import { spaceContext } from "@/server/context";
 import { AppError, ValidationError } from "@/server/errors";
-import { addSessionOverride, assignFaculty, removeFaculty, removeSessionChange, setSeatLimit, updateBatch } from "@/server/services/batches";
+import { formatDate } from "@/server/lib/dates";
+import { addSessionOverride, assignFaculty, cancelMovedClass, removeFaculty, removeSessionChange, setSeatLimit, updateBatch } from "@/server/services/batches";
 import { updateCourse } from "@/server/services/courses";
 import { createBatchWithTeachers, createCourseQuickly, type QuickSection } from "@/server/services/quick-course";
 import { canSeeSetup, setupHiddenCookie } from "@/server/services/setup";
@@ -241,14 +242,41 @@ export async function overrideAction(_: ActionState, data: FormData): Promise<Ac
 }
 
 /** Takes back a cancel, a move or an extra class. Students are told. */
+/** A change leaves the list once taken back, so the answer goes to the top of the batch page. */
+function changeDone(uni: string, batchId: string, done: string): never {
+  redirect(`/${uni}/admin/products/batches/${batchId}?done=${encodeURIComponent(done)}`);
+}
+
+const dayOf = (d: string) => formatDate(d, { weekday: true });
+
 export async function removeOverrideAction(_: ActionState, data: FormData): Promise<ActionState> {
   const { uni, actor } = await ctx(data);
   const batchId = str(data, "batchId");
-  return attempt(async () => {
-    await removeSessionChange(actor, batchId, str(data, "changeId"));
-    revalidatePath(`/${uni}/admin/products/batches/${batchId}`);
-    return "Change taken back. Students in this batch were told.";
+  let done = "";
+  const res = await attempt(async () => {
+    const c = await removeSessionChange(actor, batchId, str(data, "changeId"));
+    done =
+      c.kind === "extra"
+        ? `The extra class on ${dayOf(c.date)} is off. Students in this batch were told.`
+        : `The class on ${dayOf(c.date)} is back on as usual. Students in this batch were told.`;
   });
+  // Also after a refusal: a change taken back or replaced elsewhere leaves the list.
+  revalidatePath(`/${uni}/admin/products/batches/${batchId}`);
+  if (done) changeDone(uni, batchId, done);
+  return res;
+}
+
+export async function cancelMovedAction(_: ActionState, data: FormData): Promise<ActionState> {
+  const { uni, actor } = await ctx(data);
+  const batchId = str(data, "batchId");
+  let done = "";
+  const res = await attempt(async () => {
+    const c = await cancelMovedClass(actor, batchId, str(data, "changeId"));
+    done = `The class moved to ${dayOf(c.newDate!)} is cancelled. Students in this batch were told.`;
+  });
+  revalidatePath(`/${uni}/admin/products/batches/${batchId}`);
+  if (done) changeDone(uni, batchId, done);
+  return res;
 }
 
 export async function addFacultyAction(_: ActionState, data: FormData): Promise<ActionState> {

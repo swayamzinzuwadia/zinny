@@ -41,6 +41,39 @@ export function latestOverrides<T extends { id: string; batchId: string; date: s
   return sorted.filter((o) => o.kind === "extra" || latest.get(`${o.batchId}|${o.date}`) === o);
 }
 
+/**
+ * A batch's usual (weekly) classes on a date, earliest first: none outside its dates or on a
+ * weekday it doesn't meet. A cancel or move of a date takes all of them.
+ */
+export function usualClasses(b: { startDate: string; endDate: string; slots: Slot[] }, date: string): Slot[] {
+  if (date < b.startDate || date > b.endDate) return [];
+  const wd = isoWeekday(date);
+  return b.slots.filter((s) => s.weekday === wd).sort((x, y) => x.startTime.localeCompare(y.startTime));
+}
+
+/**
+ * What can still be done with a standing change, at `today` and `minutesNow` (minutes since
+ * midnight) in the institute's time zone. A class that has started is left alone: its register
+ * may be taken, and bringing a date back or taking one off renumbers the plan's days.
+ * - takeBack: a cancel or move is undone (the date's usual classes are back) or an extra class
+ *   is taken off, while every class it touches is still ahead.
+ * - cancelMoved: a moved class still ahead can be called off, even once its original date is past.
+ */
+export function changeOptions(
+  change: Pick<Override, "date" | "kind" | "newDate" | "startTime">,
+  usual: Slot[],
+  today: string,
+  minutesNow: number,
+): { takeBack: boolean; cancelMoved: boolean } {
+  const ahead = (date: string, start: string) => date > today || (date === today && toMinutes(start) > minutesNow);
+  // With no usual class that day there is nothing to bring back once the day has begun.
+  const usualAhead = ahead(change.date, usual[0]?.startTime ?? "00:00");
+  if (change.kind === "cancelled") return { takeBack: usualAhead, cancelMoved: false };
+  if (change.kind === "extra") return { takeBack: ahead(change.date, change.startTime ?? "00:00"), cancelMoved: false };
+  const movedAhead = !!change.newDate && ahead(change.newDate, change.startTime ?? "00:00");
+  return { takeBack: usualAhead && movedAhead, cancelMoved: movedAhead };
+}
+
 export type ScheduledBatch = {
   batchId: string;
   batchName: string;

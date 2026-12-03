@@ -16,7 +16,7 @@ import { listEnrolmentRequests, studentsToAdd } from "@/server/services/enrolmen
 import { describeSlots } from "@/server/services/schedule";
 import { teachersForDepartment } from "@/server/services/users";
 import { RECORDED_BATCH_LABEL } from "@/server/lib/recorded-batch";
-import { addFacultyAction, decideEnrolmentAction, overrideAction, removeFacultyAction, removeOverrideAction, seatLimitAction, updateBatchAction } from "../../../actions";
+import { addFacultyAction, cancelMovedAction, decideEnrolmentAction, overrideAction, removeFacultyAction, removeOverrideAction, seatLimitAction, updateBatchAction } from "../../../actions";
 import { ChangeRow } from "./change-row";
 import { AddStudentForm } from "./add-student-form";
 import { BatchCalendar, calendarView } from "./batch-calendar";
@@ -322,7 +322,7 @@ export default async function BatchPage({ params, searchParams }: { params: Prom
           {canEdit && (
             <Card>
               <CardTitle>Cancel or move a class</CardTitle>
-              <p className="mb-3 text-[13px] text-muted">A new cancel or move for a date replaces the one before it. Extra classes are added alongside.</p>
+              <p className="mb-3 text-[13px] text-muted">A cancel or move takes all of that date&apos;s usual classes and replaces any earlier change to them. Extra classes are added alongside. To change a moved class, use its original date.</p>
               <ActionForm action={overrideAction} className="space-y-3">
                 <input type="hidden" name="uni" value={uni} />
                 <input type="hidden" name="batchId" value={id} />
@@ -426,17 +426,26 @@ export default async function BatchPage({ params, searchParams }: { params: Prom
   );
 }
 
-/** The changes to classes that stand, from today on, each with "Take back". */
+/** The changes to classes that stand, from today on: each can be taken back while its classes are still ahead. */
 function ChangesMade({ uni, batchId, changes, today }: { uni: string; batchId: string; changes: SessionChange[]; today: string }) {
-  const ahead = changes.filter((c) => c.date >= today || (c.newDate !== null && c.newDate >= today));
+  const ahead = changes.filter((c) => c.takeBack || c.cancelMoved || c.date >= today || (c.newDate !== null && c.newDate >= today));
   if (ahead.length === 0) return null;
-  const times = (c: SessionChange) => (c.startTime && c.endTime ? `, ${formatTime(c.startTime)}–${formatTime(c.endTime)}` : "");
+  const span = (s: { startTime: string | null; endTime: string | null }) => (s.startTime && s.endTime ? `${formatTime(s.startTime)}–${formatTime(s.endTime)}` : "");
+  const on = (c: SessionChange) =>
+    [formatDate(c.date, { weekday: true }), c.usual.length ? c.usual.map(span).join(" and ") : ""].filter(Boolean).join(", ");
   const said = (c: SessionChange) =>
     c.kind === "cancelled"
-      ? `${formatDate(c.date, { weekday: true })}: cancelled`
+      ? `${on(c)}: cancelled`
       : c.kind === "rescheduled"
-        ? `${formatDate(c.date, { weekday: true })}: moved to ${formatDate(c.newDate!, { weekday: true })}${times(c)}`
-        : `${formatDate(c.date, { weekday: true })}: extra class${times(c)}`;
+        ? `${on(c)}: moved to ${formatDate(c.newDate!, { weekday: true })}, ${span(c)}`
+        : `${formatDate(c.date, { weekday: true })}: extra class, ${span(c)}`;
+  const hidden = (c: SessionChange) => (
+    <>
+      <input type="hidden" name="uni" value={uni} />
+      <input type="hidden" name="batchId" value={batchId} />
+      <input type="hidden" name="changeId" value={c.id} />
+    </>
+  );
   return (
     <div className="mt-5 border-t border-line pt-4">
       <h3 className="mb-2 text-[14px] font-medium">Changes made</h3>
@@ -447,14 +456,29 @@ function ChangesMade({ uni, batchId, changes, today }: { uni: string; batchId: s
               <span className="block">{said(c)}</span>
               {c.note && <span className="block text-[13px] text-muted">{c.note}</span>}
             </span>
-            <ActionForm action={removeOverrideAction} confirm="Take this change back? Students in the batch are told.">
-              <input type="hidden" name="uni" value={uni} />
-              <input type="hidden" name="batchId" value={batchId} />
-              <input type="hidden" name="changeId" value={c.id} />
-              <SubmitButton variant="quiet" size="sm" icon="restore" pendingText="Taking back…">
-                Take back
-              </SubmitButton>
-            </ActionForm>
+            {(c.takeBack || c.cancelMoved) && (
+              <span className="flex shrink-0 flex-wrap justify-end gap-2">
+                {c.takeBack && (
+                  <ActionForm
+                    action={removeOverrideAction}
+                    confirm={c.kind === "extra" ? "Take this extra class off? Students in the batch are told." : "Put the class back as usual? Students in the batch are told."}
+                  >
+                    {hidden(c)}
+                    <SubmitButton variant="quiet" size="sm" icon="restore" pendingText="Taking back…">
+                      Take back
+                    </SubmitButton>
+                  </ActionForm>
+                )}
+                {c.cancelMoved && (
+                  <ActionForm action={cancelMovedAction} confirm={`Cancel the class moved to ${formatDate(c.newDate!, { weekday: true })}? Students in the batch are told.`}>
+                    {hidden(c)}
+                    <SubmitButton variant="quiet" size="sm" pendingText="Cancelling…">
+                      Cancel this class
+                    </SubmitButton>
+                  </ActionForm>
+                )}
+              </span>
+            )}
           </ChangeRow>
         ))}
       </ul>
