@@ -399,7 +399,10 @@ export async function importAction(_: ImportState, data: FormData): Promise<Impo
     revalidatePath(`/${uni}/admin`, "layout");
     if (result.errors > 0) throw new ValidationError(`${result.errors} row${result.errors === 1 ? "" : "s"} need fixing. Nothing was imported.`);
     if (!commit) return `All ${result.total} rows look good. Import them when ready.`;
-    const p = result.placed;
+    const o = result.orders;
+    // A seat that came with an imported order is a student added to the batch, not one who was "already in it".
+    const withOrder = result.placed ? (o?.placed ?? 0) : 0;
+    const p = result.placed ? { ...result.placed, added: result.placed.added + withOrder, already: Math.max(0, result.placed.already - withOrder) } : null;
     const batch = p
       ? ` ${p.added} added to ${p.batchName}${p.already ? `, ${p.already} already in it` : ""}${p.elsewhere ? `, ${p.elsewhere} already in another batch of the course (move them with a batch switch)` : ""}.${
           p.leftOut.length
@@ -410,7 +413,6 @@ export async function importAction(_: ImportState, data: FormData): Promise<Impo
             : ""
         }`
       : "";
-    const o = result.orders;
     const orders = o
       ? ` Recorded ${o.recorded} website order${o.recorded === 1 ? "" : "s"}${o.placed ? `, ${o.placed} with a seat` : ""}.${o.waiting ? ` ${o.waiting} ${o.waiting === 1 ? "student waits" : "students wait"} in Arrivals for you to place.` : ""}`
       : "";
