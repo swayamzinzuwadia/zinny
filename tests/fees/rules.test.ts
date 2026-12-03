@@ -39,6 +39,12 @@ afterAll(() => closeDb());
 let n = 0;
 const uniq = (p: string) => `${p} ${Date.now().toString(36)}${++n}`;
 
+async function zinnyTeamRole(role: "support_agent"): Promise<Actor> {
+  const u = await makeUser(`Zinny ${role} ${++n}`);
+  await grant(u.id, role);
+  return loadActor(u.id, null);
+}
+
 async function zinnyTeam(role: "super_admin" | "finance_admin" | "account_manager"): Promise<Actor> {
   const u = await makeUser(`Zinny ${role} ${++n}`);
   await grant(u.id, role);
@@ -157,7 +163,13 @@ describe("concession types", () => {
     for (const actor of [accountManager, s.admin, accounts]) {
       await expect(createConcessionType(actor, { name: uniq("Nope"), kind: "percent", defaultValue: 0, maxValue: 100 })).rejects.toBeInstanceOf(ForbiddenError);
       await expect(updateConcessionType(actor, c.id, { maxValue: 9000 })).rejects.toBeInstanceOf(ForbiddenError);
+      await expect(setConcessionTypeArchived(actor, c.id, false)).rejects.toBeInstanceOf(ForbiddenError);
+      await expect(moveFeeListItem(actor, "concessions", c.id, "up")).rejects.toBeInstanceOf(ForbiddenError);
     }
+    // Restored by Zinny's Finance role, and moved: the audit says from where to where.
+    await setConcessionTypeArchived(finance, c.id, false);
+    await moveFeeListItem(finance, "concessions", c.id, "up");
+    expect((await lastAudit("fees.reorder")).data).toMatchObject({ direction: "up", before: { position: expect.any(Number) }, after: { position: expect.any(Number) } });
   });
 });
 
@@ -251,6 +263,45 @@ describe("an institute's own rules", () => {
     const row = (await listFeeRuleInstitutes(finance)).find((u) => u.id === shop.uni.id);
     expect(row).toMatchObject({ name: shop.uni.name, own: { reminders: false, lateFees: false, limits: true } });
     for (const actor of [accountManager, s.admin, accounts]) await expect(listFeeRuleInstitutes(actor)).rejects.toBeInstanceOf(ForbiddenError);
+  });
+
+  it("are read, not changed, by people who only see Finance, and not changed by Zinny roles without Finance", async () => {
+    const board = await (await person("Board Rules", "board_owner", { universityId: s.uni.id })).actor();
+    const view = await getInstituteFeeRules(board, s.uni.id);
+    expect(view.mayChange).toEqual({ reminders: false, lateFees: false, limits: false });
+    await expect(saveInstituteFeeRules(board, s.uni.id, { reminders: ownReminders })).rejects.toBeInstanceOf(ForbiddenError);
+    const support = await zinnyTeamRole("support_agent");
+    for (const actor of [accountManager, support]) {
+      await expect(saveInstituteFeeRules(actor, s.uni.id, { reminders: ownReminders })).rejects.toBeInstanceOf(ForbiddenError);
+      await expect(saveInstituteFeeRules(actor, s.uni.id, { limits: { maxInstalments: 2, minInstalmentPaise: 0, maxConcessionBp: 0 } })).rejects.toBeInstanceOf(ForbiddenError);
+    }
+    expect(await systemDb().select().from(feeInstituteRules).where(eq(feeInstituteRules.universityId, s.uni.id))).toEqual([]);
+  });
+
+  it("set by a Super Admin working inside the institute are the institute's own, with the institute's rights", async () => {
+    const shop = await setupCourse({ name: uniq("Inside") });
+    // A Super Admin who also holds the institute's admin role, as in support mode.
+    const u = await makeUser(uniq("Inside Super"));
+    await grant(u.id, "super_admin");
+    await grant(u.id, "institute_admin", { universityId: shop.uni.id });
+    const inside = await loadActor(u.id, shop.uni.id);
+    const view = await getInstituteFeeRules(inside, shop.uni.id);
+    expect(view.mayChange).toEqual({ reminders: true, lateFees: true, limits: false });
+    await expect(saveInstituteFeeRules(inside, shop.uni.id, { limits: { maxInstalments: 2, minInstalmentPaise: 0, maxConcessionBp: 0 } })).rejects.toThrow("Only Zinny sets an institute's fee limits.");
+    const set = await saveInstituteFeeRules(inside, shop.uni.id, { reminders: ownReminders });
+    expect(set.own.setByZinny).toEqual([]);
+    expect(await lastAudit("fees.institute_rules_update")).toMatchObject({ universityId: shop.uni.id, data: expect.objectContaining({ byZinny: false }) });
+    // So the institute's own staff can still change them.
+    await expect(saveInstituteFeeRules(shop.admin, shop.uni.id, { reminders: null })).resolves.toMatchObject({ own: { reminders: null } });
+  });
+
+  it("keep their values when a group is turned off with values that don't make sense", async () => {
+    const shop = await setupCourse({ name: uniq("Off") });
+    await saveInstituteFeeRules(shop.admin, shop.uni.id, { lateFees: { on: true, graceDays: 5, kind: "flat", flatPaise: 30_000, percentBp: 0, repeatDays: 0, capPaise: null } });
+    const off = await saveInstituteFeeRules(shop.admin, shop.uni.id, { lateFees: { on: false, graceDays: Number.NaN, kind: "flat", flatPaise: -1, percentBp: 0, repeatDays: 0, capPaise: null } });
+    expect(off.own.lateFees).toEqual({ on: false, graceDays: 5, kind: "flat", flatPaise: 30_000, percentBp: 0, repeatDays: 0, capPaise: null });
+    // Turned on, the same values are refused with a sentence.
+    await expect(saveInstituteFeeRules(shop.admin, shop.uni.id, { lateFees: { on: true, graceDays: Number.NaN, kind: "flat", flatPaise: 100, percentBp: 0, repeatDays: 0, capPaise: null } })).rejects.toThrow("Late fees: Days of grace");
   });
 
   it("are kept apart between institutes", async () => {

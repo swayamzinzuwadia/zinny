@@ -24,18 +24,13 @@ export default async function InstituteFeeRulesPage({ params }: { params: Promis
     <>
       <PageHeader
         title={`${rules.institute.name}: fee rules`}
-        subtitle="Zinny's default, or this institute's own values, for each group. What you set here counts at once and the institute can't change it."
+        subtitle="Zinny's default, or this institute's own values, for each group. Values you set here count at once and the institute can't change them. Choosing Zinny's default gives the choice back to the institute, where Zinny lets institutes set their own."
         actions={
-          <>
-            <ActionLink href="/platform/fees" icon="back" size="md">
-              Back to Fees
+          canPlatform(actor, "platform.manage_universities") ? (
+            <ActionLink href={`/platform/institutes/${rules.institute.id}`} size="md">
+              Open the institute
             </ActionLink>
-            {canPlatform(actor, "platform.manage_universities") && (
-              <ActionLink href={`/platform/institutes/${rules.institute.id}`} size="md">
-                Open the institute
-              </ActionLink>
-            )}
-          </>
+          ) : undefined
         }
       />
       <div className="max-w-3xl">

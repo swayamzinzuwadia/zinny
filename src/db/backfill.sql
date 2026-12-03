@@ -102,18 +102,18 @@ values (
   '{"maxInstalments": 12, "minInstalmentPaise": 100000, "maxConcessionBp": 10000}',
   '{"reminders": true, "lateFees": true}'
 )
-on conflict (id) do nothing;
+on conflict do nothing;
 
 insert into fee_templates (id, name, parts, position)
 values
   ('6a0f5c1e-0000-4000-8000-000000000001', 'Pay in full', '[{"shareBp": 10000, "afterDays": 0}]', 1),
   ('6a0f5c1e-0000-4000-8000-000000000002', 'Two parts', '[{"shareBp": 5000, "afterDays": 0}, {"shareBp": 5000, "afterDays": 60}]', 2),
   ('6a0f5c1e-0000-4000-8000-000000000003', 'Three parts', '[{"shareBp": 4000, "afterDays": 0}, {"shareBp": 3000, "afterDays": 30}, {"shareBp": 3000, "afterDays": 60}]', 3)
-on conflict (id) do nothing;
+on conflict do nothing;
 
 insert into fee_concession_types (id, name, kind, default_value, max_value, position)
 values
   ('6a0f5c1e-0000-4000-8000-000000000101', 'Sibling', 'percent', 1000, 2500, 1),
   ('6a0f5c1e-0000-4000-8000-000000000102', 'Merit scholarship', 'percent', 2500, 10000, 2),
   ('6a0f5c1e-0000-4000-8000-000000000103', 'Staff ward', 'percent', 5000, 10000, 3)
-on conflict (id) do nothing;
+on conflict do nothing;

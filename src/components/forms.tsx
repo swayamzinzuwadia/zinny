@@ -71,8 +71,13 @@ export function ActionForm({
       onSubmit={(e) => {
         if (confirm && !window.confirm(confirm)) e.preventDefault();
       }}
-      onReset={(e) => {
-        if (!clearNow.current) e.preventDefault();
+      // Capture, so it runs before the fields' own reset listeners (dropdowns, file pickers,
+      // editors): stopped here, none of them empties itself while the typed text stays.
+      onResetCapture={(e) => {
+        if (!clearNow.current) {
+          e.preventDefault();
+          e.stopPropagation();
+        }
       }}
     >
       {children}

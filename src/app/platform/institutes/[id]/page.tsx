@@ -1,8 +1,9 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ActionForm, SubmitButton } from "@/components/forms";
-import { Badge, Card, CardTitle, Field, Input, Notice, PageHeader, Select, Textarea, buttonClass, cx } from "@/components/ui";
-import { canPlatform } from "@/server/core";
+import { ActionLink, Badge, Card, CardTitle, Field, Input, Notice, PageHeader, Select, Textarea, buttonClass, cx } from "@/components/ui";
+import { canPlatform, getInstituteFeeRules } from "@/server/core";
+import { describeLateFees, describeLimits, describeReminders } from "@/components/fees/describe";
 import { platformContext } from "@/server/context";
 import { NotFoundError } from "@/server/errors";
 import { setStatusAction, updateBasicsAction } from "@/modules/zinny-team-panel/actions";
@@ -41,10 +42,11 @@ export default async function UniversityPage({ params, searchParams }: { params:
   };
   const suspended = u.status === "suspended";
   const superAdmin = isSuperAdmin(actor);
-  const [invoices, people, supportSessions] = await Promise.all([
+  const [invoices, people, supportSessions, fees] = await Promise.all([
     can.finance ? invoicesForUniversity(actor, u.id) : Promise.resolve([]),
     superAdmin ? institutePeople(actor, u.id) : Promise.resolve(null),
     can.support ? activeSessions(actor) : Promise.resolve([]),
+    can.finance ? getInstituteFeeRules(actor, u.id) : Promise.resolve(null),
   ]);
   const inside = can.support && supportSessions.some((s) => s.staffUserId === actor.userId && s.universityId === u.id);
 
@@ -78,11 +80,6 @@ export default async function UniversityPage({ params, searchParams }: { params:
             {can.support && (
               <Link href={`/platform/support/log?scope=all&university=${u.id}`} className={cx(buttonClass("secondary"), "whitespace-nowrap")}>
                 Activity log
-              </Link>
-            )}
-            {can.finance && (
-              <Link href={`/platform/fees/institutes/${u.id}`} className={cx(buttonClass("secondary"), "whitespace-nowrap")}>
-                Fee rules
               </Link>
             )}
             {can.licences && (
@@ -233,6 +230,30 @@ export default async function UniversityPage({ params, searchParams }: { params:
                   ))}
                 </ul>
               )}
+            </Card>
+          )}
+          {fees && (
+            <Card>
+              <CardTitle hint={<ActionLink href={`/platform/fees/institutes/${u.id}`}>Edit fee rules</ActionLink>}>Fees</CardTitle>
+              <ul className="space-y-2 text-[14px]">
+                {(
+                  [
+                    ["Reminders", "reminders", describeReminders(fees.inForce.reminders)],
+                    ["Late fees", "lateFees", describeLateFees(fees.inForce.lateFees)],
+                    ["Limits", "limits", describeLimits(fees.inForce.limits)],
+                  ] as const
+                ).map(([label, g, text]) => (
+                  <li key={g}>
+                    <span className="flex flex-wrap items-center gap-2">
+                      <span className="font-medium">{label}</span>
+                      <Badge tone={fees.inForce.source[g] === "institute" ? "brand" : "neutral"}>
+                        {fees.inForce.source[g] === "institute" ? (fees.own.setByZinny.includes(g) ? "Set by Zinny" : "Its own") : "Zinny's default"}
+                      </Badge>
+                    </span>
+                    <span className="block text-[13px] text-muted">{text}</span>
+                  </li>
+                ))}
+              </ul>
             </Card>
           )}
         </div>

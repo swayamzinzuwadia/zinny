@@ -20,7 +20,7 @@ import { systemDb, type Tx } from "@/db/client";
 import { auditLog, feeConcessionTypes, feeDefaults, feeInstituteRules, feeTemplates, universities } from "@/db/schema";
 import { can, canPlatform, type Actor } from "../authz/engine";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../errors";
-import { auditData } from "../tenant";
+import { audit, auditData, withTenant } from "../tenant";
 
 /* ─────────────────────────── Shapes ─────────────────────────── */
 
@@ -130,11 +130,37 @@ function checkLateFees(value: unknown) {
 
 const checkLimits = (value: unknown) => checkGroup(limitsSchema, value, "Limits");
 
+/**
+ * A group being turned off keeps the values it had when what was sent with it doesn't make
+ * sense: those fields are folded away, so nobody can fix them.
+ */
+function checkSwitchedOff<T extends { on: boolean }>(check: (v: unknown) => T, value: unknown, before: T): T {
+  const off = !!value && typeof value === "object" && (value as { on?: unknown }).on === false;
+  if (!off) return check(value);
+  try {
+    return check(value);
+  } catch (e) {
+    if (e instanceof ValidationError) return { ...before, on: false };
+    throw e;
+  }
+}
+
+/** A clash on a unique name that slipped past the check (two saves at once) reads as the same refusal. */
+const nameClash = (what: string, name: string) => (e: unknown) => {
+  const code = (e as { code?: string; cause?: { code?: string } })?.cause?.code ?? (e as { code?: string })?.code;
+  if (code === "23505") throw new ConflictError(`There is already a ${what} called ${name}.`, "name_taken");
+  throw e;
+};
+
 /* ─────────────────────────── Reading ─────────────────────────── */
 
 /** Zinny's rules as they stand. No permission check: the values are not secret, and jobs and services need them. */
 export async function readFeeDefaults(): Promise<FeeDefaults> {
   const [row] = await systemDb().select().from(feeDefaults).where(eq(feeDefaults.id, "zinny"));
+  return defaultsFromRow(row);
+}
+
+function defaultsFromRow(row: typeof feeDefaults.$inferSelect | undefined): FeeDefaults {
   if (!row) return NOTHING_SET;
   return {
     reminders: readGroup(remindersSchema, row.reminders, NOTHING_SET.reminders),
@@ -153,6 +179,10 @@ export type InstituteOwn = { reminders: Reminders | null; lateFees: LateFees | n
 
 async function readOwn(universityId: string): Promise<InstituteOwn> {
   const [row] = await systemDb().select().from(feeInstituteRules).where(eq(feeInstituteRules.universityId, universityId));
+  return ownFromRow(row);
+}
+
+function ownFromRow(row: typeof feeInstituteRules.$inferSelect | undefined): InstituteOwn {
   return {
     reminders: row?.reminders ? readGroup(remindersSchema, row.reminders, null as unknown as Reminders) : null,
     lateFees: row?.lateFees ? readGroup(lateFeesSchema, row.lateFees, null as unknown as LateFees) : null,
@@ -250,29 +280,37 @@ async function auditTx(tx: Tx, actor: Actor, universityId: string | null, action
 
 export type FeeDefaultsPatch = Partial<{ reminders: unknown; lateFees: unknown; limits: unknown; institutesMay: unknown }>;
 
-/** Changes Zinny's own rules, group by group. Needs `platform.finance`. */
+/**
+ * Changes Zinny's own rules, group by group. Needs `platform.finance`. Zinny's row is locked
+ * while it changes, so two saves at once each build on the other's.
+ */
 export async function saveFeeDefaults(actor: Actor, patch: FeeDefaultsPatch): Promise<FeeDefaults> {
   assertManageFeeRules(actor);
-  const before = await readFeeDefaults();
-  const next: FeeDefaults = {
-    reminders: patch.reminders !== undefined ? checkReminders(patch.reminders) : before.reminders,
-    lateFees: patch.lateFees !== undefined ? checkLateFees(patch.lateFees) : before.lateFees,
-    limits: patch.limits !== undefined ? checkLimits(patch.limits) : before.limits,
-    institutesMay: patch.institutesMay !== undefined ? checkGroup(institutesMaySchema, patch.institutesMay, "What institutes may change") : before.institutesMay,
-    updatedAt: new Date(),
-  };
-  const changed = (["reminders", "lateFees", "limits", "institutesMay"] as const).filter((k) => JSON.stringify(before[k]) !== JSON.stringify(next[k]));
-  if (changed.length === 0) return before;
-  await systemDb().transaction(async (tx) => {
-    const values = { reminders: next.reminders, lateFees: next.lateFees, limits: next.limits, institutesMay: next.institutesMay, updatedAt: next.updatedAt!, updatedBy: actor.userId || null };
-    await tx.insert(feeDefaults).values({ id: "zinny", ...values }).onConflictDoUpdate({ target: feeDefaults.id, set: values });
+  return systemDb().transaction(async (tx) => {
+    const empty = { reminders: NOTHING_SET.reminders, lateFees: NOTHING_SET.lateFees, limits: NOTHING_SET.limits, institutesMay: NOTHING_SET.institutesMay };
+    await tx.insert(feeDefaults).values({ id: "zinny", ...empty }).onConflictDoNothing();
+    const [row] = await tx.select().from(feeDefaults).where(eq(feeDefaults.id, "zinny")).for("update");
+    const before = defaultsFromRow(row);
+    const next: FeeDefaults = {
+      reminders: patch.reminders !== undefined ? checkSwitchedOff(checkReminders, patch.reminders, before.reminders) : before.reminders,
+      lateFees: patch.lateFees !== undefined ? checkSwitchedOff(checkLateFees, patch.lateFees, before.lateFees) : before.lateFees,
+      limits: patch.limits !== undefined ? checkLimits(patch.limits) : before.limits,
+      institutesMay: patch.institutesMay !== undefined ? checkGroup(institutesMaySchema, patch.institutesMay, "What institutes may change") : before.institutesMay,
+      updatedAt: new Date(),
+    };
+    const changed = (["reminders", "lateFees", "limits", "institutesMay"] as const).filter((k) => JSON.stringify(before[k]) !== JSON.stringify(next[k]));
+    if (changed.length === 0) return before;
+    await tx
+      .update(feeDefaults)
+      .set({ reminders: next.reminders, lateFees: next.lateFees, limits: next.limits, institutesMay: next.institutesMay, updatedAt: next.updatedAt!, updatedBy: actor.userId || null })
+      .where(eq(feeDefaults.id, "zinny"));
     await auditTx(tx, actor, null, "fees.defaults_update", "fee_defaults", "zinny", {
       changed,
       before: Object.fromEntries(changed.map((k) => [k, before[k]])),
       after: Object.fromEntries(changed.map((k) => [k, next[k]])),
     });
+    return next;
   });
-  return next;
 }
 
 /* ─────────────────────────── Templates ─────────────────────────── */
@@ -315,7 +353,7 @@ export async function createFeeTemplate(actor: Actor, input: { name: unknown; pa
     const [row] = await tx.insert(feeTemplates).values({ name, parts, position: last + 1, updatedBy: actor.userId || null }).returning();
     await auditTx(tx, actor, null, "fees.template_create", "fee_template", row.id, { name, parts });
     return toTemplate(row);
-  });
+  }).catch(nameClash("template", name));
 }
 
 /** Changes a template's name or parts. Plans already made from it keep their own parts. Needs `platform.finance`. */
@@ -331,7 +369,7 @@ export async function updateFeeTemplate(actor: Actor, id: string, input: { name?
     const [row] = await tx.update(feeTemplates).set({ name, parts, updatedAt: new Date(), updatedBy: actor.userId || null }).where(eq(feeTemplates.id, id)).returning();
     await auditTx(tx, actor, null, "fees.template_update", "fee_template", id, { before: { name: before.name, parts: before.parts }, after: { name, parts } });
     return toTemplate(row);
-  });
+  }).catch(nameClash("template", typeof input.name === "string" ? input.name.trim() : "that name"));
 }
 
 /** Archives a template (it stops being offered) or brings it back. Needs `platform.finance`. */
@@ -346,7 +384,7 @@ export async function setFeeTemplateArchived(actor: Actor, id: string, archived:
     const [row] = await tx.update(feeTemplates).set({ archivedAt: archived ? new Date() : null, updatedAt: new Date(), updatedBy: actor.userId || null }).where(eq(feeTemplates.id, id)).returning();
     await auditTx(tx, actor, null, archived ? "fees.template_archive" : "fees.template_restore", "fee_template", id, { name: before.name });
     return toTemplate(row);
-  });
+  }).catch(nameClash("template", "that name"));
 }
 
 /* ─────────────────────────── Concession types ─────────────────────────── */
@@ -379,7 +417,7 @@ export async function createConcessionType(actor: Actor, input: { name: unknown;
     const [row] = await tx.insert(feeConcessionTypes).values({ name, ...v, position: last + 1, updatedBy: actor.userId || null }).returning();
     await auditTx(tx, actor, null, "fees.concession_type_create", "fee_concession_type", row.id, { name, ...v });
     return toConcession(row);
-  });
+  }).catch(nameClash("concession", name));
 }
 
 /** Changes a concession type. Concessions already given keep their amounts. Needs `platform.finance`. */
@@ -396,7 +434,7 @@ export async function updateConcessionType(actor: Actor, id: string, input: { na
     const [row] = await tx.update(feeConcessionTypes).set({ name, ...v, updatedAt: new Date(), updatedBy: actor.userId || null }).where(eq(feeConcessionTypes.id, id)).returning();
     await auditTx(tx, actor, null, "fees.concession_type_update", "fee_concession_type", id, { before: { name: before.name, kind: before.kind, defaultValue: before.defaultValue, maxValue: before.maxValue }, after: { name, ...v } });
     return toConcession(row);
-  });
+  }).catch(nameClash("concession", typeof input.name === "string" ? input.name.trim() : "that name"));
 }
 
 /** Archives a concession type or brings it back. Needs `platform.finance`. */
@@ -411,7 +449,7 @@ export async function setConcessionTypeArchived(actor: Actor, id: string, archiv
     const [row] = await tx.update(feeConcessionTypes).set({ archivedAt: archived ? new Date() : null, updatedAt: new Date(), updatedBy: actor.userId || null }).where(eq(feeConcessionTypes.id, id)).returning();
     await auditTx(tx, actor, null, archived ? "fees.concession_type_archive" : "fees.concession_type_restore", "fee_concession_type", id, { name: before.name });
     return toConcession(row);
-  });
+  }).catch(nameClash("concession", "that name"));
 }
 
 /** Moves a template or a concession type one place up or down. Needs `platform.finance`. */
@@ -425,9 +463,14 @@ export async function moveFeeListItem(actor: Actor, list: "templates" | "concess
     if (i < 0) throw new NotFoundError("Item");
     const j = direction === "up" ? i - 1 : i + 1;
     if (j < 0 || j >= rows.length) return;
+    const order = rows.map((r) => r.id);
     [rows[i], rows[j]] = [rows[j], rows[i]];
     for (const [k, r] of rows.entries()) await tx.update(table).set({ position: k + 1 }).where(eq(table.id, r.id));
-    await auditTx(tx, actor, null, "fees.reorder", list === "templates" ? "fee_template" : "fee_concession_type", id, { direction });
+    await auditTx(tx, actor, null, "fees.reorder", list === "templates" ? "fee_template" : "fee_concession_type", id, {
+      direction,
+      before: { position: i + 1, order },
+      after: { position: j + 1, order: rows.map((r) => r.id) },
+    });
   });
 }
 
@@ -465,11 +508,20 @@ export type InstituteFeeRules = {
 };
 
 /**
+ * Whether the actor speaks for Zinny here: the Super Admin or Zinny's Finance role on the
+ * panel's own screens. Inside an institute (support mode, or holding a role there too) they
+ * act with the institute's rights, so nothing they do there locks the institute out.
+ */
+function actsForZinny(actor: Actor) {
+  return canManageFeeRules(actor) && !actor.universityId;
+}
+
+/**
  * What this actor may change: Zinny (any institute) every group; the institute itself the
  * groups Zinny allows institutes, except one the Super Admin set for it.
  */
 function institutePower(actor: Actor, universityId: string, defaults: FeeDefaults, own: InstituteOwn): InstituteFeeRules["mayChange"] {
-  if (canManageFeeRules(actor)) return { reminders: true, lateFees: true, limits: true };
+  if (actsForZinny(actor)) return { reminders: true, lateFees: true, limits: true };
   const self = actor.universityId === universityId && !actor.limitedSession && can(actor, "finance.manage", { universityId });
   const may = (g: "reminders" | "lateFees") => self && defaults.institutesMay[g] && !own.setByZinny.includes(g);
   return { reminders: may("reminders"), lateFees: may("lateFees"), limits: false };
@@ -481,7 +533,7 @@ function institutePower(actor: Actor, universityId: string, defaults: FeeDefault
  */
 export async function getInstituteFeeRules(actor: Actor, universityId: string): Promise<InstituteFeeRules> {
   if (!UUID_RE.test(universityId)) throw new NotFoundError("Institute");
-  const sees = canManageFeeRules(actor) || (actor.universityId === universityId && can(actor, "finance.view", { universityId }));
+  const sees = actsForZinny(actor) || (actor.universityId === universityId && can(actor, "finance.view", { universityId }));
   if (!sees) throw new ForbiddenError();
   const [[institute], zinny, own, inForce] = await Promise.all([
     systemDb().select({ id: universities.id, name: universities.name, slug: universities.slug }).from(universities).where(eq(universities.id, universityId)),
@@ -497,53 +549,61 @@ export async function getInstituteFeeRules(actor: Actor, universityId: string): 
 export type InstituteRulesPatch = Partial<{ reminders: unknown; lateFees: unknown; limits: unknown }>;
 
 /**
- * Sets an institute's own fee rules. The Super Admin and Zinny's Finance role may set any
- * group, limits included, and what they set stays theirs; the institute's own
- * `finance.manage` only reminders and late fees, only while Zinny allows it, and not a group
- * Zinny set for it. A limited session can't.
+ * Sets an institute's own fee rules. The Super Admin and Zinny's Finance role (on the panel)
+ * may set any group, limits included, and what they set stays theirs until they put it back
+ * to Zinny's default; the institute's own `finance.manage` only reminders and late fees, only
+ * while Zinny allows it, and not a group Zinny set for it. A limited session can't.
+ *
+ * The institute's row is locked while it changes. Zinny's saves run on the system connection;
+ * the institute's own run under its row-level security (and a test key's roll back).
  */
 export async function saveInstituteFeeRules(actor: Actor, universityId: string, patch: InstituteRulesPatch): Promise<InstituteFeeRules> {
   if (!UUID_RE.test(universityId)) throw new NotFoundError("Institute");
-  const [zinny, current] = await Promise.all([readFeeDefaults(), readOwn(universityId)]);
-  const may = institutePower(actor, universityId, zinny, current);
-  const byZinny = canManageFeeRules(actor);
+  const byZinny = actsForZinny(actor);
+  if (!byZinny && actor.universityId !== universityId) throw new ForbiddenError();
+  const zinny = await readFeeDefaults();
   const groups = GROUPS.filter((g) => patch[g] !== undefined);
-  for (const g of groups) {
-    if (!may[g]) {
-      const what = g === "reminders" ? "reminders" : "late fees";
-      throw new ForbiddenError(
-        g === "limits"
-          ? "Only Zinny sets an institute's fee limits."
-          : current.setByZinny.includes(g)
-            ? `Zinny set your ${what}. Ask Zinny to change them.`
-            : `Zinny sets the ${what} for every institute. Ask Zinny to change them.`,
-      );
+  const run = <T>(fn: (tx: Tx) => Promise<T>) => (byZinny ? systemDb().transaction(fn) : withTenant(actor, fn));
+  await run(async (tx) => {
+    const [uni] = await tx.select({ id: universities.id }).from(universities).where(eq(universities.id, universityId));
+    if (!uni) throw new NotFoundError("Institute");
+    await tx.insert(feeInstituteRules).values({ universityId }).onConflictDoNothing();
+    const [row] = await tx.select().from(feeInstituteRules).where(eq(feeInstituteRules.universityId, universityId)).for("update");
+    const before = ownFromRow(row);
+    const may = institutePower(actor, universityId, zinny, before);
+    for (const g of groups) {
+      if (!may[g]) {
+        const what = g === "reminders" ? "reminders" : "late fees";
+        throw new ForbiddenError(
+          g === "limits"
+            ? "Only Zinny sets an institute's fee limits."
+            : before.setByZinny.includes(g)
+              ? `Zinny set your ${what}. Ask Zinny to change them.`
+              : `Zinny sets the ${what} for every institute. Ask Zinny to change them.`,
+        );
+      }
     }
-  }
-  const [uni] = await systemDb().select({ id: universities.id }).from(universities).where(eq(universities.id, universityId));
-  if (!uni) throw new NotFoundError("Institute");
-  const next: Partial<InstituteOwn> = {};
-  if (patch.reminders !== undefined) next.reminders = patch.reminders === null ? null : checkReminders(patch.reminders);
-  if (patch.lateFees !== undefined) next.lateFees = patch.lateFees === null ? null : checkLateFees(patch.lateFees);
-  if (patch.limits !== undefined) next.limits = patch.limits === null ? null : checkLimits(patch.limits);
-  if (groups.length > 0) {
-    const before = current;
+    const next: Partial<InstituteOwn> = {};
+    if (patch.reminders !== undefined) next.reminders = patch.reminders === null ? null : checkSwitchedOff(checkReminders, patch.reminders, before.reminders ?? zinny.reminders);
+    if (patch.lateFees !== undefined) next.lateFees = patch.lateFees === null ? null : checkSwitchedOff(checkLateFees, patch.lateFees, before.lateFees ?? zinny.lateFees);
+    if (patch.limits !== undefined) next.limits = patch.limits === null ? null : checkLimits(patch.limits);
     // Who holds each group after this save: Zinny for what it set (and not for "Zinny's default").
     const setByZinny = GROUPS.filter((g) => (groups.includes(g) ? byZinny && next[g] !== null : before.setByZinny.includes(g)));
     const changed = groups.filter((g) => JSON.stringify(before[g]) !== JSON.stringify(next[g]) || before.setByZinny.includes(g) !== setByZinny.includes(g));
-    if (changed.length > 0) {
-      await systemDb().transaction(async (tx) => {
-        const set = { ...Object.fromEntries(changed.map((g) => [g, next[g]])), setByZinny, updatedAt: new Date(), updatedBy: actor.userId || null };
-        await tx.insert(feeInstituteRules).values({ universityId, ...set }).onConflictDoUpdate({ target: feeInstituteRules.universityId, set });
-        await auditTx(tx, actor, universityId, "fees.institute_rules_update", "fee_institute_rules", universityId, {
-          changed,
-          byZinny,
-          before: Object.fromEntries(changed.map((g) => [g, before[g]])),
-          after: Object.fromEntries(changed.map((g) => [g, next[g]])),
-          setByZinny: { before: before.setByZinny, after: setByZinny },
-        });
-      });
-    }
-  }
+    if (changed.length === 0) return;
+    await tx
+      .update(feeInstituteRules)
+      .set({ ...Object.fromEntries(changed.map((g) => [g, next[g]])), setByZinny, updatedAt: new Date(), updatedBy: actor.userId || null })
+      .where(eq(feeInstituteRules.universityId, universityId));
+    const data = {
+      changed,
+      byZinny,
+      before: Object.fromEntries(changed.map((g) => [g, before[g]])),
+      after: Object.fromEntries(changed.map((g) => [g, next[g]])),
+      setByZinny: { before: before.setByZinny, after: setByZinny },
+    };
+    if (byZinny) await auditTx(tx, actor, universityId, "fees.institute_rules_update", "fee_institute_rules", universityId, data);
+    else await audit(tx, actor, "fees.institute_rules_update", "fee_institute_rules", universityId, data);
+  });
   return getInstituteFeeRules(actor, universityId);
 }

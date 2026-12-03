@@ -2,6 +2,8 @@
 
 import { useRef, useState } from "react";
 import { ButtonLabel, actionClass, cx, inputClass } from "../ui";
+import { useLeaving } from "./use-leaving";
+import "./fees-motion.css";
 
 type Row = { key: number; percent: string; afterDays: string };
 
@@ -22,7 +24,9 @@ export function PartsEditor({ initial }: { initial: { percent: number; afterDays
     (initial.length ? initial : [{ percent: 100, afterDays: 0 }]).map((p, i) => ({ key: i, percent: String(p.percent), afterDays: String(p.afterDays) })),
   );
   const [arrived, setArrived] = useState<number | null>(null);
-  const total = Math.round(rows.reduce((n, r) => n + asNumber(r.percent), 0) * 100) / 100;
+  const { leaving, leave } = useLeaving((key) => setRows((rs) => rs.filter((x) => x.key !== key)));
+  const live = rows.filter((r) => !leaving.includes(r.key));
+  const total = Math.round(live.reduce((n, r) => n + asNumber(r.percent), 0) * 100) / 100;
   const whole = total === 100;
 
   const set = (key: number, patch: Partial<Row>) => setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...patch } : r)));
@@ -36,7 +40,7 @@ export function PartsEditor({ initial }: { initial: { percent: number; afterDays
 
   return (
     <div className="space-y-2">
-      <input type="hidden" name="parts" value={JSON.stringify(rows.map((r) => ({ percent: r.percent, afterDays: r.afterDays })))} />
+      <input type="hidden" name="parts" value={JSON.stringify(live.map((r) => ({ percent: r.percent, afterDays: r.afterDays })))} />
       <div className="hidden grid-cols-[2.5rem_1fr_1fr_auto] gap-3 px-1 text-[12px] text-muted sm:grid">
         <span>Part</span>
         <span>Share of the fee (%)</span>
@@ -45,7 +49,7 @@ export function PartsEditor({ initial }: { initial: { percent: number; afterDays
       </div>
       <ol className="space-y-2">
         {rows.map((r, i) => (
-          <li key={r.key} className={cx("grid grid-cols-[2.5rem_1fr_1fr] items-center gap-3 sm:grid-cols-[2.5rem_1fr_1fr_auto]", r.key === arrived && "pop-in")}>
+          <li key={r.key} className={cx("grid grid-cols-[2.5rem_1fr_1fr] items-center gap-3 sm:grid-cols-[2.5rem_1fr_1fr_auto]", r.key === arrived && "pop-in", leaving.includes(r.key) && "fee-row-leave")}>
             <span className="tabular text-[14px] text-muted">{i + 1}</span>
             <input
               aria-label={`Part ${i + 1}: share of the fee in percent`}
@@ -63,8 +67,8 @@ export function PartsEditor({ initial }: { initial: { percent: number; afterDays
             />
             <button
               type="button"
-              disabled={rows.length === 1}
-              onClick={() => setRows((rs) => rs.filter((x) => x.key !== r.key))}
+              disabled={live.length === 1}
+              onClick={() => leave(r.key)}
               className={cx(actionClass("Remove"), "col-start-2 justify-self-start sm:col-start-auto")}
             >
               <ButtonLabel>Remove</ButtonLabel>

@@ -30,7 +30,7 @@ export function ToggleGroup({ name, defaultOn, label, hint, children }: { name: 
   return (
     <div>
       <label className="flex items-start gap-2.5 text-[14px]">
-        <input type="checkbox" name={name} checked={on} onChange={(e) => setOn(e.target.checked)} aria-controls={id} className="mt-1 h-4 w-4 accent-[#0b5e4c]" />
+        <input type="checkbox" name={name} checked={on} onChange={(e) => setOn(e.target.checked)} aria-controls={id} className="mt-1 h-4 w-4 accent-brand" />
         <span>
           <span className="font-medium">{label}</span>
           {hint && <span className="block text-[13px] text-muted">{hint}</span>}
@@ -81,7 +81,7 @@ export function FollowOrOwn({
         onChange={() => setOwn(value === "own")}
         disabled={disabled}
         aria-controls={value === "own" ? id : undefined}
-        className="mt-1 h-4 w-4 accent-[#0b5e4c]"
+        className="mt-1 h-4 w-4 accent-brand"
       />
       <span className="min-w-0">
         <span className="font-medium">{title}</span>
@@ -162,7 +162,7 @@ export function PickOne({ name, defaultValue, options }: { name: string; default
               picked === o.value ? "border-brand bg-brand-soft/50 font-medium" : "border-line hover:border-brand/40",
             )}
           >
-            <input type="radio" name={name} value={o.value} checked={picked === o.value} onChange={() => setPicked(o.value)} className="h-4 w-4 accent-[#0b5e4c]" />
+            <input type="radio" name={name} value={o.value} checked={picked === o.value} onChange={() => setPicked(o.value)} className="h-4 w-4 accent-brand" />
             {o.label}
           </label>
         ))}
