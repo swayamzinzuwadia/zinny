@@ -12,6 +12,9 @@ const nextConfig: NextConfig = {
     "/**": [
       "./node_modules/@expo-google-fonts/lexend/{300Light,400Regular,600SemiBold}/*.ttf",
       "./node_modules/@expo-google-fonts/libre-baskerville/{400Regular,400Regular_Italic,700Bold}/*.ttf",
+      // The demo deployment's seeded files (see src/contracts/storage.ts, demoFilesDir). Absent
+      // in a real deployment; read only when ZINNY_DEMO=1.
+      "./demo-files/**/*",
     ],
   },
   // Going back to a tab opened in the last 30 seconds shows it at once, without the server.

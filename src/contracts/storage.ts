@@ -11,6 +11,7 @@
  *   - any S3-compatible bucket (Cloudflare R2, AWS S3, MinIO), with presigned URLs (SigV4)
  */
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
+import { existsSync } from "node:fs";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, join, resolve, sep } from "node:path";
 import { MODULE_IDS } from "./module";
@@ -86,7 +87,12 @@ function appSignedUrl(key: string, expiresInSeconds: number, downloadName = "", 
   return `${publicBase}/${encodeKey(key)}?${q}`;
 }
 
-export function localStorage(root = resolve(process.cwd(), ".storage"), publicBase = "/api/storage"): Storage {
+/**
+ * Local disk, under `root`. With `readOnlyFallback`, a file missing under `root` is read from
+ * that folder instead: a demo deployment ships the files its demo data refers to there
+ * (`demo-files/`, see demoFilesDir), while new uploads still go to `root`.
+ */
+export function localStorage(root = resolve(process.cwd(), ".storage"), publicBase = "/api/storage", readOnlyFallback?: string): Storage {
   const pathOf = (key: string) => {
     assertValidKey(key);
     const p = resolve(root, ...key.split("/"));
@@ -105,15 +111,22 @@ export function localStorage(root = resolve(process.cwd(), ".storage"), publicBa
       return { key, size: buf.length };
     },
     async get(key) {
-      const p = pathOf(key);
-      try {
-        const body = await readFile(p);
-        const meta = JSON.parse(await readFile(`${p}.meta.json`, "utf8").catch(() => "{}")) as { contentType?: string };
-        return { body, contentType: meta.contentType ?? "application/octet-stream", size: body.length };
-      } catch (e) {
-        if ((e as NodeJS.ErrnoException).code === "ENOENT") return null;
-        throw e;
-      }
+      const read = async (p: string) => {
+        try {
+          const body = await readFile(p);
+          const meta = JSON.parse(await readFile(`${p}.meta.json`, "utf8").catch(() => "{}")) as { contentType?: string };
+          return { body, contentType: meta.contentType ?? "application/octet-stream", size: body.length };
+        } catch (e) {
+          if ((e as NodeJS.ErrnoException).code === "ENOENT") return null;
+          throw e;
+        }
+      };
+      const own = await read(pathOf(key));
+      if (own || !readOnlyFallback) return own;
+      const fallbackRoot = resolve(readOnlyFallback);
+      const p = resolve(fallbackRoot, ...key.split("/"));
+      if (!p.startsWith(fallbackRoot + sep)) return null;
+      return read(p);
     },
     async delete(key) {
       const p = pathOf(key);
@@ -314,5 +327,17 @@ export function storageFromEnv(env: NodeJS.ProcessEnv = process.env): Storage {
       signedUrls: env.S3_SIGNED_URLS === "app" ? "app" : "presign",
     });
   }
-  return localStorage(env.STORAGE_DIR ? resolve(env.STORAGE_DIR) : join(process.cwd(), ".storage"));
+  return localStorage(env.STORAGE_DIR ? resolve(env.STORAGE_DIR) : join(process.cwd(), ".storage"), "/api/storage", demoFilesDir(env));
+}
+
+/**
+ * The read-only folder of seeded files a demo deployment ships with (`demo-files/` at the
+ * project root), when ZINNY_DEMO=1 and the folder exists. A serverless deployment has no disk
+ * that lasts, so this is how the demo data's certificates, invoices, lesson files and images
+ * open there. Never used outside a demo deployment.
+ */
+export function demoFilesDir(env: NodeJS.ProcessEnv = process.env, cwd = process.cwd()): string | undefined {
+  if (env.ZINNY_DEMO !== "1") return undefined;
+  const dir = join(cwd, "demo-files");
+  return existsSync(dir) ? dir : undefined;
 }
