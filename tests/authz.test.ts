@@ -40,8 +40,8 @@ describe("PRD page 3: who sees what in the admin menu", () => {
 
   it("Institute Admin sees everything, in full", () => {
     const m = sections(admin);
-    // Marketing and Community aren't built yet, so they have no menu entry.
-    expect(Object.keys(m)).toHaveLength(9);
+    // Marketing and Community aren't built yet, so they have no menu entry. Arrivals (v2 step 2) is the tenth.
+    expect(Object.keys(m)).toHaveLength(10);
     expect(new Set(Object.values(m))).toEqual(new Set(["full"]));
   });
   it("Marketplace goes to whoever edits courses: admin and HOD, not faculty or the board", () => {
@@ -110,8 +110,14 @@ describe("PRD page 3: who sees what in the admin menu", () => {
     expect(items(admin, "finance")).toContain("/finance/reports");
     expect(items(board, "insights")).not.toContain("/finance/reports");
   });
-  it("Settings lists the settings hub, Notifications, Seats, Privacy and Documents for the Institute Admin", () => {
-    expect(items(admin, "settings")).toEqual(["/settings", "/settings/notifications", "/settings/seats", "/settings/privacy", "/choose-plan/documents"]);
+  it("Settings lists the settings hub, Notifications, Website connection, Seats, Privacy and Documents for the Institute Admin", () => {
+    expect(items(admin, "settings")).toEqual(["/settings", "/settings/notifications", "/settings/website", "/settings/seats", "/settings/privacy", "/choose-plan/documents"]);
+  });
+  it("Arrivals goes to whoever places students: admin in full, a HOD for their department, nobody else", () => {
+    expect(sections(admin).arrivals).toBe("full");
+    expect(sections(hodCS).arrivals).toBe("dept");
+    expect(items(hodCS, "arrivals")).toEqual(["/arrivals"]);
+    for (const a of [board, accounts, facultyB1, student]) expect(sections(a).arrivals).toBeUndefined();
   });
 });
 

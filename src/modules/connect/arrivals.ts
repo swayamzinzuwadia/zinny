@@ -75,9 +75,14 @@ export type Arrival = {
   /** Why a person is needed. Null when the suggestion can simply be taken. */
   reason: { kind: ArrivalReason; text: string } | null;
   suggestion: SuggestedBatch | null;
-  /** The batches this order may be placed in: its Zinny course's, or any batch for a held order. */
+  /** The Zinny course of a recorded order; null for one the connection still holds, which may go in any batch. */
   courseId: string | null;
+  /** Every running batch this order may go in that the viewer may place into, with why not where it can't. */
+  choices: BatchOption[];
 };
+
+/** One batch in "Choose another batch". `blocked` says why this student can't take it: "Full", or the batch it clashes with. */
+export type BatchOption = { id: string; label: string; timings: string; seatsLeft: number; blocked: string | null };
 
 type Waiting = {
   key: string;
@@ -123,12 +128,13 @@ async function waitingTx(tx: Tx, universityId: string): Promise<Waiting[]> {
   return all.sort((a, b) => a.paidAt.getTime() - b.paidAt.getTime());
 }
 
-type BatchInfo = { batch: typeof batches.$inferSelect; course: typeof courses.$inferSelect; timings: string; taken: number };
+type Sched = Awaited<ReturnType<typeof scheduledBatches>>[number];
+type BatchInfo = { batch: typeof batches.$inferSelect; course: typeof courses.$inferSelect; sched: Sched | null; timings: string; taken: number };
 
 /** Loads batches once per page, with their course, timings and seats taken. */
 function batchLoader(tx: Tx, universityId: string) {
   const seen = new Map<string, BatchInfo | null>();
-  const byCourse = new Map<string, BatchInfo[]>();
+  const lists = new Map<string, BatchInfo[]>();
   const load = async (ids: string[]) => {
     const want = [...new Set(ids)].filter((id) => !seen.has(id));
     if (want.length === 0) return;
@@ -139,7 +145,10 @@ function batchLoader(tx: Tx, universityId: string) {
       .where(and(eq(batches.universityId, universityId), inArray(batches.id, want)));
     const sched = new Map((await scheduledBatches(tx, rows.map((r) => r.batch.id))).map((s) => [s.batchId, s]));
     for (const id of want) seen.set(id, null);
-    for (const r of rows) seen.set(r.batch.id, { ...r, timings: describeSlots(sched.get(r.batch.id)?.slots ?? []), taken: await seatsTaken(tx, r.batch.id) });
+    for (const r of rows) {
+      const mine = sched.get(r.batch.id) ?? null;
+      seen.set(r.batch.id, { ...r, sched: mine, timings: describeSlots(mine?.slots ?? []), taken: await seatsTaken(tx, r.batch.id) });
+    }
   };
   return {
     async one(id: string | null | undefined) {
@@ -147,49 +156,65 @@ function batchLoader(tx: Tx, universityId: string) {
       await load([id]);
       return seen.get(id) ?? null;
     },
-    /** The course's batches a student could be placed in today, earliest first. */
-    async ofCourse(courseId: string, today: string) {
-      if (!byCourse.has(courseId)) {
+    async many(ids: string[]) {
+      await load(ids);
+      return ids.map((id) => seen.get(id)).filter((b): b is BatchInfo => !!b);
+    },
+    /** Batches with live classes that are still running (open or closed to new sign-ups), of one course or of all. */
+    async running(courseId: string | null, today: string) {
+      const key = courseId ?? "*";
+      if (!lists.has(key)) {
         const ids = (
           await tx
             .select({ id: batches.id })
             .from(batches)
-            .where(and(eq(batches.universityId, universityId), eq(batches.courseId, courseId), eq(batches.recorded, false), eq(batches.status, "open"), sql`${batches.endDate} >= ${today}`))
-            .orderBy(asc(batches.startDate), asc(batches.name))
+            .innerJoin(courses, eq(courses.id, batches.courseId))
+            .where(
+              and(
+                eq(batches.universityId, universityId),
+                eq(batches.recorded, false),
+                sql`${batches.status} in ('open', 'closed')`,
+                sql`${batches.endDate} >= ${today}`,
+                courseId ? eq(batches.courseId, courseId) : sql`${courses.status} <> 'archived'`,
+              ),
+            )
+            .orderBy(asc(courses.title), asc(batches.startDate), asc(batches.name))
         ).map((b) => b.id);
         await load(ids);
-        byCourse.set(courseId, ids.map((id) => seen.get(id)).filter((b): b is BatchInfo => !!b));
+        lists.set(key, ids.map((id) => seen.get(id)).filter((b): b is BatchInfo => !!b));
       }
-      return byCourse.get(courseId)!;
+      return lists.get(key)!;
     },
   };
 }
 
-/** The weekly clashes of a batch with the batches on the student's timetable. Reads only; takes no lock. */
-async function clashesOf(tx: Tx, userId: string, batch: BatchInfo, today: string) {
-  const mine = await tx
+/** The batches on the student's timetable now, with their timings: what a new seat must not clash with. */
+async function timetableOf(tx: Tx, userId: string, loader: ReturnType<typeof batchLoader>) {
+  const rows = await tx
     .select({ batchId: enrolments.batchId })
     .from(enrolments)
-    .where(
-      and(
-        eq(enrolments.userId, userId),
-        sql`${enrolments.courseId} <> ${batch.course.id}`,
-        or(eq(enrolments.status, "active"), and(eq(enrolments.status, "held"), gt(enrolments.holdExpiresAt, sql`now()`))),
-      ),
-    );
-  if (mine.length === 0) return [];
-  const [candidate] = await scheduledBatches(tx, [batch.batch.id]);
-  return weeklyClashes(findClashes(candidate, await scheduledBatches(tx, mine.map((m) => m.batchId)), { from: today }));
+    .where(and(eq(enrolments.userId, userId), or(eq(enrolments.status, "active"), and(eq(enrolments.status, "held"), gt(enrolments.holdExpiresAt, sql`now()`)))));
+  return loader.many(rows.map((r) => r.batchId));
 }
 
 const toSuggestion = (b: BatchInfo): SuggestedBatch => ({ id: b.batch.id, name: b.batch.name, course: b.course.title, timings: b.timings, seatLimit: b.batch.seatLimit, taken: b.taken });
 
-/** Whether this batch can take this student today, and if not, why in a sentence. */
-async function fits(tx: Tx, userId: string, b: BatchInfo, today: string): Promise<{ ok: true } | { ok: false; kind: "batch_full" | "clash" | "batch_closed"; text: string }> {
-  if (b.batch.status === "archived" || b.batch.endDate < today) return { ok: false, kind: "batch_closed", text: `${b.batch.name} has ended.` };
-  if (b.taken >= b.batch.seatLimit) return { ok: false, kind: "batch_full", text: `${b.batch.name} is full.` };
-  const clashes = await clashesOf(tx, userId, b, today);
-  if (clashes.length > 0) return { ok: false, kind: "clash", text: clashSentence(clashes, b.batch.name) };
+type Fit = { ok: true } | { ok: false; kind: "batch_full" | "clash" | "batch_closed"; text: string; short: string };
+
+/**
+ * Whether this batch can take this student today, and if not, why. Reads only and takes no
+ * lock: it is for showing. Placing checks again, firmly, in core.
+ */
+function fits(b: BatchInfo, timetable: BatchInfo[], today: string): Fit {
+  if (b.batch.status === "archived" || b.batch.endDate < today) return { ok: false, kind: "batch_closed", text: `${b.batch.name} has ended.`, short: "Ended" };
+  if (b.taken >= b.batch.seatLimit) return { ok: false, kind: "batch_full", text: `${b.batch.name} is full.`, short: "Full" };
+  // A seat in the same course gives way to the new one, so it never counts as a clash.
+  const others = timetable.filter((t) => t.course.id !== b.course.id && t.sched).map((t) => t.sched!);
+  const clashes = b.sched ? weeklyClashes(findClashes(b.sched, others, { from: today })) : [];
+  if (clashes.length > 0) {
+    const names = [...new Set(clashes.map((c) => `${c.courseTitle}, ${c.batchName}`))];
+    return { ok: false, kind: "clash", text: clashSentence(clashes, b.batch.name), short: `Clashes with ${names.join(" and ")}` };
+  }
   return { ok: true };
 }
 
@@ -199,22 +224,33 @@ const free = (b: BatchInfo) => {
   return `${n} ${n === 1 ? "seat" : "seats"} free`;
 };
 
-async function describe(tx: Tx, w: Waiting, loader: ReturnType<typeof batchLoader>, today: string): Promise<{ arrival: Omit<Arrival, "paidPaise">; departmentIds: string[] }> {
+async function describe(tx: Tx, actor: Actor, w: Waiting, loader: ReturnType<typeof batchLoader>, today: string): Promise<{ arrival: Omit<Arrival, "paidPaise">; departmentIds: string[] }> {
+  const r = reach(actor, "user.admit", uni(actor));
+  const timetable = await timetableOf(tx, w.student.userId, loader);
+  const departmentIds = new Set<string>();
+  if (w.courseId) {
+    const [c] = await tx.select({ departmentId: courses.departmentId }).from(courses).where(eq(courses.id, w.courseId));
+    if (c) departmentIds.add(c.departmentId);
+  }
+  // A recorded order stays in its own Zinny course; a held one may go in any running batch.
+  const running = await loader.running(w.courseId, today);
+  const choices: BatchOption[] = running
+    .filter((b) => r.all || r.departmentIds.has(b.batch.departmentId))
+    .map((b) => {
+      const fit = fits(b, timetable, today);
+      return { id: b.batch.id, label: `${b.course.title}, ${b.batch.name}`, timings: b.timings, seatsLeft: Math.max(0, b.batch.seatLimit - b.taken), blocked: fit.ok ? null : fit.short };
+    });
   const base = {
     key: w.key,
     student: { id: w.student.id, name: w.student.displayName, studentNo: w.student.studentNo },
     bought: w.site?.name ?? w.courseTitle ?? "A course",
     paidAt: w.paidAt,
     courseId: w.courseId,
+    choices,
   };
-  const departmentIds = new Set<string>();
-  if (w.courseId) {
-    const [c] = await tx.select({ departmentId: courses.departmentId }).from(courses).where(eq(courses.id, w.courseId));
-    if (c) departmentIds.add(c.departmentId);
-  }
-  const done = (reason: Arrival["reason"], suggestion: BatchInfo | null) => {
+  const done = (reason: Arrival["reason"], suggestion: BatchInfo | null, placeable = true) => {
     if (suggestion) departmentIds.add(suggestion.batch.departmentId);
-    return { arrival: { ...base, reason, suggestion: suggestion ? toSuggestion(suggestion) : null }, departmentIds: [...departmentIds] };
+    return { arrival: { ...base, choices: placeable ? choices : [], reason, suggestion: suggestion ? toSuggestion(suggestion) : null }, departmentIds: [...departmentIds] };
   };
 
   // They already study the course: no batch will take them, and a person has to sort it out.
@@ -224,15 +260,15 @@ async function describe(tx: Tx, w: Waiting, loader: ReturnType<typeof batchLoade
       .from(enrolments)
       .innerJoin(batches, eq(batches.id, enrolments.batchId))
       .where(and(eq(enrolments.userId, w.student.userId), eq(enrolments.courseId, w.courseId), inArray(enrolments.status, ["active", "completed"])));
-    if (seat) return done({ kind: "already_enrolled", text: `${w.student.displayName} already studies ${w.courseTitle} in ${seat.name}. Refund this order on your website, or ask Zinny support.` }, null);
+    if (seat) return done({ kind: "already_enrolled", text: `${w.student.displayName} already studies ${w.courseTitle} in ${seat.name}. Refund this order on your website.` }, null, false);
   }
 
   // Where to start: the matched batch, else the one staff used last for this website course.
   let first = await loader.one(w.site?.batchId ?? w.site?.lastBatchId);
-  // A recorded order can only sit in its own Zinny course.
   if (first && w.courseId && first.course.id !== w.courseId) first = null;
+  // The other batches of the same course a student could simply join: open ones.
   const inCourse = w.courseId ?? first?.course.id;
-  const siblings = inCourse ? await loader.ofCourse(inCourse, today) : [];
+  const siblings = inCourse ? (await loader.running(inCourse, today)).filter((b) => b.batch.status === "open") : [];
   if (!first && w.courseId && siblings.length === 1) first = siblings[0];
 
   if (!first) {
@@ -241,16 +277,12 @@ async function describe(tx: Tx, w: Waiting, loader: ReturnType<typeof batchLoade
     return done(text ? { kind: "not_matched", text } : null, null);
   }
 
-  const fit = await fits(tx, w.student.userId, first, today);
+  const fit = fits(first, timetable, today);
   if (!fit.ok) {
     // Another batch of the same course that does fit, if there is one.
-    for (const other of siblings) {
-      if (other.batch.id === first.batch.id) continue;
-      if ((await fits(tx, w.student.userId, other, today)).ok) {
-        return done({ kind: fit.kind, text: `${fit.text} ${other.batch.name} has ${free(other)}.` }, other);
-      }
-    }
-    return done({ kind: fit.kind, text: fit.kind === "batch_full" ? `${fit.text} Add seats to it, or choose another batch.` : `${fit.text} Choose another batch.` }, null);
+    const other = siblings.find((b) => b.batch.id !== first!.batch.id && fits(b, timetable, today).ok);
+    if (other) return done({ kind: fit.kind, text: `${fit.text} ${other.batch.name} has ${free(other)}.` }, other);
+    return done({ kind: fit.kind, text: `${fit.text} ${fit.kind === "batch_full" ? "Add seats to it, or add another batch." : `No other batch of ${first.course.title} fits them yet.`}` }, null);
   }
   if (!feeMatches(first.course.pricePaise, w.basePaise, w.totalPaise)) {
     return done({ kind: "amount_differs", text: `Paid ${rupees(w.totalPaise)}. The fee is ${rupees(first.course.pricePaise)}.` }, first);
@@ -277,7 +309,7 @@ export async function listArrivals(actor: Actor): Promise<Arrival[]> {
     const loader = batchLoader(tx, uni(actor));
     const out: Arrival[] = [];
     for (const w of await waitingTx(tx, uni(actor))) {
-      const { arrival, departmentIds } = await describe(tx, w, loader, today);
+      const { arrival, departmentIds } = await describe(tx, actor, w, loader, today);
       if (visibleTo(actor, departmentIds)) out.push({ ...arrival, paidPaise: seesMoney ? w.totalPaise : null });
     }
     return out;
@@ -298,34 +330,6 @@ export async function countArrivals(actor: Actor): Promise<number> {
       .where(and(eq(orders.universityId, uni(actor)), eq(orders.channel, "website"), eq(orders.status, "paid"), isNull(orders.enrolmentId)));
     const [b] = await tx.select({ n: sql<number>`count(*)::int` }).from(connOrders).where(and(eq(connOrders.universityId, uni(actor)), isNull(connOrders.orderId)));
     return (a?.n ?? 0) + (b?.n ?? 0);
-  });
-}
-
-/** The batches one arrival may be placed in, for "Choose another batch". */
-export async function batchesForArrival(actor: Actor, courseId: string | null): Promise<{ id: string; label: string; timings: string; seatsLeft: number }[]> {
-  assertPlaces(actor);
-  const r = reach(actor, "user.admit", uni(actor));
-  return withTenant(actor, async (tx) => {
-    const today = await todayFor(tx);
-    const rows = await tx
-      .select({ id: batches.id, name: batches.name, course: courses.title, seatLimit: batches.seatLimit, departmentId: batches.departmentId })
-      .from(batches)
-      .innerJoin(courses, eq(courses.id, batches.courseId))
-      .where(
-        and(
-          eq(batches.universityId, uni(actor)),
-          eq(batches.recorded, false),
-          sql`${batches.status} in ('open', 'closed')`,
-          sql`${batches.endDate} >= ${today}`,
-          courseId ? eq(batches.courseId, courseId) : sql`${courses.status} <> 'archived'`,
-        ),
-      )
-      .orderBy(asc(courses.title), asc(batches.startDate), asc(batches.name));
-    const mine = rows.filter((b) => r.all || r.departmentIds.has(b.departmentId));
-    const sched = new Map((await scheduledBatches(tx, mine.map((b) => b.id))).map((s) => [s.batchId, s]));
-    const out = [];
-    for (const b of mine) out.push({ id: b.id, label: `${b.course}, ${b.name}`, timings: describeSlots(sched.get(b.id)?.slots ?? []), seatsLeft: Math.max(0, b.seatLimit - (await seatsTaken(tx, b.id))) });
-    return out;
   });
 }
 

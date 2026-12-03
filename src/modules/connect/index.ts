@@ -1,6 +1,8 @@
 import type { ZinnyModule } from "@/contracts/module";
 import { apiRoutes } from "./api";
+import { countArrivals } from "./arrivals";
 import { pruneEvents } from "./events";
+import { seed } from "./seed";
 
 /**
  * connect: the website connection (v2 first release, step 2). The four calls an institute's
@@ -11,6 +13,30 @@ import { pruneEvents } from "./events";
 const connect: ZinnyModule = {
   id: "connect",
   apiRoutes,
+  dashboardCards: [
+    {
+      // "Needs you" on the dashboard: who paid on the website and has no seat yet.
+      key: "arrivals",
+      order: 50,
+      action: "user.admit",
+      component: () => null,
+      async needsYou({ actor, uni }) {
+        const n = await countArrivals(actor);
+        if (!n) return [];
+        return [
+          {
+            key: "arrivals",
+            text: `${n} ${n === 1 ? "student is" : "students are"} waiting for a seat`,
+            detail: "They paid on your website",
+            href: `/${uni}/admin/arrivals`,
+            link: "Place students",
+            tone: "warn",
+          },
+        ];
+      },
+    },
+  ],
+  seed,
   jobs: [
     {
       // Sentences about what arrived are kept for 90 days.

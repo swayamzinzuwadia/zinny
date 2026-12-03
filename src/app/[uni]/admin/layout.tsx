@@ -13,6 +13,7 @@ import { can, isActive } from "@/server/authz/engine";
 import { ROLE_LABELS } from "@/server/authz/roles";
 import { spaceContext } from "@/server/context";
 import { exitSupportMode } from "@/server/services/support";
+import { countArrivals } from "@/modules/connect/arrivals";
 import { getPreferences } from "@/modules/notifications-delivery/service";
 import { ImpersonationBanner } from "@/modules/zinny-team-panel/components/impersonation-banner";
 import { TrialBanner } from "@/modules/onboarding/components/trial-banner";
@@ -26,7 +27,10 @@ export default async function AdminLayout({ children, params }: { children: Reac
   if (!isAdminUser) redirect(`/${uni}/learn`);
 
   const base = `/${uni}/admin`;
-  const sections = menuFor(actor, university.id).map((s) => ({ ...s, access: ACCESS_LABEL[s.access] }));
+  const menu = menuFor(actor, university.id);
+  // How many paid on the website and have no seat yet. A failed count must never block the panel.
+  const waiting = menu.some((s) => s.key === "arrivals") ? await countArrivals(actor).catch(() => 0) : 0;
+  const sections = menu.map((s) => ({ ...s, access: ACCESS_LABEL[s.access], count: s.key === "arrivals" ? waiting : undefined }));
   // Every page below a menu item leads back to it; batches live inside courses.
   const items = sections.flatMap((s) => s.items).filter((i) => i.href !== "");
   const trail: TrailParent[] = items.map((i) => ({ prefix: i.href, href: i.href, label: i.label }));

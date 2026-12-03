@@ -266,6 +266,53 @@ export async function allowWebsiteSignInTx(tx: Tx, actor: Actor, studentId: stri
   return !!row;
 }
 
+/* ─────────────────────────── The first visit ─────────────────────────── */
+
+/**
+ * The actor's own student record here, and whether their first visit is due: they have a
+ * website ID (they came, or will come, through the institute's website) and have not yet
+ * confirmed their mobile and accepted how their details are used. Null for someone with no
+ * student record. A Super Admin looking as the student is never asked to do it for them.
+ */
+export async function firstVisitState(actor: Actor): Promise<{ student: StudentRecord; due: boolean } | null> {
+  if (!actor.userId || !actor.universityId) return null;
+  assertCan(actor, "self.profile", { universityId: uni(actor), ownerUserId: actor.userId });
+  const [student] = await withTenant(actor, (tx) => tx.select().from(students).where(and(eq(students.universityId, uni(actor)), eq(students.userId, actor.userId))));
+  if (!student) return null;
+  const due = !!student.sourceRef && !student.welcomedAt && student.status !== "left" && !actor.viewedBy && !actor.impersonatedBy;
+  return { student, due };
+}
+
+/**
+ * Marks the actor's own first visit as done. The caller has recorded their consent first.
+ *
+ *  - They must be able to sign in without the website from now on: a confirmed mobile number
+ *    or a password on their login.
+ *  - Done from a session the person opened themselves (a password or a code to their own
+ *    mobile), it also lets the institute's website sign them in by link from now on: they
+ *    have shown the account is theirs and that they belong here. Done from a session the
+ *    website's link opened, it changes nothing about that: such a session exists only for a
+ *    login the website was already allowed to open.
+ */
+export async function completeFirstVisit(actor: Actor): Promise<void> {
+  if (!actor.userId) throw new ForbiddenError("Sign in first.");
+  assertCan(actor, "self.profile", { universityId: uni(actor), ownerUserId: actor.userId });
+  if (actor.impersonatedBy || actor.viewedBy) throw new ForbiddenError("Only the student can do their first visit.");
+  await withTenant(actor, async (tx) => {
+    const [student] = await tx.select().from(students).where(and(eq(students.universityId, uni(actor)), eq(students.userId, actor.userId))).for("update");
+    if (!student) throw new NotFoundError("Student");
+    if (student.welcomedAt) return;
+    const [login] = await tx.select({ phone: users.phone, passwordHash: users.passwordHash }).from(users).where(eq(users.id, actor.userId));
+    if (!login?.phone && !login?.passwordHash) throw new ValidationError("Confirm your mobile number first, so you can sign in next time.");
+    const own = actor.limitedSession !== "website";
+    await tx
+      .update(students)
+      .set({ welcomedAt: new Date(), ...(own ? { websiteSignIn: true } : {}) })
+      .where(eq(students.id, student.id));
+    await audit(tx, actor, "student.first_visit", "student", student.id, { userId: actor.userId, ownSession: own });
+  });
+}
+
 /** Sets the record's status inside an open transaction (graduation makes a student alumni). Permission is the caller's job. */
 export async function setStudentStatusTx(tx: Tx, actor: Actor, userId: string, status: StudentStatus) {
   const [before] = await tx.select().from(students).where(and(eq(students.universityId, uni(actor)), eq(students.userId, userId))).for("update");

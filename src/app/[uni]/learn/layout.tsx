@@ -4,6 +4,7 @@ import { PageTrail } from "@/components/page-trail";
 import { Logo } from "@/components/ui";
 import { signOut } from "@/server/auth/session";
 import { spaceContext } from "@/server/context";
+import { welcomeFor } from "@/modules/connect/first-visit";
 import { hasLiveSeat, marketplaceAccess } from "@/modules/marketplace/service";
 import { hasInvoices } from "@/modules/payments/invoices";
 import { stopViewAsAction } from "@/modules/zinny-team-panel/actions";
@@ -11,12 +12,19 @@ import { AccountMenu, type AccountLink } from "./account-menu";
 import { LEARN_PARENTS, LearnBottomBar, LearnTabs } from "./nav";
 import { learnView } from "./view";
 import { ViewAsBar } from "./view-as-bar";
+import { FirstVisitScreen } from "./welcome/screen";
 import { ImpersonationBanner } from "@/modules/zinny-team-panel/components/impersonation-banner";
 
 export default async function LearnLayout({ children, params }: { children: React.ReactNode; params: Promise<{ uni: string }> }) {
   const { uni } = await params;
   const { actor, university, isLearner, isAdminUser, isParent } = await spaceContext(uni);
   if (!isLearner) redirect(isAdminUser ? `/${uni}/admin` : "/");
+
+  // A student who came from the institute's website does their first visit before anything
+  // else: every learner page shows it until it is done, so it can't be stepped around.
+  // A failed read must never lock a student out of their classes.
+  const welcome = await welcomeFor(actor).catch(() => null);
+  if (welcome) return <FirstVisitScreen uni={uni} actor={actor} welcome={welcome} />;
 
   const view = learnView(actor, isParent);
   // Someone who only bought from this institute: its space is just the way into those purchases.

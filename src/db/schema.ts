@@ -391,6 +391,8 @@ export const students = pgTable("students", {
    * never open an account that somebody already had.
    */
   websiteSignIn: boolean("website_sign_in").notNull().default(false),
+  /** When the student finished their first visit (confirmed their mobile, accepted how their details are used). Only students with a website ID have one to do. */
+  welcomedAt: timestamp("welcomed_at", { withTimezone: true }),
   createdAt: createdAt(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [

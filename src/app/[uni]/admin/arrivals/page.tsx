@@ -1,0 +1,80 @@
+import { notFound } from "next/navigation";
+import { SubmitButton } from "@/components/forms";
+import { buttonClass } from "@/components/ui";
+import { reach } from "@/server/authz/engine";
+import { spaceContext } from "@/server/context";
+import { todayIn } from "@/server/lib/dates";
+import { listArrivals } from "@/modules/connect/arrivals";
+import { ArrivalCard } from "@/modules/connect/components/arrival-card";
+import { Board, BoardFacts } from "@/modules/connect/components/board";
+import { ListItem } from "@/modules/connect/components/motion";
+import { PlaceForm, PlacedNotice } from "@/modules/connect/components/place-form";
+import { longDay } from "@/modules/connect/lib/time";
+import { placeAction, placeAllAction } from "./actions";
+
+export const metadata = { title: "Arrivals" };
+
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
+/** Everyone who paid on the institute's website and has no seat yet. */
+export default async function ArrivalsPage({ params }: { params: Promise<{ uni: string }> }) {
+  const { uni } = await params;
+  const { actor, university } = await spaceContext(uni);
+  const r = reach(actor, "user.admit", university.id);
+  if (!r.all && r.departmentIds.size === 0) notFound();
+
+  const arrivals = await listArrivals(actor);
+  const n = arrivals.length;
+  const withSuggestion = arrivals.filter((a) => a.suggestion).length;
+  const count = (kind: string) => arrivals.filter((a) => a.reason?.kind === kind).length;
+  const facts = [
+    { text: n === 1 ? "They paid on your website" : `All ${n} paid on your website` },
+    ...(count("not_matched") ? [{ text: `${plural(count("not_matched"), "course isn't", "courses aren't")} matched to a batch`, attention: true }] : []),
+    ...(count("amount_differs") ? [{ text: `${count("amount_differs")} paid an amount that isn't the fee`, attention: true }] : []),
+    ...(count("batch_full") ? [{ text: `${plural(count("batch_full"), "batch is", "batches are")} full`, attention: true }] : []),
+    ...(count("clash") ? [{ text: `${plural(count("clash"), "student has", "students have")} a class at the same time`, attention: true }] : []),
+    ...(count("batch_closed") + count("already_enrolled") ? [{ text: `${count("batch_closed") + count("already_enrolled")} can't be placed as bought`, attention: true }] : []),
+  ];
+
+  return (
+    <div className="space-y-6">
+      <Board
+        eyebrow={longDay(todayIn(university.timezone))}
+        title={n === 0 ? "Nobody is waiting for a seat" : `${plural(n, "student is", "students are")} waiting for a seat`}
+        aside={n > 0 ? <BoardFacts facts={facts} /> : undefined}
+      >
+        {n === 0 ? (
+          <p className="max-w-xl text-[15px] text-canvas/75">A student who pays on your website is placed in their batch by Zinny. Anyone it can&apos;t place by itself appears here.</p>
+        ) : (
+          <div className="flex flex-wrap items-start gap-3">
+            {withSuggestion > 0 && (
+              <PlaceForm action={placeAllAction} confirm={withSuggestion > 1 ? `Place ${withSuggestion} students in the batches suggested for them?` : undefined}>
+                <input type="hidden" name="uni" value={uni} />
+                <SubmitButton variant="gold" icon="check" pendingText="Placing…">
+                  {withSuggestion === n && n > 1 ? `Place all ${n} where suggested` : `Place ${withSuggestion} where suggested`}
+                </SubmitButton>
+              </PlaceForm>
+            )}
+            <a href="#waiting" className={buttonClass("onDark")}>
+              Go one by one
+            </a>
+          </div>
+        )}
+      </Board>
+      <PlacedNotice />
+
+      {n > 0 && (
+        <>
+          <div id="waiting" className="scroll-mt-6 space-y-4">
+            {arrivals.map((a) => (
+              <ListItem key={a.key} id={a.key}>
+                <ArrivalCard uni={uni} arrival={a} timezone={university.timezone} placeAction={placeAction} />
+              </ListItem>
+            ))}
+          </div>
+          <p className="text-[14px] text-muted">The gold seat is the one this student would take. Placing a student puts the classes on their timetable and tells them.</p>
+        </>
+      )}
+    </div>
+  );
+}

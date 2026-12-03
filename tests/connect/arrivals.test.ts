@@ -11,7 +11,7 @@ import { recordExternalOrder, seatsTaken } from "@/server/core";
 import { createBatch } from "@/server/services/batches";
 import { createCourse, updateCourse } from "@/server/services/courses";
 import { addStudentToBatch } from "@/server/services/enrolment";
-import { batchesForArrival, countArrivals, listArrivals, placeAllSuggested, placeArrival } from "@/modules/connect/arrivals";
+import { countArrivals, listArrivals, placeAllSuggested, placeArrival } from "@/modules/connect/arrivals";
 import { chooseForCourse } from "@/modules/connect/courses";
 import { sendOrder } from "@/modules/connect/orders";
 import { connCourses, connOrders } from "@/modules/connect/schema";
@@ -70,7 +70,7 @@ describe("who is waiting, and what is suggested", () => {
     });
     expect(await countArrivals(s.admin)).toBe(1);
     // A held order may go into any running batch.
-    expect(await batchesForArrival(s.admin, null)).toEqual([{ id: s.batch.id, label: "Data Analytics, Weekday morning", timings: "Mon to Fri, 9 am to 11 am", seatsLeft: 20 }]);
+    expect(list[0].choices).toEqual([{ id: s.batch.id, label: "Data Analytics, Weekday morning", timings: "Mon to Fri, 9 am to 11 am", seatsLeft: 20, blocked: null }]);
   });
 
   it("suggests the matched batch once the course is matched, with the seat map's numbers", async () => {
@@ -93,7 +93,8 @@ describe("who is waiting, and what is suggested", () => {
     const mine = (await listArrivals(s.admin)).find((x) => x.student.id === b.student.id)!;
     expect(mine).toMatchObject({ key: `o:${(await orderOf(s, b.orderRef)).id}`, reason: { kind: "amount_differs", text: "Paid ₹20,000. The fee is ₹18,000." }, suggestion: { id: s.batch.id }, courseId: s.course.id });
     // A recorded order stays in its own course.
-    expect((await batchesForArrival(s.admin, s.course.id)).map((x) => x.id)).toEqual([s.batch.id]);
+    await createBatch(s.hod, { courseId: (await createCourse(s.hod, { departmentId: s.dept.id, title: "Physics", pricePaise: 0 })).id, name: "Elsewhere", startDate: "2030-11-04", endDate: "2031-01-31", seatLimit: 5, slots: slots([6], "09:00", "11:00"), faculty: [{ userId: s.facultyUserId, role: "permanent_faculty" }] });
+    expect((await listArrivals(s.admin)).find((x) => x.student.id === b.student.id)!.choices.map((x) => x.id)).toEqual([s.batch.id]);
   });
 
   it("suggests another batch of the course when the matched one is full, and says so", async () => {
@@ -108,6 +109,8 @@ describe("who is waiting, and what is suggested", () => {
     const mine = (await listArrivals(s.admin)).find((x) => x.student.id === late.student.id)!;
     expect(mine.reason).toEqual({ kind: "batch_full", text: "Weekday morning is full. Evening has 10 seats free." });
     expect(mine.suggestion).toMatchObject({ id: evening.id, name: "Evening", seatLimit: 10, taken: 0 });
+    // The full batch is listed and can't be chosen.
+    expect(mine.choices.map((c) => [c.label, c.blocked])).toEqual([["Data Analytics, Evening", null], ["Data Analytics, Weekday morning", "Full"]]);
   });
 
   it("names the batch a student would clash with, and suggests one that doesn't", async () => {
@@ -127,6 +130,8 @@ describe("who is waiting, and what is suggested", () => {
     expect(mine.reason?.text).toContain("Physics – Same time");
     expect(mine.reason?.text).toContain("Evening has 20 seats free.");
     expect(mine.suggestion?.id).toBe(evening.id);
+    expect(mine.choices.find((c) => c.id === s.batch.id)?.blocked).toBe("Clashes with Physics, Same time");
+    expect(mine.choices.find((c) => c.id === evening.id)?.blocked).toBeNull();
   });
 
   it("shows a website order recorded without the connection (loaded by CSV), in its own course", async () => {
@@ -265,7 +270,8 @@ describe("who may see and place", () => {
     expect(await countArrivals(otherHod)).toBe(0);
     const heldKey = `h:${(await heldOf(s, unmatched.orderRef)).id}`;
     await expect(placeArrival(otherHod, heldKey, s.batch.id)).rejects.toMatchObject({ code: "forbidden" });
-    expect(await batchesForArrival(otherHod, null)).toEqual([]);
+    // A HOD is offered only their own department's batches.
+    expect(seen.every((x) => x.choices.every((c) => c.id === s.batch.id))).toBe(true);
 
     // Faculty and students have no Arrivals.
     const faculty = await (await person("Faculty Two", "permanent_faculty", { universityId: s.uni.id, batchId: s.batch.id })).actor();

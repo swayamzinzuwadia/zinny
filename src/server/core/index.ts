@@ -37,6 +37,8 @@ export {
   studentNoPrefix,
   formatStudentNo,
   allowWebsiteSignInTx,
+  firstVisitState,
+  completeFirstVisit,
 } from "../services/student-records";
 export type { EnsureStudentInput, StudentDetails, StudentFilter, StudentPatch } from "../services/student-records";
 

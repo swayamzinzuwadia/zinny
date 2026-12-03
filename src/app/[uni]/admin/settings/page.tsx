@@ -33,6 +33,12 @@ export default async function SettingsHub({ params }: { params: Promise<{ uni: s
       line: "What reaches people by email, SMS and WhatsApp, the wording of each message, and the reply-to address.",
     },
     {
+      href: "/settings/website",
+      opens: "/settings/website",
+      title: "Website connection",
+      line: "The key your own website uses to send students and orders to Zinny, and which batch each course on it fills.",
+    },
+    {
       href: "/users/requests",
       opens: "/users/requests",
       title: "Joining code",

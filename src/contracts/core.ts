@@ -43,6 +43,8 @@ export type StudentRecord = {
   extra: Record<string, unknown>;
   /** Whether the institute's website may sign this student in with a one-time link. */
   websiteSignIn: boolean;
+  /** When the student finished their first visit; null while it is still to do, or when they have none to do. */
+  welcomedAt: Date | null;
   createdAt: Date;
   updatedAt: Date;
 };
