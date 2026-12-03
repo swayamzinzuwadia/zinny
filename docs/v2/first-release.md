@@ -9,7 +9,7 @@ The rule for the first release: **build only what one real direct institute need
 | Area | Master plan | First release | Why |
 |---|---|---|---|
 | Foundation | Eight core changes, including web addresses per institute, separate sets of accounts and a brand layer | Three: student record and ID, orders that can be paid outside Zinny, a keyed API | The other five serve white label, marketplace payouts and mobile. Changing how accounts work is the riskiest change in the plan and no direct institute needs it. |
-| Ways a website connects | API, WordPress plugin, payment gateway listener, CSV, later Zapier | The API and CSV. The WordPress plugin right after. | One good door first. |
+| Ways a website connects | API, payment gateway listener, CSV, later Zapier | The API and CSV. | One good door first. |
 | API | Students, orders, refunds, catalogue, sign-in link, progress read-back, enquiries, events feed | Four calls: send a student, send an order, list courses, get a sign-in link | These four are the whole direct flow. |
 | Messages back to the website | Thirteen kinds, signed and retried | None | The website already knows what it sold. Added when an institute asks. |
 | Matching courses | Type the website's product ID, pick a course, pick a placement rule, pick a full-batch rule, map extra fields | A course appears by itself the first time one is bought. Pick "Put in this batch" or "Ask me each time". | Nothing to type, two choices. |
@@ -80,22 +80,19 @@ Students who are already in two clashing batches when this ships stay where they
 - Student ID format in Settings.
 - The rename: Chapters and Subjects.
 
-**Then, as the first thing after launch:** the WordPress plugin.
-
 ## 3. What does not change
 
 Courses, batches, timetable, teachers, curriculum, tests, assignments, attendance, certificates, fees at the desk, invoices, the website builder, the marketplace as it is today, the Zinny team panel, and every screen's look. All 1,969 existing tests keep passing.
 
 ## 4. What waits, in order
 
-1. WordPress plugin.
-2. Fees: instalments and a dues list.
-3. White label on the shared platform: web addresses, private accounts, brand.
-4. Marketplace money: commission and payouts.
-5. Plans enforced and institutes paying Zinny online.
-6. Built-in live classroom and the video pipeline.
-7. Mobile apps.
-8. Dedicated installations, when a customer asks for one.
+1. Fees: instalments and a dues list.
+2. White label on the shared platform: web addresses, private accounts, brand.
+3. Marketplace money: commission and payouts.
+4. Plans enforced and institutes paying Zinny online.
+5. Built-in live classroom and the video pipeline.
+6. Mobile apps.
+7. Dedicated installations, when a customer asks for one.
 
 Nothing in the first release blocks any of these. Each is added on top; the master plan says how.
 

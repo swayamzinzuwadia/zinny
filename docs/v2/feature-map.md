@@ -24,8 +24,7 @@ Everything here is new. Working name: **Zinny Connect**.
 | Way | For | Stage |
 |---|---|---|
 | REST API with keys | Sites with a developer | 1B |
-| WordPress plugin (user sign-up and WooCommerce orders; Tutor LMS, LearnDash and LearnPress products) | The most common coaching sites | 1B |
-| Payment gateway listener: the institute adds a Zinny address to its own Razorpay account and Zinny reads paid orders from it | Sites with no developer | 1B, after the API and plugin |
+| Payment gateway listener: the institute adds a Zinny address to its own Razorpay account and Zinny reads paid orders from it | Sites with no developer | 1B, after the API |
 | CSV upload with site IDs and orders (extends today's import) | One-off and catch-up loads | 1B |
 | Cashfree, PayU, Instamojo, PhonePe listeners | Other gateways | after launch |
 | Zapier, Make, Pabbly, Google Sheets | No-code sites (Wix, Shopify, Google Forms) | after launch |
@@ -72,7 +71,7 @@ Student created or updated; student ID assigned; placed in a batch; batch switch
 
 **Developer site**
 
-- Quick start, API reference from an OpenAPI file, webhook guide, sign-in handoff guide, plugin guide, sample code in PHP, Node and Python, a Postman collection, change log.
+- Quick start, API reference from an OpenAPI file, webhook guide, sign-in handoff guide, sample code in PHP, Node and Python, a Postman collection, change log.
 
 ### 6.2 Students, IDs and credentials (1A core, 1B screens)
 

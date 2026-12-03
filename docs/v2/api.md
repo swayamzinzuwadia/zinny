@@ -11,7 +11,7 @@ There are four calls:
 | `GET /api/v1/courses` | List the courses and batches you can sell |
 | `POST /api/v1/students/{ref}/sign-in-link` | Get a one-time link that signs the student in to their classes |
 
-In the examples, `https://ZINNY` stands for the address you open Zinny at, and `{ref}` is your own website's ID for the student or the order (a WordPress user ID, a WooCommerce order number). Zinny remembers it, so you never have to store a Zinny ID.
+In the examples, `https://ZINNY` stands for the address you open Zinny at, and `{ref}` is your own website's ID for the student or the order (your site's user ID, your order number). Zinny remembers it, so you never have to store a Zinny ID.
 
 ## Before you start
 
@@ -279,7 +279,7 @@ The first time, the student confirms their mobile number with a code and reads h
 
 ## A short PHP example
 
-Plain PHP with cURL; it works the same inside a WordPress plugin or theme.
+Plain PHP with cURL; it works the same in any PHP site.
 
 ```php
 <?php
@@ -372,8 +372,6 @@ try {
 }
 exit;
 ```
-
-In WordPress, `my_signed_in_user_id()` is `get_current_user_id()`.
 
 Three rules keep this safe:
 
