@@ -1,6 +1,9 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { buttonClass, Logo } from "@/components/ui";
 import { display } from "@/modules/marketing/fonts";
+
+export const metadata: Metadata = { title: "Page not found" };
 
 /** Any address that isn't a page: on brand, with a way back. */
 export default function NotFound() {
