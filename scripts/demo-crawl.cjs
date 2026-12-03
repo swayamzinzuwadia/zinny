@@ -137,6 +137,9 @@ async function signIn(context, role, tries = 3) {
 async function signInOnce(context, role) {
   const page = await context.newPage();
   await page.goto(`${BASE}/login`, { waitUntil: "domcontentloaded" });
+  // Answer the cookie notice as a person would: on a phone it covers the last demo buttons.
+  const essential = page.getByRole("button", { name: /essential only/i });
+  if (await essential.waitFor({ state: "visible", timeout: 4000 }).then(() => true, () => false)) await essential.click().catch(() => {});
   const button = page.locator("form button", { hasText: role.label }).first();
   if (!role.team && (await button.count())) {
     await Promise.all([page.waitForURL((u) => !u.pathname.startsWith("/login"), { timeout: 45000 }), button.click()]);
