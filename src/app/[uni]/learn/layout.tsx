@@ -4,19 +4,50 @@ import { PageTrail } from "@/components/page-trail";
 import { Logo } from "@/components/ui";
 import { signOut } from "@/server/auth/session";
 import { spaceContext } from "@/server/context";
+import { hasLeftInstitute } from "@/server/core";
+import { welcomeFor } from "@/modules/connect/first-visit";
 import { hasLiveSeat, marketplaceAccess } from "@/modules/marketplace/service";
 import { hasInvoices } from "@/modules/payments/invoices";
 import { stopViewAsAction } from "@/modules/zinny-team-panel/actions";
 import { AccountMenu, type AccountLink } from "./account-menu";
+import { LeftNotice } from "./left-notice";
 import { LEARN_PARENTS, LearnBottomBar, LearnTabs } from "./nav";
 import { learnView } from "./view";
 import { ViewAsBar } from "./view-as-bar";
+import { FirstVisitScreen } from "./welcome/screen";
 import { ImpersonationBanner } from "@/modules/zinny-team-panel/components/impersonation-banner";
 
 export default async function LearnLayout({ children, params }: { children: React.ReactNode; params: Promise<{ uni: string }> }) {
   const { uni } = await params;
   const { actor, university, isLearner, isAdminUser, isParent } = await spaceContext(uni);
-  if (!isLearner) redirect(isAdminUser ? `/${uni}/admin` : "/");
+  if (!isLearner) {
+    // A student the institute has marked as left is told so plainly, rather than bounced away or shown an error.
+    const left =
+      !isAdminUser &&
+      (await hasLeftInstitute(actor).catch((e) => {
+        console.error(`[learn] couldn't check whether the student has left: ${(e as Error)?.name ?? "Error"}`);
+        return false;
+      }));
+    if (left) {
+      async function leave() {
+        "use server";
+        await signOut();
+        redirect("/login");
+      }
+      return <LeftNotice institute={university.name} name={actor.name} logout={leave} />;
+    }
+    redirect(isAdminUser ? `/${uni}/admin` : "/");
+  }
+
+  // A student who came from the institute's website does their first visit before anything
+  // else: every learner page shows it until it is done, so it can't be stepped around.
+  // If even the student's own record can't be read, the page goes on (and says so in the log)
+  // rather than locking them out of their classes.
+  const welcome = await welcomeFor(actor).catch((e) => {
+    console.error(`[learn] couldn't check the first visit: ${(e as Error)?.name ?? "Error"}`);
+    return null;
+  });
+  if (welcome) return <FirstVisitScreen uni={uni} actor={actor} welcome={welcome} />;
 
   const view = learnView(actor, isParent);
   // Someone who only bought from this institute: its space is just the way into those purchases.

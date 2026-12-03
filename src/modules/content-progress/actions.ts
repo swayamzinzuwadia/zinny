@@ -73,7 +73,7 @@ export async function renameSectionAction(_: ActionState, data: FormData): Promi
   return attempt(async () => {
     const s = await renameSection(actor, str(data, "sectionId"), str(data, "title"));
     refreshCourse(uni, s.courseId);
-    return "Section renamed.";
+    return "Chapter renamed.";
   });
 }
 

@@ -115,7 +115,7 @@ Core pages render whatever the registry provides, ordered by `order`, and only f
 | `learnerCourseTabs` | `/[uni]/learn/my/[enrolmentId]` (course hub, built by foundation-lock) | `lessons` 100 · `live` 200 · `assignments` 300 · `tests` 400 · `certificate` 500 · `leaderboard` 600 |
 | `learnerHubSections` | `/[uni]/learn/my` below the course list | `assignment-grades` 300 · `test-results` 400 · `certificates` 500 · `xp` 600 · `invoices` 700 payments |
 | `learnerHomeCards` | Learner home, below "Today" | `continue-learning` 100 · `join-next` 200 · `due-soon` 300 · `upcoming-tests` 400 · `xp` 600 |
-| `dashboardCards` | Admin dashboard, below "Seats by batch" | `marketplace-sales` 150 marketplace · `attendance-today` 200 · `to-grade-assignments` 300 · `to-grade-tests` 400 · `certificates-issued` 500 · `top-learners` 600 · `refunds-due` 700 payments · `website` 700 website-builder · `my-profile-page` 710 website-builder |
+| `dashboardCards` | Admin dashboard, below "Seats by batch" | `arrivals` 50 connect · `marketplace-sales` 150 marketplace · `attendance-today` 200 · `to-grade-assignments` 300 · `to-grade-tests` 400 · `certificates-issued` 500 · `top-learners` 600 · `refunds-due` 700 payments · `website` 700 website-builder · `my-profile-page` 710 website-builder |
 
 ## 4. Reports
 
@@ -328,6 +328,91 @@ The other two rules did not change: one seat per student per course (`already_en
 
 Types: `Actor`, `Target`, `Action`, and `StudentRecord`, `UniversityLite`, `PersonLite`, `CourseLite`, `BatchLite`, `StudentEnrolment`, `EnrolmentLite`, `CheckoutOrder` are exported from `@/server/core` too.
 
+### Added in v2 first release, step 2 (the website connection)
+
+The website connection is the module `connect` (`src/modules/connect/`, tables `conn_`). What it needed from core, all exported from `@/server/core`:
+
+```ts
+// The step 1 functions inside a transaction the caller already holds, so a keyed API route
+// does its whole work in one withTenant. Permission is the caller's job unless noted.
+recordExternalOrderTx(tx, actor, input) → ExternalOrderResult   // caller checks finance.manage; on a unique violation run the whole transaction once more
+placeExternalOrderTx(tx, actor, { orderId, batchId })           // checks user.admit for the batch itself; firm seat rules
+createSignInLinkTx(tx, actor, studentId, { now? })              // same checks as createSignInLink
+ensureStudentRoleTx(tx, actor, userId, { source?, sourceRef?, details? })   // the website's ID and details are kept when the record is made now
+upsertPerson(tx, email, name, phone?) → userId                  // makes a login only when the email is new; never changes an existing one
+
+// Seats and timings, for showing a suggestion before placing
+seatsTaken(tx, batchId), lockStudentSeatsTx(tx, userIds), firmClashesTx(tx, userId, batchId, courseId)
+describeSlots(slots), weeklyClashes(clashes)
+
+// Whose login the website may open, and the first visit
+allowWebsiteSignInTx(tx, actor, studentId)      // sets students.website_sign_in. Call it only for a login this very transaction made
+firstVisitState(actor) → { student, due, hasPassword } | null   // the actor's own record; due = has a website ID, not yet welcomed, not left
+completeFirstVisit(actor)                       // the actor's own; needs a mobile number or a password on the login
+```
+
+Two columns were added to `students`:
+
+- `website_sign_in` (off by default): whether the institute's website may sign this student in with a one-time link. It is on when the website's own call (or the CSV import) made the login in that same transaction, or once the person has done their first visit from a full session. While it is off, `redeemSignInLink` answers `sign_in_first` and `/enter/<token>` sends the browser to Zinny's sign-in page: a website can never open an account somebody already had, whatever email it sends. Any new code that ties an existing login to a website ID must leave it off.
+- `welcomed_at`: when the student finished their first visit. The learner layout shows the first visit (`src/app/[uni]/learn/welcome/screen.tsx`) instead of every learner page while `firstVisitState(actor).due`.
+
+Two narrow exceptions for a session a website's link opened (`actor.limitedSession === "website"`), each in the module that owns the rule:
+
+- identity, `startPhoneChange` / `verifyPhoneChange`: allowed only to give a login its first mobile number, when the login has no number and no password and its record has `website_sign_in`.
+- privacy, `startGuardianConsent`: allowed only while the first visit is due and the login has no password. `recordFirstVisitConsents(actor, { ip })` writes the institute's own two consent rows and nothing of Zinny's, so a limited session may call it.
+
+The admin menu gained a section, `arrivals` (shown to whoever reaches `user.admit`; a sidebar section may carry a `count`), and Settings gained "Website connection" (shown with `connection.manage`). The CSV import (`importPeople`) accepts `website_id` and the four order columns `order_course`, `order_amount`, `order_paid_on`, `order_id`; its result has `orders: { recorded, placed, waiting } | null`.
+
+### Added in v2 first release, step 3 (managing students)
+
+Step 3 added no module and no table. It added the students list and the student page (`src/app/[uni]/admin/users/students/`), what staff can do with a student, and reads in the modules that own the data. All of core's part is exported from `@/server/core` unless a path is given.
+
+```ts
+// The list and the page. Both follow the viewer's user.view reach (admin: everyone; a HOD:
+// their department's students, and students waiting for a seat in one of its courses; a
+// teacher: their batches' students). Seats, orders and names outside that reach are left out.
+listStudentRows(actor, { view?, search?, waitingStudentIds?, feesDueUserIds?, limit?, offset? }) → { rows, counts, total }
+getStudentPage(actor, studentId, { also? }) → StudentPage      // record, departments, seats with their first class, paid orders, the audit trail as sentences
+studentJourney(page, { date, time, certificateOn, attendedOn?, alsoPaid? }) → JourneyStep[]   // pure: signed up, paid, placed, first class, certificate
+listParents(actor) → ParentRow[]                               // for people who see everyone
+
+// What staff can do. Each needs user.admit for one of the student's departments (an admin
+// anywhere, a HOD their own), writes an audit row, and is refused to everyone else.
+updateStudent(actor, studentId, patch)                         // step 1; the institute's copy only, emits student.updated
+sendStudentSignInLink(actor, studentId) → { sentTo }           // emails the login's own address (sentTo is masked); refused to a limited session, for a student who has left, and within a minute of the last one
+signOutStudent(actor, studentId) → { everywhere }              // every session if the person is only a learner here, else only this institute's; refused to a limited session
+markStudentLeft(actor, studentId) / bringStudentBack(actor, studentId)   // takes the student role away and gives it back; emits student.updated; an erased record is never brought back
+hasLeftInstitute(actor) → boolean                              // the actor's own record: the learner layout shows a notice
+getStudentNoPrefix(actor) / setStudentNoPrefix(actor, prefix)  // settings.manage
+
+// src/server/services/enrolment.ts. Each needs user.admit for the batch's department.
+moveStudentToBatch(actor, { enrolmentId, toBatchId })          // same course; a full batch (code "batch_full") or a firm clash (code "clash") is refused; emits enrolment.switched
+removeFromBatch(actor, { enrolmentId, reason })                // status "cancelled", enrolled_at and the reason kept; emits enrolment.ended with reason "cancelled"; recordings are refused
+batchMoveChoices(actor, userId) → MoveChoice[]                 // the seats the viewer may move or end, with the other open batches of each course
+```
+
+Rules that bind other modules:
+
+- **A sign-in link reaches a person only by email or through the website.** `createSignInLinkTx(tx, actor, studentId, { emailed: true })` makes a link that lasts a day (`sign_in_links.emailed`) and opens a session limited to the institute even when `students.website_sign_in` is off, because opening it proves the mailbox. Only `sendStudentSignInLink` passes `emailed`, and it sends the link to `users.email`, never to the institute's copy and never back to the caller. An API key's actor passing it is refused. A new emailed link ends the one before it.
+- **An emailed link is opened by a press, not a visit.** `GET /enter/<token>` sends an emailed link to the page `/enter/email/<token>`, whose button redeems it (`emailedSignInLink(token)` looks without opening). Mail programs fetch the addresses in a message; a fetch must use nothing up. A website's link still opens on the visit. `pruneSignInLinks` removes a link a day after it stops working.
+- **An institute signs people out of itself, not of Zinny.** `revokeSessionsForStudentOf(userId, universityId)` (`src/server/auth/session.ts`) ends every session only when all the person holds on Zinny is a learner role at that institute. Otherwise it ends the sessions limited to the institute and nothing else. Use it, not `revokeAllSessions`, for anything staff do to someone else.
+- **A student who has left holds no student role, and the two stay in step.** `markStudentLeft` revokes the person's `student`, `alumni` and `individual_learner` assignments at the institute and sets `students.status` to `left`; `revokeRole` does the same when the last of those roles goes. `bringStudentBack` returns the role that was taken last. `ensureStudentRecordTx` sets a `left` record back to active when the person holds a student role again (added again, accepted again, imported again). Seats, attendance, marks and invoices are not touched.
+- **An erased record is `left` for good.** Privacy's `eraseStudentRecordTx` also sets `left`; `wasErasedTx(tx, universityId, studentId)` tells the two apart (a `student.erase` audit entry). An erased record is never brought back or revived, and its person is not shown the "you have left" notice.
+- **An enrolment staff ended is `cancelled` with `enrolled_at` still set**, the reason in `decision_note` and in the `enrolment.remove` audit entry, and no `decided_at` (a declined request is `cancelled` with `decided_at` and no `enrolled_at`). It is not `ended`: that is a course a graduate finished with, which certificates and reports still count.
+- **"What has happened" is an allow-list.** `getStudentPage` tells only the audit actions named in `TOLD` (`src/server/services/students.ts`), in sentences it writes itself, with amounts only for `finance.view`. A module that wants its entries told passes its record ids in `also`; only `certificate` and `conn_order` are accepted. To add another, add the entity to `ALSO_ENTITIES` and a sentence to `tell`.
+- `audit_log` has an index on (`university_id`, `entity`, `entity_id`).
+
+Reads added to modules for these screens (a page composes them; core never queries a module's tables):
+
+| Module | Function | Needs |
+|---|---|---|
+| connect | `waitingStudentIds(actor)`, `studentWaiting(actor, studentId)` | `user.view` reaching the student; amounts need `finance.view` |
+| payments | `studentFeeStates(actor, userIds?)`, `studentInvoices(actor, userId)` | `finance.view`, else empty |
+| live-classes | `recentClasses(actor, userIds, n)` | `attendance.view` for the batch, else no dots |
+| certificates | `searchCertificates(actor, { userId })` | `cert.view` |
+
+Copy: a curriculum section is a **chapter** and a batch plan's section is a **subject** wherever a person reads it. Code, tables, routes and events keep "section".
+
 ## 9. Permissions
 
 All actions for every module are registered up front in `src/server/authz/roles.ts` by foundation-lock. Use exactly these names. Faculty powers always come from batch assignments (scope = batch). Every `self.*` action needs `ownerUserId: actor.userId` in the target, and passes for any active role in the university that grants it, whatever that role's scope.
@@ -356,6 +441,7 @@ All actions for every module are registered up front in `src/server/authz/roles.
 | notifications-delivery | uses existing `settings.manage`; `self.profile` for preferences | every university role |
 | identity | `self.profile`, uses `user.manage_roles` for resending invites | every university role |
 | core (website connection, v2 step 1) | `connection.manage`: make, list and revoke API keys | Institute Admin only. It is in no ability, so a custom role can't be given it |
+| connect (v2 step 2) | uses `connection.manage` (the four API calls, the settings page, matching website courses), `finance.manage` (recording an order), `user.admit` (Arrivals: admins see all, a HOD their department's) and `finance.view` (amounts in Arrivals) | as above |
 | zinny-team-panel | `platform.manage_universities`, `platform.support_mode`, `platform.licences`, `platform.content_review`, `platform.partners`, `platform.finance`, `platform.view_analytics` | Super Admin (all); Account Manager (universities, licences, analytics); Support Agent (support mode, analytics); Content QA (content review); Finance Admin (finance, licences); Partnerships (partners) |
 
 ## 10. Table prefixes
@@ -368,6 +454,8 @@ All actions for every module are registered up front in `src/server/authz/roles.
 | content-progress | `content_` | notifications-delivery | `notif_` |
 | certificates | `cert_` | identity | `idn_` |
 | payments | `pay_` | zinny-team-panel | `plat_` |
+
+`connect` (v2 step 2) uses `conn_`: `conn_courses`, `conn_orders`, `conn_events`, and the enum `conn_event_kind`.
 
 Core tables carry no prefix. Added in v2 step 1: `students`, `student_no_counters`, `api_keys`, `api_idempotency`, `sign_in_links`, and the enums `student_source`, `student_status`, `order_channel`, `api_key_mode`.
 
@@ -403,3 +491,15 @@ Rules the kit enforces, so a route doesn't have to:
 - **Bodies** are JSON, at most 256 KB.
 
 Core's one route proves a key works: `GET /api/v1/ping` → `{ "data": { "institute": "Demo Institute", "mode": "live" }, "mode": "live" }`.
+
+### Routes registered in step 2 (module `connect`)
+
+| Call | Does | Service |
+|---|---|---|
+| `PUT /api/v1/students/:ref` | Send a student | `sendStudent` (`src/modules/connect/students.ts`) |
+| `PUT /api/v1/orders/:ref` | Send a paid order | `sendOrder` (`orders.ts`) |
+| `GET /api/v1/courses` | List published courses with open batches | `listWebsiteCourses` (`catalogue.ts`) |
+| `POST /api/v1/students/:ref/sign-in-link` | Get a one-time sign-in link (`neverStoreAnswer`, 120 a minute) | `signInLinkForRef` (`students.ts`) |
+
+Each route validates with a strict schema (an unknown field is refused), calls one service, and that service does its work in one `withTenant`. A refused write is kept as a sentence in `conn_events` by a short transaction of its own, which a test key also rolls back. The guide for whoever builds the website's side is `docs/v2/api.md`.
+

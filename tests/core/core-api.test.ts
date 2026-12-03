@@ -38,6 +38,21 @@ const CONTRACT_EXPORTS = [
   "createApiKey", "listApiKeys", "revokeApiKey",
   // v2 first release, step 1: a one-time sign-in link from the institute's website.
   "createSignInLink",
+  // v2 first release, step 2: the website connection does each call in one transaction.
+  "recordExternalOrderTx", "placeExternalOrderTx", "createSignInLinkTx", "upsertPerson",
+  "seatsTaken", "lockStudentSeatsTx", "firmClashesTx", "describeSlots", "weeklyClashes", "allowWebsiteSignInTx",
+  "firstVisitState", "completeFirstVisit",
+  // v2 first release, step 3: managing students.
+  "listStudentRows",
+      "getStudentPage",
+      "studentJourney",
+      "listParents",
+      "sendStudentSignInLink",
+      "signOutStudent",
+      "markStudentLeft",
+      "bringStudentBack",
+      "hasLeftInstitute",
+      "getStudentNoPrefix",
 ];
 
 describe("contracts section 8: the core API facade", () => {

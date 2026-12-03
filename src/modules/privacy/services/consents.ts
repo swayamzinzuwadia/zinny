@@ -127,6 +127,24 @@ export async function recordSignupConsents(
   });
 }
 
+/**
+ * The first visit of a student who came from the institute's website (v2 step 2): they have
+ * read the notice and agreed, so the institute, their Data Fiduciary, gets its record of the
+ * two consents its service needs. Only the institute's own rows are written, never Zinny's,
+ * so a session limited to this institute may call it. Asking again changes nothing.
+ */
+export async function recordFirstVisitConsents(actor: Actor, opts: { ip: string | null }) {
+  const me = selfOf(actor);
+  if (!me.universityId) throw new ForbiddenError("No institute selected.");
+  const universityId = me.universityId;
+  await withTenant(actor, async (tx) => {
+    for (const purpose of ESSENTIAL_PURPOSES) {
+      const row = await insertConsent(tx, { universityId, userId: me.userId, purpose, source: "website_first_visit", ip: opts.ip });
+      if (row) await zinnyAudit(tx, actor, universityId, "privacy.consent.grant", "dpdp_consents", row.id, { purpose, source: "website_first_visit", noticeVersion: NOTICE_VERSION });
+    }
+  });
+}
+
 /** KYC: the institute's own record of the consent its KYC form asks for. Called once the KYC is saved. */
 export async function recordKycConsent(actor: Actor, opts: { ip: string | null }) {
   const me = selfOf(actor);

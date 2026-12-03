@@ -184,7 +184,7 @@ function SectionCard({ uni, plan, section, index, canEdit, choices }: { uni: str
             <ActionForm action={deleteSectionAction} confirm={`Remove ${section.title} and its ${section.days.length} planned ${section.days.length === 1 ? "day" : "days"}?`}>
               {hidden}
               <SubmitButton size="sm" variant="danger" pendingText="Removing…">
-                Remove section
+                Remove subject
               </SubmitButton>
             </ActionForm>
           </div>
@@ -208,7 +208,7 @@ function SectionCard({ uni, plan, section, index, canEdit, choices }: { uni: str
         <ActionForm action={saveSectionAction} resetOnSuccess={false} className="space-y-4">
           {hidden}
           <div className="grid gap-4 md:grid-cols-2">
-            <Field label="Section name">
+            <Field label="Subject name">
               <Input name="title" defaultValue={section.title} required maxLength={80} />
             </Field>
             <Field label="Faculty">
@@ -219,7 +219,7 @@ function SectionCard({ uni, plan, section, index, canEdit, choices }: { uni: str
             <Field label="Days" hint="Day numbers, like 1-5, 8, 10-12. Day 1 is the batch's first class.">
               <Input name="days" defaultValue={section.daysText} placeholder="1-5, 8, 10-12" autoComplete="off" className="tabular" />
             </Field>
-            <Field label="About this section" hint="Optional. Students see the section name, not this note.">
+            <Field label="About this subject" hint="Optional. Students see the subject name, not this note.">
               <Input name="description" defaultValue={section.description} maxLength={500} />
             </Field>
           </div>
@@ -231,7 +231,7 @@ function SectionCard({ uni, plan, section, index, canEdit, choices }: { uni: str
                   {section.days.filter((d) => d.topic).length} of {section.days.length} have a topic
                 </span>
               </summary>
-              <p className="mt-2 text-[12px] text-muted">A time is only needed when sections share a day and each has its own slot. Leave it empty to use the class time.</p>
+              <p className="mt-2 text-[12px] text-muted">A time is only needed when subjects share a day and each has its own slot. Leave it empty to use the class time.</p>
               <div className="mt-3 space-y-2">
                 {section.days.map((d) => {
                   const day = timetable.days[d.dayNumber - 1];
@@ -250,7 +250,7 @@ function SectionCard({ uni, plan, section, index, canEdit, choices }: { uni: str
               </div>
             </details>
           )}
-          <SubmitButton>Save section</SubmitButton>
+          <SubmitButton>Save subject</SubmitButton>
         </ActionForm>
       )}
     </Card>
@@ -265,8 +265,8 @@ export function PlanTab({ uni, plan, canEdit, choices, copyChoices }: { uni: str
     <div className="grid gap-6 grid-cols-1 xl:grid-cols-[minmax(0,1fr)_380px]">
       <div className="space-y-6">
         {sections.length === 0 ? (
-          <Empty title="No sections yet">
-            A section is a part of the syllabus with its own faculty, like Direct tax, GST or Revision.
+          <Empty title="No subjects yet">
+            A subject is a part of the syllabus with its own faculty, like Direct tax, GST or Revision.
             {canEdit ? " Add the first one, then give it its days." : ""}
           </Empty>
         ) : (
@@ -298,11 +298,11 @@ export function PlanTab({ uni, plan, canEdit, choices, copyChoices }: { uni: str
 
         {canEdit && (
           <Card>
-            <CardTitle>Add a section</CardTitle>
+            <CardTitle>Add a subject</CardTitle>
             <ActionForm action={createSectionAction} className="space-y-4">
               <input type="hidden" name="uni" value={uni} />
               <input type="hidden" name="batchId" value={plan.batchId} />
-              <Field label="Section name">
+              <Field label="Subject name">
                 <Input name="title" placeholder="Direct tax" required maxLength={80} />
               </Field>
               <Field label="Faculty">
@@ -311,10 +311,10 @@ export function PlanTab({ uni, plan, canEdit, choices, copyChoices }: { uni: str
               <Field label="Days" hint="Like 1-5, 8, 10-12. You can add them later.">
                 <Input name="days" placeholder="1-5, 8, 10-12" autoComplete="off" className="tabular" />
               </Field>
-              <Field label="About this section" hint="Optional.">
+              <Field label="About this subject" hint="Optional.">
                 <Textarea name="description" maxLength={500} className="min-h-16" />
               </Field>
-              <SubmitButton>Add section</SubmitButton>
+              <SubmitButton>Add subject</SubmitButton>
             </ActionForm>
           </Card>
         )}
@@ -326,14 +326,14 @@ export function PlanTab({ uni, plan, canEdit, choices, copyChoices }: { uni: str
               Brings over the sections, their faculty and day numbers from another batch of this course.
               {sections.length > 0 ? " It replaces the plan this batch has now." : ""}
             </p>
-            <ActionForm action={copyPlanAction} className="space-y-3" confirm={sections.length > 0 ? "This replaces this batch's sections and days. Copy the plan?" : undefined}>
+            <ActionForm action={copyPlanAction} className="space-y-3" confirm={sections.length > 0 ? "This replaces this batch's subjects and days. Copy the plan?" : undefined}>
               <input type="hidden" name="uni" value={uni} />
               <input type="hidden" name="batchId" value={plan.batchId} />
               <Select name="fromBatchId" defaultValue="">
                 <option value="">Pick a batch…</option>
                 {copyChoices.map((c) => (
                   <option key={c.batchId} value={c.batchId}>
-                    {c.name} · {c.sections} {c.sections === 1 ? "section" : "sections"}, {c.days} {c.days === 1 ? "day" : "days"}
+                    {c.name} · {c.sections} {c.sections === 1 ? "subject" : "subjects"}, {c.days} {c.days === 1 ? "day" : "days"}
                   </option>
                 ))}
               </Select>

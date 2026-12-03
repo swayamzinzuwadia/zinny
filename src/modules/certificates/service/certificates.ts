@@ -159,14 +159,14 @@ export async function issueCandidates(actor: Actor, courseId: string): Promise<C
   });
 }
 
-export type SearchFilters = { q?: string; status?: EffectiveStatus | "all"; limit?: number };
+export type SearchFilters = { q?: string; status?: EffectiveStatus | "all"; limit?: number; /** Only this person's certificates (the student page). */ userId?: string };
 
 /** Issued certificates across the university, within the actor's reach, newest first. */
 export async function searchCertificates(actor: Actor, f: SearchFilters = {}): Promise<{ today: string; rows: CertificateView[] }> {
   if (!holdsAnywhere(actor, "cert.view")) throw new ForbiddenError();
   return withTenant(actor, async (tx) => {
     const today = await todayFor(tx);
-    const where: (SQL | undefined)[] = [certificateScope(actor, "cert.view")];
+    const where: (SQL | undefined)[] = [certificateScope(actor, "cert.view"), f.userId ? eq(certCertificates.userId, f.userId) : undefined];
     const q = (f.q ?? "").trim();
     if (q) {
       const code = normalizeCode(q);

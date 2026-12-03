@@ -221,7 +221,7 @@ export async function seedDemo(): Promise<SeedContext> {
 
   // Incharge, sections with their own faculty, and a day-number plan for every batch. Done before
   // anyone enrols, so no student gets a "plan updated" notification for the first draft.
-  console.log("Batch incharges, sections and plans…");
+  console.log("Batch incharges, subjects and plans…");
   type SeedSection = { title: string; faculty: string | null; share: number; topics?: string[]; about?: string };
   const range = (from: number, to: number) => Array.from({ length: Math.max(0, to - from + 1) }, (_, i) => from + i);
   const withTopics = (numbers: number[], topics: string[] = []): PlanDayInput[] => numbers.map((dayNumber, i) => ({ dayNumber, topic: topics[i] ?? null }));
@@ -282,7 +282,7 @@ export async function seedDemo(): Promise<SeedContext> {
       "Python for machine learning",
       farah.id,
       [...withTopics(range(1, 11), ["NumPy arrays", "Pandas data frames", "Plotting with matplotlib", "Train and test splits"]), { dayNumber: 12, topic: "Recap and quiz", startTime: "10:00", endTime: "11:00" }],
-      "The Python every later section relies on.",
+      "The Python every later subject relies on.",
     );
     await add("Regression", hemaId, [
       { dayNumber: 12, topic: "What a model is", startTime: "11:00", endTime: "12:00" },

@@ -105,7 +105,7 @@ const countsTowardProgress = (l: Pick<LessonRow, "required" | "ready">) => l.req
 
 function cleanTitle(title: string, what: "section" | "lesson") {
   const t = (title ?? "").replace(/\s+/g, " ").trim();
-  if (t.length < 2) throw new ValidationError(what === "section" ? "Give the section a title, like Week 1." : "Give the lesson a title.");
+  if (t.length < 2) throw new ValidationError(what === "section" ? "Give the chapter a title, like Week 1." : "Give the lesson a title.");
   if (t.length > 200) throw new ValidationError(`Keep the ${what} title under 200 characters.`);
   return t;
 }
@@ -262,9 +262,9 @@ export async function addLesson(actor: Actor, courseId: string, sectionId: strin
   return change(actor, async (tx, later) => {
     await editTarget(tx, actor, courseId);
     await lockCourseRows(tx, uni(actor), courseId);
-    if (!isUuid(sectionId)) throw new NotFoundError("Section");
+    if (!isUuid(sectionId)) throw new NotFoundError("Chapter");
     const [section] = await tx.select().from(contentSections).where(eq(contentSections.id, sectionId));
-    if (!section || section.courseId !== courseId) throw new NotFoundError("Section");
+    if (!section || section.courseId !== courseId) throw new NotFoundError("Chapter");
     const [{ next }] = await tx
       .select({ next: sql<number>`coalesce(max(${contentLessons.position}) + 1, 0)::int` })
       .from(contentLessons)
@@ -313,7 +313,7 @@ export async function updateLesson(actor: Actor, lessonId: string, patch: Lesson
     if (drip) Object.assign(set, drip);
     if (patch.sectionId !== undefined && patch.sectionId !== l.sectionId) {
       const target = isUuid(patch.sectionId) ? (await tx.select().from(contentSections).where(eq(contentSections.id, patch.sectionId)))[0] : undefined;
-      if (!target || target.courseId !== l.courseId) throw new NotFoundError("Section");
+      if (!target || target.courseId !== l.courseId) throw new NotFoundError("Chapter");
       const [{ next }] = await tx
         .select({ next: sql<number>`coalesce(max(${contentLessons.position}) + 1, 0)::int` })
         .from(contentLessons)

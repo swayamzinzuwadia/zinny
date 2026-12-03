@@ -384,6 +384,15 @@ export const students = pgTable("students", {
   city: text("city"),
   /** Anything else the website sent, kept as it came. */
   extra: jsonb("extra").$type<Record<string, unknown>>().notNull().default({}),
+  /**
+   * Whether the institute's website may sign this student in with a one-time link. True when
+   * the website's own call made the login, or once the person has opened this institute signed
+   * in as themselves. Until then a link only leads to Zinny's sign-in page, so a website can
+   * never open an account that somebody already had.
+   */
+  websiteSignIn: boolean("website_sign_in").notNull().default(false),
+  /** When the student finished their first visit (confirmed their mobile, accepted how their details are used). Only students with a website ID have one to do. */
+  welcomedAt: timestamp("welcomed_at", { withTimezone: true }),
   createdAt: createdAt(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [
@@ -543,7 +552,12 @@ export const auditLog = pgTable("audit_log", {
   entityId: text("entity_id"),
   data: jsonb("data").notNull().default({}),
   at: timestamp("at", { withTimezone: true }).notNull().defaultNow(),
-}, (t) => [index("audit_uni_at_idx").on(t.universityId, t.at), index("audit_actor_at_idx").on(t.actorUserId, t.at)]);
+}, (t) => [
+  index("audit_uni_at_idx").on(t.universityId, t.at),
+  index("audit_actor_at_idx").on(t.actorUserId, t.at),
+  // "What has happened" to one record: a student's page reads the entries about them.
+  index("audit_entity_idx").on(t.universityId, t.entity, t.entityId),
+]);
 
 export const notifications = pgTable("notifications", {
   id: id(),
@@ -571,6 +585,8 @@ export const signInLinks = pgTable("sign_in_links", {
   tokenHash: text("token_hash").notNull().unique(),
   expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
   usedAt: timestamp("used_at", { withTimezone: true }),
+  /** Staff had it emailed to the login's own address: whoever opens it holds that mailbox, so it needs nobody's word that the login is theirs. */
+  emailed: boolean("emailed").notNull().default(false),
   createdAt: createdAt(),
 }, (t) => [index("sign_in_links_student_idx").on(t.studentId), index("sign_in_links_uni_created_idx").on(t.universityId, t.createdAt)]);
 

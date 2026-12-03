@@ -174,12 +174,12 @@ describe("sections", () => {
   });
 
   it("validates the name", async () => {
-    await expect(createSection(hod, b, { title: " " })).rejects.toThrow("Give the section a name, like Direct tax.");
+    await expect(createSection(hod, b, { title: " " })).rejects.toThrow("Give the subject a name, like Direct tax.");
     await expect(createSection(hod, b, { title: "x".repeat(81) })).rejects.toThrow(/under 80 characters/);
-    await expect(createSection(hod, b, { title: "direct TAX" })).rejects.toThrow("This batch already has a section called direct TAX. Pick a different name.");
-    await expect(updateSection(hod, gst, { title: "Direct tax" })).rejects.toThrow(/already has a section/);
+    await expect(createSection(hod, b, { title: "direct TAX" })).rejects.toThrow("This batch already has a subject called direct TAX. Pick a different name.");
+    await expect(updateSection(hod, gst, { title: "Direct tax" })).rejects.toThrow(/already has a subject/);
     await expect(updateSection(hod, gst, { description: "x".repeat(501) })).rejects.toThrow(/under 500 characters/);
-    await expect(updateSection(hod, "00000000-0000-4000-8000-000000000000", { title: "Nope" })).rejects.toThrow(/Section not found/);
+    await expect(updateSection(hod, "00000000-0000-4000-8000-000000000000", { title: "Nope" })).rejects.toThrow(/Subject not found/);
   });
 
   it("edit: allowed with batch.update, denied without; only the fields given change", async () => {
@@ -211,7 +211,7 @@ describe("sections", () => {
   it("validates days", async () => {
     await expect(setSectionDays(hod, gst, [{ dayNumber: 0 }])).rejects.toThrow("Day numbers start at 1.");
     await expect(setSectionDays(hod, gst, [{ dayNumber: 1.5 }])).rejects.toThrow("Day numbers start at 1.");
-    await expect(setSectionDays(hod, gst, [{ dayNumber: 3 }, { dayNumber: 3 }])).rejects.toThrow("Day 3 is listed twice for this section.");
+    await expect(setSectionDays(hod, gst, [{ dayNumber: 3 }, { dayNumber: 3 }])).rejects.toThrow("Day 3 is listed twice for this subject.");
     await expect(setSectionDays(hod, gst, [{ dayNumber: 9000 }])).rejects.toThrow(/too far out/);
     await expect(setSectionDays(hod, gst, [{ dayNumber: 2, startTime: "10:00" }])).rejects.toThrow("Give Day 2 both a start and an end time, or leave both empty.");
     await expect(setSectionDays(hod, gst, [{ dayNumber: 2, startTime: "11:00", endTime: "10:00" }])).rejects.toThrow("On Day 2 the end time must be after the start time.");
@@ -241,8 +241,8 @@ describe("sections", () => {
       ["Direct tax", 0],
       ["GST", 1],
     ]);
-    await expect(reorderSections(hod, b, [dt])).rejects.toThrow(/every section of this batch once/);
-    await expect(reorderSections(hod, b, [dt, dt])).rejects.toThrow(/every section of this batch once/);
+    await expect(reorderSections(hod, b, [dt])).rejects.toThrow(/every subject of this batch once/);
+    await expect(reorderSections(hod, b, [dt, dt])).rejects.toThrow(/every subject of this batch once/);
     expect((await audits(b, "batch.section_reorder")).length).toBe(2);
   });
 
@@ -526,7 +526,7 @@ describe("copy the plan from another batch of this course", () => {
     await expect(copyPlan(hod, target, elsewhere.id)).rejects.toThrow("Pick another batch of this course.");
     await expect(copyPlan(hod, target, target)).rejects.toThrow("Pick a different batch to copy from.");
     const empty = (await freshBatch("Copy empty")).id;
-    await expect(copyPlan(hod, target, empty)).rejects.toThrow("That batch has no sections to copy.");
+    await expect(copyPlan(hod, target, empty)).rejects.toThrow("That batch has no subjects to copy.");
     expect((await getBatchPlan(hod, target)).sections).toHaveLength(3);
   });
 });

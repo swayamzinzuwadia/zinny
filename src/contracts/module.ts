@@ -19,6 +19,7 @@ export const MODULE_IDS = [
   "assessments",
   "assignments-polls",
   "certificates",
+  "connect",
   "content-progress",
   "gamification",
   "identity",

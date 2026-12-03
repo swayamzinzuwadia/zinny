@@ -203,7 +203,7 @@ export default async function LessonEditorPage({ params }: { params: Promise<{ u
               <Field label="Title">
                 <Input name="title" defaultValue={lesson.title} required minLength={2} maxLength={200} disabled={!canEdit} />
               </Field>
-              <Field label="Section">
+              <Field label="Chapter">
                 <Select name="sectionId" defaultValue={lesson.sectionId} disabled={!canEdit}>
                   {sections.map((s) => (
                     <option key={s.id} value={s.id}>

@@ -16,7 +16,7 @@ import { grantConsent, myConsents, withdrawConsent } from "@/modules/privacy/ser
 import { fileRequest } from "@/modules/privacy/services/requests";
 import { sha256 } from "@/server/auth/tokens";
 import { can } from "@/server/authz/engine";
-import { createApiKey, ensureStudentRecordTx } from "@/server/core";
+import { allowWebsiteSignInTx, createApiKey, ensureStudentRecordTx } from "@/server/core";
 import { cspModeFor } from "@/server/security/csp";
 import { withTenant } from "@/server/tenant";
 import { hashPassword } from "@/server/auth/passwords";
@@ -61,7 +61,12 @@ type Shop = Awaited<ReturnType<typeof setupCourse>>;
 async function websiteStudent(s: Shop, name: string) {
   const p = await person(name, "student", { universityId: s.uni.id });
   const sys = systemActorFor(s.uni.id);
-  const { student } = await withTenant(sys, (tx) => ensureStudentRecordTx(tx, sys, p.user.id, { source: "website" }));
+  const { student } = await withTenant(sys, async (tx) => {
+    const made = await ensureStudentRecordTx(tx, sys, p.user.id, { source: "website" });
+    // As for a login the website's own call made: its link may sign them in (v2 step 2).
+    await allowWebsiteSignInTx(tx, sys, made.student.id);
+    return made;
+  });
   return { user: p.user, student };
 }
 

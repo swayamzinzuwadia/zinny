@@ -10,7 +10,7 @@
 import { randomUUID } from "node:crypto";
 import { and, eq, sql } from "drizzle-orm";
 import sharp from "sharp";
-import { users } from "@/db/schema";
+import { students, users } from "@/db/schema";
 import type { Tx } from "@/db/client";
 import { isActive } from "@/server/authz/engine";
 import { assertCan, audit, loadActor, sendSms, storage, withTenant, type Actor } from "@/server/core";
@@ -53,6 +53,26 @@ function assertOwnCredentials(actor: Actor) {
  */
 function assertFullSession(actor: Actor) {
   if (actor.limitedSession) throw new ForbiddenError(`${LIMITED_HOW[actor.limitedSession]}, which lets you into this institute only. To change this, sign in to Zinny with your email and password.`);
+}
+
+/**
+ * Who may give a login a mobile number. A full session always may. A session a website's link
+ * opened may only in one case, the student's first visit: the login has no mobile number and
+ * no password (nobody has ever held it), and the institute's website is the one that made it
+ * (`students.website_sign_in`). Then the first number is the student's to confirm, and from
+ * then on they can sign in without the website. Any other limited session is refused as before.
+ */
+async function assertMaySetPhoneTx(tx: Tx, actor: Actor, userId: string) {
+  if (!actor.limitedSession) return;
+  if (actor.limitedSession === "website") {
+    const [login] = await tx.select({ phone: users.phone, passwordHash: users.passwordHash }).from(users).where(eq(users.id, userId)).for("update");
+    const [record] = await tx
+      .select({ websiteSignIn: students.websiteSignIn })
+      .from(students)
+      .where(and(eq(students.universityId, uni(actor)), eq(students.userId, userId)));
+    if (login && !login.phone && !login.passwordHash && record?.websiteSignIn) return;
+  }
+  assertFullSession(actor);
 }
 
 const LIMITED_HOW = { website: "You signed in from your institute's website", phone: "You signed in with a code sent to your mobile" } as const;
@@ -204,7 +224,8 @@ export async function updateName(actor: Actor, userId: string, name: string) {
 export async function startPhoneChange(actor: Actor, userId: string, input: { phone: string; ip?: string | null; now?: Date; defer?: Defer }) {
   assertPhoneSelf(actor, userId);
   assertOwnCredentials(actor);
-  assertFullSession(actor);
+  // A limited session is checked first, in a read of its own, so a refused one never spends the number's send limit.
+  await withTenant(actor, (tx) => assertMaySetPhoneTx(tx, actor, userId));
   const now = input.now ?? new Date();
   const e164 = normalizePhone(input.phone);
   if (!e164) throw new ValidationError("Enter a valid mobile number, like 98200 11001. For a number outside India, pick its country code.");
@@ -257,11 +278,12 @@ export async function startPhoneChange(actor: Actor, userId: string, input: { ph
 export async function verifyPhoneChange(actor: Actor, userId: string, input: { code: string; now?: Date }) {
   assertPhoneSelf(actor, userId);
   assertOwnCredentials(actor);
-  assertFullSession(actor);
   const now = input.now ?? new Date();
   const code = input.code.replace(/\s+/g, "");
   if (!/^\d{6}$/.test(code)) throw new ValidationError("Enter the 6-digit code from the SMS.");
   const result = await withTenant(actor, async (tx) => {
+    // Checked again here, with the login row locked, in the transaction that saves the number.
+    await assertMaySetPhoneTx(tx, actor, userId);
     const [c] = await tx
       .select()
       .from(idnOtpChallenges)

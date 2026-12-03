@@ -8,7 +8,7 @@
  * declaration with an optional date) and can be given later on the privacy page.
  */
 import { and, desc, eq, sql } from "drizzle-orm";
-import { sendEmail, sendSms, type Actor } from "@/server/core";
+import { firstVisitState, sendEmail, sendSms, type Actor } from "@/server/core";
 import { ValidationError, NotFoundError, ConflictError } from "@/server/errors";
 import { dpdpConsents, dpdpGuardianConsents } from "../schema";
 import { GUARDIAN_LINK_DAYS, NOTICE_VERSION, isMinor } from "../lib/rules";
@@ -125,8 +125,15 @@ export async function startGuardianConsent(
   opts: { ip: string | null; linkBase: string; now?: Date },
 ): Promise<{ sentTo: string; token: string }> {
   const me = selfOf(actor);
-  // Age is a fact about the person, not about one institute.
-  assertNotWebsiteLink(actor, "To tell us your age");
+  // Age is a fact about the person, not about one institute, so a session a website's link
+  // opened can't state it. The one exception is the student's first visit (v2 step 2), which
+  // asks it once: the visit is still due, and the login has no password, so nobody holds the
+  // account apart from the student the website made it for. Once someone has set a password
+  // the account is theirs, and they say their age signed in as themselves.
+  if (actor.limitedSession === "website") {
+    const visit = await firstVisitState(actor);
+    if (!visit?.due || visit.hasPassword) assertNotWebsiteLink(actor, "To tell us your age");
+  }
   const now = opts.now ?? new Date();
   const state = await minorState(me.userId);
   if (state.minor && state.verified) throw new ConflictError("Your parent or guardian has already given their consent.");

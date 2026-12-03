@@ -166,6 +166,75 @@ function checkInput(input: ExternalOrderInput) {
 }
 
 /**
+ * `recordExternalOrder` inside a transaction the caller already holds, so a keyed API route
+ * can do its whole work in one `withTenant` (contracts.md section 11). Permission is the
+ * caller's job (`finance.manage`). A unique violation thrown from here (two requests for the
+ * same order, or for the student's one seat in the course) ends the caller's transaction:
+ * run the whole transaction once more, as `recordExternalOrder` does.
+ */
+export async function recordExternalOrderTx(tx: Tx, actor: Actor, input: ExternalOrderInput): Promise<ExternalOrderResult> {
+  const externalRef = checkInput(input);
+  const [student] = await tx.select().from(students).where(and(eq(students.universityId, uni(actor)), eq(students.id, input.studentId)));
+  if (!student) throw new NotFoundError("Student");
+  const [before] = await tx.select().from(orders).where(and(eq(orders.universityId, uni(actor)), eq(orders.externalRef, externalRef)));
+  if (before) {
+    if (before.userId !== student.userId || before.courseId !== input.courseId || before.totalPaise !== input.totalPaise) {
+      throw new ConflictError(`The website order ID ${externalRef} was already used for a different order. Each order needs its own ID.`, "external_ref_reused");
+    }
+    return resultOf(tx, before, false);
+  }
+  const [course] = await tx.select().from(courses).where(eq(courses.id, input.courseId));
+  if (!course) throw new NotFoundError("Course");
+  const who = { userId: student.userId, name: student.displayName };
+
+  // Paying on the website makes them a student here, if they weren't one already.
+  await ensureStudentRoleTx(tx, actor, student.userId, { source: "website" });
+  const seat: Seat = input.batchId ? await seatFor(tx, actor, who, course, input.batchId, false) : { ok: false, reason: "no_batch", note: "No batch was chosen for this order yet." };
+  const enrolment = seat.ok ? await takeSeat(tx, actor, who, course, seat) : null;
+
+  const [order] = await tx
+    .insert(orders)
+    .values({
+      universityId: uni(actor),
+      userId: student.userId,
+      courseId: course.id,
+      batchId: seat.ok ? seat.batch.id : null,
+      enrolmentId: enrolment?.id ?? null,
+      basePaise: input.basePaise,
+      gstPaise: input.gstPaise,
+      totalPaise: input.totalPaise,
+      status: "paid",
+      gateway: "website",
+      gatewayPaymentId: input.paymentRef?.trim().slice(0, 200) || null,
+      paidAt: input.paidAt,
+      channel: "website",
+      externalRef,
+      waitingReason: seat.ok ? null : seat.reason,
+      waitingNote: seat.ok ? null : seat.note,
+    })
+    .returning();
+  const invoice = input.issueInvoice ? await issueInvoice(tx, order.id) : null;
+  await audit(tx, actor, "order.external_record", "order", order.id, {
+    externalRef,
+    studentId: student.id,
+    courseId: course.id,
+    batchId: order.batchId,
+    totalPaise: order.totalPaise,
+    waiting: order.waitingReason,
+    invoice: invoice?.number ?? null,
+  });
+  await emit(tx, actor, "payment.confirmed", {
+    orderId: order.id,
+    userId: student.userId,
+    courseId: course.id,
+    batchId: order.batchId,
+    totalPaise: order.totalPaise,
+    invoiceNumber: invoice?.number ?? null,
+  });
+  return resultOf(tx, order, true);
+}
+
+/**
  * Records a paid order that arrived from the institute's website. Needs `finance.manage`
  * (Institute Admin, Accounts & Fees, or the website connection's own key).
  *
@@ -175,70 +244,8 @@ function checkInput(input: ExternalOrderInput) {
  */
 export async function recordExternalOrder(actor: Actor, input: ExternalOrderInput): Promise<ExternalOrderResult> {
   assertCan(actor, "finance.manage", { universityId: uni(actor) });
-  const externalRef = checkInput(input);
-  const sameOrder = (o: OrderRow, userId: string) => o.userId === userId && o.courseId === input.courseId && o.totalPaise === input.totalPaise;
-  const reused = () => new ConflictError(`The website order ID ${externalRef} was already used for a different order. Each order needs its own ID.`, "external_ref_reused");
-
-  const run = () =>
-    withTenant(actor, async (tx): Promise<ExternalOrderResult> => {
-      const [student] = await tx.select().from(students).where(and(eq(students.universityId, uni(actor)), eq(students.id, input.studentId)));
-      if (!student) throw new NotFoundError("Student");
-      const [before] = await tx.select().from(orders).where(and(eq(orders.universityId, uni(actor)), eq(orders.externalRef, externalRef)));
-      if (before) {
-        if (!sameOrder(before, student.userId)) throw reused();
-        return resultOf(tx, before, false);
-      }
-      const [course] = await tx.select().from(courses).where(eq(courses.id, input.courseId));
-      if (!course) throw new NotFoundError("Course");
-      const who = { userId: student.userId, name: student.displayName };
-
-      // Paying on the website makes them a student here, if they weren't one already.
-      await ensureStudentRoleTx(tx, actor, student.userId, { source: "website" });
-      const seat: Seat = input.batchId ? await seatFor(tx, actor, who, course, input.batchId, false) : { ok: false, reason: "no_batch", note: "No batch was chosen for this order yet." };
-      const enrolment = seat.ok ? await takeSeat(tx, actor, who, course, seat) : null;
-
-      const [order] = await tx
-        .insert(orders)
-        .values({
-          universityId: uni(actor),
-          userId: student.userId,
-          courseId: course.id,
-          batchId: seat.ok ? seat.batch.id : null,
-          enrolmentId: enrolment?.id ?? null,
-          basePaise: input.basePaise,
-          gstPaise: input.gstPaise,
-          totalPaise: input.totalPaise,
-          status: "paid",
-          gateway: "website",
-          gatewayPaymentId: input.paymentRef?.trim().slice(0, 200) || null,
-          paidAt: input.paidAt,
-          channel: "website",
-          externalRef,
-          waitingReason: seat.ok ? null : seat.reason,
-          waitingNote: seat.ok ? null : seat.note,
-        })
-        .returning();
-      const invoice = input.issueInvoice ? await issueInvoice(tx, order.id) : null;
-      await audit(tx, actor, "order.external_record", "order", order.id, {
-        externalRef,
-        studentId: student.id,
-        courseId: course.id,
-        batchId: order.batchId,
-        totalPaise: order.totalPaise,
-        waiting: order.waitingReason,
-        invoice: invoice?.number ?? null,
-      });
-      await emit(tx, actor, "payment.confirmed", {
-        orderId: order.id,
-        userId: student.userId,
-        courseId: course.id,
-        batchId: order.batchId,
-        totalPaise: order.totalPaise,
-        invoiceNumber: invoice?.number ?? null,
-      });
-      return resultOf(tx, order, true);
-    });
-
+  checkInput(input);
+  const run = () => withTenant(actor, (tx) => recordExternalOrderTx(tx, actor, input));
   try {
     return await run();
   } catch (err) {
@@ -256,31 +263,38 @@ export async function recordExternalOrder(actor: Actor, input: ExternalOrderInpu
  * reason, and staff pick another.
  */
 export async function placeExternalOrder(actor: Actor, input: { orderId: string; batchId: string }): Promise<ExternalOrderResult> {
-  if (!UUID.test(input.orderId)) throw new NotFoundError("Order");
-  return withTenant(actor, async (tx) => {
-    const [order] = await tx.select().from(orders).where(and(eq(orders.universityId, uni(actor)), eq(orders.id, input.orderId))).for("update");
-    if (!order) throw new NotFoundError("Order");
-    if (!UUID.test(input.batchId)) throw new NotFoundError("Batch");
-    const { target } = await loadBatch(tx, uni(actor), input.batchId);
-    assertCan(actor, "user.admit", target);
-    if (order.enrolmentId) throw new ConflictError("This order already has its seat.", "already_placed");
-    if (order.status !== "paid") throw new ConflictError("Only a paid order can be given a seat.", "not_paid");
-    const [course] = await tx.select().from(courses).where(eq(courses.id, order.courseId));
-    const [student] = await tx.select().from(students).where(and(eq(students.universityId, uni(actor)), eq(students.userId, order.userId)));
-    const who = { userId: order.userId, name: student?.displayName ?? "This student" };
-    const seat = await seatFor(tx, actor, who, course, input.batchId, true);
-    if (!seat.ok) throw new ConflictError(seat.reason === "batch_full" ? `${seat.note} Add seats to the batch first, or pick another batch.` : seat.note, seat.reason);
-    await ensureStudentRoleTx(tx, actor, order.userId, { source: "website" });
-    const enrolment = await takeSeat(tx, actor, who, course, seat);
-    const [after] = await tx
-      .update(orders)
-      .set({ batchId: seat.batch.id, enrolmentId: enrolment.id, waitingReason: null, waitingNote: null })
-      .where(eq(orders.id, order.id))
-      .returning();
-    await audit(tx, actor, "order.external_place", "order", order.id, { batchId: seat.batch.id, enrolmentId: enrolment.id, userId: order.userId });
-    return resultOf(tx, after, false);
-  }).catch((err) => {
+  return withTenant(actor, (tx) => placeExternalOrderTx(tx, actor, input)).catch((err) => {
     if (isUniqueViolation(err)) throw new ConflictError("That student already has a place in this course.", "already_enrolled");
     throw err;
   });
+}
+
+/**
+ * `placeExternalOrder` inside a transaction the caller already holds. It checks `user.admit`
+ * for the batch itself. A unique violation thrown from here means the student already holds a
+ * place in the course; the caller's transaction is over by then.
+ */
+export async function placeExternalOrderTx(tx: Tx, actor: Actor, input: { orderId: string; batchId: string }): Promise<ExternalOrderResult> {
+  if (!UUID.test(input.orderId)) throw new NotFoundError("Order");
+  const [order] = await tx.select().from(orders).where(and(eq(orders.universityId, uni(actor)), eq(orders.id, input.orderId))).for("update");
+  if (!order) throw new NotFoundError("Order");
+  if (!UUID.test(input.batchId)) throw new NotFoundError("Batch");
+  const { target } = await loadBatch(tx, uni(actor), input.batchId);
+  assertCan(actor, "user.admit", target);
+  if (order.enrolmentId) throw new ConflictError("This order already has its seat.", "already_placed");
+  if (order.status !== "paid") throw new ConflictError("Only a paid order can be given a seat.", "not_paid");
+  const [course] = await tx.select().from(courses).where(eq(courses.id, order.courseId));
+  const [student] = await tx.select().from(students).where(and(eq(students.universityId, uni(actor)), eq(students.userId, order.userId)));
+  const who = { userId: order.userId, name: student?.displayName ?? "This student" };
+  const seat = await seatFor(tx, actor, who, course, input.batchId, true);
+  if (!seat.ok) throw new ConflictError(seat.reason === "batch_full" ? `${seat.note} Add seats to the batch first, or pick another batch.` : seat.note, seat.reason);
+  await ensureStudentRoleTx(tx, actor, order.userId, { source: "website" });
+  const enrolment = await takeSeat(tx, actor, who, course, seat);
+  const [after] = await tx
+    .update(orders)
+    .set({ batchId: seat.batch.id, enrolmentId: enrolment.id, waitingReason: null, waitingNote: null })
+    .where(eq(orders.id, order.id))
+    .returning();
+  await audit(tx, actor, "order.external_place", "order", order.id, { batchId: seat.batch.id, enrolmentId: enrolment.id, userId: order.userId });
+  return resultOf(tx, after, false);
 }

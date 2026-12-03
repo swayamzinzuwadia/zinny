@@ -60,3 +60,34 @@ update orders o
      or exists (select 1 from audit_log a
                  where a.university_id = o.university_id and a.action = 'enrolment.hold'
                    and a.entity_id = o.enrolment_id::text and a.data->>'marketplace' = 'true'));
+
+-- A student whose student role here was taken away has left (v2 first release, step 3). Before
+-- "Mark as left" there was only "Remove role", which closed the portal to them and left their
+-- record reading "active". A record is "left" when its person holds no student role at the
+-- institute any more; nothing else about it changes, and "Bring back" reverses it.
+update students s
+   set status = 'left', updated_at = now()
+ where s.status <> 'left'
+   and exists (select 1 from role_assignments r
+                where r.user_id = s.user_id and r.university_id = s.university_id
+                  and r.role in ('student', 'alumni', 'individual_learner'))
+   and not exists (select 1 from role_assignments r
+                    where r.user_id = s.user_id and r.university_id = s.university_id
+                      and r.role in ('student', 'alumni', 'individual_learner') and r.revoked_at is null);
+
+-- The other way round: a record marked "left" whose person holds a student role again (they
+-- were added again or accepted again before step 3 kept the two in step) is a student again.
+-- A record erased at the person's own request stays as it is.
+update students s
+   set status = (case when exists (select 1 from role_assignments r
+                                    where r.user_id = s.user_id and r.university_id = s.university_id
+                                      and r.role in ('student', 'individual_learner') and r.revoked_at is null)
+                      then 'active' else 'alumni' end)::student_status,
+       updated_at = now()
+ where s.status = 'left'
+   and exists (select 1 from role_assignments r
+                where r.user_id = s.user_id and r.university_id = s.university_id
+                  and r.role in ('student', 'alumni', 'individual_learner') and r.revoked_at is null)
+   and not exists (select 1 from audit_log a
+                    where a.university_id = s.university_id and a.action = 'student.erase'
+                      and a.entity = 'student' and a.entity_id = s.id::text);

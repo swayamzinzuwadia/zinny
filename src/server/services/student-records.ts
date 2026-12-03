@@ -15,9 +15,9 @@
  *  - Changing the details needs `user.admit` for one of the student's departments (admins
  *    everywhere, a HOD in their own department), as the Students page's other edits do.
  */
-import { and, asc, eq, ilike, inArray, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, eq, ilike, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
 import type { Tx } from "@/db/client";
-import { batches, enrolments, studentDepartments, studentNoCounters, students, universities, users, type StudentSource, type StudentStatus } from "@/db/schema";
+import { auditLog, batches, courses, enrolments, orders, roleAssignments, studentDepartments, studentNoCounters, students, universities, users, type StudentSource, type StudentStatus } from "@/db/schema";
 import type { StudentRecord } from "@/contracts/core";
 import { assertCan, reach, type Actor } from "../authz/engine";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../errors";
@@ -51,6 +51,12 @@ export async function studentNoPrefix(tx: Tx, universityId: string) {
     .where(eq(universities.id, universityId));
   if (!u) throw new NotFoundError("Institute");
   return u.own ?? u.invoice;
+}
+
+/** The prefix new student IDs start with, for the Settings page. Needs `settings.manage`. */
+export async function getStudentNoPrefix(actor: Actor): Promise<string> {
+  assertCan(actor, "settings.manage", { universityId: uni(actor) });
+  return withTenant(actor, (tx) => studentNoPrefix(tx, uni(actor)));
 }
 
 /**
@@ -147,7 +153,15 @@ export async function ensureStudentRecordTx(tx: Tx, actor: Actor, userId: string
   const universityId = uni(actor);
   const mine = and(eq(students.universityId, universityId), eq(students.userId, userId));
   const [existing] = await tx.select().from(students).where(mine);
-  if (existing) return { student: existing, created: false };
+  if (existing) {
+    // Let in again after having left (added again, a join request accepted, a list imported):
+    // the record says so too. A record erased at the person's request is never revived this way.
+    if (existing.status === "left" && (await holdsStudentRoleTx(tx, universityId, userId)) && !(await wasErasedTx(tx, universityId, existing.id))) {
+      const back = await setStudentStatusTx(tx, actor, userId, input.status ?? "active");
+      return { student: back ?? existing, created: false };
+    }
+    return { student: existing, created: false };
+  }
 
   const [person] = await tx.select({ name: users.name, email: users.email, phone: users.phone }).from(users).where(eq(users.id, userId));
   if (!person) throw new NotFoundError("Person");
@@ -249,6 +263,78 @@ export async function updateStudent(actor: Actor, studentId: string, patch: Stud
   });
 }
 
+/**
+ * Lets the institute's website sign this student in with a one-time link, inside an open
+ * transaction. Call it only where the person behind the login is known to be this student:
+ * the website's own call has just made the login (nobody else has ever used it), or the person
+ * is signed in as themselves and has opened this institute. Never for a login that already
+ * existed and has not done so: a link would then open somebody's account on the website's word.
+ */
+export async function allowWebsiteSignInTx(tx: Tx, actor: Actor, studentId: string) {
+  const [row] = await tx
+    .update(students)
+    .set({ websiteSignIn: true })
+    .where(and(eq(students.universityId, uni(actor)), eq(students.id, studentId), eq(students.websiteSignIn, false)))
+    .returning({ id: students.id, userId: students.userId });
+  if (row) await audit(tx, actor, "student.website_sign_in", "student", row.id, { userId: row.userId });
+  return !!row;
+}
+
+/* ─────────────────────────── The first visit ─────────────────────────── */
+
+/**
+ * The actor's own student record here, and whether their first visit is due: they have a
+ * website ID (they came, or will come, through the institute's website) and have not yet
+ * confirmed their mobile and accepted how their details are used. Null for someone with no
+ * student record. A Super Admin looking as the student is never asked to do it for them.
+ */
+export async function firstVisitState(actor: Actor): Promise<{ student: StudentRecord; due: boolean; /** The login has a password: somebody holds this account in their own right. */ hasPassword: boolean } | null> {
+  if (!actor.userId || !actor.universityId) return null;
+  assertCan(actor, "self.profile", { universityId: uni(actor), ownerUserId: actor.userId });
+  const [row] = await withTenant(actor, (tx) =>
+    tx
+      .select({ student: students, passwordHash: users.passwordHash })
+      .from(students)
+      .innerJoin(users, eq(users.id, students.userId))
+      .where(and(eq(students.universityId, uni(actor)), eq(students.userId, actor.userId))),
+  );
+  if (!row) return null;
+  const { student } = row;
+  const due = !!student.sourceRef && !student.welcomedAt && student.status !== "left" && !actor.viewedBy && !actor.impersonatedBy;
+  return { student, due, hasPassword: !!row.passwordHash };
+}
+
+/**
+ * Marks the actor's own first visit as done. The caller has recorded their consent first.
+ *
+ *  - They must be able to sign in without the website from now on: a confirmed mobile number
+ *    or a password on their login.
+ *  - Done from a full session (the person signed in to Zinny with their own password), it
+ *    also lets the institute's website sign them in by link from now on: they have shown the
+ *    account is theirs and that they belong here. Done from a session limited to this
+ *    institute (the website's link, or a code to a mobile number that staff may have typed),
+ *    it changes nothing about that.
+ *  - Only a student with a website ID has a first visit, and one who has left has none.
+ */
+export async function completeFirstVisit(actor: Actor): Promise<void> {
+  if (!actor.userId) throw new ForbiddenError("Sign in first.");
+  assertCan(actor, "self.profile", { universityId: uni(actor), ownerUserId: actor.userId });
+  if (actor.impersonatedBy || actor.viewedBy) throw new ForbiddenError("Only the student can do their first visit.");
+  await withTenant(actor, async (tx) => {
+    const [student] = await tx.select().from(students).where(and(eq(students.universityId, uni(actor)), eq(students.userId, actor.userId))).for("update");
+    if (!student || !student.sourceRef || student.status === "left") throw new NotFoundError("Student");
+    if (student.welcomedAt) return;
+    const [login] = await tx.select({ phone: users.phone, passwordHash: users.passwordHash }).from(users).where(eq(users.id, actor.userId));
+    if (!login?.phone && !login?.passwordHash) throw new ValidationError("Confirm your mobile number first, so you can sign in next time.");
+    const own = !actor.limitedSession;
+    await tx
+      .update(students)
+      .set({ welcomedAt: new Date(), ...(own ? { websiteSignIn: true } : {}) })
+      .where(eq(students.id, student.id));
+    await audit(tx, actor, "student.first_visit", "student", student.id, { userId: actor.userId, ownSession: own });
+  });
+}
+
 /** Sets the record's status inside an open transaction (graduation makes a student alumni). Permission is the caller's job. */
 export async function setStudentStatusTx(tx: Tx, actor: Actor, userId: string, status: StudentStatus) {
   const [before] = await tx.select().from(students).where(and(eq(students.universityId, uni(actor)), eq(students.userId, userId))).for("update");
@@ -274,6 +360,28 @@ export async function eraseStudentRecordTx(tx: Tx, actor: Actor, userId: string,
   return !!row;
 }
 
+/** Whether this record was erased at the person's request (privacy). Such a record reads "left" and must stay that way. */
+export async function wasErasedTx(tx: Tx, universityId: string, studentId: string): Promise<boolean> {
+  const [row] = await tx
+    .select({ id: auditLog.id })
+    .from(auditLog)
+    .where(and(eq(auditLog.universityId, universityId), eq(auditLog.action, "student.erase"), eq(auditLog.entity, "student"), eq(auditLog.entityId, studentId)))
+    .limit(1);
+  return !!row;
+}
+
+/** The roles that make someone a student of an institute. */
+export const STUDENT_ROLES = ["student", "alumni", "individual_learner"] as const;
+
+async function holdsStudentRoleTx(tx: Tx, universityId: string, userId: string): Promise<boolean> {
+  const [row] = await tx
+    .select({ id: roleAssignments.id })
+    .from(roleAssignments)
+    .where(and(eq(roleAssignments.universityId, universityId), eq(roleAssignments.userId, userId), inArray(roleAssignments.role, [...STUDENT_ROLES]), isNull(roleAssignments.revokedAt)))
+    .limit(1);
+  return !!row;
+}
+
 /* ─────────────────────────── Reading ─────────────────────────── */
 
 type Reach = ReturnType<typeof reach>;
@@ -283,7 +391,7 @@ type Reach = ReturnType<typeof reach>;
  * record the viewer may see without being an admin: students of the viewer's departments
  * (by department or by a seat in one of its batches) and of the viewer's batches.
  */
-async function studentsInReach(tx: Tx, universityId: string, r: Reach, userIds?: string[]): Promise<Set<string>> {
+export async function studentsInReach(tx: Tx, universityId: string, r: Reach, userIds?: string[]): Promise<Set<string>> {
   const out = new Set<string>();
   if (r.departmentIds.size === 0 && r.batchIds.size === 0) return out;
   if (userIds && userIds.length === 0) return out;
@@ -297,6 +405,22 @@ async function studentsInReach(tx: Tx, universityId: string, r: Reach, userIds?:
     .where(and(eq(enrolments.universityId, universityId), inArray(enrolments.status, ["held", "active", "completed"]), or(...scope), userIds ? inArray(enrolments.userId, userIds) : undefined));
   seated.forEach((s) => out.add(s.userId));
   if (r.departmentIds.size > 0) {
+    // Paid on the website for a course of the department, and no seat yet: theirs to place, so theirs to see.
+    const waiting = await tx
+      .selectDistinct({ userId: orders.userId })
+      .from(orders)
+      .innerJoin(courses, eq(courses.id, orders.courseId))
+      .where(
+        and(
+          eq(orders.universityId, universityId),
+          eq(orders.channel, "website"),
+          eq(orders.status, "paid"),
+          isNull(orders.enrolmentId),
+          inArray(courses.departmentId, [...r.departmentIds]),
+          userIds ? inArray(orders.userId, userIds) : undefined,
+        ),
+      );
+    waiting.forEach((s) => out.add(s.userId));
     const placed = await tx
       .select({ userId: studentDepartments.userId })
       .from(studentDepartments)

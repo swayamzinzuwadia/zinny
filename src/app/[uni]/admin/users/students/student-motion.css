@@ -1,0 +1,87 @@
+/*
+ * Motion for the students list and the student page. A student's row grows into their page
+ * and the page shrinks back into the same row; the rest of the page steps back meanwhile.
+ * Panels open from the button that asked for them.
+ */
+::view-transition-group(.student-morph) {
+  animation-duration: 420ms;
+  animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
+  border-radius: 20px;
+  overflow: clip;
+}
+::view-transition-old(.student-morph),
+::view-transition-new(.student-morph) {
+  height: 100%;
+  width: 100%;
+  object-fit: none;
+  object-position: left top;
+}
+::view-transition-old(.student-morph) {
+  animation: 140ms ease-out both student-fade-out;
+}
+::view-transition-new(.student-morph) {
+  animation: 240ms ease-out 130ms both student-fade-in;
+}
+::view-transition-new(.student-row-in):only-child {
+  animation: 260ms cubic-bezier(0.2, 0.8, 0.2, 1) both student-pop-in;
+}
+::view-transition-old(.student-row-out):only-child {
+  animation: 180ms ease-in both student-pop-out;
+}
+::view-transition-group(.student-row-move) {
+  animation-duration: 320ms;
+  animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+@keyframes student-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes student-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes student-pop-in {
+  from {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+}
+@keyframes student-pop-out {
+  to {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+}
+
+.student-unfold {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-rows 220ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    opacity 160ms ease-out;
+}
+.student-unfold[data-open="true"] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+.student-unfold > * {
+  min-height: 0;
+  overflow: hidden;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(.student-morph),
+  ::view-transition-old(.student-morph),
+  ::view-transition-new(.student-morph),
+  ::view-transition-new(.student-row-in):only-child,
+  ::view-transition-old(.student-row-out):only-child,
+  ::view-transition-group(.student-row-move) {
+    animation: none;
+  }
+  .student-unfold {
+    transition: none;
+  }
+}
