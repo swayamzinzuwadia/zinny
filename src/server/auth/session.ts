@@ -236,6 +236,15 @@ export async function revokeAllSessions(userId: string, opts: { except?: string 
   return gone.length;
 }
 
+/** Ends this person's sessions that count only at one institute (a mobile code's, a website link's). Returns how many ended. */
+export async function revokeSessionsLimitedTo(userId: string, universityId: string): Promise<number> {
+  const gone = await systemDb()
+    .delete(sessions)
+    .where(and(eq(sessions.userId, userId), inArray(sessions.id, systemDb().select({ id: idnSessions.sessionId }).from(idnSessions).where(and(eq(idnSessions.userId, userId), eq(idnSessions.scopeUniversityId, universityId))))))
+    .returning({ id: sessions.id });
+  return gone.length;
+}
+
 export type SessionInfo = {
   id: string;
   createdAt: Date;

@@ -47,6 +47,11 @@ const CONTRACT_EXPORTS = [
       "getStudentPage",
       "studentJourney",
       "listParents",
+      "sendStudentSignInLink",
+      "signOutStudent",
+      "markStudentLeft",
+      "bringStudentBack",
+      "hasLeftInstitute",
 ];
 
 describe("contracts section 8: the core API facade", () => {

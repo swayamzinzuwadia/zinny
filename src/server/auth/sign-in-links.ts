@@ -8,6 +8,10 @@
  *  - Only its SHA-256 is stored. The link itself is returned to the caller and never logged.
  *  - Only the website connection makes one: an API key or a system job, never a person. A
  *    person holding the raw link could open it and act as the student.
+ *  - Staff can have one emailed to a student (`sendStudentSignInLink` in services/students.ts).
+ *    It is made by the institute's system actor and goes only to the login's own address; no
+ *    member of staff ever sees it. Such a link (`emailed`) lasts a day, and opens a session
+ *    whether or not the website vouched for the login: opening it proves the mailbox.
  *  - A link starts a session only for a login the website's own call made, or one whose
  *    owner has since opened the institute signed in as themselves (`students.website_sign_in`).
  *    For any other login it leads to Zinny's sign-in page: the website can't open an account
@@ -35,6 +39,8 @@ import { randomToken, sha256 } from "./tokens";
 
 /** How long a link works: about a minute. */
 export const SIGN_IN_LINK_MS = 60_000;
+/** How long a link emailed to the student works: a day. They open it when they next read their mail. */
+export const EMAILED_SIGN_IN_LINK_MS = 24 * 60 * 60 * 1000;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const TOKEN_RE = /^[A-Za-z0-9_-]{43}$/;
@@ -65,7 +71,7 @@ export async function createSignInLink(actor: Actor, studentId: string, opts: { 
  * `createSignInLink` inside a transaction the caller already holds, so a keyed API route can
  * find the student and make the link in one `withTenant`. The same checks apply.
  */
-export async function createSignInLinkTx(tx: Tx, actor: Actor, studentId: string, opts: { now?: Date } = {}): Promise<SignInLink> {
+export async function createSignInLinkTx(tx: Tx, actor: Actor, studentId: string, opts: { now?: Date; /** It will be emailed to the login's own address, and to nobody else. */ emailed?: boolean } = {}): Promise<SignInLink> {
   const universityId = actor.universityId;
   if (!universityId) throw new ForbiddenError("No institute selected.");
   if (actor.userId) throw new ForbiddenError("A sign-in link is made by the institute's website connection, not by a person.");
@@ -73,12 +79,12 @@ export async function createSignInLinkTx(tx: Tx, actor: Actor, studentId: string
   if (!UUID.test(studentId)) throw new NotFoundError("Student");
   const now = opts.now ?? new Date();
   const token = randomToken();
-  const expiresAt = new Date(now.getTime() + SIGN_IN_LINK_MS);
+  const expiresAt = new Date(now.getTime() + (opts.emailed ? EMAILED_SIGN_IN_LINK_MS : SIGN_IN_LINK_MS));
   const [student] = await tx.select().from(students).where(and(eq(students.universityId, universityId), eq(students.id, studentId)));
   if (!student) throw new NotFoundError("Student");
   if (student.status === "left") throw new ConflictError("This student has left the institute, so they can't be signed in.", "student_left");
-  await tx.insert(signInLinks).values({ universityId, studentId: student.id, userId: student.userId, tokenHash: sha256(token), expiresAt, createdAt: now });
-  await audit(tx, actor, "student.sign_in_link", "student", student.id, { userId: student.userId, expiresAt: expiresAt.toISOString() });
+  await tx.insert(signInLinks).values({ universityId, studentId: student.id, userId: student.userId, tokenHash: sha256(token), expiresAt, emailed: !!opts.emailed, createdAt: now });
+  await audit(tx, actor, "student.sign_in_link", "student", student.id, { userId: student.userId, expiresAt: expiresAt.toISOString(), emailed: !!opts.emailed });
   const path = `/enter/${token}`;
   return { token, path, url: `${appUrl()}${path}`, expiresAt };
 }
@@ -156,7 +162,8 @@ export async function redeemSignInLink(token: string, opts: { jar?: CookieJar; c
       )
       .limit(1);
     if (!student || student.status === "left" || !uni || uni.status !== "active" || roles.length === 0) return { status: "not_a_student" };
-    return { status: "claimed", ...base, again: false, vouched: student.websiteSignIn };
+    // An emailed link reached the login's own mailbox: that is the owner, whoever made the login.
+    return { status: "claimed", ...base, again: false, vouched: student.websiteSignIn || link.emailed };
   });
   if (claimed.status !== "claimed") return claimed;
   const home = { status: "signed_in" as const, userId: claimed.userId, universityId: claimed.universityId, universitySlug: claimed.universitySlug, home: `/${claimed.universitySlug}/learn` };

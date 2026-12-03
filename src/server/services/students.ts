@@ -11,9 +11,14 @@ import { and, asc, desc, eq, ilike, inArray, isNull, or, sql, type SQL } from "d
 import type { Tx } from "@/db/client";
 import { auditLog, batches, courses, departments, enrolments, invoices, orders, roleAssignments, studentDepartments, students, universities, users, type StudentSource } from "@/db/schema";
 import type { StudentRecord } from "@/contracts/core";
+import { systemActorFor } from "../actor";
+import { revokeAllSessions, revokeSessionsLimitedTo } from "../auth/session";
+import { createSignInLinkTx } from "../auth/sign-in-links";
 import { assertCan, can, isActive, reach, type Actor } from "../authz/engine";
-import { NotFoundError, ValidationError } from "../errors";
+import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../errors";
+import { emit } from "../events";
 import { normaliseTime, todayIn } from "../lib/dates";
+import { sendEmail } from "../messaging";
 import { audit, withTenant } from "../tenant";
 import { scheduledBatches } from "./batches";
 import { batchSessions } from "./schedule";
@@ -389,7 +394,7 @@ const TOLD: Record<string, "student" | "user" | "enrolment" | "order" | "other">
   "student.update": "student",
   "student.first_visit": "student",
   "student.status": "student",
-  "student.sign_in_link": "student",
+  "student.sign_in_link_sent": "student",
   "student.sign_out": "student",
   "student.departments_add": "user",
   "student.departments_remove": "user",
@@ -468,10 +473,10 @@ function tell(action: string, t: Telling): string | null {
       return `${first} opened the portal for the first time.`;
     case "student.status":
       if (data.to === "left") return `${staff} marked ${first} as left.`;
-      if (data.to === "alumni") return `${first} became an alumnus.`;
       if (data.from === "left") return `${staff} brought ${first} back.`;
+      if (data.to === "alumni") return `${first} became an alumnus.`;
       return null;
-    case "student.sign_in_link":
+    case "student.sign_in_link_sent":
       return `${staff} sent ${first} a sign-in link.`;
     case "student.sign_out":
       return `${staff} signed ${first} out everywhere.`;
@@ -731,4 +736,161 @@ export function studentJourney(
   ];
   const last = raw.map((s) => s.done).lastIndexOf(true);
   return raw.map(({ done, ...step }, i) => ({ ...step, state: done ? "done" : i === last + 1 ? "now" : i < last ? "skipped" : "ahead" }));
+}
+
+/* ─────────────────────────── What staff can do (v2 step 3) ─────────────────────────── */
+
+/** The roles that make someone a student of an institute. Marking as left takes them away; bringing back returns one. */
+const STUDENT_ROLES = ["student", "alumni", "individual_learner"] as const;
+
+/**
+ * The student's record, locked, for an action only the people who admit students may take:
+ * an admin for anyone, a HOD for students of their own department (`user.admit` for one of
+ * the student's departments). Anyone else is refused before anything is changed.
+ */
+async function managedStudentTx(tx: Tx, actor: Actor, studentId: string): Promise<StudentRecord> {
+  const universityId = uni(actor);
+  if (!UUID_RE.test(studentId)) throw new NotFoundError("Student");
+  const [record] = await tx.select().from(students).where(and(eq(students.universityId, universityId), eq(students.id, studentId))).for("update");
+  if (!record) throw new NotFoundError("Student");
+  const depts = await tx
+    .select({ departmentId: studentDepartments.departmentId })
+    .from(studentDepartments)
+    .where(and(eq(studentDepartments.universityId, universityId), eq(studentDepartments.userId, record.userId)));
+  assertCan(actor, "user.admit", { universityId, departmentIds: depts.map((d) => d.departmentId) });
+  return record;
+}
+
+const escHtml = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+
+/** The email that carries a sign-in link: plain text first, with a simple HTML version in the brand colours. */
+function signInLinkEmail(o: { name: string; institute: string; sender: string; url: string; until: string }) {
+  const first = o.name.trim().split(/\s+/)[0] || o.name;
+  const subject = `Your sign-in link for ${o.institute}`;
+  const lines = [
+    `Hi ${first},`,
+    `${o.sender} at ${o.institute} sent you this link. It signs you in to ${o.institute} on Zinny, with no password to type.`,
+    o.url,
+    `The link works once, until ${o.until}. If you were not expecting it, ignore this email: nothing happens unless the link is opened.`,
+  ];
+  const p = (t: string) => `<p style="margin:0 0 16px;font-size:15px;line-height:1.6;color:#14261f">${t}</p>`;
+  const html = `<!doctype html><html><body style="margin:0;background:#faf6ea;font-family:Lexend,'Segoe UI',Arial,sans-serif">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#faf6ea;padding:32px 12px"><tr><td align="center">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;background:#fffdf7;border:1px solid #e8e0cc;border-radius:22px;padding:32px"><tr><td>
+<p style="margin:0 0 24px;font-size:18px;font-weight:600;color:#0b5e4c">zinny</p>
+${p(escHtml(lines[0]))}${p(escHtml(lines[1]))}
+<p style="margin:24px 0"><a href="${escHtml(o.url)}" style="display:inline-block;background:#0b5e4c;color:#faf6ea;text-decoration:none;font-weight:600;font-size:15px;padding:12px 22px;border-radius:999px">Sign in to ${escHtml(o.institute)}</a></p>
+<p style="margin:0 0 16px;font-size:13px;line-height:1.5;color:#5d6b64">Or copy this link into your browser:<br><span style="word-break:break-all;color:#0b5e4c">${escHtml(o.url)}</span></p>
+${p(escHtml(lines[3]))}
+</td></tr></table></td></tr></table></body></html>`;
+  return { subject, text: lines.join("\n\n"), html };
+}
+
+/**
+ * Emails the student a link that signs them in to this institute, once, within a day. For
+ * the people who admit students: an admin for anyone, a HOD for their own department's.
+ *
+ * The link goes to the login's own email address and nowhere else, never to the institute's
+ * copy of the email (which staff can edit), and it is never shown to the person who asked
+ * for it: whoever holds a link can act as the student. It is made by the institute's system
+ * actor, as every sign-in link is. A limited session can't ask for one, and a student who
+ * has left gets none.
+ */
+export async function sendStudentSignInLink(actor: Actor, studentId: string): Promise<{ sentTo: string }> {
+  if (actor.limitedSession) throw new ForbiddenError("Sign in with your password to send a sign-in link.");
+  const universityId = uni(actor);
+  const made = await withTenant(actor, async (tx) => {
+    const record = await managedStudentTx(tx, actor, studentId);
+    if (record.status === "left") throw new ConflictError(`${record.displayName} has left the institute. Bring them back first.`, "student_left");
+    const [login] = await tx.select({ email: users.email }).from(users).where(eq(users.id, record.userId));
+    if (!login?.email || /\.invalid$/i.test(login.email)) throw new ConflictError(`${record.displayName}'s login has no email address to send a link to.`, "no_email");
+    const [u] = await tx.select({ name: universities.name, timezone: universities.timezone }).from(universities).where(eq(universities.id, universityId));
+    const link = await createSignInLinkTx(tx, systemActorFor(universityId), record.id, { emailed: true });
+    await audit(tx, actor, "student.sign_in_link_sent", "student", record.id, { userId: record.userId, expiresAt: link.expiresAt.toISOString() });
+    return { link, to: login.email, name: record.displayName, institute: u?.name ?? "your institute", timezone: u?.timezone ?? "Asia/Kolkata" };
+  });
+  const until = new Intl.DateTimeFormat("en-IN", { timeZone: made.timezone, day: "numeric", month: "short", hour: "numeric", minute: "2-digit", hour12: true }).format(made.link.expiresAt).toLowerCase();
+  await sendEmail({ to: made.to, ...signInLinkEmail({ name: made.name, institute: made.institute, sender: actor.name, url: made.link.url, until }), kind: "security.sign_in_link", universityId });
+  return { sentTo: made.to };
+}
+
+/**
+ * Ends every session of the student: any phone or browser they are signed in on asks them to
+ * sign in again. For the people who admit students; a limited session can't.
+ */
+export async function signOutStudent(actor: Actor, studentId: string): Promise<void> {
+  if (actor.limitedSession) throw new ForbiddenError("Sign in with your password to sign someone out.");
+  const record = await withTenant(actor, async (tx) => {
+    const r = await managedStudentTx(tx, actor, studentId);
+    await audit(tx, actor, "student.sign_out", "student", r.id, { userId: r.userId });
+    return r;
+  });
+  await revokeAllSessions(record.userId);
+}
+
+/**
+ * Marks a student as left: they can no longer open this institute's portal, and every record
+ * (seats, attendance, marks, invoices, the student ID) stays as it is. Their student role
+ * here is taken away, which is what closes the portal, and sessions that count only at this
+ * institute end. For the people who admit students. Doing it twice changes nothing.
+ */
+export async function markStudentLeft(actor: Actor, studentId: string): Promise<StudentRecord> {
+  const universityId = uni(actor);
+  const out = await withTenant(actor, async (tx) => {
+    const record = await managedStudentTx(tx, actor, studentId);
+    if (record.status === "left") return { record, changed: false };
+    const roles = await tx
+      .update(roleAssignments)
+      .set({ revokedAt: new Date() })
+      .where(and(eq(roleAssignments.universityId, universityId), eq(roleAssignments.userId, record.userId), inArray(roleAssignments.role, [...STUDENT_ROLES]), isNull(roleAssignments.revokedAt)))
+      .returning({ role: roleAssignments.role });
+    const [after] = await tx.update(students).set({ status: "left", updatedAt: new Date() }).where(eq(students.id, record.id)).returning();
+    await audit(tx, actor, "student.status", "student", record.id, { userId: record.userId, from: record.status, to: "left", roles: roles.map((r) => r.role) });
+    await emit(tx, actor, "student.updated", { studentId: record.id, userId: record.userId, changed: ["status"] });
+    return { record: after, changed: true };
+  });
+  if (out.changed) await revokeSessionsLimitedTo(out.record.userId, universityId);
+  return out.record;
+}
+
+/**
+ * Brings back a student who was marked as left: they are a student here again (or alumni, if
+ * that is what they were), and the portal opens for them. For the people who admit students.
+ */
+export async function bringStudentBack(actor: Actor, studentId: string): Promise<StudentRecord> {
+  const universityId = uni(actor);
+  return withTenant(actor, async (tx) => {
+    const record = await managedStudentTx(tx, actor, studentId);
+    if (record.status !== "left") return record;
+    // What they were before they left is in the trail.
+    const [last] = await tx
+      .select({ data: auditLog.data })
+      .from(auditLog)
+      .where(and(eq(auditLog.universityId, universityId), eq(auditLog.action, "student.status"), eq(auditLog.entity, "student"), eq(auditLog.entityId, record.id)))
+      .orderBy(desc(auditLog.at))
+      .limit(1);
+    const was = (last?.data as { from?: unknown } | undefined)?.from === "alumni" ? ("alumni" as const) : ("active" as const);
+    const role = was === "alumni" ? ("alumni" as const) : ("student" as const);
+    const [has] = await tx
+      .select({ id: roleAssignments.id })
+      .from(roleAssignments)
+      .where(and(eq(roleAssignments.universityId, universityId), eq(roleAssignments.userId, record.userId), inArray(roleAssignments.role, [...STUDENT_ROLES]), isNull(roleAssignments.revokedAt)));
+    if (!has) {
+      const [row] = await tx.insert(roleAssignments).values({ userId: record.userId, role, scopeType: "university", universityId, createdBy: actor.userId || null }).returning({ id: roleAssignments.id });
+      await audit(tx, actor, "role.assign", "role_assignment", row.id, { userId: record.userId, role });
+    }
+    const [after] = await tx.update(students).set({ status: was, updatedAt: new Date() }).where(eq(students.id, record.id)).returning();
+    await audit(tx, actor, "student.status", "student", record.id, { userId: record.userId, from: "left", to: was });
+    await emit(tx, actor, "student.updated", { studentId: record.id, userId: record.userId, changed: ["status"] });
+    return after;
+  });
+}
+
+/** Whether the signed-in person was a student of this institute and has been marked as left: the portal shows them a plain notice. */
+export async function hasLeftInstitute(actor: Actor): Promise<boolean> {
+  if (!actor.universityId || !actor.userId) return false;
+  return withTenant(actor, async (tx) => {
+    const [r] = await tx.select({ status: students.status }).from(students).where(and(eq(students.universityId, actor.universityId!), eq(students.userId, actor.userId)));
+    return r?.status === "left";
+  });
 }

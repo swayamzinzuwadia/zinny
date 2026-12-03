@@ -10,7 +10,7 @@
  *    seat enrols the student; accepting a paid one keeps the seat ("approved") until they pay.
  *  - A student only sees the courses of the departments they belong to (students.ts).
  */
-import { and, desc, eq, gt, inArray, isNull, lte, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, gte, inArray, isNull, lte, ne, or, sql } from "drizzle-orm";
 import type { Tx } from "@/db/client";
 import {
   batchSwitchRequests,
@@ -1226,4 +1226,135 @@ export async function myEnrolment(actor: Actor, enrolmentId: string) {
 
 export function isAppError(e: unknown): e is AppError {
   return e instanceof AppError;
+}
+
+/* ─────────────────────────── Staff: move and remove (v2 step 3) ─────────────────────────── */
+
+const ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** A student's seat and its batch, for staff who admit students to that batch's department. Locks the seat. */
+async function managedSeatTx(tx: Tx, actor: Actor, enrolmentId: string) {
+  if (!ID_RE.test(enrolmentId)) throw new NotFoundError("Seat");
+  const [e] = await tx.select().from(enrolments).where(and(eq(enrolments.universityId, uni(actor)), eq(enrolments.id, enrolmentId))).for("update");
+  if (!e) throw new NotFoundError("Seat");
+  const { batch, target } = await loadBatch(tx, uni(actor), e.batchId);
+  assertCan(actor, "user.admit", target);
+  const [student] = await tx.select({ name: users.name }).from(users).where(eq(users.id, e.userId));
+  return { e, batch, name: student?.name ?? "This student" };
+}
+
+/** A pending request to switch out of this seat is closed: staff have settled where the student sits. */
+async function closeSwitchRequestsTx(tx: Tx, actor: Actor, enrolmentId: string, note: string) {
+  await tx
+    .update(batchSwitchRequests)
+    .set({ status: "cancelled", decidedBy: actor.userId || null, decidedAt: new Date(), decisionNote: note })
+    .where(and(eq(batchSwitchRequests.enrolmentId, enrolmentId), eq(batchSwitchRequests.status, "pending")));
+}
+
+/**
+ * Staff move a student to another batch of the same course, in one action. Needs `user.admit`
+ * for the batch's department: an admin anywhere, a HOD in their own department. The seat
+ * rules are firm, as for every way into a batch: a full batch is refused, and so is one whose
+ * weekly classes overlap a batch the student is already in (`firmClashesTx`, which also locks
+ * the student's seats). The refusal says why. Emits `enrolment.switched`.
+ */
+export async function moveStudentToBatch(actor: Actor, input: { enrolmentId: string; toBatchId: string }): Promise<{ student: string; from: string; to: string }> {
+  return withTenant(actor, async (tx) => {
+    const { e, batch: from, name } = await managedSeatTx(tx, actor, input.enrolmentId);
+    if (!ID_RE.test(input.toBatchId)) throw new NotFoundError("Batch");
+    const { batch: to, target } = await loadBatch(tx, uni(actor), input.toBatchId, { lock: true });
+    assertCan(actor, "user.admit", target);
+    const [course] = await tx.select().from(courses).where(eq(courses.id, e.courseId));
+    if (e.status !== "active") throw new ConflictError(`${name} has no seat in ${from.name} now, so there is nothing to move.`, "not_active");
+    if (to.id === from.id) throw new ConflictError(`${name} is already in ${to.name}.`, "already_enrolled");
+    if (to.courseId !== e.courseId) throw new ValidationError(`A student moves between batches of the same course. Pick another batch of ${course.title}.`);
+    if (from.recorded || to.recorded) throw new ValidationError("Recordings have no batch to move between.");
+    const today = await universityToday(tx, uni(actor));
+    if (to.status !== "open" || to.endDate < today) throw new ConflictError(`${to.name} is not open. Pick a batch that is still running.`, "batch_closed");
+    if ((await seatsTaken(tx, to.id)) >= to.seatLimit) throw new ConflictError(`${to.name} is full. Add seats under Seats first, or pick another batch.`, "batch_full");
+    // The firm rule: no student in two classes at once. Their place in this course is the one being moved, so it doesn't count.
+    const firm = await firmClashesTx(tx, e.userId, to.id, e.courseId);
+    if (firm.length > 0) throw clashRefusal(firm, `${name}'s place in ${to.name}`, "A student can't be in two classes at once. Pick a batch at another time.");
+
+    await tx.update(enrolments).set({ batchId: to.id }).where(eq(enrolments.id, e.id));
+    await closeSwitchRequestsTx(tx, actor, e.id, `${actor.name} moved ${name} to ${to.name}.`);
+    await notify(tx, uni(actor), [e.userId], {
+      kind: "switch.approved",
+      title: `You've moved to ${to.name} (${course.title})`,
+      body: `${actor.name} moved you from ${from.name}. Your timetable is updated.`,
+      data: { courseId: course.id, batchId: to.id },
+    });
+    await audit(tx, actor, "enrolment.move", "enrolment", e.id, { userId: e.userId, fromBatchId: from.id, toBatchId: to.id });
+    await emit(tx, actor, "enrolment.switched", { enrolmentId: e.id, userId: e.userId, courseId: e.courseId, fromBatchId: from.id, toBatchId: to.id });
+    return { student: name, from: from.name, to: to.name };
+  });
+}
+
+/**
+ * Staff remove a student from a batch: the seat is free again and the enrolment ends, with
+ * the reason kept on it. Attendance, marks, payments and invoices stay as they are, and the
+ * student stays a student of the institute. Needs `user.admit` for the batch's department.
+ * Emits `enrolment.ended`.
+ */
+export async function removeFromBatch(actor: Actor, input: { enrolmentId: string; reason: string }): Promise<{ student: string; batch: string }> {
+  const reason = (input.reason ?? "").replace(/\s+/g, " ").trim();
+  if (reason.length < 3) throw new ValidationError("Say why in a few words. The reason is kept with the student's record.");
+  if (reason.length > 300) throw new ValidationError("Keep the reason under 300 characters.");
+  return withTenant(actor, async (tx) => {
+    const { e, batch, name } = await managedSeatTx(tx, actor, input.enrolmentId);
+    if (e.status !== "active") throw new ConflictError(`${name} has no seat in ${batch.name} now.`, "not_active");
+    const [course] = await tx.select().from(courses).where(eq(courses.id, e.courseId));
+    await tx.update(enrolments).set({ status: "ended", decidedAt: new Date(), decidedBy: actor.userId || null, decisionNote: reason }).where(eq(enrolments.id, e.id));
+    await closeSwitchRequestsTx(tx, actor, e.id, `${actor.name} removed ${name} from ${batch.name}.`);
+    await notify(tx, uni(actor), [e.userId], {
+      kind: "enrolment.ended",
+      title: `You are no longer in ${batch.name} (${course.title})`,
+      body: `${actor.name} removed you from the batch. Your attendance, marks and invoices are kept.`,
+      data: { courseId: course.id, batchId: batch.id },
+    });
+    await audit(tx, actor, "enrolment.remove", "enrolment", e.id, { userId: e.userId, batchId: batch.id, reason });
+    await emit(tx, actor, "enrolment.ended", { enrolmentId: e.id, userId: e.userId, courseId: e.courseId, reason: "cancelled" });
+    return { student: name, batch: batch.name };
+  });
+}
+
+export type MoveChoice = {
+  enrolmentId: string;
+  batchId: string;
+  batchName: string;
+  courseTitle: string;
+  /** The other open batches of the same course. */
+  batches: { id: string; name: string; timings: string; seatsLeft: number }[];
+};
+
+/**
+ * The seats of a student that this viewer may move or end, each with the other open batches
+ * of its course, for the student page. Empty for anyone who admits nobody.
+ */
+export async function batchMoveChoices(actor: Actor, userId: string): Promise<MoveChoice[]> {
+  const r = reach(actor, "user.admit", uni(actor));
+  if (!ID_RE.test(userId) || (!r.all && r.departmentIds.size === 0)) return [];
+  return withTenant(actor, async (tx) => {
+    const today = await universityToday(tx, uni(actor));
+    const seats = await tx
+      .select({ id: enrolments.id, courseId: enrolments.courseId, batchId: batches.id, batchName: batches.name, departmentId: batches.departmentId, courseTitle: courses.title })
+      .from(enrolments)
+      .innerJoin(batches, eq(batches.id, enrolments.batchId))
+      .innerJoin(courses, eq(courses.id, enrolments.courseId))
+      .where(and(eq(enrolments.universityId, uni(actor)), eq(enrolments.userId, userId), eq(enrolments.status, "active"), eq(batches.recorded, false)))
+      .orderBy(asc(courses.title), asc(batches.name));
+    const out: MoveChoice[] = [];
+    for (const seat of seats.filter((x) => r.all || r.departmentIds.has(x.departmentId))) {
+      const others = await tx
+        .select()
+        .from(batches)
+        .where(and(eq(batches.universityId, uni(actor)), eq(batches.courseId, seat.courseId), eq(batches.status, "open"), eq(batches.recorded, false), gte(batches.endDate, today), ne(batches.id, seat.batchId)))
+        .orderBy(asc(batches.name));
+      const sched = new Map((await scheduledBatches(tx, others.map((b) => b.id))).map((x) => [x.batchId, x]));
+      const choices: MoveChoice["batches"] = [];
+      for (const b of others) choices.push({ id: b.id, name: b.name, timings: describeSlots(sched.get(b.id)?.slots ?? []), seatsLeft: Math.max(0, b.seatLimit - (await seatsTaken(tx, b.id))) });
+      out.push({ enrolmentId: seat.id, batchId: seat.batchId, batchName: seat.batchName, courseTitle: seat.courseTitle, batches: choices });
+    }
+    return out;
+  });
 }

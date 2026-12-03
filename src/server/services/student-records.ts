@@ -53,6 +53,12 @@ export async function studentNoPrefix(tx: Tx, universityId: string) {
   return u.own ?? u.invoice;
 }
 
+/** The prefix new student IDs start with, for the Settings page. Needs `settings.manage`. */
+export async function getStudentNoPrefix(actor: Actor): Promise<string> {
+  assertCan(actor, "settings.manage", { universityId: uni(actor) });
+  return withTenant(actor, (tx) => studentNoPrefix(tx, uni(actor)));
+}
+
 /**
  * Sets the start of the institute's student IDs: 1 to 6 letters or digits. Needs
  * `settings.manage`. Only IDs given from now on change; nobody is renumbered.

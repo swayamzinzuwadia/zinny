@@ -252,6 +252,9 @@ export async function assignRole(actor: Actor, input: RoleInput) {
   return withTenant(actor, (tx) => assignRoleTx(tx, actor, input));
 }
 
+/** The roles that make someone a student of an institute; holding none of them, a person with a student record has left. */
+const LEARNER_RECORD_ROLES = ["student", "alumni", "individual_learner"] as const;
+
 export async function revokeRole(actor: Actor, assignmentId: string) {
   return withTenant(actor, async (tx) => {
     const [a] = await tx.select().from(roleAssignments).where(eq(roleAssignments.id, assignmentId));
@@ -272,6 +275,15 @@ export async function revokeRole(actor: Actor, assignmentId: string) {
     }
     await tx.update(roleAssignments).set({ revokedAt: new Date() }).where(eq(roleAssignments.id, assignmentId));
     await audit(tx, actor, "role.revoke", "role_assignment", assignmentId, { userId: a.userId, role: a.role });
+    // Someone who is no longer a student here in any way has left: their record says so (v2 step 3).
+    if (a.universityId && (LEARNER_RECORD_ROLES as readonly string[]).includes(a.role)) {
+      const still = await tx
+        .select({ id: roleAssignments.id })
+        .from(roleAssignments)
+        .where(and(eq(roleAssignments.userId, a.userId), eq(roleAssignments.universityId, a.universityId), inArray(roleAssignments.role, [...LEARNER_RECORD_ROLES]), isNull(roleAssignments.revokedAt)))
+        .limit(1);
+      if (still.length === 0) await setStudentStatusTx(tx, actor, a.userId, "left");
+    }
   });
 }
 

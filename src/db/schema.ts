@@ -585,6 +585,8 @@ export const signInLinks = pgTable("sign_in_links", {
   tokenHash: text("token_hash").notNull().unique(),
   expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
   usedAt: timestamp("used_at", { withTimezone: true }),
+  /** Staff had it emailed to the login's own address: whoever opens it holds that mailbox, so it needs nobody's word that the login is theirs. */
+  emailed: boolean("emailed").notNull().default(false),
   createdAt: createdAt(),
 }, (t) => [index("sign_in_links_student_idx").on(t.studentId), index("sign_in_links_uni_created_idx").on(t.universityId, t.createdAt)]);
 
