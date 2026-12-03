@@ -363,6 +363,53 @@ Two narrow exceptions for a session a website's link opened (`actor.limitedSessi
 
 The admin menu gained a section, `arrivals` (shown to whoever reaches `user.admit`; a sidebar section may carry a `count`), and Settings gained "Website connection" (shown with `connection.manage`). The CSV import (`importPeople`) accepts `website_id` and the four order columns `order_course`, `order_amount`, `order_paid_on`, `order_id`; its result has `orders: { recorded, placed, waiting } | null`.
 
+### Added in v2 first release, step 3 (managing students)
+
+Step 3 added no module and no table. It added the students list and the student page (`src/app/[uni]/admin/users/students/`), what staff can do with a student, and reads in the modules that own the data. All of core's part is exported from `@/server/core` unless a path is given.
+
+```ts
+// The list and the page. Both follow the viewer's user.view reach (admin: everyone; a HOD:
+// their department's students, and students waiting for a seat in one of its courses; a
+// teacher: their batches' students). Seats, orders and names outside that reach are left out.
+listStudentRows(actor, { view?, search?, waitingStudentIds?, feesDueUserIds?, limit?, offset? }) → { rows, counts, total }
+getStudentPage(actor, studentId, { also? }) → StudentPage      // record, departments, seats with their first class, paid orders, the audit trail as sentences
+studentJourney(page, { date, time, certificateOn, attendedOn?, alsoPaid? }) → JourneyStep[]   // pure: signed up, paid, placed, first class, certificate
+listParents(actor) → ParentRow[]                               // for people who see everyone
+
+// What staff can do. Each needs user.admit for one of the student's departments (an admin
+// anywhere, a HOD their own), writes an audit row, and is refused to everyone else.
+updateStudent(actor, studentId, patch)                         // step 1; the institute's copy only, emits student.updated
+sendStudentSignInLink(actor, studentId) → { sentTo }           // emails the login's own address; refused to a limited session and for a student who has left
+signOutStudent(actor, studentId)                               // ends every session of the person; refused to a limited session
+markStudentLeft(actor, studentId) / bringStudentBack(actor, studentId)   // takes the student role away and gives it back; emits student.updated
+hasLeftInstitute(actor) → boolean                              // the actor's own record: the learner layout shows a notice
+getStudentNoPrefix(actor) / setStudentNoPrefix(actor, prefix)  // settings.manage
+
+// src/server/services/enrolment.ts. Each needs user.admit for the batch's department.
+moveStudentToBatch(actor, { enrolmentId, toBatchId })          // same course; a full batch (code "batch_full") or a firm clash (code "clash") is refused; emits enrolment.switched
+removeFromBatch(actor, { enrolmentId, reason })                // status "ended", the reason kept; emits enrolment.ended with reason "cancelled"
+batchMoveChoices(actor, userId) → MoveChoice[]                 // the seats the viewer may move or end, with the other open batches of each course
+```
+
+Rules that bind other modules:
+
+- **A sign-in link reaches a person only by email or through the website.** `createSignInLinkTx(tx, actor, studentId, { emailed: true })` makes a link that lasts a day (`sign_in_links.emailed`) and opens a session limited to the institute even when `students.website_sign_in` is off, because opening it proves the mailbox. Only `sendStudentSignInLink` passes `emailed`, and it sends the link to `users.email`, never to the institute's copy and never back to the caller. No keyed route may pass it.
+- **A student who has left holds no student role.** `markStudentLeft` revokes the person's `student`, `alumni` and `individual_learner` assignments at the institute and sets `students.status` to `left`; `revokeRole` does the same when the last of those roles goes. `bringStudentBack` returns the role (alumni for someone who was alumni). Seats, attendance, marks and invoices are not touched.
+- **An enrolment staff ended is `ended`**, with the reason in `decision_note` and in the `enrolment.remove` audit entry. `ended` already existed (graduation uses it); it frees the seat and leaves the one-live-seat-per-course index.
+- **"What has happened" is an allow-list.** `getStudentPage` tells only the audit actions named in `TOLD` (`src/server/services/students.ts`), in sentences it writes itself, with amounts only for `finance.view`. A module that wants its entries told passes its record ids in `also`; only `certificate` and `conn_order` are accepted. To add another, add the entity to `ALSO_ENTITIES` and a sentence to `tell`.
+- `audit_log` has an index on (`university_id`, `entity`, `entity_id`).
+
+Reads added to modules for these screens (a page composes them; core never queries a module's tables):
+
+| Module | Function | Needs |
+|---|---|---|
+| connect | `waitingStudentIds(actor)`, `studentWaiting(actor, studentId)` | `user.view` reaching the student; amounts need `finance.view` |
+| payments | `studentFeeStates(actor, userIds?)`, `studentInvoices(actor, userId)` | `finance.view`, else empty |
+| live-classes | `recentClasses(actor, userIds, n)` | `attendance.view` for the batch, else no dots |
+| certificates | `searchCertificates(actor, { userId })` | `cert.view` |
+
+Copy: a curriculum section is a **chapter** and a batch plan's section is a **subject** wherever a person reads it. Code, tables, routes and events keep "section".
+
 ## 9. Permissions
 
 All actions for every module are registered up front in `src/server/authz/roles.ts` by foundation-lock. Use exactly these names. Faculty powers always come from batch assignments (scope = batch). Every `self.*` action needs `ownerUserId: actor.userId` in the target, and passes for any active role in the university that grants it, whatever that role's scope.
