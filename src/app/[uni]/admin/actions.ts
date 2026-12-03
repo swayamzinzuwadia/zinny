@@ -8,7 +8,7 @@ import type { RoleName } from "@/db/schema";
 import { attempt, num, rupeesToPaise, str } from "@/server/action";
 import { spaceContext } from "@/server/context";
 import { AppError, ValidationError } from "@/server/errors";
-import { addSessionOverride, assignFaculty, removeFaculty, setSeatLimit, updateBatch } from "@/server/services/batches";
+import { addSessionOverride, assignFaculty, removeFaculty, removeSessionChange, setSeatLimit, updateBatch } from "@/server/services/batches";
 import { updateCourse } from "@/server/services/courses";
 import { createBatchWithTeachers, createCourseQuickly, type QuickSection } from "@/server/services/quick-course";
 import { canSeeSetup, setupHiddenCookie } from "@/server/services/setup";
@@ -237,6 +237,17 @@ export async function overrideAction(_: ActionState, data: FormData): Promise<Ac
     });
     revalidatePath(`/${uni}/admin/products/batches/${batchId}`);
     return "Done. Students in this batch were notified.";
+  });
+}
+
+/** Takes back a cancel, a move or an extra class. Students are told. */
+export async function removeOverrideAction(_: ActionState, data: FormData): Promise<ActionState> {
+  const { uni, actor } = await ctx(data);
+  const batchId = str(data, "batchId");
+  return attempt(async () => {
+    await removeSessionChange(actor, batchId, str(data, "changeId"));
+    revalidatePath(`/${uni}/admin/products/batches/${batchId}`);
+    return "Change taken back. Students in this batch were told.";
   });
 }
 

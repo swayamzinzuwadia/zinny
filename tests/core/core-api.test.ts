@@ -23,7 +23,7 @@ const CONTRACT_EXPORTS = [
   "listUniversities", "createUniversity", "updateUniversity", "enterSupportMode", "exitSupportMode", "supportTrail",
   "grantPlatformRole", "revokePlatformRole", "assertPlatform", "canPlatform",
   // Added by later integrations; listed at the end of contracts section 8.
-  "findClashes", "todayIn", "loadActor", "settleNotifications",
+  "findClashes", "latestOverrides", "todayIn", "loadActor", "settleNotifications",
   "admitStudentTx", "ensureStudentRoleTx", "addStudentDepartmentsTx",
   "cancelHold", "holdRecordedSeat", "holdMarketplaceSeat", "ensureRecordedBatch", "createLectureCourse",
   "gstFor", "splitGst", "nextInvoiceNumber", "gstEnabledFor", "setGstEnabled",

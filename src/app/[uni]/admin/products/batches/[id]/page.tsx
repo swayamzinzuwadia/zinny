@@ -11,12 +11,13 @@ import { spaceContext } from "@/server/context";
 import { visibleSlots } from "@/server/registry";
 import { formatDate, formatTime, todayIn } from "@/server/lib/dates";
 import { getBatchPlan, inchargeChoices, plansToCopy } from "@/server/services/batch-plan";
-import { batchRoster, getBatchDetail, studentsInTwoClasses } from "@/server/services/batches";
+import { batchRoster, getBatchDetail, listSessionChanges, studentsInTwoClasses, type SessionChange } from "@/server/services/batches";
 import { listEnrolmentRequests, studentsToAdd } from "@/server/services/enrolment";
 import { describeSlots } from "@/server/services/schedule";
 import { teachersForDepartment } from "@/server/services/users";
 import { RECORDED_BATCH_LABEL } from "@/server/lib/recorded-batch";
-import { addFacultyAction, decideEnrolmentAction, overrideAction, removeFacultyAction, seatLimitAction, updateBatchAction } from "../../../actions";
+import { addFacultyAction, decideEnrolmentAction, overrideAction, removeFacultyAction, removeOverrideAction, seatLimitAction, updateBatchAction } from "../../../actions";
+import { ChangeRow } from "./change-row";
 import { AddStudentForm } from "./add-student-form";
 import { BatchCalendar, calendarView } from "./batch-calendar";
 import { setInchargeAction } from "./plan-actions";
@@ -39,13 +40,15 @@ export default async function BatchPage({ params, searchParams }: { params: Prom
   const canEdit = can(actor, "batch.update", target);
   const canStaff = can(actor, "batch.assign_faculty", target);
   const canRoster = can(actor, "enrolment.view", target);
-  const [roster, teachers, enrolRequests, addable, doubleBooked] = await Promise.all([
+  const [roster, teachers, enrolRequests, addable, doubleBooked, changes] = await Promise.all([
     canRoster ? batchRoster(actor, id) : Promise.resolve([]),
     canStaff ? teachersForDepartment(actor, batch.departmentId) : Promise.resolve([]),
     listEnrolmentRequests(actor, { batchId: id }),
     canEdit && !batch.recorded ? studentsToAdd(actor, id) : Promise.resolve([]),
     // Students who were already in two batches at the same time when clashes became a firm rule.
     canEdit && !batch.recorded ? studentsInTwoClasses(actor, id) : Promise.resolve([]),
+    // The changes to classes that stand, so they can be taken back.
+    canEdit && !batch.recorded ? listSessionChanges(actor, id) : Promise.resolve([] as SessionChange[]),
   ]);
   // Sections, the day-number plan and the dated timetable. A recorded batch has no classes to plan.
   const tab = !batch.recorded && (requestedTab === "plan" || requestedTab === "timetable") ? requestedTab : "overview";
@@ -319,6 +322,7 @@ export default async function BatchPage({ params, searchParams }: { params: Prom
           {canEdit && (
             <Card>
               <CardTitle>Cancel or move a class</CardTitle>
+              <p className="mb-3 text-[13px] text-muted">A new cancel or move for a date replaces the one before it. Extra classes are added alongside.</p>
               <ActionForm action={overrideAction} className="space-y-3">
                 <input type="hidden" name="uni" value={uni} />
                 <input type="hidden" name="batchId" value={id} />
@@ -350,6 +354,7 @@ export default async function BatchPage({ params, searchParams }: { params: Prom
                 </Field>
                 <SubmitButton variant="secondary">Save and notify students</SubmitButton>
               </ActionForm>
+              <ChangesMade uni={uni} batchId={id} changes={changes} today={todayIn(university.timezone)} />
             </Card>
           )}
 
@@ -418,5 +423,41 @@ export default async function BatchPage({ params, searchParams }: { params: Prom
       </div>
       )}
     </>
+  );
+}
+
+/** The changes to classes that stand, from today on, each with "Take back". */
+function ChangesMade({ uni, batchId, changes, today }: { uni: string; batchId: string; changes: SessionChange[]; today: string }) {
+  const ahead = changes.filter((c) => c.date >= today || (c.newDate !== null && c.newDate >= today));
+  if (ahead.length === 0) return null;
+  const times = (c: SessionChange) => (c.startTime && c.endTime ? `, ${formatTime(c.startTime)}–${formatTime(c.endTime)}` : "");
+  const said = (c: SessionChange) =>
+    c.kind === "cancelled"
+      ? `${formatDate(c.date, { weekday: true })}: cancelled`
+      : c.kind === "rescheduled"
+        ? `${formatDate(c.date, { weekday: true })}: moved to ${formatDate(c.newDate!, { weekday: true })}${times(c)}`
+        : `${formatDate(c.date, { weekday: true })}: extra class${times(c)}`;
+  return (
+    <div className="mt-5 border-t border-line pt-4">
+      <h3 className="mb-2 text-[14px] font-medium">Changes made</h3>
+      <ul className="divide-y divide-line">
+        {ahead.map((c) => (
+          <ChangeRow key={c.id} id={c.id}>
+            <span className="min-w-0 text-[14px]">
+              <span className="block">{said(c)}</span>
+              {c.note && <span className="block text-[13px] text-muted">{c.note}</span>}
+            </span>
+            <ActionForm action={removeOverrideAction} confirm="Take this change back? Students in the batch are told.">
+              <input type="hidden" name="uni" value={uni} />
+              <input type="hidden" name="batchId" value={batchId} />
+              <input type="hidden" name="changeId" value={c.id} />
+              <SubmitButton variant="quiet" size="sm" icon="restore" pendingText="Taking back…">
+                Take back
+              </SubmitButton>
+            </ActionForm>
+          </ChangeRow>
+        ))}
+      </ul>
+    </div>
   );
 }

@@ -26,6 +26,21 @@ export type Override = {
   note: string | null;
 };
 
+/**
+ * The changes to batches' classes that count, from the stored rows: for each batch and date
+ * only the latest cancel or move (a later change to a class replaces an earlier one; rows
+ * written before that rule may hold several), and every extra class. Sorted by batch, date
+ * and when the change was made, so nothing depends on the order the database returns.
+ */
+export function latestOverrides<T extends { id: string; batchId: string; date: string; kind: string; createdAt: Date }>(rows: readonly T[]): T[] {
+  const sorted = [...rows].sort(
+    (a, b) => a.batchId.localeCompare(b.batchId) || a.date.localeCompare(b.date) || a.createdAt.getTime() - b.createdAt.getTime() || a.id.localeCompare(b.id),
+  );
+  const latest = new Map<string, T>();
+  for (const o of sorted) if (o.kind !== "extra") latest.set(`${o.batchId}|${o.date}`, o);
+  return sorted.filter((o) => o.kind === "extra" || latest.get(`${o.batchId}|${o.date}`) === o);
+}
+
 export type ScheduledBatch = {
   batchId: string;
   batchName: string;

@@ -24,7 +24,7 @@ import { clearFacultyFromSectionsTx } from "./batch-plan";
 import { loadCourse } from "./courses";
 import { hodsOf, notify } from "./notifications";
 import { clashSentence } from "../lib/clashes";
-import { describeSlots, findClashes, validateSlots, weeklyClashes, type Clash, type ScheduledBatch, type Slot } from "./schedule";
+import { describeSlots, findClashes, latestOverrides, validateSlots, weeklyClashes, type Clash, type ScheduledBatch, type Slot } from "./schedule";
 
 const TEACHING_ROLES = ["hod", "permanent_faculty", "visiting_faculty"] as const;
 
@@ -68,7 +68,8 @@ export async function scheduledBatches(tx: Tx, batchIds: string[]): Promise<(Sch
   // In week order: clashes, timetables and timing labels walk the slots in this order, and a
   // table without ORDER BY comes back in whatever order its rows sit on disk.
   const slots = await tx.select().from(batchSlots).where(inArray(batchSlots.batchId, batchIds)).orderBy(asc(batchSlots.weekday), asc(batchSlots.startTime));
-  const overrides = await tx.select().from(sessionOverrides).where(inArray(sessionOverrides.batchId, batchIds));
+  // The latest cancel or move for each date, and every extra class (see latestOverrides).
+  const overrides = latestOverrides(await tx.select().from(sessionOverrides).where(inArray(sessionOverrides.batchId, batchIds)));
   const now = new Date();
   const faculty = await tx
     .select({ batchId: roleAssignments.batchId, name: users.name, endsAt: roleAssignments.endsAt })
@@ -441,7 +442,20 @@ export async function setSeatLimit(actor: Actor, batchId: string, seatLimit: num
   });
 }
 
-/** Cancel one class, move it, or add an extra one (holidays, make-up classes). */
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Serialises changes to one batch's classes, so two saves at once can't both stand for a date. */
+async function lockOverrides(tx: Tx, batchId: string) {
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`session_overrides:${batchId}`}, 0))`);
+}
+
+const day = (d: string) => formatDate(d, { weekday: true });
+
+/**
+ * Cancel one class, move it, or add an extra one (holidays, make-up classes). A cancel or move
+ * for a date that already has one replaces it: the latest change to a class is the one that
+ * stands, and students are told the class's new state. Extra classes stand side by side.
+ */
 export async function addSessionOverride(
   actor: Actor,
   batchId: string,
@@ -452,6 +466,15 @@ export async function addSessionOverride(
   return withTenant(actor, async (tx) => {
     const { batch, target } = await loadBatch(tx, uni(actor), batchId);
     assertCan(actor, "batch.update", target);
+    await lockOverrides(tx, batchId);
+    // A cancel or move replaces the earlier cancel or move of the same class.
+    const replaced =
+      input.kind === "extra"
+        ? []
+        : await tx
+            .delete(sessionOverrides)
+            .where(and(eq(sessionOverrides.batchId, batchId), eq(sessionOverrides.date, input.date), sql`${sessionOverrides.kind} <> 'extra'`))
+            .returning();
     const [o] = await tx
       .insert(sessionOverrides)
       .values({
@@ -469,13 +492,72 @@ export async function addSessionOverride(
     const [course] = await tx.select().from(courses).where(eq(courses.id, batch.courseId));
     const title =
       input.kind === "cancelled"
-        ? `${course.title}: class on ${formatDate(input.date, { weekday: true })} is cancelled`
+        ? `${course.title}: class on ${day(input.date)} is cancelled`
         : input.kind === "rescheduled"
-          ? `${course.title}: class on ${formatDate(input.date, { weekday: true })} moved to ${formatDate(input.newDate!, { weekday: true })}`
-          : `${course.title}: extra class on ${formatDate(input.date, { weekday: true })}`;
-    await notify(tx, uni(actor), await studentsIn(tx, batchId), { kind: "timetable.changed", title, body: input.note ?? "", data: { batchId } });
-    await audit(tx, actor, "batch.override", "batch", batchId, input as Record<string, unknown>);
+          ? `${course.title}: class on ${day(input.date)} moved to ${day(input.newDate!)}`
+          : `${course.title}: extra class on ${day(input.date)}`;
+    const body = [replaced.length > 0 ? "This replaces the earlier change to this class." : "", input.note ?? ""].filter(Boolean).join(" ");
+    await notify(tx, uni(actor), await studentsIn(tx, batchId), { kind: "timetable.changed", title, body, data: { batchId } });
+    await audit(tx, actor, "batch.override", "batch", batchId, {
+      ...(input as Record<string, unknown>),
+      ...(replaced.length > 0 ? { replaced: replaced.map((r) => ({ id: r.id, kind: r.kind, newDate: r.newDate, startTime: r.startTime, endTime: r.endTime, note: r.note })) } : {}),
+    });
     return o;
+  });
+}
+
+export type SessionChange = {
+  id: string;
+  date: string;
+  kind: "cancelled" | "rescheduled" | "extra";
+  newDate: string | null;
+  startTime: string | null;
+  endTime: string | null;
+  note: string | null;
+  createdAt: Date;
+};
+
+/** The changes standing for a batch's classes (the latest per class, and extra classes), by date. Needs `batch.update`. */
+export async function listSessionChanges(actor: Actor, batchId: string): Promise<SessionChange[]> {
+  return withTenant(actor, async (tx) => {
+    const { target } = await loadBatch(tx, uni(actor), batchId);
+    assertCan(actor, "batch.update", target);
+    const rows = latestOverrides(await tx.select().from(sessionOverrides).where(eq(sessionOverrides.batchId, batchId)));
+    return rows
+      .map((o) => ({ id: o.id, date: o.date, kind: o.kind, newDate: o.newDate, startTime: o.startTime, endTime: o.endTime, note: o.note, createdAt: o.createdAt }))
+      .sort((a, b) => a.date.localeCompare(b.date) || (a.startTime ?? "").localeCompare(b.startTime ?? ""));
+  });
+}
+
+/**
+ * Takes a change back. A cancel or move: the class is back as usual on its date (any earlier
+ * change to that class goes too). An extra class: it is off. Students are told. Needs `batch.update`.
+ */
+export async function removeSessionChange(actor: Actor, batchId: string, changeId: string): Promise<void> {
+  await withTenant(actor, async (tx) => {
+    const { batch, target } = await loadBatch(tx, uni(actor), batchId);
+    assertCan(actor, "batch.update", target);
+    await lockOverrides(tx, batchId);
+    const [change] = UUID.test(changeId)
+      ? await tx.select().from(sessionOverrides).where(and(eq(sessionOverrides.id, changeId), eq(sessionOverrides.batchId, batchId)))
+      : [];
+    if (!change) throw new NotFoundError("Change");
+    const removed =
+      change.kind === "extra"
+        ? await tx.delete(sessionOverrides).where(eq(sessionOverrides.id, change.id)).returning()
+        : await tx
+            .delete(sessionOverrides)
+            .where(and(eq(sessionOverrides.batchId, batchId), eq(sessionOverrides.date, change.date), sql`${sessionOverrides.kind} <> 'extra'`))
+            .returning();
+    const [course] = await tx.select().from(courses).where(eq(courses.id, batch.courseId));
+    const title =
+      change.kind === "extra"
+        ? `${course.title}: the extra class on ${day(change.date)} is off`
+        : `${course.title}: class on ${day(change.date)} is back on as usual`;
+    await notify(tx, uni(actor), await studentsIn(tx, batchId), { kind: "timetable.changed", title, body: "", data: { batchId } });
+    await audit(tx, actor, "batch.override_remove", "batch", batchId, {
+      removed: removed.map((r) => ({ id: r.id, date: r.date, kind: r.kind, newDate: r.newDate, startTime: r.startTime, endTime: r.endTime, note: r.note })),
+    });
   });
 }
 
