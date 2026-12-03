@@ -379,23 +379,26 @@ listParents(actor) → ParentRow[]                               // for people w
 // What staff can do. Each needs user.admit for one of the student's departments (an admin
 // anywhere, a HOD their own), writes an audit row, and is refused to everyone else.
 updateStudent(actor, studentId, patch)                         // step 1; the institute's copy only, emits student.updated
-sendStudentSignInLink(actor, studentId) → { sentTo }           // emails the login's own address; refused to a limited session and for a student who has left
-signOutStudent(actor, studentId)                               // ends every session of the person; refused to a limited session
-markStudentLeft(actor, studentId) / bringStudentBack(actor, studentId)   // takes the student role away and gives it back; emits student.updated
+sendStudentSignInLink(actor, studentId) → { sentTo }           // emails the login's own address (sentTo is masked); refused to a limited session, for a student who has left, and within a minute of the last one
+signOutStudent(actor, studentId) → { everywhere }              // every session if the person is only a learner here, else only this institute's; refused to a limited session
+markStudentLeft(actor, studentId) / bringStudentBack(actor, studentId)   // takes the student role away and gives it back; emits student.updated; an erased record is never brought back
 hasLeftInstitute(actor) → boolean                              // the actor's own record: the learner layout shows a notice
 getStudentNoPrefix(actor) / setStudentNoPrefix(actor, prefix)  // settings.manage
 
 // src/server/services/enrolment.ts. Each needs user.admit for the batch's department.
 moveStudentToBatch(actor, { enrolmentId, toBatchId })          // same course; a full batch (code "batch_full") or a firm clash (code "clash") is refused; emits enrolment.switched
-removeFromBatch(actor, { enrolmentId, reason })                // status "ended", the reason kept; emits enrolment.ended with reason "cancelled"
+removeFromBatch(actor, { enrolmentId, reason })                // status "cancelled", enrolled_at and the reason kept; emits enrolment.ended with reason "cancelled"; recordings are refused
 batchMoveChoices(actor, userId) → MoveChoice[]                 // the seats the viewer may move or end, with the other open batches of each course
 ```
 
 Rules that bind other modules:
 
-- **A sign-in link reaches a person only by email or through the website.** `createSignInLinkTx(tx, actor, studentId, { emailed: true })` makes a link that lasts a day (`sign_in_links.emailed`) and opens a session limited to the institute even when `students.website_sign_in` is off, because opening it proves the mailbox. Only `sendStudentSignInLink` passes `emailed`, and it sends the link to `users.email`, never to the institute's copy and never back to the caller. No keyed route may pass it.
-- **A student who has left holds no student role.** `markStudentLeft` revokes the person's `student`, `alumni` and `individual_learner` assignments at the institute and sets `students.status` to `left`; `revokeRole` does the same when the last of those roles goes. `bringStudentBack` returns the role (alumni for someone who was alumni). Seats, attendance, marks and invoices are not touched.
-- **An enrolment staff ended is `ended`**, with the reason in `decision_note` and in the `enrolment.remove` audit entry. `ended` already existed (graduation uses it); it frees the seat and leaves the one-live-seat-per-course index.
+- **A sign-in link reaches a person only by email or through the website.** `createSignInLinkTx(tx, actor, studentId, { emailed: true })` makes a link that lasts a day (`sign_in_links.emailed`) and opens a session limited to the institute even when `students.website_sign_in` is off, because opening it proves the mailbox. Only `sendStudentSignInLink` passes `emailed`, and it sends the link to `users.email`, never to the institute's copy and never back to the caller. An API key's actor passing it is refused. A new emailed link ends the one before it.
+- **An emailed link is opened by a press, not a visit.** `GET /enter/<token>` sends an emailed link to the page `/enter/email/<token>`, whose button redeems it (`emailedSignInLink(token)` looks without opening). Mail programs fetch the addresses in a message; a fetch must use nothing up. A website's link still opens on the visit. `pruneSignInLinks` removes a link a day after it stops working.
+- **An institute signs people out of itself, not of Zinny.** `revokeSessionsForStudentOf(userId, universityId)` (`src/server/auth/session.ts`) ends every session only when all the person holds on Zinny is a learner role at that institute. Otherwise it ends the sessions limited to the institute and nothing else. Use it, not `revokeAllSessions`, for anything staff do to someone else.
+- **A student who has left holds no student role, and the two stay in step.** `markStudentLeft` revokes the person's `student`, `alumni` and `individual_learner` assignments at the institute and sets `students.status` to `left`; `revokeRole` does the same when the last of those roles goes. `bringStudentBack` returns the role that was taken last. `ensureStudentRecordTx` sets a `left` record back to active when the person holds a student role again (added again, accepted again, imported again). Seats, attendance, marks and invoices are not touched.
+- **An erased record is `left` for good.** Privacy's `eraseStudentRecordTx` also sets `left`; `wasErasedTx(tx, universityId, studentId)` tells the two apart (a `student.erase` audit entry). An erased record is never brought back or revived, and its person is not shown the "you have left" notice.
+- **An enrolment staff ended is `cancelled` with `enrolled_at` still set**, the reason in `decision_note` and in the `enrolment.remove` audit entry, and no `decided_at` (a declined request is `cancelled` with `decided_at` and no `enrolled_at`). It is not `ended`: that is a course a graduate finished with, which certificates and reports still count.
 - **"What has happened" is an allow-list.** `getStudentPage` tells only the audit actions named in `TOLD` (`src/server/services/students.ts`), in sentences it writes itself, with amounts only for `finance.view`. A module that wants its entries told passes its record ids in `also`; only `certificate` and `conn_order` are accepted. To add another, add the entity to `ALSO_ENTITIES` and a sentence to `tell`.
 - `audit_log` has an index on (`university_id`, `entity`, `entity_id`).
 
