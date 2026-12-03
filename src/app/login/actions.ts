@@ -220,7 +220,8 @@ export async function phoneVerifyAction(_: AuthState, data: FormData): Promise<A
     if (r.status === "choose") {
       const uni = str(data, "uni");
       const next = safeNext(str(data, "next"));
-      redirect(`/login?${new URLSearchParams({ uni, tab: "phone", ...(next && next !== "/" ? { next } : {}) })}`);
+      // Its own address: a redirect to the page already open wouldn't show the new step.
+      redirect(`/login?${new URLSearchParams({ uni, tab: "phone", step: "choose", ...(next && next !== "/" ? { next } : {}) })}`);
     }
     await clearPhoneRef();
     dest = await signInWithPhoneAt(r.userId, ref, str(data, "next"));
