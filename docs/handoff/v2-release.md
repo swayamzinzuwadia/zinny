@@ -31,4 +31,17 @@ Tests: `tests/core/release-security.test.ts`, one per fix.
 
 ## The merge
 
-See the merge commit on `main` for the migration and checks.
+`v2/step-2-connect` (which holds steps 1, 2 and 3) was merged into `main` with a merge commit; `main` had nothing the branch lacked, so there were no conflicts.
+
+**Migration** `drizzle/0012_v2_first_release.sql`, generated once for the whole release. It only adds: 8 tables (`students`, `student_no_counters`, `api_keys`, `api_idempotency`, `sign_in_links`, `conn_courses`, `conn_orders`, `conn_events`), new columns on `orders`, `universities` and `users`, their indexes, keys and checks, and it lets `orders.batch_id` be empty (rule 12). Nothing is dropped or renamed.
+
+Checked on an empty database: every migration from `0000`, then `policies.sql` and `backfill.sql` (`npm run db:migrate`), then `npm run db:seed`. Drizzle finds no difference for any table of this release. (It still reports its usual noise on older tables: expression indexes it always rebuilds and defaults it re-formats.)
+
+**Checks on `main`:** type check, lint, every test and `npm run build`; results in the merge's report below.
+
+**What production needs.** A deploy on Vercel runs `scripts/deploy-db.ts` first: it pushes the schema, applies `policies.sql` and runs `backfill.sql`, which gives every existing student their record and student ID. Nothing to run by hand.
+
+- No new environment variable is required. Two optional ones, for a hosted database behind a pooler, are described in `.env.example`: `DATABASE_POOL_MAX` (3 on Vercel) and `DATABASE_PREPARE=0` (Supabase's port 6543).
+- `vercel.json` now runs the functions in Mumbai (`bom1`, was Singapore), next to the database (`docs/v2/infrastructure.md`).
+- No new scheduled job: the existing daily job also clears old sign-in links.
+- To connect a website, an Institute Admin makes a key in Settings, Website connection, and follows `docs/v2/api.md`.
