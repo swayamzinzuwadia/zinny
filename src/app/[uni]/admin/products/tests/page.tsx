@@ -7,6 +7,7 @@ import { NewTestForm } from "@/modules/assessments/components/targets";
 import { KIND_PLURAL, plural } from "@/modules/assessments/lib/labels";
 import { listTests, testCourseChoices } from "@/modules/assessments/manage";
 import { gradingQueue } from "@/modules/assessments/attempts";
+import { listPools } from "@/modules/assessments/pool";
 
 export const metadata = { title: "Tests" };
 
@@ -20,11 +21,12 @@ export default async function TestsPage({ params, searchParams }: { params: Prom
   const kind = one(search.kind);
   const q = one(search.q);
   const courseId = one(search.course);
-  const [tests, allTests, choices, queue] = await Promise.all([
+  const [tests, allTests, choices, queue, pools] = await Promise.all([
     listTests(actor, { kind, q, courseId }),
     listTests(actor, { courseId }),
     testCourseChoices(actor),
     gradingQueue(actor),
+    listPools(actor),
   ]);
   const base = `/${uni}/admin/products/tests`;
   const counts = { quiz: 0, mock_test: 0, series: 0 } as Record<string, number>;
@@ -52,9 +54,11 @@ export default async function TestsPage({ params, searchParams }: { params: Prom
                 Grade {plural(toGrade, "attempt")}
               </Link>
             )}
-            <Link href={`${base}/pool`} className={buttonClass("secondary")}>
-              Question pool
-            </Link>
+            {pools.length > 0 && (
+              <Link href={`${base}/pool`} className={buttonClass("secondary")}>
+                Question pool
+              </Link>
+            )}
           </>
         }
       />

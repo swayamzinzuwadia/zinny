@@ -2,6 +2,7 @@ import { RoleSwitches, type NewRoleKind } from "@/components/role-switches";
 import { Empty, PageHeader } from "@/components/ui";
 import { abilityOptions } from "@/server/authz/capabilities";
 import { can } from "@/server/authz/engine";
+import { USER_GROUPS } from "@/server/authz/roles";
 import { spaceContext } from "@/server/context";
 import { listRoles } from "@/server/services/roles";
 import { deleteRoleAction, resetRoleAction, saveRoleAction } from "../../actions";
@@ -42,7 +43,7 @@ export default async function RolesPage({ params }: { params: Promise<{ uni: str
         actions={{ save: saveRoleAction, reset: resetRoleAction, remove: deleteRoleAction }}
         hidden={{ uni }}
         where={university.name}
-        peopleHref={`/${uni}/admin/users`}
+        peopleHref={Object.fromEntries(Object.entries(USER_GROUPS).flatMap(([group, kinds]) => kinds.map((k) => [k, `/${uni}/admin/users/${group}`])))}
       />
       <div className="mt-8 grid gap-6 md:grid-cols-3">
         {NOTES.map((n) => (
