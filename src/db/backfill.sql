@@ -1,0 +1,93 @@
+-- Zinny: data repairs that bring rows made by older code up to the current schema.
+--
+-- Applied after policies.sql by `npm run db:push`, `npm run db:migrate`, the deploy step and
+-- the test setup. Every block is safe to run again: it only fills in what is missing.
+
+-- Student records (v2 first release, step 1). Everyone who is a student, an alumnus or a
+-- marketplace buyer of an institute gets that institute's record of them and a student ID,
+-- in the order they joined. The year in the ID is the year they joined, in the institute's
+-- time zone. The name and contact start as a copy of the person's login details.
+do $$
+declare
+  r record;
+  yy text;
+  seq integer;
+begin
+  for r in
+    select ra.university_id, ra.user_id,
+           bool_or(ra.role = 'student') as is_student,
+           bool_or(ra.role = 'alumni') as is_alumni,
+           (select min(f.created_at) from role_assignments f
+             where f.university_id = ra.university_id and f.user_id = ra.user_id
+               and f.role in ('student', 'alumni', 'individual_learner')) as joined_at,
+           u.timezone, coalesce(u.student_no_prefix, u.invoice_prefix) as prefix,
+           p.name, p.email, p.phone,
+           exists (select 1 from audit_log a
+                    where a.university_id = ra.university_id
+                      and ((a.action = 'user.join_code' and a.entity_id = ra.user_id::text)
+                        or (a.action = 'user.join_request' and a.actor_user_id = ra.user_id))) as by_code
+      from role_assignments ra
+      join universities u on u.id = ra.university_id
+      join users p on p.id = ra.user_id
+     where ra.role in ('student', 'alumni', 'individual_learner') and ra.revoked_at is null
+       and not exists (select 1 from students s where s.university_id = ra.university_id and s.user_id = ra.user_id)
+     group by ra.university_id, ra.user_id, u.timezone, u.student_no_prefix, u.invoice_prefix, p.name, p.email, p.phone
+     order by joined_at, ra.user_id
+  loop
+    yy := to_char(r.joined_at at time zone r.timezone, 'YY');
+    insert into student_no_counters (university_id, year, last_seq) values (r.university_id, yy, 1)
+      on conflict (university_id, year) do update set last_seq = student_no_counters.last_seq + 1
+      returning last_seq into seq;
+    insert into students (university_id, user_id, student_no, display_name, contact_email, contact_phone, source, status, created_at)
+    values (
+      r.university_id, r.user_id,
+      r.prefix || '/' || yy || '/' || lpad(seq::text, 4, '0'),
+      r.name, r.email, r.phone,
+      (case when not r.is_student and not r.is_alumni then 'marketplace' when r.by_code then 'joining_code' else 'staff' end)::student_source,
+      (case when r.is_alumni and not r.is_student then 'alumni' else 'active' end)::student_status,
+      r.joined_at
+    );
+  end loop;
+end $$;
+
+-- Where each order came from (v2 first release, step 1). The column is new, so every order
+-- made before it reads "portal". Marketplace purchases are told apart by what they bought
+-- (a course's recordings, sold only there) or by the log entry their seat hold left.
+update orders o
+   set channel = 'marketplace'
+ where o.channel = 'portal'
+   and (exists (select 1 from batches b where b.id = o.batch_id and b.recorded)
+     or exists (select 1 from audit_log a
+                 where a.university_id = o.university_id and a.action = 'enrolment.hold'
+                   and a.entity_id = o.enrolment_id::text and a.data->>'marketplace' = 'true'));
+
+-- A student whose student role here was taken away has left (v2 first release, step 3). Before
+-- "Mark as left" there was only "Remove role", which closed the portal to them and left their
+-- record reading "active". A record is "left" when its person holds no student role at the
+-- institute any more; nothing else about it changes, and "Bring back" reverses it.
+update students s
+   set status = 'left', updated_at = now()
+ where s.status <> 'left'
+   and exists (select 1 from role_assignments r
+                where r.user_id = s.user_id and r.university_id = s.university_id
+                  and r.role in ('student', 'alumni', 'individual_learner'))
+   and not exists (select 1 from role_assignments r
+                    where r.user_id = s.user_id and r.university_id = s.university_id
+                      and r.role in ('student', 'alumni', 'individual_learner') and r.revoked_at is null);
+
+-- The other way round: a record marked "left" whose person holds a student role again (they
+-- were added again or accepted again before step 3 kept the two in step) is a student again.
+-- A record erased at the person's own request stays as it is.
+update students s
+   set status = (case when exists (select 1 from role_assignments r
+                                    where r.user_id = s.user_id and r.university_id = s.university_id
+                                      and r.role in ('student', 'individual_learner') and r.revoked_at is null)
+                      then 'active' else 'alumni' end)::student_status,
+       updated_at = now()
+ where s.status = 'left'
+   and exists (select 1 from role_assignments r
+                where r.user_id = s.user_id and r.university_id = s.university_id
+                  and r.role in ('student', 'alumni', 'individual_learner') and r.revoked_at is null)
+   and not exists (select 1 from audit_log a
+                    where a.university_id = s.university_id and a.action = 'student.erase'
+                      and a.entity = 'student' and a.entity_id = s.id::text);

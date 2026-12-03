@@ -21,6 +21,7 @@
     "db:migrate": "tsx src/db/migrate.ts",
     "predb:seed": "npm run gen",
     "db:seed": "tsx --tsconfig tsconfig.scripts.json --require ./scripts/server-only-stub.cjs src/db/seed.ts",
+    "cloud:setup": "bash scripts/cloud-setup.sh",
     "agent:setup": "tsx --tsconfig tsconfig.scripts.json --require ./scripts/server-only-stub.cjs scripts/agent-setup.ts",
     "check:ownership": "tsx scripts/check-ownership.ts",
     "graph": "graphify update ."

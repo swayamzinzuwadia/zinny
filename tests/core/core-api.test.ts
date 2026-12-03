@@ -28,6 +28,33 @@ const CONTRACT_EXPORTS = [
   "cancelHold", "holdRecordedSeat", "holdMarketplaceSeat", "ensureRecordedBatch", "createLectureCourse",
   "gstFor", "splitGst", "nextInvoiceNumber", "gstEnabledFor", "setGstEnabled",
   "customRoleChoices", "listRoles", "roleDraft", "saveRole", "resetRole", "deleteRole", "parseRoleChoice",
+  // v2 first release, step 1: the student record and the student ID.
+  "ensureStudentRecordTx", "updateStudentTx", "updateStudent", "eraseStudentRecordTx",
+  "getStudent", "getStudentByNo", "getStudentBySourceRef", "getStudentOfUser", "studentOfUserTx", "listStudents",
+  "setStudentNoPrefix", "studentNoPrefix", "formatStudentNo",
+  // v2 first release, step 1: orders paid on the institute's own website.
+  "recordExternalOrder", "placeExternalOrder",
+  // v2 first release, step 1: API keys for the website connection.
+  "createApiKey", "listApiKeys", "revokeApiKey",
+  // v2 first release, step 1: a one-time sign-in link from the institute's website.
+  "createSignInLink",
+  // v2 first release, step 2: the website connection does each call in one transaction.
+  "recordExternalOrderTx", "placeExternalOrderTx", "createSignInLinkTx", "upsertPerson",
+  "seatsTaken", "lockStudentSeatsTx", "firmClashesTx", "describeSlots", "weeklyClashes", "allowWebsiteSignInTx",
+  "firstVisitState", "completeFirstVisit",
+  // v2 first release, step 3: managing students.
+  "listStudentRows",
+      "getStudentPage",
+      "studentJourney",
+      "listParents",
+      "sendStudentSignInLink",
+      "signOutStudent",
+      "markStudentLeft",
+      "bringStudentBack",
+      "hasLeftInstitute",
+      "getStudentNoPrefix",
+      "ownerClaimedLogin",
+      "wasErasedTx",
 ];
 
 describe("contracts section 8: the core API facade", () => {

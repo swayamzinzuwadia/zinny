@@ -20,6 +20,23 @@ export function selfOf(actor: Actor): Self {
   return { userId: actor.userId, universityId: actor.universityId };
 }
 
+/**
+ * A session limited to one institute (opened by a mobile code or by a link from the
+ * institute's website) acts on that institute's records only: Zinny's own records about the
+ * person belong to their whole account.
+ */
+export function assertNotLimited(actor: Actor, what: string) {
+  if (actor.limitedSession) throw new ForbiddenError(`${what} is part of your whole Zinny account. Sign in to Zinny with your email and password to change it.`);
+}
+
+/**
+ * A session a website opened for the person proves nothing about them by itself, so it
+ * can't state facts about the whole person (their age) or ask for their account to be erased.
+ */
+export function assertNotWebsiteLink(actor: Actor, what: string) {
+  if (actor.limitedSession === "website") throw new ForbiddenError(`${what}, sign in to Zinny yourself, with your email and password or a code sent to your mobile.`);
+}
+
 export function assertHandler(actor: Actor): string {
   if (!actor.universityId) throw new ForbiddenError("No institute selected.");
   assertCan(actor, "privacy.manage", { universityId: actor.universityId });

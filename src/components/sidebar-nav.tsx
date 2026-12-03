@@ -12,7 +12,8 @@ import { cx } from "./ui";
  * opens and closes; the group holding the current page starts open, the rest start closed.
  */
 
-export type SidebarSection = { key: string; label: string; access?: string; items: { label: string; href: string }[] };
+/** `count` is how many things wait in a one-page section; it shows as a gold pill beside the label when above zero. */
+export type SidebarSection = { key: string; label: string; access?: string; count?: number; items: { label: string; href: string }[] };
 
 /**
  * The one menu item that owns `path`: an exact match, or else the item with the longest
@@ -58,6 +59,11 @@ function Single({ section, href, active }: { section: SidebarSection; href: stri
       {active && <Marker />}
       <Icon name={section.key} active={active} />
       <span className="zs-label truncate">{section.label}</span>
+      {!!section.count && (
+        <span className="zs-label tabular ml-auto inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-gold px-1.5 text-[12px] font-semibold text-brand-deep" aria-label={`${section.count} waiting`}>
+          {section.count > 99 ? "99+" : section.count}
+        </span>
+      )}
     </Link>
   );
 }
@@ -150,6 +156,8 @@ function Marker() {
 const PATHS: Record<string, React.ReactNode> = {
   dashboard: <path d="M3 3h5.5v6.5H3zM11.5 3H17v4h-5.5zM11.5 10H17v7h-5.5zM3 12.5h5.5V17H3z" />,
   overview: <path d="M3.5 9 10 3.5 16.5 9v7.5h-4.5v-5H8v5H3.5z" />,
+  // A seat: people who paid and are waiting for one.
+  arrivals: <path d="M5.5 10V5.5A1.5 1.5 0 0 1 7 4h6a1.5 1.5 0 0 1 1.5 1.5V10M4 10h12v3.5H4zM5.5 13.5V16M14.5 13.5V16" />,
   products: <path d="M4 4.5A1.5 1.5 0 0 1 5.5 3H16v12H5.5A1.5 1.5 0 0 0 4 16.5zM4 16.5A1.5 1.5 0 0 0 5.5 18H16v-3M7.5 6.5h5" />,
   users: <path d="M7.5 9.5a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM2.5 17a5 5 0 0 1 10 0M13 3.8a3 3 0 0 1 0 5.4M15 12.5a5 5 0 0 1 2.5 4.5" />,
   marketplace: <path d="M3 7.5 4.5 3h11L17 7.5M3 7.5h14M3 7.5a2.3 2.3 0 0 0 4.7 0 2.3 2.3 0 0 0 4.6 0 2.3 2.3 0 0 0 4.7 0M4.5 10v7h11v-7M8 17v-4h4v4" />,

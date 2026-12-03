@@ -21,6 +21,29 @@ export { courseTarget } from "../services/courses";
 // Students
 export { batchStudentIds, studentEnrolments, enrolmentById } from "../services/lite";
 export { markEnrolmentCompleted } from "../services/core-api";
+// The institute's own record of each student, and the student ID (v2 step 1)
+export {
+  ensureStudentRecordTx,
+  updateStudentTx,
+  updateStudent,
+  eraseStudentRecordTx,
+  getStudent,
+  getStudentByNo,
+  getStudentBySourceRef,
+  getStudentOfUser,
+  studentOfUserTx,
+  listStudents,
+  setStudentNoPrefix,
+  getStudentNoPrefix,
+  ownerClaimedLogin,
+  wasErasedTx,
+  studentNoPrefix,
+  formatStudentNo,
+  allowWebsiteSignInTx,
+  firstVisitState,
+  completeFirstVisit,
+} from "../services/student-records";
+export type { EnsureStudentInput, StudentDetails, StudentFilter, StudentPatch } from "../services/student-records";
 
 // Calendar
 export { scheduledBatches } from "../services/batches";
@@ -32,12 +55,34 @@ export { studentTimetable } from "../services/timetable";
 export { notify, hodsOf, settleNotifications } from "../services/notifications";
 // Students and their departments (join requests admit students through these)
 export { admitStudentTx, ensureStudentRoleTx, addStudentDepartmentsTx } from "../services/students";
+// The students list (v2 step 3)
+export { listStudentRows, STUDENT_VIEWS, getStudentPage, studentJourney, listParents } from "../services/students";
+export { sendStudentSignInLink, signOutStudent, markStudentLeft, bringStudentBack, hasLeftInstitute } from "../services/students";
+export type { StudentList, StudentListInput, StudentRow, StudentView, StudentPage, StudentSeat, StudentOrder, StudentHappening, JourneyStep, ParentRow } from "../services/students";
 export { storage, sendEmail, sendSms } from "../messaging";
 export { gateway } from "../payments/gateway";
 
 // Money (payments uses these; nobody else writes orders)
 export { orderForCheckout, markOrderRefunded, orderUniversity } from "../services/core-api";
 export { confirmPayment, failPayment } from "../services/enrolment";
+// API keys for the website connection (v2 step 1). The kit for routes is `@/server/api`.
+export { createApiKey, listApiKeys, revokeApiKey } from "../services/api-keys";
+export type { ApiKeyInfo, ApiKeyMode } from "../services/api-keys";
+// A one-time sign-in link for a student, opened as a session limited to this institute (v2 step 1)
+export { createSignInLink } from "../auth/sign-in-links";
+export type { SignInLink } from "../auth/sign-in-links";
+// Orders paid outside Zinny, on the institute's own website (v2 step 1)
+export { recordExternalOrder, placeExternalOrder } from "../services/external-orders";
+// The same inside a transaction the caller holds, for the website connection's one-`withTenant` routes (v2 step 2)
+export { recordExternalOrderTx, placeExternalOrderTx } from "../services/external-orders";
+export { createSignInLinkTx } from "../auth/sign-in-links";
+// Makes a login for an email that has none; an existing login is returned untouched (v2 step 2)
+export { upsertPerson } from "../services/users";
+// Seats, timings and the firm clash rule, for placing a website order (v2 step 2)
+export { seatsTaken, lockStudentSeatsTx } from "../services/batches";
+export { firmClashesTx } from "../services/enrolment";
+export { describeSlots, weeklyClashes } from "../services/schedule";
+export type { ExternalOrderInput, ExternalOrderResult, WaitingReason } from "../services/external-orders";
 // Wave 1 integration (payments request): seeds and modules start a checkout the way a student does.
 export { holdSeat } from "../services/enrolment";
 // Marketplace: a recorded course sold across institutes, and the hidden batch its buyers sit in.
@@ -56,4 +101,4 @@ export { ZINNY_DEFAULTS, customRoleChoices, deleteRole, listRoles, parseRoleChoi
 export { assertPlatform, canPlatform } from "../authz/engine";
 
 // Shapes returned by the functions above
-export type { BatchLite, CheckoutOrder, CourseLite, EnrolmentLite, PersonLite, StudentEnrolment, UniversityLite } from "@/contracts/core";
+export type { BatchLite, CheckoutOrder, CourseLite, EnrolmentLite, PersonLite, StudentEnrolment, StudentRecord, UniversityLite } from "@/contracts/core";

@@ -8,9 +8,12 @@ import { NotFoundError } from "./errors";
 
 /**
  * What loadActor needs to know about the session it is building an actor for.
- * `scopeUniversityId` is set for a phone-code session: it carries roles only in that institute.
+ * `scopeUniversityId` is set for a phone-code or website-link session: it carries roles only in that institute.
  */
-export type ActorSession = { userId: string; impersonatorUserId: string | null; scopeUniversityId?: string | null };
+export type ActorSession = { userId: string; impersonatorUserId: string | null; scopeUniversityId?: string | null; limitedBy?: "phone" | "website" };
+
+/** The roles a session opened by a website's sign-in link carries: the student's own, never a staff role. */
+const WEBSITE_LINK_ROLES: readonly string[] = ["student", "alumni", "individual_learner"];
 
 /**
  * The session of the request in progress, or null outside one (jobs, scripts, tests).
@@ -51,8 +54,10 @@ export async function loadActor(userId: string, universityId: string | null, opt
   // Anywhere else, including the Zinny panel, this request holds none of their roles; inside
   // it, only that institute's (never a Zinny team role, so never support mode either).
   const scope = session && session.userId === userId ? (session.scopeUniversityId ?? null) : null;
+  const limitedBy = scope ? (session?.limitedBy ?? "phone") : undefined;
+  const learnerOnly = limitedBy === "website" || (limitedBy === "phone" && user.phoneBoundBy === "website");
   if (scope && scope !== universityId) {
-    return { userId: user.id, name: user.name, email: user.email, universityId, assignments: [], supportSessionId: null };
+    return { userId: user.id, name: user.name, email: user.email, universityId, assignments: [], supportSessionId: null, limitedSession: limitedBy };
   }
 
   // Each assignment comes with this institute's custom role, or its edit of a built-in role, or
@@ -107,9 +112,15 @@ export async function loadActor(userId: string, universityId: string | null, opt
     name: user.name,
     email: user.email,
     universityId,
-    assignments: scope ? assignments.filter((a) => a.universityId === scope) : assignments,
+    // A website's link is for the student: it opens their learning, and none of the staff
+    // roles the same person may hold there. Otherwise whoever holds the website's API key
+    // could ask for a link for a student who is also an admin, and walk in as that admin.
+    // The same holds for a mobile code to a number a website put on the login (the first visit):
+    // the website's word opens learning, never staff roles (users.phone_bound_by).
+    assignments: scope ? assignments.filter((a) => a.universityId === scope && (!learnerOnly || WEBSITE_LINK_ROLES.includes(a.role))) : assignments,
     supportSessionId: null,
   };
+  if (limitedBy) actor.limitedSession = limitedBy;
   const impersonatedBy = await impersonatorOf(userId, session);
   if (impersonatedBy) actor.impersonatedBy = impersonatedBy;
 

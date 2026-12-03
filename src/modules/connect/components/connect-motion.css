@@ -1,0 +1,89 @@
+/*
+ * Motion for the website connection's screens. Nothing just appears or vanishes: a student
+ * who has been placed leaves their place in the list, and the ones below move up to fill it.
+ */
+::view-transition-old(.conn-leave):only-child {
+  animation: 220ms ease-in both conn-leave;
+}
+::view-transition-new(.conn-arrive):only-child {
+  animation: 280ms cubic-bezier(0.2, 0.8, 0.2, 1) both conn-arrive;
+}
+::view-transition-group(.conn-move) {
+  animation-duration: 340ms;
+  animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+@keyframes conn-leave {
+  to {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}
+@keyframes conn-arrive {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}
+
+/* A panel that opens from the button that asked for it, and folds back into it. */
+.conn-unfold {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-rows 220ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    opacity 160ms ease-out;
+}
+.conn-unfold[data-open="true"] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+.conn-unfold > * {
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* The student's own seat in the seat map: gold, with one soft pulse so the eye finds it. */
+@keyframes conn-seat {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgb(212 167 42 / 0.5);
+  }
+  50% {
+    box-shadow: 0 0 0 4px rgb(212 167 42 / 0);
+  }
+}
+.conn-seat {
+  animation: conn-seat 2.4s ease-in-out 2;
+}
+
+/* The line between the website and Zinny: the dot travels along it while calls are arriving. */
+@keyframes conn-travel {
+  from {
+    left: 0%;
+  }
+  to {
+    left: 100%;
+  }
+}
+.conn-dot {
+  animation: conn-travel 3.2s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-old(.conn-leave):only-child,
+  ::view-transition-new(.conn-arrive):only-child,
+  ::view-transition-group(.conn-move) {
+    animation: none;
+  }
+  .conn-unfold {
+    transition: none;
+  }
+  .conn-seat,
+  .conn-dot {
+    animation: none;
+  }
+  .conn-dot {
+    left: 66%;
+  }
+}

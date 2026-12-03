@@ -10,7 +10,7 @@
 import { randomUUID } from "node:crypto";
 import { and, eq, sql } from "drizzle-orm";
 import sharp from "sharp";
-import { users } from "@/db/schema";
+import { students, users } from "@/db/schema";
 import type { Tx } from "@/db/client";
 import { isActive } from "@/server/authz/engine";
 import { assertCan, audit, loadActor, sendSms, storage, withTenant, type Actor } from "@/server/core";
@@ -18,7 +18,7 @@ import { ForbiddenError, NotFoundError, ValidationError } from "@/server/errors"
 import { AUTH, LIMITS, humanDuration } from "@/server/auth/config";
 import { deferAfterResponse, type Defer } from "@/server/auth/defer";
 import { checkNewPassword, verifyPassword } from "@/server/auth/passwords";
-import { maskPhone, normalizePhone } from "@/server/auth/phone";
+import { maskEmail, maskPhone, normalizePhone } from "@/server/auth/phone";
 import { listSessions, revokeAllSessions, revokeSession, type SessionInfo } from "@/server/auth/session";
 import { clearThrottle, consume, lockedUntil, recordFailure, throttleKey } from "@/server/auth/throttle";
 import { hmac, sameHex, sixDigitCode } from "@/server/auth/tokens";
@@ -42,6 +42,47 @@ function assertOwnCredentials(actor: Actor) {
   if (actor.impersonatedBy) {
     throw new ForbiddenError(`You're signed in as ${actor.name} from the Zinny panel. Only they can change how they sign in.`);
   }
+}
+
+/**
+ * A limited session was opened by a code sent to a mobile number or by a link from the
+ * institute's website: the institute vouched for the person. A mobile number can be typed in
+ * by an institute's staff, and a website's key can ask for a link for any of its students, so
+ * such a session must not reach what belongs to the whole account: the password, the mobile
+ * number, and the person's other devices.
+ */
+function assertFullSession(actor: Actor) {
+  if (actor.limitedSession) throw new ForbiddenError(`${LIMITED_HOW[actor.limitedSession]}, which lets you into this institute only. To change this, sign in to Zinny with your email and password.`);
+}
+
+/**
+ * Who may give a login a mobile number. A full session always may. A session a website's link
+ * opened may only in one case, the student's first visit: the login has no mobile number and
+ * no password (nobody has ever held it), and the institute's website is the one that made it
+ * (`students.website_sign_in`). Then the first number is the student's to confirm, and from
+ * then on they can sign in without the website. Any other limited session is refused as before.
+ */
+async function assertMaySetPhoneTx(tx: Tx, actor: Actor, userId: string) {
+  if (!actor.limitedSession) return;
+  if (actor.limitedSession === "website") {
+    const [login] = await tx.select({ phone: users.phone, passwordHash: users.passwordHash }).from(users).where(eq(users.id, userId)).for("update");
+    const [record] = await tx
+      .select({ websiteSignIn: students.websiteSignIn })
+      .from(students)
+      .where(and(eq(students.universityId, uni(actor)), eq(students.userId, userId)));
+    if (login && !login.phone && !login.passwordHash && record?.websiteSignIn) return;
+  }
+  assertFullSession(actor);
+}
+
+const LIMITED_HOW = { website: "You signed in from your institute's website", phone: "You signed in with a code sent to your mobile" } as const;
+
+/**
+ * The name every institute sees. A person who proved themselves with a code to their own
+ * mobile may still change it; a session a website opened for them may not.
+ */
+function assertOwnName(actor: Actor) {
+  if (actor.limitedSession === "website") assertFullSession(actor);
 }
 
 /** Actors made by signUpPhoneActor. They work for the mobile number steps and nothing else. */
@@ -133,11 +174,14 @@ export async function getProfile(actor: Actor, userId: string, now = new Date())
       .where(eq(users.id, userId));
     if (!u) throw new NotFoundError("Profile");
     const [photo] = await tx.select().from(idnPhotos).where(eq(idnPhotos.userId, userId));
+    // The login's email and mobile belong to the whole account: a session one institute opened
+    // shows them masked, enough to recognise, never to copy.
+    const phone = normalizePhone(u.phone) ?? u.phone;
     return {
       id: u.id,
       name: u.name,
-      email: u.email,
-      phone: normalizePhone(u.phone) ?? u.phone,
+      email: actor.limitedSession ? maskEmail(u.email) : u.email,
+      phone: actor.limitedSession && phone ? maskPhone(phone) : phone,
       photoUrl: photo ? await storage().signedUrl(photo.storageKey, 3600) : null,
       hasPassword: !!u.passwordHash,
       pendingPhone: await pendingPhone(tx, userId, now),
@@ -158,6 +202,7 @@ export async function photoUrls(actor: Actor, userIds: string[]): Promise<Map<st
 
 export async function updateName(actor: Actor, userId: string, name: string) {
   assertSelf(actor, userId);
+  assertOwnName(actor);
   const clean = name.replace(/\s+/g, " ").trim();
   if (clean.length < 2) throw new ValidationError("Enter your name as you'd like it shown, at least 2 characters.");
   if (clean.length > 80) throw new ValidationError("That name is too long. Use 80 characters or fewer.");
@@ -182,6 +227,8 @@ export async function updateName(actor: Actor, userId: string, name: string) {
 export async function startPhoneChange(actor: Actor, userId: string, input: { phone: string; ip?: string | null; now?: Date; defer?: Defer }) {
   assertPhoneSelf(actor, userId);
   assertOwnCredentials(actor);
+  // A limited session is checked first, in a read of its own, so a refused one never spends the number's send limit.
+  await withTenant(actor, (tx) => assertMaySetPhoneTx(tx, actor, userId));
   const now = input.now ?? new Date();
   const e164 = normalizePhone(input.phone);
   if (!e164) throw new ValidationError("Enter a valid mobile number, like 98200 11001. For a number outside India, pick its country code.");
@@ -238,6 +285,8 @@ export async function verifyPhoneChange(actor: Actor, userId: string, input: { c
   const code = input.code.replace(/\s+/g, "");
   if (!/^\d{6}$/.test(code)) throw new ValidationError("Enter the 6-digit code from the SMS.");
   const result = await withTenant(actor, async (tx) => {
+    // Checked again here, with the login row locked, in the transaction that saves the number.
+    await assertMaySetPhoneTx(tx, actor, userId);
     const [c] = await tx
       .select()
       .from(idnOtpChallenges)
@@ -253,8 +302,12 @@ export async function verifyPhoneChange(actor: Actor, userId: string, input: { c
     if (!sameHex(hmac(code, c.id), c.codeHash)) return { kind: "wrong" as const, left: AUTH.otp.maxAttempts - attempts, phone: c.phone };
     await tx.update(idnOtpChallenges).set({ consumedAt: now }).where(eq(idnOtpChallenges.id, c.id));
     const [before] = await tx.select({ phone: users.phone }).from(users).where(eq(users.id, userId));
-    await tx.update(users).set({ phone: c.phone }).where(eq(users.id, userId));
-    await audit(tx, actor, "profile.update_phone", "user", userId, { from: before?.phone ? maskPhone(normalizePhone(before.phone) ?? before.phone) : null, to: maskPhone(c.phone) });
+    // Confirmed in a session a website opened, the number is the institute's word, not the
+    // owner's: it signs them in only there, with learner roles only (users.phone_bound_*). The
+    // owner confirming a number from a full session makes it theirs everywhere.
+    const tie = actor.limitedSession === "website" ? { phoneBoundUniversityId: uni(actor), phoneBoundBy: "website" } : { phoneBoundUniversityId: null, phoneBoundBy: null };
+    await tx.update(users).set({ phone: c.phone, ...tie }).where(eq(users.id, userId));
+    await audit(tx, actor, "profile.update_phone", "user", userId, { from: before?.phone ? maskPhone(normalizePhone(before.phone) ?? before.phone) : null, to: maskPhone(c.phone), tiedToInstitute: !!tie.phoneBoundUniversityId }); 
     return { kind: "ok" as const, phone: c.phone };
   });
   switch (result.kind) {
@@ -291,6 +344,7 @@ export async function resendPhoneChange(actor: Actor, userId: string, input: { i
 
 export async function cancelPhoneChange(actor: Actor, userId: string, now = new Date()) {
   assertPhoneSelf(actor, userId);
+  assertFullSession(actor);
   await withTenant(actor, (tx) =>
     tx
       .update(idnOtpChallenges)
@@ -302,6 +356,7 @@ export async function cancelPhoneChange(actor: Actor, userId: string, now = new 
 export async function removePhone(actor: Actor, userId: string) {
   assertSelf(actor, userId);
   assertOwnCredentials(actor);
+  assertFullSession(actor);
   await withTenant(actor, async (tx) => {
     await tx.update(users).set({ phone: null }).where(eq(users.id, userId));
     await audit(tx, actor, "profile.remove_phone", "user", userId);
@@ -369,6 +424,7 @@ export async function changePassword(
 ) {
   assertSelf(actor, userId);
   assertOwnCredentials(actor);
+  assertFullSession(actor);
   const now = input.now ?? new Date();
   const key = throttleKey("current-password", userId);
   const lock = await lockedUntil(key, now);
@@ -394,6 +450,8 @@ export async function changePassword(
 
 export async function mySessions(actor: Actor, userId: string): Promise<SessionInfo[]> {
   assertSelf(actor, userId);
+  // A limited session doesn't see where else the person is signed in.
+  if (actor.limitedSession) return [];
   return listSessions(userId);
 }
 
@@ -401,6 +459,7 @@ export async function mySessions(actor: Actor, userId: string): Promise<SessionI
 export async function signOutSession(actor: Actor, userId: string, sessionId: string) {
   assertSelf(actor, userId);
   assertOwnCredentials(actor);
+  assertFullSession(actor);
   if (!(await revokeSession(userId, sessionId))) throw new NotFoundError("Session");
   await withTenant(actor, (tx) => audit(tx, actor, "session.revoke", "session", sessionId));
 }
@@ -409,6 +468,7 @@ export async function signOutSession(actor: Actor, userId: string, sessionId: st
 export async function signOutEverywhere(actor: Actor, userId: string) {
   assertSelf(actor, userId);
   assertOwnCredentials(actor);
+  assertFullSession(actor);
   const ended = await revokeAllSessions(userId);
   await auditEverywhere(userId, "session.revoke_all", { sessionsEnded: ended });
   return { sessionsEnded: ended };

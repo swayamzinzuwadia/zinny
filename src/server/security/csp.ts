@@ -30,6 +30,8 @@ export type CspMode = "nonce" | "static" | "handler";
  */
 export const HANDLER_ROUTES: readonly RegExp[] = [
   /^\/api\//,
+  // A one-time sign-in link from an institute's website: signs in and redirects.
+  /^\/enter\/[^/]+\/?$/,
   // Files, downloads, exports and uploads.
   /\/(file|download|pdf|export|sample|upload|uploads|progress|start|search|unsubscribe)\/?$/,
   /\/uploads\/[^/]+\/?$/,

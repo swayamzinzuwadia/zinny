@@ -82,7 +82,7 @@ export async function setupLearning(opts: { name?: string; startedDaysAgo?: numb
   /** A new student enrolled (free) in the running batch. */
   const enrolled = async (name: string): Promise<{ actor: Actor; enrolmentId: string; userId: string }> => {
     const s = await base.student(name);
-    const r = await holdSeat(s, { batchId: batch.id, acknowledgeClash: true });
+    const r = await holdSeat(s, { batchId: batch.id });
     if (r.status !== "enrolled") throw new Error(`expected a free enrolment, got ${r.status}`);
     return { actor: s, enrolmentId: r.enrolmentId, userId: s.userId };
   };

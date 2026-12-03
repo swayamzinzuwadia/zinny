@@ -54,7 +54,7 @@ function handbook(course: string, weeks: string[]): LessonSpec["pdf"] {
     title: `${course}: course handbook`,
     blocks: [
       { heading: "Welcome", text: `This handbook explains how ${course} runs at Demo Institute: the weekly rhythm, what counts toward completion and where to get help.` },
-      { heading: "How the course runs", text: "Each week opens a new section of lessons. Watch the videos, read the notes, and come to the live class with your questions. Lessons marked optional are there if you want to go further; they don't count toward your progress." },
+      { heading: "How the course runs", text: "Each week opens a new chapter of lessons. Watch the videos, read the notes, and come to the live class with your questions. Lessons marked optional are there if you want to go further; they don't count toward your progress." },
       { heading: "Completing the course", text: "Your progress is the share of required lessons you have completed. When you reach 100% the course is marked complete and, where the course has one, your certificate is issued." },
       { heading: "Weekly plan", text: weeks.map((w, i) => `Week ${i + 1}: ${w}`).join("\n") },
       { heading: "Getting help", text: "Ask in the live class, or write to your faculty through the institute. Office hours are listed on the course page." },

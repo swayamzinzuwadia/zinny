@@ -165,6 +165,17 @@
         "docs/compliance/dpdp.md",
         "tests/zinny-team-panel/permissions.test.ts"
       ]
+    },
+    "v2-connect": {
+      "module": "connect",
+      "port": 3100,
+      "paths": [
+        "src/modules/connect/",
+        "src/app/[uni]/admin/arrivals/",
+        "src/app/[uni]/admin/settings/website/",
+        "src/app/[uni]/learn/welcome/",
+        "docs/v2/api.md"
+      ]
     }
   }
 }

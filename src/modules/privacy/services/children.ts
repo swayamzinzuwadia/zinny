@@ -8,12 +8,12 @@
  * declaration with an optional date) and can be given later on the privacy page.
  */
 import { and, desc, eq, sql } from "drizzle-orm";
-import { sendEmail, sendSms, type Actor } from "@/server/core";
+import { firstVisitState, sendEmail, sendSms, type Actor } from "@/server/core";
 import { ValidationError, NotFoundError, ConflictError } from "@/server/errors";
 import { dpdpConsents, dpdpGuardianConsents } from "../schema";
 import { GUARDIAN_LINK_DAYS, NOTICE_VERSION, isMinor } from "../lib/rules";
 import { ipHash, newToken, tokenHash } from "../lib/hash";
-import { selfOf, todayOf } from "./access";
+import { assertNotWebsiteLink, selfOf, todayOf } from "./access";
 import { zinny, zinnyAudit, zinnyTx } from "./system";
 
 export type MinorState = { minor: false } | { minor: true; verified: boolean; guardianName: string; contact: string; sentAt: Date; expiresAt: Date };
@@ -41,7 +41,11 @@ export async function trackingAllowed(userId: string): Promise<boolean> {
 }
 
 export async function myMinorState(actor: Actor): Promise<MinorState> {
-  return minorState(selfOf(actor).userId);
+  const s = await minorState(selfOf(actor).userId);
+  // A session limited to one institute is told the state, not who the guardian is: that is the
+  // person's own record, kept across Zinny. Their first name is enough to recognise them.
+  if (s.minor && actor.limitedSession) return { ...s, guardianName: s.guardianName.trim().split(/\s+/)[0] ?? "your guardian" };
+  return s;
 }
 
 function maskContact(c: string): string {
@@ -125,6 +129,15 @@ export async function startGuardianConsent(
   opts: { ip: string | null; linkBase: string; now?: Date },
 ): Promise<{ sentTo: string; token: string }> {
   const me = selfOf(actor);
+  // Age is a fact about the person, not about one institute, so a session a website's link
+  // opened can't state it. The one exception is the student's first visit (v2 step 2), which
+  // asks it once: the visit is still due, and the login has no password, so nobody holds the
+  // account apart from the student the website made it for. Once someone has set a password
+  // the account is theirs, and they say their age signed in as themselves.
+  if (actor.limitedSession === "website") {
+    const visit = await firstVisitState(actor);
+    if (!visit?.due || visit.hasPassword) assertNotWebsiteLink(actor, "To tell us your age");
+  }
   const now = opts.now ?? new Date();
   const state = await minorState(me.userId);
   if (state.minor && state.verified) throw new ConflictError("Your parent or guardian has already given their consent.");

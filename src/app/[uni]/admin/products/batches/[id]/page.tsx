@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { DayTimePicker } from "@/components/day-picker";
 import { ActionForm, SubmitButton } from "@/components/forms";
-import { Avatar, Badge, Card, CardTitle, Empty, Field, Input, PageHeader, Select, Table, Tabs, Td } from "@/components/ui";
+import { Avatar, Badge, Card, CardTitle, Empty, Field, Input, Notice, PageHeader, Select, Table, Tabs, Td } from "@/components/ui";
+import { clashLines } from "@/server/lib/clashes";
 import { SlotList } from "@/components/slots";
 import { EnrolmentRequests, SeatLimitForm } from "@/components/enrolment-requests";
 import { can } from "@/server/authz/engine";
@@ -10,7 +11,7 @@ import { spaceContext } from "@/server/context";
 import { visibleSlots } from "@/server/registry";
 import { formatDate, formatTime, todayIn } from "@/server/lib/dates";
 import { getBatchPlan, inchargeChoices, plansToCopy } from "@/server/services/batch-plan";
-import { batchRoster, getBatchDetail } from "@/server/services/batches";
+import { batchRoster, getBatchDetail, studentsInTwoClasses } from "@/server/services/batches";
 import { listEnrolmentRequests, studentsToAdd } from "@/server/services/enrolment";
 import { describeSlots } from "@/server/services/schedule";
 import { teachersForDepartment } from "@/server/services/users";
@@ -38,11 +39,13 @@ export default async function BatchPage({ params, searchParams }: { params: Prom
   const canEdit = can(actor, "batch.update", target);
   const canStaff = can(actor, "batch.assign_faculty", target);
   const canRoster = can(actor, "enrolment.view", target);
-  const [roster, teachers, enrolRequests, addable] = await Promise.all([
+  const [roster, teachers, enrolRequests, addable, doubleBooked] = await Promise.all([
     canRoster ? batchRoster(actor, id) : Promise.resolve([]),
     canStaff ? teachersForDepartment(actor, batch.departmentId) : Promise.resolve([]),
     listEnrolmentRequests(actor, { batchId: id }),
     canEdit && !batch.recorded ? studentsToAdd(actor, id) : Promise.resolve([]),
+    // Students who were already in two batches at the same time when clashes became a firm rule.
+    canEdit && !batch.recorded ? studentsInTwoClasses(actor, id) : Promise.resolve([]),
   ]);
   // Sections, the day-number plan and the dated timetable. A recorded batch has no classes to plan.
   const tab = !batch.recorded && (requestedTab === "plan" || requestedTab === "timetable") ? requestedTab : "overview";
@@ -123,7 +126,7 @@ export default async function BatchPage({ params, searchParams }: { params: Prom
             active={tab}
             tabs={[
               { key: "overview", label: "Overview", href: base },
-              { key: "plan", label: "Sections and plan", href: `${base}?tab=plan`, count: plan.sections.length || undefined },
+              { key: "plan", label: "Subjects and plan", href: `${base}?tab=plan`, count: plan.sections.length || undefined },
               { key: "timetable", label: "Timetable", href: `${base}?tab=timetable`, count: attention || undefined },
             ]}
           />
@@ -204,6 +207,27 @@ export default async function BatchPage({ params, searchParams }: { params: Prom
           />
 
           {done && <p className="rounded-2xl bg-brand-soft px-4 py-3 text-[14px] text-brand-strong">{done}</p>}
+          {doubleBooked.length > 0 && (
+            <Notice tone="gold">
+              <p className="font-medium">
+                {new Set(doubleBooked.map((d) => d.userId)).size === 1 ? "1 student is" : `${new Set(doubleBooked.map((d) => d.userId)).size} students are`} in two classes at once
+              </p>
+              <p className="mt-1">
+                They were in both batches before this stopped being allowed. Nobody has been removed. Ask each to switch to a batch at another time, in this course or the other one.
+              </p>
+              <ul className="mt-2 space-y-1">
+                {doubleBooked.map((d) => (
+                  <li key={`${d.userId}-${d.otherBatchId}`}>
+                    {d.name}: also in{" "}
+                    <Link href={`/${uni}/admin/products/batches/${d.otherBatchId}`} className="underline">
+                      {d.otherCourseTitle}, {d.otherBatchName}
+                    </Link>{" "}
+                    ({clashLines(d.clashes).map((l) => l.replace(`${d.otherCourseTitle} (${d.otherBatchName}), `, "")).join("; ")})
+                  </li>
+                ))}
+              </ul>
+            </Notice>
+          )}
           {enrolRequests.length > 0 && (
             <Card>
               <CardTitle>Waiting for a seat</CardTitle>

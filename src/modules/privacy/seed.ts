@@ -8,6 +8,7 @@ import { eq } from "drizzle-orm";
 import type { SeedContext } from "@/contracts/module";
 import { users } from "@/db/schema";
 import { loadActor, withTenant } from "@/server/core";
+import { ConflictError } from "@/server/errors";
 import { dpdpConsents, dpdpRequests, dpdpSettings } from "./schema";
 import { NOTICE_VERSION, addDays, type Purpose } from "./lib/rules";
 import { ipHash } from "./lib/hash";
@@ -55,14 +56,24 @@ export async function seed(ctx: SeedContext) {
   await db.insert(dpdpSettings).values({ universityId: ctx.universityId }).onConflictDoNothing();
 
   // An open erasure request, and a correction request that is being worked on.
+  // Seeding again must be safe: Zinny's own records (not tied to the Demo University) survive
+  // a re-seed, so a request that is already open is left as it is.
+  const fileOnce = async (...args: Parameters<typeof fileRequest>) => {
+    try {
+      return await fileRequest(...args);
+    } catch (e) {
+      if (e instanceof ConflictError) return null;
+      throw e;
+    }
+  };
   const rohan = await ctx.actorFor("rohan@demo.edu");
-  await fileRequest(rohan, { kind: "erasure", details: "I've finished my course and moved abroad. Please erase my account and my KYC details." });
+  await fileOnce(rohan, { kind: "erasure", details: "I've finished my course and moved abroad. Please erase my account and my KYC details." });
   const meera = await ctx.actorFor("meera@demo.edu");
-  const correction = await fileRequest(meera, { kind: "correction", details: "My surname is spelt “Nair” on my certificate but “Naiyar” on my invoice. Please correct the invoice name." });
-  await withTenant(ctx.systemActor, (tx) => tx.update(dpdpRequests).set({ status: "in_progress" }).where(eq(dpdpRequests.id, correction.id)));
+  const correction = await fileOnce(meera, { kind: "correction", details: "My surname is spelt “Nair” on my certificate but “Naiyar” on my invoice. Please correct the invoice name." });
+  if (correction) await withTenant(ctx.systemActor, (tx) => tx.update(dpdpRequests).set({ status: "in_progress" }).where(eq(dpdpRequests.id, correction.id)));
   if (neha) {
     const nehaActor = await loadActor(neha.id, null);
-    await fileRequest(nehaActor, { kind: "nomination", details: "", data: { nomineeName: "Suresh Kulkarni", nomineeContact: "suresh.k@example.com", nomineeRelation: "Father" } });
+    await fileOnce(nehaActor, { kind: "nomination", details: "", data: { nomineeName: "Suresh Kulkarni", nomineeContact: "suresh.k@example.com", nomineeRelation: "Father" } });
   }
 
   // A learner under 18 whose guardian hasn't confirmed yet.

@@ -94,6 +94,12 @@ export const orderStatus = pgEnum("order_status", [
   "refunded",
 ]);
 export const overrideKind = pgEnum("override_kind", ["cancelled", "rescheduled", "extra"]);
+export const apiKeyMode = pgEnum("api_key_mode", ["live", "test"]);
+/** Where an order was taken: the learner portal, the institute's desk, the marketplace, or the institute's own website. */
+export const orderChannel = pgEnum("order_channel", ["portal", "desk", "marketplace", "website"]);
+/** How a person became a student of an institute. */
+export const studentSource = pgEnum("student_source", ["website", "staff", "import", "joining_code", "marketplace"]);
+export const studentStatus = pgEnum("student_status", ["active", "left", "alumni"]);
 
 /* ─────────────────────────── Platform ─────────────────────────── */
 
@@ -115,8 +121,13 @@ export const universities = pgTable("universities", {
   status: text("status").notNull().default("active"),
   /** Self sign-ups: the free trial runs until this date ("YYYY-MM-DD", university time zone). Null for institutes the Zinny team set up. */
   trialEndsAt: date("trial_ends_at"),
+  /** The start of this institute's student IDs ("SCC" in SCC/26/0042). Null = use the invoice prefix. */
+  studentNoPrefix: text("student_no_prefix"),
   createdAt: createdAt(),
-}, (t) => [check("invoice_prefix_len", sql`char_length(${t.invoicePrefix}) between 1 and 4`)]);
+}, (t) => [
+  check("invoice_prefix_len", sql`char_length(${t.invoicePrefix}) between 1 and 4`),
+  check("student_no_prefix_shape", sql`${t.studentNoPrefix} is null or ${t.studentNoPrefix} ~ '^[A-Z0-9]{1,6}$'`),
+]);
 
 /** One identity per person across Zinny. What they can see is decided by role_assignments. */
 export const users = pgTable("users", {
@@ -124,9 +135,22 @@ export const users = pgTable("users", {
   email: text("email").notNull(),
   name: text("name").notNull(),
   phone: text("phone"),
+  /**
+   * Set when somebody other than the person put this mobile number on their login: staff
+   * adding them, or the first visit in a session an institute's website opened. The number
+   * then signs them in only at that institute (and, when a website set it, with learner roles
+   * only), until they confirm a number themselves from a full session. Null: their own.
+   */
+  phoneBoundUniversityId: uuid("phone_bound_university_id").references(() => universities.id, { onDelete: "set null" }),
+  /** Who set a tied number: "staff" or "website". */
+  phoneBoundBy: text("phone_bound_by"),
   passwordHash: text("password_hash"),
   createdAt: createdAt(),
-}, (t) => [uniqueIndex("users_email_lower_uq").on(sql`lower(${t.email})`)]);
+}, (t) => [
+  uniqueIndex("users_email_lower_uq").on(sql`lower(${t.email})`),
+  check("users_phone_bound_by", sql`${t.phoneBoundBy} is null or ${t.phoneBoundBy} in ('staff', 'website')`),
+  check("users_phone_bound_both", sql`(${t.phoneBoundUniversityId} is null) = (${t.phoneBoundBy} is null)`),
+]);
 
 export const sessions = pgTable(
   "sessions",
@@ -349,6 +373,55 @@ export const batchPlanDays = pgTable("batch_plan_days", {
 
 /* ─────────────────────── Students ─────────────────────── */
 
+/**
+ * The institute's own record of a student: their student ID, the name and contact details as
+ * the institute holds them, and where they came from. One per person per institute. The name
+ * and contact here are the institute's copy: nothing written here ever changes `users`.
+ */
+export const students = pgTable("students", {
+  id: id(),
+  universityId: universityId(),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  /** The student ID, like "SCC/26/0042": prefix, two-digit year, running number. */
+  studentNo: text("student_no").notNull(),
+  displayName: text("display_name").notNull(),
+  contactEmail: text("contact_email"),
+  contactPhone: text("contact_phone"),
+  source: studentSource("source").notNull(),
+  /** The institute's website's own ID for this student. */
+  sourceRef: text("source_ref"),
+  status: studentStatus("status").notNull().default("active"),
+  guardianName: text("guardian_name"),
+  guardianPhone: text("guardian_phone"),
+  school: text("school"),
+  city: text("city"),
+  /** Anything else the website sent, kept as it came. */
+  extra: jsonb("extra").$type<Record<string, unknown>>().notNull().default({}),
+  /**
+   * Whether the institute's website may sign this student in with a one-time link. True when
+   * the website's own call made the login, or once the person has opened this institute signed
+   * in as themselves. Until then a link only leads to Zinny's sign-in page, so a website can
+   * never open an account that somebody already had.
+   */
+  websiteSignIn: boolean("website_sign_in").notNull().default(false),
+  /** When the student finished their first visit (confirmed their mobile, accepted how their details are used). Only students with a website ID have one to do. */
+  welcomedAt: timestamp("welcomed_at", { withTimezone: true }),
+  createdAt: createdAt(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  uniqueIndex("students_user_uq").on(t.universityId, t.userId),
+  uniqueIndex("students_no_uq").on(t.universityId, t.studentNo),
+  uniqueIndex("students_source_ref_uq").on(t.universityId, t.sourceRef).where(sql`${t.sourceRef} is not null`),
+  index("students_uni_status_idx").on(t.universityId, t.status),
+]);
+
+/** The running number of student IDs, per institute and two-digit year (the pattern of invoice_counters). */
+export const studentNoCounters = pgTable("student_no_counters", {
+  universityId: universityId(),
+  year: text("year").notNull(), // e.g. "26"
+  lastSeq: integer("last_seq").notNull().default(0),
+}, (t) => [primaryKey({ columns: [t.universityId, t.year] })]);
+
 export const enrolments = pgTable("enrolments", {
   id: id(),
   universityId: universityId(),
@@ -420,7 +493,8 @@ export const orders = pgTable("orders", {
   universityId: universityId(),
   userId: uuid("user_id").notNull().references(() => users.id),
   courseId: uuid("course_id").notNull().references(() => courses.id),
-  batchId: uuid("batch_id").notNull().references(() => batches.id),
+  /** Empty only for an order paid on the institute's website that has no seat yet (see waitingReason). */
+  batchId: uuid("batch_id").references(() => batches.id),
   enrolmentId: uuid("enrolment_id").references(() => enrolments.id),
   basePaise: integer("base_paise").notNull(),
   gstPaise: integer("gst_paise").notNull(),
@@ -430,9 +504,19 @@ export const orders = pgTable("orders", {
   gatewayOrderId: text("gateway_order_id"),
   gatewayPaymentId: text("gateway_payment_id"),
   paidAt: timestamp("paid_at", { withTimezone: true }),
+  channel: orderChannel("channel").notNull().default("portal"),
+  /** The institute's website's own order ID, for an order paid there. */
+  externalRef: text("external_ref"),
+  /** Why a paid website order has no seat yet: no_batch, batch_full, clash, already_enrolled or batch_closed. */
+  waitingReason: text("waiting_reason"),
+  /** The same in a sentence, naming the batch: "Morning clashes with Physics – Evening on Mon, 9 am–11 am." */
+  waitingNote: text("waiting_note"),
   createdAt: createdAt(),
 }, (t) => [
   check("order_total", sql`${t.totalPaise} = ${t.basePaise} + ${t.gstPaise}`),
+  // A seat is always in a batch; only an order still waiting for its seat has none.
+  check("order_seat_has_batch", sql`${t.enrolmentId} is null or ${t.batchId} is not null`),
+  uniqueIndex("orders_external_ref_uq").on(t.universityId, t.externalRef).where(sql`${t.externalRef} is not null`),
   index("orders_user_idx").on(t.userId),
   index("orders_uni_created_idx").on(t.universityId, t.createdAt),
   index("orders_enrolment_idx").on(t.enrolmentId),
@@ -481,7 +565,12 @@ export const auditLog = pgTable("audit_log", {
   entityId: text("entity_id"),
   data: jsonb("data").notNull().default({}),
   at: timestamp("at", { withTimezone: true }).notNull().defaultNow(),
-}, (t) => [index("audit_uni_at_idx").on(t.universityId, t.at), index("audit_actor_at_idx").on(t.actorUserId, t.at)]);
+}, (t) => [
+  index("audit_uni_at_idx").on(t.universityId, t.at),
+  index("audit_actor_at_idx").on(t.actorUserId, t.at),
+  // "What has happened" to one record: a student's page reads the entries about them.
+  index("audit_entity_idx").on(t.universityId, t.entity, t.entityId),
+]);
 
 export const notifications = pgTable("notifications", {
   id: id(),
@@ -494,6 +583,64 @@ export const notifications = pgTable("notifications", {
   readAt: timestamp("read_at", { withTimezone: true }),
   createdAt: createdAt(),
 }, (t) => [index("notifications_user_idx").on(t.userId, t.createdAt)]);
+
+/**
+ * One-time sign-in links the institute's website asks for, to send a student it already
+ * knows straight into Zinny. Single use, about a minute, stored only as a hash. Opening one
+ * starts a session limited to this institute (src/server/auth/sign-in-links.ts).
+ */
+export const signInLinks = pgTable("sign_in_links", {
+  id: id(),
+  universityId: universityId(),
+  studentId: uuid("student_id").notNull().references(() => students.id, { onDelete: "cascade" }),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  /** SHA-256 of the link's token. Never the token. */
+  tokenHash: text("token_hash").notNull().unique(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  usedAt: timestamp("used_at", { withTimezone: true }),
+  /** Staff had it emailed to the login's own address: whoever opens it holds that mailbox, so it needs nobody's word that the login is theirs. */
+  emailed: boolean("emailed").notNull().default(false),
+  createdAt: createdAt(),
+}, (t) => [index("sign_in_links_student_idx").on(t.studentId), index("sign_in_links_uni_created_idx").on(t.universityId, t.createdAt)]);
+
+/* ─────────────────────── Keyed API (the website connection) ─────────────────────── */
+
+/**
+ * Keys an institute's own website calls /api/v1 with. The key is shown once when it is made;
+ * only its SHA-256 is kept here. A test key's calls run and are rolled back.
+ */
+export const apiKeys = pgTable("api_keys", {
+  id: id(),
+  universityId: universityId(),
+  name: text("name").notNull(),
+  mode: apiKeyMode("mode").notNull(),
+  /** The start of the key ("zk_live_a1B2c3"), so people can tell their keys apart. */
+  prefix: text("prefix").notNull(),
+  /** SHA-256 of the whole key. Never the key. */
+  keyHash: text("key_hash").notNull().unique(),
+  lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
+  revokedAt: timestamp("revoked_at", { withTimezone: true }),
+  createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+  createdAt: createdAt(),
+}, (t) => [index("api_keys_uni_idx").on(t.universityId)]);
+
+/**
+ * Answers already given to writes that carried an Idempotency-Key, so a retry gets the
+ * first answer instead of doing the work twice. Kept for a day.
+ */
+export const apiIdempotency = pgTable("api_idempotency", {
+  universityId: universityId(),
+  apiKeyId: uuid("api_key_id").notNull().references(() => apiKeys.id, { onDelete: "cascade" }),
+  key: text("idempotency_key").notNull(),
+  /** SHA-256 of method, path and body: the same key with a different request is refused. */
+  requestHash: text("request_hash").notNull(),
+  /** The mark of the request that holds this claim: only it may store the answer or withdraw the claim. */
+  claimId: text("claim_id").notNull(),
+  /** Empty while the first request is still running. */
+  responseStatus: integer("response_status"),
+  responseBody: jsonb("response_body"),
+  createdAt: createdAt(),
+}, (t) => [primaryKey({ columns: [t.apiKeyId, t.key] }), index("api_idempotency_uni_created_idx").on(t.universityId, t.createdAt)]);
 
 /* ─────────────────────── Events (contracts.md section 2) ─────────────────────── */
 
@@ -529,4 +676,6 @@ export const domainEventDeliveries = pgTable("domain_event_deliveries", {
 }, (t) => [uniqueIndex("domain_event_deliveries_uq").on(t.eventId, t.handlerId)]);
 
 export type RoleName = (typeof roleName.enumValues)[number];
+export type StudentSource = (typeof studentSource.enumValues)[number];
+export type StudentStatus = (typeof studentStatus.enumValues)[number];
 export type ScopeType = (typeof scopeType.enumValues)[number];

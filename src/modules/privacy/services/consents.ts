@@ -14,7 +14,7 @@ import { ForbiddenError, NotFoundError, ValidationError } from "@/server/errors"
 import { dpdpConsents } from "../schema";
 import { ESSENTIAL_PURPOSES, NOTICE_VERSION, OPTIONAL_PURPOSES, type Purpose } from "../lib/rules";
 import { ipHash } from "../lib/hash";
-import { assertHandler, selfOf } from "./access";
+import { assertHandler, selfOf, assertNotLimited } from "./access";
 import { minorState } from "./children";
 import { zinny, zinnyAudit, zinnyTx } from "./system";
 
@@ -40,7 +40,10 @@ export async function myConsents(actor: Actor): Promise<(ConsentRow & { fiduciar
   const me = selfOf(actor);
   const [here, ours] = await Promise.all([
     me.universityId ? withTenant(actor, (tx) => tx.select().from(dpdpConsents).where(eq(dpdpConsents.userId, me.userId)).orderBy(desc(dpdpConsents.grantedAt))) : Promise.resolve([]),
-    zinny()
+    // A session limited to this institute doesn't see Zinny's own record of the person.
+    actor.limitedSession
+      ? Promise.resolve([])
+      : zinny()
       .select()
       .from(dpdpConsents)
       .where(and(eq(dpdpConsents.userId, me.userId), isNull(dpdpConsents.universityId)))
@@ -60,6 +63,7 @@ export async function grantConsent(actor: Actor, purpose: Purpose, opts: { ip: s
   if (minor.minor && !minor.verified) {
     throw new ForbiddenError("This needs your parent or guardian's consent first. Ask them to open the link we sent them.");
   }
+  if (opts.zinnyWide) assertNotLimited(actor, "This choice");
   const universityId = opts.zinnyWide ? null : me.universityId;
   return inScope(actor, universityId, async (tx) => {
     const row = await insertConsent(tx, { universityId, userId: me.userId, purpose, source: "profile", ip: opts.ip });
@@ -76,7 +80,7 @@ export async function withdrawConsent(actor: Actor, consentId: string, now = new
   const find = async (tx: Tx) => (await tx.select().from(dpdpConsents).where(and(eq(dpdpConsents.id, consentId), eq(dpdpConsents.userId, me.userId))))[0];
   let universityId: string | null = me.universityId;
   let row = me.universityId ? await withTenant(actor, find) : undefined;
-  if (!row) {
+  if (!row && !actor.limitedSession) {
     universityId = null;
     row = await zinnyTx(async (tx) => {
       const r = await find(tx);
@@ -119,6 +123,24 @@ export async function recordSignupConsents(
         const row = await insertConsent(tx, { universityId, userId: me.userId, purpose, source: opts.source, ip: opts.ip });
         if (row) await zinnyAudit(tx, actor, universityId, "privacy.consent.grant", "dpdp_consents", row.id, { purpose, source: opts.source, noticeVersion: NOTICE_VERSION });
       }
+    }
+  });
+}
+
+/**
+ * The first visit of a student who came from the institute's website (v2 step 2): they have
+ * read the notice and agreed, so the institute, their Data Fiduciary, gets its record of the
+ * two consents its service needs. Only the institute's own rows are written, never Zinny's,
+ * so a session limited to this institute may call it. Asking again changes nothing.
+ */
+export async function recordFirstVisitConsents(actor: Actor, opts: { ip: string | null }) {
+  const me = selfOf(actor);
+  if (!me.universityId) throw new ForbiddenError("No institute selected.");
+  const universityId = me.universityId;
+  await withTenant(actor, async (tx) => {
+    for (const purpose of ESSENTIAL_PURPOSES) {
+      const row = await insertConsent(tx, { universityId, userId: me.userId, purpose, source: "website_first_visit", ip: opts.ip });
+      if (row) await zinnyAudit(tx, actor, universityId, "privacy.consent.grant", "dpdp_consents", row.id, { purpose, source: "website_first_visit", noticeVersion: NOTICE_VERSION });
     }
   });
 }

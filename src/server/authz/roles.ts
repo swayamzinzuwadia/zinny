@@ -50,6 +50,7 @@ export const ACTIONS = [
   "settings.manage",
   "audit.view",
   "privacy.manage", // personal data requests, consents and retention (DPDP Act); the privacy module
+  "connection.manage", // the website connection: make, list and revoke API keys (Institute Admin only)
   // Learner app — only ever on yourself
   "catalog.browse",
   "self.enrol",

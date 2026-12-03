@@ -16,7 +16,7 @@ import bcrypt from "bcryptjs";
 import { systemDb, type Tx } from "@/db/client";
 import { departments, roleAssignments, sessions, universities, users, type RoleName } from "@/db/schema";
 import type { DomainEvent } from "@/contracts/events";
-import { audit, sendEmail, sendSms, systemActorFor, universityLite, withTenant } from "@/server/core";
+import { audit, ownerClaimedLogin, sendEmail, sendSms, systemActorFor, universityLite, withTenant } from "@/server/core";
 import { ForbiddenError, NotFoundError, ValidationError } from "@/server/errors";
 import { auditEverywhere, personActor } from "@/server/auth/audit";
 import { AUTH, LIMITS, appUrl, demoEnabled, humanDuration } from "@/server/auth/config";
@@ -41,7 +41,7 @@ const resetUrl = () => `${appUrl()}/reset`;
 export type LoginUniversity = { id: string; slug: string; name: string; phoneSignIn: boolean; signupOpen: boolean };
 
 /** Paths that are app routes, not university slugs. */
-const RESERVED = new Set(["login", "signup", "join", "invite", "reset", "platform", "marketplace", "api", "verify", "site", "_next", "brand", "favicon.ico", "privacy", "frozen", "suspended", "book-a-demo"]);
+const RESERVED = new Set(["login", "signup", "join", "invite", "reset", "platform", "marketplace", "api", "verify", "site", "_next", "brand", "favicon.ico", "privacy", "frozen", "suspended", "book-a-demo", "enter"]);
 
 /** The university slug at the start of a `next` path ("/demo/learn" → "demo"), if any. */
 export function slugFromNext(next: string | null | undefined): string | null {
@@ -413,6 +413,8 @@ export async function completePasswordReset(input: { token: string; password: st
   });
   await clearThrottle(throttleKey("signin-email", result.user.email));
   await auditEverywhere(result.user.id, "password.reset", { sessionsEnded: result.ended });
+  // The email's owner holds the login now: no website may open it on its own word any more.
+  await ownerClaimedLogin(result.user.id);
   await notifyPasswordChanged(result.user, "reset", now);
   return { userId: result.user.id };
 }
@@ -594,7 +596,7 @@ export async function acceptInvite(input: { token: string; password: string; con
   const uniId = parsed.universityId;
   const [exists] = await systemDb().select({ id: universities.id }).from(universities).where(eq(universities.id, uniId));
   if (!exists) throw fail("invalid");
-  return withTenant(systemActorFor(uniId), async (tx) => {
+  const accepted = await withTenant(systemActorFor(uniId), async (tx) => {
     const [invite] = await tx.select().from(idnInvites).where(eq(idnInvites.tokenHash, sha256(input.token))).for("update");
     if (!invite) throw fail("invalid");
     const [u] = await tx
@@ -616,11 +618,14 @@ export async function acceptInvite(input: { token: string; password: string; con
     await audit(tx, personActor(uniId, u.id), "invite.accept", "idn_invite", invite.id, { role: invite.role });
     return { userId: u.id, landing: landingFor(uni.slug, invite.role) };
   });
+  // The person who chose this password holds the login now: no website may open it on its own word.
+  await ownerClaimedLogin(accepted.userId);
+  return accepted;
 }
 
 async function acceptTeamInvite(token: string, input: { password: string; confirm: string }, now: Date) {
   const fail = (state: Exclude<InviteLink["state"], "valid">) => new ValidationError(...INVITE_ERRORS[state]);
-  return systemDb().transaction(async (tx) => {
+  const accepted = await systemDb().transaction(async (tx) => {
     const [t] = await tx
       .select()
       .from(idnTokens)
@@ -643,6 +648,8 @@ async function acceptTeamInvite(token: string, input: { password: string; confir
     await tx.update(idnTokens).set({ usedAt: now }).where(eq(idnTokens.id, t.id));
     return { userId: u.id, landing: "/platform" };
   });
+  await ownerClaimedLogin(accepted.userId);
+  return accepted;
 }
 
 /**
@@ -715,6 +722,8 @@ async function membersByPhone(tx: Tx, e164: string, now: Date): Promise<PhoneAcc
     .where(
       and(
         sql`right(regexp_replace(coalesce(${users.phone}, ''), '\\D', '', 'g'), 10) = ${phoneTail(e164)}`,
+        // A number somebody else put on the login signs it in only at the institute that did.
+        sql`(${users.phoneBoundUniversityId} is null or ${users.phoneBoundUniversityId} = zinny_current_university())`,
         sql`exists (
           select 1 from ${roleAssignments} ra
           where ra.user_id = ${users.id} and ra.university_id = zinny_current_university()

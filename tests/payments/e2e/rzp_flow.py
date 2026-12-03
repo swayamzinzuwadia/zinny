@@ -63,14 +63,7 @@ def start_checkout(page, course, batch):
     page.wait_for_selector("text=Pick your batch")
     page.locator("label", has_text=batch).click()
     page.click("text=/Continue/")
-    for _ in range(240):
-        if "/checkout/" in page.url:
-            break
-        if page.locator("text=Enrol anyway").count():
-            page.click("text=Enrol anyway")
-            page.wait_for_url(re.compile(r".*/checkout/.*"))
-            break
-        page.wait_for_timeout(1000)
+    page.wait_for_url(re.compile(r".*/checkout/.*"))
     page.wait_for_load_state("networkidle")
     page.wait_for_selector("button:has-text('Pay ₹')", timeout=240000)
 
@@ -103,7 +96,8 @@ with sync_playwright() as p:
 
     # 1. Success through Razorpay Checkout.
     page = pg()
-    login(page, "tara@demo.edu")
+    # Neil has no other weekday-morning class, so this batch doesn't clash with anything he is in.
+    login(page, "neil@demo.edu")
     start_checkout(page, "Data Analytics", "Weekday morning")
     body = page.inner_text("body")
     check("UPI, cards or netbanking, through Razorpay" in body and "Razorpay test mode" in body, "Razorpay checkout shows methods and test mode")
@@ -148,17 +142,17 @@ with sync_playwright() as p:
     # 3. Closing the window without paying.
     page = pg()
     login(page, "neil@demo.edu")
-    start_checkout(page, "Machine Learning Foundations", "Morning")
+    start_checkout(page, "Digital Marketing", "Evening")
     page.click("button:has-text('Pay ₹')")
     page.wait_for_selector("#fake-rzp")
     page.click("#rzp-close")
     page.wait_for_selector("text=Pick a batch again", timeout=240000)
     check(True, "dismissed checkout releases the seat")
 
-    # 4. Accounts refunds part of Tara's Razorpay payment.
+    # 4. Accounts refunds part of Neil's Razorpay payment.
     page = pg()
     login(page, "arun@demo.edu")
-    page.goto(f"{BASE}/demo/admin/finance/sales?q=tara")
+    page.goto(f"{BASE}/demo/admin/finance/sales?q=neil")
     page.wait_for_load_state("networkidle")
     page.locator("tr", has_text="Data Analytics").locator("a").first.click()
     page.wait_for_url(re.compile(r".*order=.*"))

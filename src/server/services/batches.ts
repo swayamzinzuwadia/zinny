@@ -13,16 +13,18 @@ import {
   notifications,
   roleAssignments,
   sessionOverrides,
+  universities,
   users,
 } from "@/db/schema";
 import { assertCan, reach, type Actor, type Target } from "../authz/engine";
 import { ConflictError, NotFoundError, ValidationError } from "../errors";
-import { earliestStart, formatDate, normaliseTime } from "../lib/dates";
+import { earliestStart, formatDate, normaliseTime, todayIn } from "../lib/dates";
 import { audit, withTenant } from "../tenant";
 import { clearFacultyFromSectionsTx } from "./batch-plan";
 import { loadCourse } from "./courses";
 import { hodsOf, notify } from "./notifications";
-import { describeSlots, validateSlots, type ScheduledBatch, type Slot } from "./schedule";
+import { clashSentence } from "../lib/clashes";
+import { describeSlots, findClashes, validateSlots, weeklyClashes, type Clash, type ScheduledBatch, type Slot } from "./schedule";
 
 const TEACHING_ROLES = ["hod", "permanent_faculty", "visiting_faculty"] as const;
 
@@ -96,6 +98,88 @@ export async function studentsIn(tx: Tx, batchId: string): Promise<string[]> {
     .from(enrolments)
     .where(and(eq(enrolments.batchId, batchId), inArray(enrolments.status, ["active", "held"])));
   return rows.map((r) => r.userId);
+}
+
+/* ─────────────────────────── Students in two classes at once ─────────────────────────── */
+
+/** A student of a batch whose weekly classes overlap another batch they are in. */
+/**
+ * A student's seats change one request at a time. Every transaction that gives a student a
+ * seat takes this lock before it reads the seats they have, so two requests at the same
+ * moment (two tabs, or staff and the student) can't each miss the other's seat and put the
+ * student in two classes at once. Held until the transaction ends. Several students are
+ * locked in one fixed order, so two bulk adds can't wait on each other.
+ */
+export async function lockStudentSeatsTx(tx: Tx, userIds: string | string[]) {
+  const ids = [...new Set(typeof userIds === "string" ? [userIds] : userIds)].sort();
+  for (const id of ids) await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`seats:${id}`}, 0))`);
+}
+
+export type DoubleBooked = {
+  userId: string;
+  name: string;
+  /** The other batch, and when the two meet at the same time. */
+  otherBatchId: string;
+  otherBatchName: string;
+  otherCourseTitle: string;
+  clashes: Clash[];
+};
+
+/**
+ * For every student with a seat in `batch` (active, or held and not run out), their other
+ * live batches in other courses, with timings. One query per kind of thing, not per student.
+ */
+async function othersOfStudentsTx(tx: Tx, batch: { id: string; courseId: string; universityId: string }, opts: { lock?: boolean } = {}) {
+  const [u] = await tx.select({ tz: universities.timezone }).from(universities).where(eq(universities.id, batch.universityId));
+  const today = todayIn(u?.tz ?? "Asia/Kolkata");
+  const live = or(eq(enrolments.status, "active"), and(eq(enrolments.status, "held"), gt(enrolments.holdExpiresAt, sql`now()`)));
+  const here = await tx
+    .select({ userId: enrolments.userId, name: users.name })
+    .from(enrolments)
+    .innerJoin(users, eq(users.id, enrolments.userId))
+    .where(and(eq(enrolments.batchId, batch.id), live))
+    .orderBy(asc(users.name));
+  if (here.length === 0) return { here, pairs: [], sched: new Map<string, ScheduledBatch>(), today };
+  // Before a change to this batch's timings is judged, its students' seats stand still (see lockStudentSeatsTx).
+  if (opts.lock) await lockStudentSeatsTx(tx, here.map((h) => h.userId));
+  const elsewhere = await tx
+    .select({ userId: enrolments.userId, batchId: enrolments.batchId })
+    .from(enrolments)
+    .where(and(inArray(enrolments.userId, here.map((h) => h.userId)), live, sql`${enrolments.courseId} <> ${batch.courseId}`));
+  const sched = new Map((await scheduledBatches(tx, [...new Set(elsewhere.map((e) => e.batchId))])).map((b) => [b.batchId, b as ScheduledBatch]));
+  return { here, pairs: elsewhere, sched, today };
+}
+
+/**
+ * Which of the batch's students clash, weekly, with which of their other batches, for the
+ * batch timed as `timed`. Overlap that is already over doesn't count.
+ */
+function doubleBooked(timed: ScheduledBatch, data: Awaited<ReturnType<typeof othersOfStudentsTx>>): DoubleBooked[] {
+  const nameOf = new Map(data.here.map((h) => [h.userId, h.name]));
+  const out: DoubleBooked[] = [];
+  for (const p of data.pairs) {
+    const other = data.sched.get(p.batchId);
+    if (!other) continue;
+    const clashes = weeklyClashes(findClashes(timed, [other], { from: data.today }));
+    if (clashes.length) out.push({ userId: p.userId, name: nameOf.get(p.userId) ?? "", otherBatchId: other.batchId, otherBatchName: other.batchName, otherCourseTitle: other.courseTitle, clashes });
+  }
+  return out.sort((a, b) => a.name.localeCompare(b.name) || a.otherBatchName.localeCompare(b.otherBatchName));
+}
+
+/**
+ * The batch's students who are also in another batch that meets at the same time. Nobody
+ * can get into that position any more; these are students who were in both batches before
+ * clashes became a firm rule (or whose other batch moved before that). Nobody is removed
+ * automatically: the batch page lists them for staff to sort out. Needs `batch.update`.
+ */
+export async function studentsInTwoClasses(actor: Actor, batchId: string): Promise<DoubleBooked[]> {
+  return withTenant(actor, async (tx) => {
+    const { batch, target } = await loadBatch(tx, uni(actor), batchId);
+    assertCan(actor, "batch.update", target);
+    if (batch.recorded) return [];
+    const [timed] = await scheduledBatches(tx, [batchId]);
+    return doubleBooked(timed, await othersOfStudentsTx(tx, batch));
+  });
 }
 
 export type FacultyInput = { userId: string; role: "permanent_faculty" | "visiting_faculty"; endsAt?: Date | null };
@@ -241,7 +325,14 @@ export type BatchPatch = Partial<Pick<BatchInput, "name" | "startDate" | "endDat
 
 const slotKey = (s: Slot) => `${s.weekday}|${normaliseTime(s.startTime)}|${normaliseTime(s.endTime)}`;
 
-/** Changing timings or dates notifies every student in the batch; their timetable updates by itself. */
+/**
+ * Changing timings or dates notifies every student in the batch; their timetable updates by
+ * itself. A change that would put any of its students in two classes at once is refused
+ * (code "clash"), naming them and the batch each would clash with, so staff can move them or
+ * pick another time. Only clashes the change would create count: a student who is already in
+ * two clashing batches doesn't stop an edit that leaves that as it was. Moving or adding a
+ * single class (`addSessionOverride`) is never refused.
+ */
 export async function updateBatch(actor: Actor, batchId: string, patch: BatchPatch) {
   if (patch.slots) {
     const e = validateSlots(patch.slots);
@@ -278,6 +369,28 @@ export async function updateBatch(actor: Actor, batchId: string, patch: BatchPat
       if (same) patch = { ...patch, slots: undefined };
     }
     const scheduleChanged = !!patch.slots || next.startDate !== batch.startDate || next.endDate !== batch.endDate;
+    if (scheduleChanged && !batch.recorded) {
+      // The dates were just written above, the timings not yet: put the batch back as it was to compare.
+      const [loaded] = await scheduledBatches(tx, [batchId]);
+      const now: ScheduledBatch = { ...loaded, startDate: batch.startDate, endDate: batch.endDate };
+      const then: ScheduledBatch = { ...loaded, startDate: next.startDate, endDate: next.endDate, slots: patch.slots ?? loaded.slots };
+      const others = await othersOfStudentsTx(tx, batch, { lock: true });
+      // A student who is in two clashing batches already doesn't stop an edit, unless it adds a day of overlap they didn't have.
+      const already = new Set(doubleBooked(now, others).flatMap((d) => d.clashes.map((c) => `${d.userId} ${d.otherBatchId} ${c.weekday}`)));
+      const created = doubleBooked(then, others)
+        .map((d) => ({ ...d, clashes: d.clashes.filter((c) => !already.has(`${d.userId} ${d.otherBatchId} ${c.weekday}`)) }))
+        .filter((d) => d.clashes.length > 0);
+      if (created.length > 0) {
+        const shown = created.slice(0, 8).map((d) => `${d.name} (${clashSentence(d.clashes, "it").replace(/^it clashes with /, "").replace(/\.$/, "")})`);
+        const more = created.length > shown.length ? `; and ${created.length - shown.length} more` : "";
+        const who = created.length === 1 ? "1 student" : `${created.length} students`;
+        throw new ConflictError(
+          `These ${patch.slots ? "timings" : "dates"} would put ${who} in two classes at once: ${shown.join("; ")}${more}. ${patch.slots ? "Pick another time" : "Pick other dates"}, or ask them to switch batch first.`,
+          "clash",
+          { students: created.map((d) => ({ userId: d.userId, name: d.name, clashesWith: `${d.otherCourseTitle} – ${d.otherBatchName}` })) },
+        );
+      }
+    }
     if (patch.slots) {
       await tx.delete(batchSlots).where(eq(batchSlots.batchId, batchId));
       await tx.insert(batchSlots).values(

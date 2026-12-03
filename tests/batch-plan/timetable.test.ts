@@ -220,7 +220,7 @@ describe("shared days", () => {
     expect(day1(t)).toEqual(["09:00-11:00 Direct tax", "14:00-16:00 GST"]);
     const p = t.problems.find((x) => x.code === "time_outside_class")!;
     expect(p.message).toBe("GST on Day 1 is set for 2 pm–4 pm, outside the class time (9 am–11 am).");
-    expect(p.fix).toMatch(/Change the section's time/);
+    expect(p.fix).toMatch(/Change the subject's time/);
   });
 });
 
@@ -230,7 +230,7 @@ describe("problems are reported, never thrown", () => {
     const p = t.problems.find((x) => x.code === "unplanned_days")!;
     expect(p.message).toBe("Days 6–7 and 9 have nothing planned.");
     expect(p.dayNumbers).toEqual([6, 7, 9]);
-    expect(p.fix).toMatch(/Add those days to a section/);
+    expect(p.fix).toMatch(/Add those days to a subject/);
     expect(t.days[5]).toMatchObject({ planned: false });
     expect(t.days[5].entries).toEqual([expect.objectContaining({ startTime: "09:00:00", sections: [] })]);
     const one = batchTimetable(batch(), [DT], plan("dt", range(1, 9)));
@@ -280,7 +280,7 @@ describe("problems are reported, never thrown", () => {
   });
 
   it("a batch with no plan at all", () => {
-    expect(batchTimetable(batch(), [], []).problems.map((p) => p.message)).toEqual(["This batch has no sections yet."]);
+    expect(batchTimetable(batch(), [], []).problems.map((p) => p.message)).toEqual(["This batch has no subjects yet."]);
     expect(batchTimetable(batch(), [DT], []).problems.map((p) => p.message)).toEqual(["No days are planned yet."]);
     expect(batchTimetable(batch(), [], []).days).toHaveLength(10);
   });

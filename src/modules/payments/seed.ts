@@ -1,6 +1,6 @@
 /**
  * Demo data for payments (contracts.md section 6). Institute courses are free for their
- * students, so the only orders are marketplace sales:
+ * students, so the only orders Zinny took money for are marketplace sales:
  *  - invoice settings for the Demo University (SAC code and footer);
  *  - the marketplace seed's purchase, partly refunded by Arun from Accounts;
  *  - invoice categories (Exam fees, Hostel, Library, Workshop, and an archived one) and
@@ -30,10 +30,16 @@ export async function seed(ctx: SeedContext) {
   // settings above on first download. Real invoices are never re-rendered.
   await withTenant(ctx.systemActor, (tx) => tx.delete(payInvoiceDocuments).where(eq(payInvoiceDocuments.universityId, ctx.universityId)));
 
-  // A partly refunded order: the marketplace seed's purchase (institute courses are free for
-  // their students, so marketplace sales are the only orders).
+  // A partly refunded order: the marketplace seed's purchase. Institute courses are free for
+  // their students, and orders paid on the institute's own website are refunded there, so a
+  // marketplace sale is the only order Zinny's gateway can refund.
   const [sale] = await withTenant(ctx.systemActor, (tx) =>
-    tx.select().from(orders).where(and(eq(orders.universityId, ctx.universityId), eq(orders.status, "paid"))).orderBy(orders.createdAt).limit(1),
+    tx
+      .select()
+      .from(orders)
+      .where(and(eq(orders.universityId, ctx.universityId), eq(orders.status, "paid"), eq(orders.channel, "marketplace")))
+      .orderBy(orders.createdAt)
+      .limit(1),
   );
   if (sale && sale.gateway === gateway().name) {
     await refundOrder(arun, {

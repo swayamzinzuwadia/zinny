@@ -380,7 +380,8 @@ export type TrialPatch = { status?: "active" | "frozen"; trialEndsAt?: string | 
  * university's audit log.
  */
 export async function setTrialState(actor: Actor, universityId: string, patch: TrialPatch) {
-  const system = actor.userId === "" && actor.universityId === universityId;
+  // The institute's own system actor (a job, the plan checkout), never an API key acting as it.
+  const system = actor.userId === "" && !actor.apiKey && actor.universityId === universityId;
   if (!system) assertPlatform(actor, "platform.manage_universities");
   if (patch.status !== undefined && patch.status !== "active" && patch.status !== "frozen") throw new ValidationError("Status is active or frozen.");
   if (patch.trialEndsAt !== undefined && patch.trialEndsAt !== null && !isDay(patch.trialEndsAt)) throw new ValidationError("Enter the trial's end date as YYYY-MM-DD.");

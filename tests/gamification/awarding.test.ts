@@ -236,7 +236,7 @@ describe("awarding XP from events", () => {
     await w.drain();
     expect((await ledger(s.id, rule.id))[0].batchId).toBe(w.batch.id);
 
-    const req = await requestSwitch(s.actor, { enrolmentId: s.enrolments[w.batch.id], toBatchId: w.batchB.id, acknowledgeClash: true });
+    const req = await requestSwitch(s.actor, { enrolmentId: s.enrolments[w.batch.id], toBatchId: w.batchB.id });
     if (req.status !== "requested") throw new Error("switch not requested");
     expect((await decideSwitch(w.hod, req.requestId, { approve: true })).status).toBe("approved");
     await w.drain();

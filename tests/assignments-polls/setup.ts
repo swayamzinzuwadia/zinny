@@ -28,7 +28,7 @@ export function tempStorage() {
 
 export async function enrol(student: Actor, batchId: string) {
   const { holdSeat } = await import("@/server/services/enrolment");
-  const r = await holdSeat(student, { batchId, acknowledgeClash: true });
+  const r = await holdSeat(student, { batchId });
   if (r.status !== "enrolled") throw new Error(`Expected a free enrolment, got ${r.status}`);
   return r.enrolmentId;
 }

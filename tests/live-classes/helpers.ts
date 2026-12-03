@@ -23,7 +23,7 @@ export function ist(date: string, time: string, seconds = 0): Date {
 }
 
 export async function enrol(student: Actor, batchId: string) {
-  const r = await holdSeat(student, { batchId, acknowledgeClash: true });
+  const r = await holdSeat(student, { batchId });
   if (r.status !== "enrolled") throw new Error(`Expected a free enrolment, got ${r.status}`);
   return r.enrolmentId;
 }
@@ -53,7 +53,7 @@ export async function visitingFaculty(universityId: string, departmentId: string
 
 /** Moves a student to another batch of the same course (request, then the HOD approves). */
 export async function switchBatch(student: Actor, hod: Actor, enrolmentId: string, toBatchId: string) {
-  const req = await requestSwitch(student, { enrolmentId, toBatchId, acknowledgeClash: true });
+  const req = await requestSwitch(student, { enrolmentId, toBatchId });
   if (req.status !== "requested") throw new Error(`Expected a switch request, got ${req.status}`);
   const d = await decideSwitch(hod, req.requestId, { approve: true });
   if (d.status !== "approved") throw new Error(`Expected the switch to be approved, got ${d.status}`);

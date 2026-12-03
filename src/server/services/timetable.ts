@@ -42,7 +42,7 @@ export async function studentTimetable(actor: Actor, range?: { from: string; to:
       .from(enrolments)
       .where(and(eq(enrolments.userId, ownerUserId), eq(enrolments.status, "active")));
     const sched = await scheduledBatches(tx, rows.map((r) => r.batchId));
-    // Classes of two batches at the same time are marked: the student joined despite the warning.
+    // Classes of two batches at the same time are marked: a class moved or added on one date, or batches joined before clashes became a firm rule.
     return { today, from, to, sessions: markClashes(await annotateWithPlansTx(tx, actor.universityId!, sched, expandSessions(sched, from, to))) };
   });
 }

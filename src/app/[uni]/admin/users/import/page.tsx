@@ -30,6 +30,16 @@ export default async function ImportPage({ params }: { params: Promise<{ uni: st
             <li><b className="text-ink">access_ends</b>: date like 2027-03-31. Needed for visiting faculty.</li>
             <li><b className="text-ink">phone</b>: optional</li>
           </ul>
+          <div className="mt-5 mb-2 font-semibold">Students from your website</div>
+          <p className="mb-2 text-muted">To load students who signed up on your own website before it was connected, add these columns. All are optional.</p>
+          <ul className="space-y-1.5 text-muted">
+            <li><b className="text-ink">website_id</b>: your website&apos;s own ID for the student</li>
+            <li><b className="text-ink">order_course</b>: the course they paid for, by its title in Zinny</li>
+            <li><b className="text-ink">order_amount</b>: what they paid in rupees, tax included</li>
+            <li><b className="text-ink">order_paid_on</b>: date like 2026-06-15</li>
+            <li><b className="text-ink">order_id</b>: your website&apos;s order number</li>
+          </ul>
+          <p className="mt-2 text-muted">An order needs all four order columns. Pick a batch of that course below the file and the student gets their seat; otherwise they wait in Arrivals.</p>
         </Card>
       </div>
     </>

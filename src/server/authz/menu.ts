@@ -11,6 +11,7 @@ import { GRANTS_ONLY_AT } from "./roles";
 
 export type SectionKey =
   | "dashboard"
+  | "arrivals"
   | "products"
   | "marketplace"
   | "users"
@@ -42,6 +43,8 @@ export type MenuSection = {
 
 export const MENU: MenuSection[] = [
   { key: "dashboard", label: "Dashboard", hint: "Unchanged", items: [{ label: "Overview", href: "" }] },
+  // People who paid on the institute's website and have no seat yet (the connect module). Shown to whoever places students.
+  { key: "arrivals", label: "Arrivals", hint: "Paid and waiting for a seat", items: [{ label: "Arrivals", href: "/arrivals" }] },
   {
     key: "products",
     label: "Products",
@@ -119,6 +122,7 @@ export const MENU: MenuSection[] = [
     items: [
       { label: "All settings", href: "/settings" },
       { label: "Notifications", href: "/settings/notifications" },
+      { label: "Website connection", href: "/settings/website" },
       { label: "Seats", href: "/settings/seats" },
       { label: "Privacy", href: "/settings/privacy" },
       { label: "Documents", href: "/choose-plan/documents" },
@@ -186,6 +190,10 @@ export function menuFor(actor: Actor, universityId: string, now = new Date()) {
     const r = reach(actor, action, universityId, now);
     return r.all || r.departmentIds.size > 0 || r.batchIds.size > 0;
   };
+  // Arrivals is for whoever places students: admins everywhere, a HOD in their own department.
+  const admits = reach(actor, "user.admit", universityId, now);
+  if (admits.all) best.set("arrivals", "full");
+  else if (admits.departmentIds.size > 0) best.set("arrivals", "dept");
   return (
     MENU.filter((s) => best.has(s.key))
       .map((s) => ({ ...s, access: best.get(s.key)! }))
@@ -210,6 +218,8 @@ export function menuFor(actor: Actor, universityId: string, now = new Date()) {
               : ["/users/administration", "/users/teaching", "/users/students", "/users/departments"];
         return { ...s, items: s.items.filter((i) => keep.includes(i.href)) };
       })
+      // The website connection (keys, courses to match) is for whoever may manage it: Institute Admin.
+      .map((s) => (s.key === "settings" && !can(actor, "connection.manage", { universityId }, now) ? { ...s, items: s.items.filter((i) => i.href !== "/settings/website") } : s))
       .filter((s) => s.items.length > 0)
   );
 }

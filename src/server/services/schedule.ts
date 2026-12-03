@@ -132,14 +132,19 @@ function oneOffSessions(b: ScheduledBatch): Session[] {
  * the other batch clashes on that date ("Sat, 21 Nov, 2 pm–4 pm"). Only the dates of one-off
  * classes are expanded, so the work stays small however long the batches run, and at most
  * MAX_ONE_OFF_CLASHES are reported per pair.
+ *
+ * Pass `from` (today in the institute's time zone) to ignore weekly overlap that lies wholly
+ * in the past: every seat rule does, so a batch that has finished never blocks a new one.
  */
-export function findClashes(candidate: ScheduledBatch, existing: ScheduledBatch[]): Clash[] {
+export function findClashes(candidate: ScheduledBatch, existing: ScheduledBatch[], opts: { from?: string } = {}): Clash[] {
   const clashes: Clash[] = [];
   const candidateOneOffs = oneOffSessions(candidate);
   for (const other of existing) {
     if (other.batchId === candidate.batchId) continue;
     const label = { batchId: other.batchId, batchName: other.batchName, courseTitle: other.courseTitle };
-    const from = maxDate(candidate.startDate, other.startDate);
+    // With `from` (today), weeks that are already over don't count: an overlap that has ended is no clash.
+    const began = maxDate(candidate.startDate, other.startDate);
+    const from = opts.from ? maxDate(began, opts.from) : began;
     const to = minDate(candidate.endDate, other.endDate);
 
     if (from <= to) {
@@ -185,12 +190,22 @@ export function findClashes(candidate: ScheduledBatch, existing: ScheduledBatch[
   return clashes;
 }
 
+/**
+ * Only the clashes between weekly timings. These are the ones the seat rules refuse: a
+ * student can't hold seats in two batches whose weekly classes overlap. A class moved or
+ * added on one date is never one of them; that overlap only shows on the timetable.
+ */
+export function weeklyClashes(clashes: Clash[]): Clash[] {
+  return clashes.filter((c) => !c.date);
+}
+
 /** Another class a session overlaps on a student's timetable. */
 export type SessionClash = { batchId: string; batchName: string; courseTitle: string; startTime: string; endTime: string };
 
 /**
  * Marks each session that overlaps a session of another batch on the same date: the student
- * can't be in both. For a student's own timetable, after they joined despite the warning.
+ * can't be in both. For a student's own timetable: a class moved or added on one date, or two
+ * batches the student was in before clashes became a firm rule.
  */
 export function markClashes(sessions: Session[]): Session[] {
   const byDate = new Map<string, Session[]>();
@@ -500,8 +515,8 @@ export function batchTimetable(batch: ScheduledBatch, sections: PlanSection[], p
   if (plannedNumbers.length === 0) {
     problems.push({
       code: "no_plan",
-      message: ordered.length === 0 ? "This batch has no sections yet." : "No days are planned yet.",
-      fix: "Add sections and give each one its days under Sections and plan.",
+      message: ordered.length === 0 ? "This batch has no subjects yet." : "No days are planned yet.",
+      fix: "Add subjects and give each one its days under Subjects and plan.",
     });
   } else {
     const beyond = plannedNumbers.filter((n) => n > classDays);
@@ -518,7 +533,7 @@ export function batchTimetable(batch: ScheduledBatch, sections: PlanSection[], p
       problems.push({
         code: "unplanned_days",
         message: `${dayList(gaps)} ${gaps.length === 1 ? "has" : "have"} nothing planned.`,
-        fix: "Add those days to a section, or cancel those classes so later days move up.",
+        fix: "Add those days to a subject, or cancel those classes so later days move up.",
         dayNumbers: gaps,
       });
     }
@@ -529,7 +544,7 @@ export function batchTimetable(batch: ScheduledBatch, sections: PlanSection[], p
       problems.push({ code: "section_without_days", message: `${s.title} has no days yet.`, fix: "Enter its days, like 1-5, 8.", sectionId: s.id });
     }
     if (!s.facultyUserId) {
-      problems.push({ code: "section_without_faculty", message: `${s.title} has no faculty.`, fix: "Pick who teaches it under Sections and plan.", sectionId: s.id });
+      problems.push({ code: "section_without_faculty", message: `${s.title} has no faculty.`, fix: "Pick who teaches it under Subjects and plan.", sectionId: s.id });
     } else if (s.facultyAccessEndsOn) {
       const late = mine.filter((p) => p.dayNumber <= classDays && days[p.dayNumber - 1].date > s.facultyAccessEndsOn!);
       if (late.length > 0) {
@@ -540,7 +555,7 @@ export function batchTimetable(batch: ScheduledBatch, sections: PlanSection[], p
           message:
             `${s.facultyName ?? "The faculty member"}'s access ends on ${formatDate(s.facultyAccessEndsOn)}, before ` +
             (late.length === 1 ? `${firstDay} of ${s.title}.` : `${late.length} of their days in ${s.title}, starting with ${firstDay}.`),
-          fix: "Extend their access under Users, or pick someone else for this section.",
+          fix: "Extend their access under Users, or pick someone else for this subject.",
           sectionId: s.id,
           dayNumbers: late.map((p) => p.dayNumber),
         });
@@ -552,7 +567,7 @@ export function batchTimetable(batch: ScheduledBatch, sections: PlanSection[], p
     problems.push({
       code: "time_outside_class",
       message: `${p.section.title} on Day ${p.plan.dayNumber} is set for ${formatTime(p.plan.startTime!)}–${formatTime(p.plan.endTime!)}, outside the class time (${classTime}).`,
-      fix: "Change the section's time for that day, or move the class.",
+      fix: "Change the subject's time for that day, or move the class.",
       sectionId: p.section.id,
       dayNumbers: [p.plan.dayNumber],
     });

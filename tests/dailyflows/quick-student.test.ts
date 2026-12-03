@@ -15,11 +15,7 @@ import { WEEKDAYS, person, setupCourse, slots } from "../fixtures";
 afterAll(closeDb);
 
 const email = (tag: string) => `${tag}-${Date.now()}-${Math.round(Math.random() * 1e6)}@example.com`;
-/** The added result, failing the test on a clash warning. */
-function added(r: QuickStudentResult) {
-  if (r.status !== "added") throw new Error(`Expected the student to be added, got a clash: ${r.warning}`);
-  return r;
-}
+const added = (r: QuickStudentResult) => r;
 const userByEmail = async (e: string) => (await systemDb().select().from(users).where(eq(users.email, e)))[0];
 
 describe("adding a student from the dashboard", () => {
@@ -97,7 +93,7 @@ describe("adding a student from the dashboard", () => {
     expect(await userByEmail(e)).toBeUndefined();
   });
 
-  it("an existing student whose other batch clashes gets a warning first, with nothing saved, then is added anyway", async () => {
+  it("an existing student whose other batch clashes is refused, with that batch named, and nothing is saved", async () => {
     const ctx = await setupCourse({ name: "Quick Clash U", pricePaise: 100_000 });
     const ml = await createCourse(ctx.hod, { departmentId: ctx.dept.id, title: "Machine Learning", pricePaise: 0 });
     const mlBatch = await createBatch(ctx.hod, {
@@ -111,17 +107,32 @@ describe("adding a student from the dashboard", () => {
     });
     const e = email("clash");
     added(await addStudentQuickly(ctx.admin, { name: "Clash Kid", email: e, batchId: ctx.batch.id }));
-    const warn = await addStudentQuickly(ctx.admin, { name: "Clash Kid", email: e, batchId: mlBatch.id, fee: { mode: "cash", amountPaise: 50_000 } });
-    expect(warn).toMatchObject({ status: "clash", warning: expect.stringMatching(/^Clash Kid's place in Machine Learning, ML morning clashes with Data Analytics – Weekday morning/) });
+    const again = { name: "Clash Kid", email: e, batchId: mlBatch.id, fee: { mode: "cash", amountPaise: 50_000 } };
+    const refused = {
+      code: "clash",
+      message:
+        "Clash Kid's place in Machine Learning, ML morning clashes with Data Analytics – Weekday morning on Mon to Fri, 9 am–11 am. A student can't be in two classes at once. Pick another batch.",
+    };
+    await expect(addStudentQuickly(ctx.admin, again)).rejects.toMatchObject(refused);
+    await expect(addStudentQuickly(ctx.admin, { ...again, acknowledgeClash: true } as never)).rejects.toMatchObject(refused);
     const u = await userByEmail(e);
     expect(await systemDb().select().from(enrolments).where(eq(enrolments.batchId, mlBatch.id))).toHaveLength(0);
     expect(await systemDb().select().from(payManualInvoices).where(eq(payManualInvoices.userId, u.id))).toHaveLength(0);
-    const r = added(await addStudentQuickly(ctx.admin, { name: "Clash Kid", email: e, batchId: mlBatch.id, fee: { mode: "cash", amountPaise: 50_000 }, acknowledgeClash: true }));
-    expect(r.placement?.clashes).toHaveLength(1);
-    // Already a student here: no second invitation.
+    // A batch at another time is fine, with the fee recorded and no second invitation.
+    const evening = await createBatch(ctx.hod, {
+      courseId: ml.id,
+      name: "ML evening",
+      startDate: "2030-11-04",
+      endDate: "2031-01-31",
+      seatLimit: 10,
+      slots: slots(WEEKDAYS, "18:00", "20:00"),
+      faculty: [{ userId: ctx.facultyUserId, role: "permanent_faculty" }],
+    });
+    const r = added(await addStudentQuickly(ctx.admin, { ...again, batchId: evening.id }));
+    expect(r.placement?.clashes).toEqual([]);
     expect(r.invited).toBe(false);
     expect(r.invoiceNumber).toBeTruthy();
     // The same rule as the Students list: already in the batch means nothing more to do.
-    expect((await addStudentsToBatch(ctx.admin, mlBatch.id, [u.id])).already).toHaveLength(1);
+    expect((await addStudentsToBatch(ctx.admin, evening.id, [u.id])).already).toHaveLength(1);
   });
 });

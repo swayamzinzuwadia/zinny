@@ -11,7 +11,7 @@ import { withTenant, type Actor } from "@/server/core";
 import { ConflictError, NotFoundError, ValidationError } from "@/server/errors";
 import { dpdpRequests } from "../schema";
 import { dueOnFor, type RequestKind } from "../lib/rules";
-import { assertHandler, assertPlatformPrivacy, selfOf, todayOf } from "./access";
+import { assertHandler, assertNotWebsiteLink, assertPlatformPrivacy, selfOf, todayOf } from "./access";
 import { eraseInInstitute, eraseOnZinny, erasureMessage, peopleNames, type ErasureResult } from "./erasure";
 import { zinny, zinnyAudit, zinnyTx } from "./system";
 
@@ -49,6 +49,8 @@ export function checkRequest(input: RequestInput): RequestInput {
 export async function fileRequest(actor: Actor, input: RequestInput): Promise<RequestRow> {
   const me = selfOf(actor);
   const req = checkRequest(input);
+  // Erasure can end the person's whole account, so a session a website opened for them can't ask for it.
+  if (req.kind === "erasure") assertNotWebsiteLink(actor, "To ask for your account to be erased");
   const run = async (tx: Tx) => {
     const [open] = await tx
       .select({ id: dpdpRequests.id })
@@ -79,7 +81,8 @@ export async function myRequests(actor: Actor): Promise<RequestRow[]> {
   const where = (extra?: ReturnType<typeof isNull>) => and(eq(dpdpRequests.userId, me.userId), extra);
   const [here, ours] = await Promise.all([
     me.universityId ? withTenant(actor, (tx) => tx.select().from(dpdpRequests).where(where()).orderBy(desc(dpdpRequests.createdAt))) : Promise.resolve([]),
-    zinny().select().from(dpdpRequests).where(where(isNull(dpdpRequests.universityId))).orderBy(desc(dpdpRequests.createdAt)),
+    // A session limited to this institute doesn't see the requests the person made to Zinny itself.
+    actor.limitedSession ? Promise.resolve([]) : zinny().select().from(dpdpRequests).where(where(isNull(dpdpRequests.universityId))).orderBy(desc(dpdpRequests.createdAt)),
   ]);
   return [...here, ...ours];
 }

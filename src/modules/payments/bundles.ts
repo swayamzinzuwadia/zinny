@@ -14,7 +14,7 @@
  * connection. Everything that changes an order goes through core under that order's
  * institute.
  */
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { systemDb } from "@/db/client";
 import { courses, orders, universities, users } from "@/db/schema";
 import { audit, confirmPayment, failPayment, gateway, systemActorFor, withTenant } from "@/server/core";
@@ -39,7 +39,8 @@ async function bundleOrders(bundleId: string) {
       gatewayPaymentId: orders.gatewayPaymentId,
       /** The course's own name. The checkout page shows the marketplace listing's title, found by this batch. */
       title: courses.title,
-      batchId: orders.batchId,
+      // Never null: a bundle's orders are marketplace purchases, each made with its seat.
+      batchId: sql<string>`${orders.batchId}`,
       institute: universities.name,
       instituteSlug: universities.slug,
     })

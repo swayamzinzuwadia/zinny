@@ -248,7 +248,7 @@ describe("progress", () => {
     const s = await ctx.enrolled("Student Back");
     await markLessonComplete(s.actor, ctx.lessons[0].id);
     await systemDb().update(enrolments).set({ status: "cancelled" }).where(eq(enrolments.id, s.enrolmentId));
-    const again = await holdSeat(s.actor, { batchId: ctx.batch.id, acknowledgeClash: true });
+    const again = await holdSeat(s.actor, { batchId: ctx.batch.id });
     const { drainEvents } = await import("../helpers/events");
     await drainEvents();
     const id = (again as { enrolmentId: string }).enrolmentId;

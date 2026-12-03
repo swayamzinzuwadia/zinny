@@ -133,7 +133,7 @@ export async function joinTx(
   if (already) return { status: "joined", landing: landingFor(target.slug, "student"), institute: target.name };
 
   if (target.joinMode === "instant") {
-    await ensureStudentRoleTx(tx, me, person.id);
+    await ensureStudentRoleTx(tx, me, person.id, { source: "joining_code" });
     if (departmentId) await addStudentDepartmentsTx(tx, me, person.id, [departmentId]);
     await audit(tx, me, "user.join_code", "user", person.id, { mode: "instant", departmentId });
     return { status: "joined", landing: landingFor(target.slug, "student"), institute: target.name };
@@ -257,7 +257,7 @@ export async function decideJoinRequest(actor: Actor, requestId: string, input: 
     const note = input.note?.trim().slice(0, 300) || null;
 
     if (input.accept) {
-      await admitStudentTx(tx, actor, req.userId, input.departmentIds);
+      await admitStudentTx(tx, actor, req.userId, input.departmentIds, { source: "joining_code" });
     } else {
       assertCan(actor, "user.admit", { universityId: uni(actor), departmentIds: req.departmentId ? [req.departmentId] : [] });
     }

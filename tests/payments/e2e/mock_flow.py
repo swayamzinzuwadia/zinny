@@ -154,16 +154,15 @@ with sync_playwright() as p:
         check("Send refund" not in page.inner_text("body"), "Board sees no refund form")
 
     if "C" in PARTS:
-        # Student: Tara enrols into Data Analytics through the test-mode checkout.
+        # Student: Neil enrols into Data Analytics through the test-mode checkout. He has no other
+        # weekday-morning class; a batch that clashes with one he is in could not be picked at all.
         page = pg()
-        login(page, "tara@demo.edu")
+        login(page, "neil@demo.edu")
         page.goto(f"{BASE}/demo/learn/courses")
         page.click("text=Data Analytics")
         page.wait_for_selector("text=Pick your batch")
         page.locator("label", has_text="Weekday morning").click()
         page.click("text=/Continue/")
-        page.wait_for_selector("text=Enrol anyway")
-        page.click("text=Enrol anyway")
         page.wait_for_url(re.compile(r".*/checkout/.*"))
         page.wait_for_load_state("networkidle")
         checkout_url = page.url
@@ -172,7 +171,7 @@ with sync_playwright() as p:
         check("Your seat is held for" in body, "checkout shows the seat-hold countdown")
         shot(page, "checkout-desktop")
         m = pg(390, 844)
-        login(m, "tara@demo.edu")
+        login(m, "neil@demo.edu")
         m.goto(checkout_url)
         m.wait_for_load_state("networkidle")
         shot(m, "checkout-mobile")
@@ -188,9 +187,9 @@ with sync_playwright() as p:
     if "C3" in PARTS:
         # Invoices page, desktop and mobile.
         page = pg()
-        login(page, "tara@demo.edu")
+        login(page, "neil@demo.edu")
         m = pg(390, 844)
-        login(m, "tara@demo.edu")
+        login(m, "neil@demo.edu")
         page.goto(f"{BASE}/demo/learn/invoices")
         page.wait_for_load_state("networkidle")
         body = page.inner_text("body")
@@ -199,7 +198,7 @@ with sync_playwright() as p:
         href = page.locator("a:has-text('Download PDF')").first.get_attribute("href")
         r = page.request.get(f"{BASE}{href}", timeout=240000)
         check(r.status == 200 and r.body()[:5] == b"%PDF-" and "attachment" in r.headers["content-disposition"], "student downloads the invoice PDF")
-        open(f"{OUT}/invoice-tara.pdf", "wb").write(r.body())
+        open(f"{OUT}/invoice-neil.pdf", "wb").write(r.body())
         m.goto(f"{BASE}/demo/learn/invoices")
         m.wait_for_load_state("networkidle")
         shot(m, "learn-invoices-mobile")
@@ -207,16 +206,16 @@ with sync_playwright() as p:
         check(w <= 390, f"invoices fit 390 px (scrollWidth {w})")
 
     if "C2" in PARTS:
-        # Another student can't download Tara's invoice.
-        tara = pg()
-        login(tara, "tara@demo.edu")
-        tara.goto(f"{BASE}/demo/learn/invoices")
-        tara.wait_for_load_state("networkidle")
-        href = tara.locator("a:has-text('Download PDF')").first.get_attribute("href")
+        # Another student can't download Neil's invoice.
+        owner = pg()
+        login(owner, "neil@demo.edu")
+        owner.goto(f"{BASE}/demo/learn/invoices")
+        owner.wait_for_load_state("networkidle")
+        href = owner.locator("a:has-text('Download PDF')").first.get_attribute("href")
         other = pg()
         login(other, "riya@demo.edu")
         r = other.request.get(f"{BASE}{href}", timeout=240000)
-        check(r.status == 404, f"another student gets 404 for Tara's invoice ({r.status})")
+        check(r.status == 404, f"another student gets 404 for Neil's invoice ({r.status})")
         other.goto(f"{BASE}/demo/learn/my")
         other.wait_for_load_state("networkidle")
         body = other.inner_text("body")
@@ -239,14 +238,7 @@ with sync_playwright() as p:
         page.wait_for_selector("text=Pick your batch")
         page.locator("label", has_text="Saturday intensive").click()
         page.click("text=/Continue/")
-        for _ in range(240):
-            if "/checkout/" in page.url:
-                break
-            if page.locator("text=Enrol anyway").count():
-                page.click("text=Enrol anyway")
-                page.wait_for_url(re.compile(r".*/checkout/.*"))
-                break
-            page.wait_for_timeout(1000)
+        page.wait_for_url(re.compile(r".*/checkout/.*"))
         page.wait_for_load_state("networkidle")
         page.click("button:has-text('Simulate a failed payment')")
         page.wait_for_selector("text=didn't go through", timeout=240000)
@@ -255,7 +247,7 @@ with sync_playwright() as p:
 
     b.close()
 
-for name in ["invoice-tara"] if "C3" in PARTS else []:
+for name in ["invoice-neil"] if "C3" in PARTS else []:
     subprocess.run(["pdftoppm", "-r", "90", "-png", "-singlefile", f"{OUT}/{name}.pdf", f"{OUT}/invoice-pdf"], check=False)
 
 print("page errors:", errs)

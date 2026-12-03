@@ -51,7 +51,7 @@ export async function world(name = "Gamification University") {
     const actor = await ctx.student(studentName);
     const enrolments: Record<string, string> = {};
     for (const b of batchIds) {
-      const r = await holdSeat(actor, { batchId: b, acknowledgeClash: true });
+      const r = await holdSeat(actor, { batchId: b });
       if (r.status !== "enrolled") throw new Error(`Expected a free enrolment, got ${r.status}`);
       enrolments[b] = r.enrolmentId;
     }
