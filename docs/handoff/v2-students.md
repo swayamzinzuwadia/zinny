@@ -9,7 +9,7 @@ Step 3 of the Zinny v2 first release: managing students. Four parts, committed a
 | 3 | `25770de` (services), `176e473` (screens), review fixes `766210b` | What staff can do with a student, the notice for a student who has left, the student ID setting |
 | 4 | `7d55ce2` | Chapters and Subjects (copy only), the glossary |
 
-The suite started at 199 files and 2,145 tests, green. The final count is filled in when the last full run finishes (draft). Each part had one fresh reviewer pass over its diff; what each found and what was done about it is in the three "Close what the review found" commits.
+The suite started at 199 files and 2,145 tests, green. It ends at **203 files and 2,186 tests, all passing**, with type check and lint clean (the last full run was on `766210b`; only documents changed after it). Each part had one fresh reviewer pass over its diff; what each found and what was done about it is in the three "Close what the review found" commits.
 
 ## How to see it
 
