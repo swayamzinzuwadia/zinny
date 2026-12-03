@@ -305,7 +305,9 @@ latestOverrides(rows) → rows                            // the session_overrid
 usualClasses(batch, date) → Slot[]                      // the date's weekly classes; a cancel or move takes all of them
 // src/server/services/batches.ts (class changes, all need batch.update)
 addSessionOverride(actor, batchId, { date, kind, ... }) // a cancel or move replaces the date's earlier one; on a date with no usual class
-                                                        // it changes the class moved there (by its original date), or is refused
+                                                        // it changes the class moved there (by its original date), or is refused.
+                                                        // Once a class has started it stays as it is, and a moved or extra class must
+                                                        // be ahead (classAhead, in the institute's time zone)
 listSessionChanges / removeSessionChange / cancelMovedClass
                                                         // the standing changes, each with takeBack and cancelMoved: a change is taken
                                                         // back, or a moved class called off, only while the classes it touches are ahead

@@ -48,11 +48,14 @@ export function TodayPanel({
         <ul className="divide-y divide-line">
           {classes.map((s) => {
             const target = { universityId: actor.universityId!, departmentIds: [s.departmentId], batchIds: [s.batchId] };
-            // A cancel or move takes all of the batch's usual classes that day, so none of them may be over.
+            // A cancel or move takes all of the batch's usual classes that day, and a class that has
+            // started stays as it is (the service refuses it too), so all of them must be still to start.
             const dayClasses = classes.filter((c) => c.batchId === s.batchId && c.kind === "regular");
-            const canEdit = can(actor, "batch.update", target) && s.kind === "regular" && dayClasses.every((c) => c.state !== "ended");
+            const canEdit =
+              can(actor, "batch.update", target) && s.kind === "regular" && dayClasses.every((c) => c.state === "upcoming" || c.state === "open");
             const several = dayClasses.length > 1;
             const times = dayClasses.map((c) => formatTime(c.startTime)).join(" and ");
+            const both = dayClasses.length === 2 ? "both" : "all";
             const locked = !!s.live?.lockedAt;
             const markable = s.canMark && s.state !== "upcoming" && !locked;
             const fresh = markable && s.entries.every((e) => !e.status);
@@ -65,6 +68,7 @@ export function TodayPanel({
                 <input type="hidden" name="date" value={s.date} />
                 <input type="hidden" name="start" value={s.startTime} />
                 <input type="hidden" name="label" value={`${s.courseTitle}, ${s.batchName}`} />
+                {several && <input type="hidden" name="times" value={times} />}
               </>
             );
             return (
@@ -128,19 +132,19 @@ export function TodayPanel({
                   {canEdit && (
                     <ActionForm action={cancelAction} resetOnSuccess={false} confirm={
                         several
-                          ? `Cancel ${dayClasses.length === 2 ? "both" : "all"} of today's classes of ${s.courseTitle}, ${s.batchName} (${times})? A cancel takes the whole day. Its students are told straight away.`
+                          ? `Cancel ${both} of today's classes of ${s.courseTitle}, ${s.batchName} (${times})? A cancel takes the whole day. Its students are told straight away.`
                           : `Cancel ${s.courseTitle}, ${s.batchName} at ${formatTime(s.startTime)} today? Its students are told straight away.`
                       }>
                       {hidden}
                       <SubmitButton size="sm" variant="quiet" pendingText="Cancelling…">
-                        Cancel class
+                        {several ? `Cancel ${both} classes` : "Cancel class"}
                       </SubmitButton>
                     </ActionForm>
                   )}
                   {canEdit && (
                     <details className="group w-full sm:w-auto">
                       <summary className={cx(buttonClass("quiet", "sm"), "cursor-pointer list-none")}>
-                        <ButtonLabel>Move class</ButtonLabel>
+                        <ButtonLabel>{several ? `Move ${both} classes` : "Move class"}</ButtonLabel>
                       </summary>
                       <ActionForm action={moveAction} resetOnSuccess={false} className="mt-3 grid grid-cols-1 gap-3 rounded-xl bg-canvas p-4 sm:grid-cols-3">
                         {hidden}

@@ -32,9 +32,9 @@ const ROSTER_STATUS: Record<string, { label: string; tone: "brand" | "neutral" |
   approved: { label: "Accepted, not paid yet", tone: "warn" },
 };
 
-export default async function BatchPage({ params, searchParams }: { params: Promise<{ uni: string; id: string }>; searchParams: Promise<{ done?: string; tab?: string; section?: string; faculty?: string; week?: string; month?: string }> }) {
+export default async function BatchPage({ params, searchParams }: { params: Promise<{ uni: string; id: string }>; searchParams: Promise<{ done?: string; problem?: string; tab?: string; section?: string; faculty?: string; week?: string; month?: string }> }) {
   const { uni, id } = await params;
-  const { done, tab: requestedTab, section: sectionFilter, faculty: facultyFilter, week, month } = await searchParams;
+  const { done, problem, tab: requestedTab, section: sectionFilter, faculty: facultyFilter, week, month } = await searchParams;
   const { actor, university } = await spaceContext(uni);
   const { batch, course, schedule, faculty, seatsTaken, target, incharge } = await getBatchDetail(actor, id);
   const canEdit = can(actor, "batch.update", target);
@@ -210,6 +210,7 @@ export default async function BatchPage({ params, searchParams }: { params: Prom
           />
 
           {done && <p className="rounded-2xl bg-brand-soft px-4 py-3 text-[14px] text-brand-strong">{done}</p>}
+          {problem && <Notice tone="danger">{problem.slice(0, 300)}</Notice>}
           {doubleBooked.length > 0 && (
             <Notice tone="gold">
               <p className="font-medium">
@@ -456,12 +457,19 @@ function ChangesMade({ uni, batchId, changes, today }: { uni: string; batchId: s
               <span className="block">{said(c)}</span>
               {c.note && <span className="block text-[13px] text-muted">{c.note}</span>}
             </span>
+            {!c.takeBack && !c.cancelMoved && <span className="shrink-0 text-[13px] text-muted">Its class has started, so this stays.</span>}
             {(c.takeBack || c.cancelMoved) && (
               <span className="flex shrink-0 flex-wrap justify-end gap-2">
                 {c.takeBack && (
                   <ActionForm
                     action={removeOverrideAction}
-                    confirm={c.kind === "extra" ? "Take this extra class off? Students in the batch are told." : "Put the class back as usual? Students in the batch are told."}
+                    confirm={
+                      c.kind === "extra"
+                        ? "Take this extra class off? Students in the batch are told."
+                        : c.usual.length > 1
+                          ? `Put ${c.usual.length === 2 ? "both" : "all"} classes on ${formatDate(c.date, { weekday: true })} back as usual? Students in the batch are told.`
+                          : "Put the class back as usual? Students in the batch are told."
+                    }
                   >
                     {hidden(c)}
                     <SubmitButton variant="quiet" size="sm" icon="restore" pendingText="Taking back…">

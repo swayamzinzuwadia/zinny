@@ -241,14 +241,17 @@ export async function overrideAction(_: ActionState, data: FormData): Promise<Ac
   });
 }
 
-/** Takes back a cancel, a move or an extra class. Students are told. */
-/** A change leaves the list once taken back, so the answer goes to the top of the batch page. */
-function changeDone(uni: string, batchId: string, done: string): never {
-  redirect(`/${uni}/admin/products/batches/${batchId}?done=${encodeURIComponent(done)}`);
+/**
+ * A taken-back change leaves the list, and a refused one may too (it changed in the meantime),
+ * taking its form with it: the answer goes to the top of the batch page instead.
+ */
+function changeAnswer(uni: string, batchId: string, answer: { done: string } | { problem: string }): never {
+  redirect(`/${uni}/admin/products/batches/${encodeURIComponent(batchId)}?${new URLSearchParams(answer)}`);
 }
 
 const dayOf = (d: string) => formatDate(d, { weekday: true });
 
+/** Takes back a cancel, a move or an extra class. Students are told. */
 export async function removeOverrideAction(_: ActionState, data: FormData): Promise<ActionState> {
   const { uni, actor } = await ctx(data);
   const batchId = str(data, "batchId");
@@ -258,14 +261,17 @@ export async function removeOverrideAction(_: ActionState, data: FormData): Prom
     done =
       c.kind === "extra"
         ? `The extra class on ${dayOf(c.date)} is off. Students in this batch were told.`
-        : `The class on ${dayOf(c.date)} is back on as usual. Students in this batch were told.`;
+        : c.usualCount > 1
+          ? `The classes on ${dayOf(c.date)} are back on as usual. Students in this batch were told.`
+          : `The class on ${dayOf(c.date)} is back on as usual. Students in this batch were told.`;
   });
-  // Also after a refusal: a change taken back or replaced elsewhere leaves the list.
   revalidatePath(`/${uni}/admin/products/batches/${batchId}`);
-  if (done) changeDone(uni, batchId, done);
+  if (done) changeAnswer(uni, batchId, { done });
+  if (res?.error) changeAnswer(uni, batchId, { problem: res.error });
   return res;
 }
 
+/** Calls off a class that was moved, while it is still ahead. Students are told. */
 export async function cancelMovedAction(_: ActionState, data: FormData): Promise<ActionState> {
   const { uni, actor } = await ctx(data);
   const batchId = str(data, "batchId");
@@ -275,7 +281,8 @@ export async function cancelMovedAction(_: ActionState, data: FormData): Promise
     done = `The class moved to ${dayOf(c.newDate!)} is cancelled. Students in this batch were told.`;
   });
   revalidatePath(`/${uni}/admin/products/batches/${batchId}`);
-  if (done) changeDone(uni, batchId, done);
+  if (done) changeAnswer(uni, batchId, { done });
+  if (res?.error) changeAnswer(uni, batchId, { problem: res.error });
   return res;
 }
 

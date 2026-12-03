@@ -47,7 +47,14 @@ export async function cancelClassAction(_: ActionState, data: FormData): Promise
   return attempt(async () => {
     await addSessionOverride(actor, batchId, { date: str(data, "date"), kind: "cancelled", note: str(data, "note") || undefined });
     refresh(uni, batchId);
-    classDone(uni, `${str(data, "label") || "The class"} is cancelled. Its students were told.`);
+    const times = str(data, "times");
+    const label = str(data, "label") || "The batch";
+    classDone(
+      uni,
+      times
+        ? `${label}: today's classes at ${times} are cancelled. Their students were told.`
+        : `${label}: the ${formatTime(str(data, "start"))} class is cancelled. Its students were told.`,
+    );
   });
 }
 
@@ -67,7 +74,15 @@ export async function moveClassAction(_: ActionState, data: FormData): Promise<A
       note: str(data, "note") || undefined,
     });
     refresh(uni, batchId);
-    classDone(uni, `${str(data, "label") || "The class"} moved to ${fmt(newDate)} at ${formatTime(str(data, "startTime"))}. Its students were told.`);
+    const times = str(data, "times");
+    const label = str(data, "label") || "The batch";
+    const to = `${fmt(newDate)} at ${formatTime(str(data, "startTime"))}`;
+    classDone(
+      uni,
+      times
+        ? `${label}: today's classes at ${times} moved to ${to}, as one class. Their students were told.`
+        : `${label}: the ${formatTime(str(data, "start"))} class moved to ${to}. Its students were told.`,
+    );
   });
 }
 

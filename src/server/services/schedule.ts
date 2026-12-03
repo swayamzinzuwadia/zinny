@@ -59,13 +59,18 @@ export function usualClasses(b: { startDate: string; endDate: string; slots: Slo
  *   is taken off, while every class it touches is still ahead.
  * - cancelMoved: a moved class still ahead can be called off, even once its original date is past.
  */
+/** Whether a class on `date` at `start` is still ahead (hasn't started) at `today`, `minutesNow` in the institute's time zone. */
+export function classAhead(date: string, start: string, today: string, minutesNow: number): boolean {
+  return date > today || (date === today && toMinutes(start) > minutesNow);
+}
+
 export function changeOptions(
   change: Pick<Override, "date" | "kind" | "newDate" | "startTime">,
   usual: Slot[],
   today: string,
   minutesNow: number,
 ): { takeBack: boolean; cancelMoved: boolean } {
-  const ahead = (date: string, start: string) => date > today || (date === today && toMinutes(start) > minutesNow);
+  const ahead = (date: string, start: string) => classAhead(date, start, today, minutesNow);
   // With no usual class that day there is nothing to bring back once the day has begun.
   const usualAhead = ahead(change.date, usual[0]?.startTime ?? "00:00");
   if (change.kind === "cancelled") return { takeBack: usualAhead, cancelMoved: false };

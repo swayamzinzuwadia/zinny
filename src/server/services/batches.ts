@@ -24,7 +24,7 @@ import { clearFacultyFromSectionsTx } from "./batch-plan";
 import { loadCourse } from "./courses";
 import { hodsOf, notify } from "./notifications";
 import { clashSentence } from "../lib/clashes";
-import { changeOptions, describeSlots, findClashes, latestOverrides, usualClasses, validateSlots, weeklyClashes, type Clash, type ScheduledBatch, type Slot } from "./schedule";
+import { changeOptions, classAhead, describeSlots, findClashes, latestOverrides, usualClasses, validateSlots, weeklyClashes, type Clash, type ScheduledBatch, type Slot } from "./schedule";
 
 const TEACHING_ROLES = ["hod", "permanent_faculty", "visiting_faculty"] as const;
 
@@ -450,10 +450,13 @@ async function lockOverrides(tx: Tx, batchId: string) {
 }
 
 const day = (d: string) => formatDate(d, { weekday: true });
-const span = (s: { startTime: string; endTime: string }) => `${formatTime(s.startTime)}–${formatTime(s.endTime)}`;
+const span = (s: { startTime: string | null; endTime: string | null }) => `${formatTime(s.startTime ?? "")}–${formatTime(s.endTime ?? "")}`;
+const spans = (slots: { startTime: string; endTime: string }[]) => slots.map(span).join(" and ");
 
 type OverrideInput = { date: string; kind: "cancelled" | "rescheduled" | "extra"; newDate?: string; startTime?: string; endTime?: string; note?: string };
 type OverrideRow = typeof sessionOverrides.$inferSelect;
+/** The institute's today and the minutes since its midnight. */
+type Now = { today: string; minutes: number };
 
 /** A batch's weekly slots, earliest first. */
 async function slotsOf(tx: Tx, batchId: string): Promise<Slot[]> {
@@ -466,18 +469,20 @@ async function standingChanges(tx: Tx, batchId: string): Promise<OverrideRow[]> 
   return latestOverrides(await tx.select().from(sessionOverrides).where(eq(sessionOverrides.batchId, batchId)));
 }
 
-/** The institute's today and the minutes since its midnight, for what is still ahead. */
-async function nowAt(tx: Tx, universityId: string) {
+async function nowAt(tx: Tx, universityId: string): Promise<Now> {
   const [u] = await tx.select({ timezone: universities.timezone }).from(universities).where(eq(universities.id, universityId));
   const now = new Date();
   return { today: todayIn(u.timezone, now), minutes: minutesNowIn(u.timezone, now) };
 }
 
+const ahead = (now: Now, date: string, start: string) => classAhead(date, start, now.today, now.minutes);
+const begun = (now: Now, date: string) => (date < now.today ? "has gone by" : "has already started");
+
 /** A change that was taken back or replaced in the meantime. */
 class ChangeGoneError extends NotFoundError {
   constructor() {
     super("Change");
-    this.message = "This change was already taken back or replaced. Reload the page to see the changes that stand.";
+    this.message = "This change was taken back or replaced in the meantime. The list below shows the changes that stand.";
   }
 }
 
@@ -486,7 +491,8 @@ class ChangeGoneError extends NotFoundError {
  * move takes all of the date's usual classes, and replaces an earlier cancel or move of that
  * date: the latest change to a class is the one that stands, and students are told the class's
  * new state. Extra classes stand side by side. A cancel or move given the date a class was
- * moved to, on a day with no usual class, changes that moved class.
+ * moved to, on a day with no usual class, changes that moved class. Once a class has started it
+ * stays as it is, and a moved or extra class must be ahead.
  */
 export async function addSessionOverride(actor: Actor, batchId: string, input: OverrideInput) {
   if (input.kind !== "cancelled" && (!input.startTime || !input.endTime)) throw new ValidationError("Pick the new time.");
@@ -494,30 +500,60 @@ export async function addSessionOverride(actor: Actor, batchId: string, input: O
   return withTenant(actor, async (tx) => {
     const { batch, target } = await loadBatch(tx, uni(actor), batchId);
     assertCan(actor, "batch.update", target);
-    await lockOverrides(tx, batchId);
+    await lockOverrides(tx, batch.id);
     return addOverrideTx(tx, actor, batch, input);
   });
 }
 
-/** The work of addSessionOverride, with the batch's change lock held. */
-async function addOverrideTx(tx: Tx, actor: Actor, batch: typeof batches.$inferSelect, input: OverrideInput) {
+/**
+ * The work of addSessionOverride, with the batch's change lock held. `exact`: change this very
+ * date (the original date of a moved class), without looking for a class moved there.
+ */
+async function addOverrideTx(tx: Tx, actor: Actor, batch: typeof batches.$inferSelect, input: OverrideInput, opts: { exact?: boolean } = {}) {
   const batchId = batch.id;
   const sched = { startDate: batch.startDate, endDate: batch.endDate, slots: await slotsOf(tx, batchId) };
   const standing = await standingChanges(tx, batchId);
+  const now = await nowAt(tx, uni(actor));
+  const verb = input.kind === "cancelled" ? "cancel" : "move";
   let date = input.date;
-  if (input.kind !== "extra" && usualClasses(sched, date).length === 0) {
+  if (input.kind !== "extra" && !opts.exact && usualClasses(sched, date).length === 0) {
     // No usual class that day: the class meant is one moved there, changed by its original date.
-    const verb = input.kind === "cancelled" ? "cancel" : "move";
     const movedHere = standing.filter((o) => o.kind === "rescheduled" && o.newDate === date);
     if (movedHere.length > 1)
-      throw new ValidationError(
-        `Classes from ${movedHere.map((o) => day(o.date)).join(" and ")} were moved to ${day(date)}. To ${verb} one, pick its original date.`,
-      );
+      throw new ValidationError(`Classes from ${movedHere.map((o) => day(o.date)).join(" and ")} were moved to ${day(date)}. To ${verb} one, pick its original date.`);
     if (movedHere.length === 1) date = movedHere[0].date;
-    else if (standing.some((o) => o.kind === "extra" && o.date === date))
-      throw new ValidationError(`${day(date)} has only an extra class. To call it off, take it back under Changes made.`);
-    else throw new ValidationError(`This batch has no class on ${day(date)} to ${verb}. Pick a date it has a class on.`);
+    else {
+      const extras = standing.filter((o) => o.kind === "extra" && o.date === date).length;
+      if (extras > 0) {
+        const what = extras > 1 ? "extra classes" : "an extra class";
+        const it = extras > 1 ? "one" : "it";
+        throw new ValidationError(
+          input.kind === "cancelled"
+            ? `${day(date)} has only ${what}. To call ${it} off, take it back under Changes made.`
+            : `${day(date)} has only ${what}. To move ${it}, take it back under Changes made and add an extra class at the new time.`,
+        );
+      }
+      throw new ValidationError(`This batch has no class on ${day(date)} to ${verb}. Pick a date it has a class on.`);
+    }
   }
+
+  // Once a class has started it stays as it is: its register may be taken, and the plan's day
+  // numbers for days already taught would shift. A moved or extra class must be ahead.
+  const usual = usualClasses(sched, date);
+  const current = standing.find((o) => o.kind !== "extra" && o.date === date);
+  if (input.kind === "extra") {
+    if (!ahead(now, date, input.startTime!)) throw new ValidationError("Pick a date and time for the extra class that are still ahead.");
+  } else {
+    const done = verb === "cancel" ? "cancelled" : "moved";
+    if (current?.kind === "rescheduled" && current.newDate) {
+      if (!ahead(now, current.newDate, current.startTime ?? "00:00"))
+        throw new ValidationError(`The class moved to ${day(current.newDate)} ${begun(now, current.newDate)}, so it can't be ${done} now.`);
+    } else if (!current && usual.length > 0 && !ahead(now, date, usual[0].startTime)) {
+      throw new ValidationError(`The class on ${day(date)} ${begun(now, date)}, so it can't be ${done} now.`);
+    }
+    if (input.kind === "rescheduled" && !ahead(now, input.newDate!, input.startTime!)) throw new ValidationError("Pick a new date and time that are still ahead.");
+  }
+
   // A cancel or move replaces the earlier cancel or move of the same date.
   const replaced =
     input.kind === "extra"
@@ -543,30 +579,34 @@ async function addOverrideTx(tx: Tx, actor: Actor, batch: typeof batches.$inferS
 
   const [course] = await tx.select().from(courses).where(eq(courses.id, batch.courseId));
   const [before] = latestOverrides(replaced);
-  const several = usualClasses(sched, date).length > 1;
+  const movedBefore = before?.kind === "rescheduled" && before.newDate ? before.newDate : null;
+  const several = usual.length > 1;
   const cls = several ? "classes" : "class";
   const title =
     input.kind === "cancelled"
-      ? before?.kind === "rescheduled" && before.newDate
-        ? `${course.title}: the class moved to ${day(before.newDate)} is cancelled`
+      ? movedBefore
+        ? `${course.title}: the class moved to ${day(movedBefore)} is cancelled`
         : `${course.title}: ${cls} on ${day(date)} ${several ? "are" : "is"} cancelled`
       : input.kind === "rescheduled"
-        ? `${course.title}: ${cls} on ${day(date)} moved to ${day(input.newDate!)}, ${span(o as { startTime: string; endTime: string })}`
-        : `${course.title}: extra class on ${day(date)}, ${span(o as { startTime: string; endTime: string })}`;
-  const was =
-    before?.kind === "rescheduled" && before.newDate && input.kind === "rescheduled"
-      ? `It was moved to ${day(before.newDate)} before.`
-      : before?.kind === "cancelled"
-        ? "It was cancelled before."
-        : "";
-  // Other classes that day are untouched by a cancel or move: say so, so nobody skips them.
-  const stillOn =
-    input.kind === "extra"
-      ? []
-      : standing
-          .filter((s) => (s.kind === "extra" && s.date === date) || (s.kind === "rescheduled" && s.newDate === date && s.date !== date))
-          .map((s) => (s.kind === "extra" ? `the extra class, ${span(s as { startTime: string; endTime: string })}` : `the class moved here from ${day(s.date)}`));
-  const body = [was, stillOn.length ? `Still on for ${day(date)}: ${stillOn.join(" and ")}.` : "", input.note ?? ""].filter(Boolean).join(" ");
+        ? `${course.title}: ${cls} on ${day(date)} moved to ${day(input.newDate!)}, ${span(o)}`
+        : `${course.title}: extra class on ${day(date)}, ${span(o)}`;
+  const was = input.kind === "rescheduled" && movedBefore && movedBefore !== input.newDate ? `It is no longer on ${day(movedBefore)}.` : "";
+  // The day students may now think is off (the day the class was on until now): name the
+  // classes that still run then, so nobody skips them.
+  const offDay = input.kind === "extra" ? null : (movedBefore ?? date);
+  const stillOn: string[] = [];
+  if (offDay && offDay >= now.today) {
+    const gone = new Set(replaced.map((r) => r.id));
+    const offUsual = usualClasses(sched, offDay);
+    if (offDay !== date && offUsual.length > 0 && !standing.some((s) => s.kind !== "extra" && s.date === offDay))
+      stillOn.push(`the usual ${offUsual.length > 1 ? "classes" : "class"}, ${spans(offUsual)}`);
+    for (const s of standing) {
+      if (gone.has(s.id)) continue;
+      if (s.kind === "rescheduled" && s.newDate === offDay && s.date !== date) stillOn.push(`the class moved from ${day(s.date)}, ${span(s)}`);
+      if (s.kind === "extra" && s.date === offDay) stillOn.push(`the extra class, ${span(s)}`);
+    }
+  }
+  const body = [was, stillOn.length ? `Still on for ${day(offDay!)}: ${stillOn.join(" and ")}.` : "", input.note ?? ""].filter(Boolean).join(" ");
   await notify(tx, uni(actor), await studentsIn(tx, batchId), { kind: "timetable.changed", title, body, data: { batchId } });
   await audit(tx, actor, "batch.override", "batch", batchId, {
     id: o.id,
@@ -602,9 +642,9 @@ export async function listSessionChanges(actor: Actor, batchId: string): Promise
   return withTenant(actor, async (tx) => {
     const { batch, target } = await loadBatch(tx, uni(actor), batchId);
     assertCan(actor, "batch.update", target);
-    const sched = { startDate: batch.startDate, endDate: batch.endDate, slots: await slotsOf(tx, batchId) };
-    const { today, minutes } = await nowAt(tx, uni(actor));
-    return (await standingChanges(tx, batchId))
+    const sched = { startDate: batch.startDate, endDate: batch.endDate, slots: await slotsOf(tx, batch.id) };
+    const now = await nowAt(tx, uni(actor));
+    return (await standingChanges(tx, batch.id))
       .map((o) => {
         const usual = usualClasses(sched, o.date);
         return {
@@ -617,7 +657,7 @@ export async function listSessionChanges(actor: Actor, batchId: string): Promise
           note: o.note,
           createdAt: o.createdAt,
           usual: usual.map((s) => ({ startTime: s.startTime, endTime: s.endTime })),
-          ...changeOptions(o, usual, today, minutes),
+          ...changeOptions(o, usual, now.today, now.minutes),
         };
       })
       .sort((a, b) => a.date.localeCompare(b.date) || (a.startTime ?? "").localeCompare(b.startTime ?? ""));
@@ -632,31 +672,32 @@ async function changeToUndo(tx: Tx, batch: typeof batches.$inferSelect, changeId
   // Only a change that still stands: one replaced by a later change to its date is gone.
   if (!change || !(await standingChanges(tx, batch.id)).some((o) => o.id === change.id)) throw new ChangeGoneError();
   const usual = usualClasses({ startDate: batch.startDate, endDate: batch.endDate, slots: await slotsOf(tx, batch.id) }, change.date);
-  const { today, minutes } = await nowAt(tx, universityId);
-  return { change, ...changeOptions(change, usual, today, minutes) };
+  const now = await nowAt(tx, universityId);
+  return { change, usual, now, ...changeOptions(change, usual, now.today, now.minutes) };
 }
 
 /**
  * Takes a change back, while every class it touches is still ahead. A cancel or move: the
  * date's usual classes are back (any earlier change to that date goes too). An extra class: it
- * is off. Students are told. Returns the change taken back. Needs `batch.update`.
+ * is off. Students are told. Returns the change taken back, with how many usual classes came
+ * back. Needs `batch.update`.
  */
-export async function removeSessionChange(actor: Actor, batchId: string, changeId: string): Promise<OverrideRow> {
+export async function removeSessionChange(actor: Actor, batchId: string, changeId: string): Promise<OverrideRow & { usualCount: number }> {
   return withTenant(actor, async (tx) => {
     const { batch, target } = await loadBatch(tx, uni(actor), batchId);
     assertCan(actor, "batch.update", target);
-    await lockOverrides(tx, batchId);
-    const { change, takeBack, cancelMoved } = await changeToUndo(tx, batch, changeId, uni(actor));
+    await lockOverrides(tx, batch.id);
+    const { change, usual, now, takeBack, cancelMoved } = await changeToUndo(tx, batch, changeId, uni(actor));
     if (!takeBack) {
       const moved = change.kind === "rescheduled" ? change.newDate : null;
       throw new ValidationError(
         change.kind === "extra"
-          ? `The extra class on ${day(change.date)} has already started, so it can't be taken off.`
+          ? `The extra class on ${day(change.date)} ${begun(now, change.date)}, so it can't be taken off.`
           : moved && cancelMoved
             ? `The usual class time on ${day(change.date)} has passed, so the class can't go back to it. You can still cancel the class moved to ${day(moved)}.`
             : moved
-              ? `The class moved to ${day(moved)} has already started, so this change can't be taken back.`
-              : `The class on ${day(change.date)} has already started, so its cancel can't be taken back.`,
+              ? `The class moved to ${day(moved)} ${begun(now, moved)}, so this change can't be taken back.`
+              : `The class on ${day(change.date)} ${begun(now, change.date)}, so its cancel can't be taken back.`,
       );
     }
     const removed =
@@ -664,20 +705,21 @@ export async function removeSessionChange(actor: Actor, batchId: string, changeI
         ? await tx.delete(sessionOverrides).where(eq(sessionOverrides.id, change.id)).returning()
         : await tx
             .delete(sessionOverrides)
-            .where(and(eq(sessionOverrides.batchId, batchId), eq(sessionOverrides.date, change.date), sql`${sessionOverrides.kind} <> 'extra'`))
+            .where(and(eq(sessionOverrides.batchId, batch.id), eq(sessionOverrides.date, change.date), sql`${sessionOverrides.kind} <> 'extra'`))
             .returning();
     const [course] = await tx.select().from(courses).where(eq(courses.id, batch.courseId));
+    const back = usual.length > 1 ? `classes on ${day(change.date)} are back on as usual` : `class on ${day(change.date)} is back on as usual`;
     const title =
       change.kind === "extra"
         ? `${course.title}: the extra class on ${day(change.date)} is off`
         : change.kind === "rescheduled" && change.newDate
-          ? `${course.title}: class on ${day(change.date)} is back on as usual, not on ${day(change.newDate)}`
-          : `${course.title}: class on ${day(change.date)} is back on as usual`;
-    await notify(tx, uni(actor), await studentsIn(tx, batchId), { kind: "timetable.changed", title, body: "", data: { batchId } });
-    await audit(tx, actor, "batch.override_remove", "batch", batchId, {
+          ? `${course.title}: ${back}, not on ${day(change.newDate)}`
+          : `${course.title}: ${back}`;
+    await notify(tx, uni(actor), await studentsIn(tx, batch.id), { kind: "timetable.changed", title, body: "", data: { batchId: batch.id } });
+    await audit(tx, actor, "batch.override_remove", "batch", batch.id, {
       removed: removed.map((r) => ({ id: r.id, date: r.date, kind: r.kind, newDate: r.newDate, startTime: r.startTime, endTime: r.endTime, note: r.note })),
     });
-    return change;
+    return { ...change, usualCount: usual.length };
   });
 }
 
@@ -689,11 +731,12 @@ export async function cancelMovedClass(actor: Actor, batchId: string, changeId: 
   return withTenant(actor, async (tx) => {
     const { batch, target } = await loadBatch(tx, uni(actor), batchId);
     assertCan(actor, "batch.update", target);
-    await lockOverrides(tx, batchId);
-    const { change, cancelMoved } = await changeToUndo(tx, batch, changeId, uni(actor));
+    await lockOverrides(tx, batch.id);
+    const { change, now, cancelMoved } = await changeToUndo(tx, batch, changeId, uni(actor));
     if (change.kind !== "rescheduled" || !change.newDate) throw new ValidationError("Only a moved class can be cancelled here.");
-    if (!cancelMoved) throw new ValidationError(`The class moved to ${day(change.newDate)} has already started, so it can't be cancelled now.`);
-    await addOverrideTx(tx, actor, batch, { date: change.date, kind: "cancelled" });
+    if (!cancelMoved) throw new ValidationError(`The class moved to ${day(change.newDate)} ${begun(now, change.newDate)}, so it can't be cancelled now.`);
+    // This very date: its own usual classes may have changed since the move.
+    await addOverrideTx(tx, actor, batch, { date: change.date, kind: "cancelled" }, { exact: true });
     return change;
   });
 }
