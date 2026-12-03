@@ -61,6 +61,13 @@ describe("demo codes on screen", () => {
     expect(none).toEqual({ status: "sent" });
   });
 
+  it("never put a Zinny team account's reset link on screen, even in demo mode", async () => {
+    vi.stubEnv("ZINNY_DEMO", "1");
+    const sa = await person("Demo Super", "super_admin", {});
+    const r = await requestPasswordReset({ email: sa.user.email, ip: ip(), defer: () => {} });
+    expect(r).toEqual({ status: "sent" });
+  });
+
   it("never return a texted code without ZINNY_DEMO=1", async () => {
     vi.stubEnv("ZINNY_DEMO", "");
     const { uni, phone } = await phoneMember();

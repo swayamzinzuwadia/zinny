@@ -342,15 +342,16 @@ export async function requestPasswordReset(input: { email: string; ip: string | 
   const byIp = await consume(throttleKey("reset-ip", input.ip ?? "unknown"), LIMITS.resetPerIp, now);
   if (!byIp.ok) return { status: "network_limited", retryAt: byIp.retryAt };
   // A demo site has no email provider: the link is made now and shown on screen instead.
+  // Never for a Zinny team account (as with one-click demo sign-in): its link only goes by email.
   if (demoCodesShown()) {
-    const url = await issueResetLink(email, now);
+    const url = await issueResetLink(email, now, { skipTeam: true });
     return url ? { status: "sent", demoLink: url } : { status: "sent" };
   }
   (input.defer ?? deferAfterResponse)(async () => void (await issueResetLink(email, now)));
   return { status: "sent" };
 }
 
-async function issueResetLink(email: string, now: Date): Promise<string | null> {
+async function issueResetLink(email: string, now: Date, opts: { skipTeam?: boolean } = {}): Promise<string | null> {
   const perEmail = await consume(throttleKey("reset-email", email), LIMITS.resetPerEmail, now);
   if (!perEmail.ok) return null;
   const [user] = await systemDb()
@@ -368,6 +369,7 @@ async function issueResetLink(email: string, now: Date): Promise<string | null> 
   });
   const mail = resetEmail({ name: user.name, url: `${appUrl()}/reset/${token}`, validMinutes: AUTH.reset.validMs / 60_000 });
   await sendEmail({ to: user.email, ...mail, kind: "security.reset" });
+  if (opts.skipTeam && (await activePlatformRole(user.id, now))) return null;
   // Relative, so the demo note's link stays on the site it is shown on.
   return `/reset/${token}`;
 }
