@@ -2,7 +2,7 @@ import { afterAll, describe, expect, it } from "vitest";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { assertValidKey, localStorage, presignUrl, storageFromEnv, verifyLocal } from "@/contracts/storage";
+import { assertValidKey, localStorage, presignUrl, signedHeaders, storageFromEnv, verifyLocal } from "@/contracts/storage";
 import { consoleMailTransport } from "@/contracts/mail";
 import { sendEmail, sendSms } from "@/server/core";
 
@@ -80,6 +80,44 @@ describe("contracts section 7: storage", () => {
     const u = new URL(await s3.signedUrl(`${UNI}/certificates/c1/My Cert.pdf`, 600));
     expect(u.origin + u.pathname).toBe(`https://acct.r2.cloudflarestorage.com/zinny/${UNI}/certificates/c1/My%20Cert.pdf`);
     expect(u.searchParams.get("X-Amz-Expires")).toBe("600");
+    expect(u.searchParams.has("X-Amz-Security-Token")).toBe(false);
+    expect(s3.servedByApp).toBe(false);
+  });
+
+  it("S3 with a session token (Supabase Storage with project keys): every request carries it, signed", () => {
+    const now = new Date("2026-12-04T00:00:00Z");
+    const base = { method: "PUT", url: new URL(`https://ref.storage.supabase.co/storage/v1/s3/zinny/${UNI}/x/a.pdf`), region: "ap-south-1", accessKeyId: "ref", secretAccessKey: "anon", body: Buffer.from("x"), now };
+    const without = signedHeaders(base);
+    const withToken = signedHeaders({ ...base, sessionToken: "service-role-jwt" });
+    expect(without).not.toHaveProperty("x-amz-security-token");
+    expect(withToken["x-amz-security-token"]).toBe("service-role-jwt");
+    // The token is one of the signed headers, so the signature changes with it.
+    expect(withToken.authorization).toMatch(/SignedHeaders=host;x-amz-content-sha256;x-amz-date;x-amz-security-token,/);
+    expect(withToken.authorization).not.toBe(without.authorization);
+
+    const url = presignUrl({ method: "GET", url: base.url.toString(), region: "ap-south-1", accessKeyId: "ref", secretAccessKey: "anon", sessionToken: "service-role-jwt", expiresInSeconds: 60, now });
+    expect(new URL(url).searchParams.get("X-Amz-Security-Token")).toBe("service-role-jwt");
+  });
+
+  it("S3_SIGNED_URLS=app: links go to the app's own /api/storage route, signed like local links", async () => {
+    const s3 = storageFromEnv({
+      STORAGE_DRIVER: "s3",
+      S3_ENDPOINT: "https://ref.storage.supabase.co/storage/v1/s3",
+      S3_BUCKET: "zinny",
+      S3_REGION: "ap-south-1",
+      S3_ACCESS_KEY_ID: "ref",
+      S3_SECRET_ACCESS_KEY: "anon",
+      S3_SESSION_TOKEN: "service-role-jwt",
+      S3_SIGNED_URLS: "app",
+    } as unknown as NodeJS.ProcessEnv);
+    expect(s3.name).toBe("s3");
+    expect(s3.servedByApp).toBe(true);
+    const key = `${UNI}/certificates/c1/My Cert.pdf`;
+    const link = await s3.signedUrl(key, 600, { downloadName: "Cert.pdf" });
+    expect(link).toMatch(/^\/api\/storage\//);
+    expect(link).not.toContain("service-role-jwt");
+    const u = new URL(link, "https://app.example");
+    expect(verifyLocal(key, Number(u.searchParams.get("exp")), "Cert.pdf", u.searchParams.get("sig")!)).toBe(true);
   });
 });
 

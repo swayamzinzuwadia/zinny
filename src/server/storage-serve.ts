@@ -1,5 +1,6 @@
 /**
- * Serving files of the local-disk storage driver from the app's own origin (/api/storage).
+ * Serving stored files from the app's own origin (/api/storage): the local-disk driver's, and an
+ * S3 bucket's when S3_SIGNED_URLS=app.
  *
  * A stored file must never run as a page of the app:
  *   - only types a browser shows without running scripts (PDF, raster images, audio, video)
@@ -61,7 +62,8 @@ export function fileHeaders(file: { contentType: string; size: number }, key: st
 /** GET /api/storage/<key>?exp=…&sig=…[&name=…] */
 export async function serveLocalFile(req: Request, parts: string[]): Promise<Response> {
   const s = storage();
-  if (s.name !== "local") return new Response("not found", { status: 404 });
+  // Local disk always, and an S3 bucket set to serve its files through the app (S3_SIGNED_URLS=app).
+  if (!s.servedByApp) return new Response("not found", { status: 404 });
   if (!signingSecretConfigured()) {
     console.error("[storage] STORAGE_SIGNING_SECRET (or CRON_SECRET) is not set, so local files are not served.");
     return new Response("Files can't be opened right now. Ask the Zinny team to finish setting up file storage.", { status: 503 });

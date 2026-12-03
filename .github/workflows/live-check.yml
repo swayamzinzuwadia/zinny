@@ -1,0 +1,46 @@
+# Checks the live demo site from GitHub's runners (Zinny's own build machines can't reach it).
+# Runs on every push to the release branch; results show as this commit's check run, with one
+# annotation per page or flow.
+name: Live check
+
+on:
+  push:
+    branches: [v2/step-1-base]
+  workflow_dispatch:
+
+concurrency:
+  group: live-check
+  cancel-in-progress: true
+
+jobs:
+  live:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      BASE_URL: https://zinny-puce.vercel.app
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Reach the site
+        run: |
+          for path in / /login /signup /signup/institute /marketplace /book-a-demo /privacy /demo /api/v1/ping; do
+            code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 30 "$BASE_URL$path")
+            final=$(curl -s -o /dev/null -L -w '%{url_effective}' --max-time 30 "$BASE_URL$path")
+            echo "::notice title=GET $path::$code (ends at $final)"
+          done
+
+      - uses: actions/setup-node@v4
+        if: hashFiles('scripts/demo-crawl.cjs') != ''
+        with:
+          node-version: 20
+
+      - name: Crawl every demo role
+        if: hashFiles('scripts/demo-crawl.cjs') != ''
+        run: |
+          npm install --no-save playwright@1 >/dev/null 2>&1
+          npx playwright install --with-deps chromium >/dev/null 2>&1
+          node scripts/demo-crawl.cjs 2>&1 | tee crawl.txt
+          status=${PIPESTATUS[0]}
+          grep -E "FAIL|ERROR" crawl.txt | head -40 | while IFS= read -r line; do echo "::error title=crawl::$line"; done
+          tail -15 crawl.txt | while IFS= read -r line; do echo "::notice title=crawl summary::$line"; done
+          exit $status
