@@ -3,7 +3,6 @@ import { ButtonLink, Card, Notice } from "@/components/ui";
 import { SAMPLE_COOKIE, SampleApiError, priceOf, sampleCourses, visitorFrom, type SampleCourse } from "@/modules/connect/sample-website";
 import { currentSampleConfig, sampleInstitute } from "@/modules/connect/sample-site-server";
 import { SiteHeader, NotConnected, inr } from "@/modules/connect/components/sample-site/parts";
-import { goToClassesAction } from "./actions";
 
 export const dynamic = "force-dynamic";
 
@@ -35,7 +34,7 @@ export default async function SampleWebsite({ searchParams }: { searchParams: Pr
 
   return (
     <>
-      <SiteHeader name={name} signedIn={signedIn} goToClasses={goToClassesAction} />
+      <SiteHeader name={name} signedIn={signedIn} />
       <main className="mx-auto w-full max-w-6xl flex-1 px-4 pb-16 sm:px-6">
         <section className="py-10 sm:py-14">
           <p className="text-[13px] font-medium text-brand">Admissions open</p>

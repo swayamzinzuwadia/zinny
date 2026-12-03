@@ -4,7 +4,7 @@ import { SAMPLE_COOKIE, SampleApiError, priceOf, sampleCourses, visitorFrom, typ
 import { currentSampleConfig, sampleInstitute } from "@/modules/connect/sample-site-server";
 import { NotConnected, SiteHeader, inr } from "@/modules/connect/components/sample-site/parts";
 import { EnrolForm } from "@/modules/connect/components/sample-site/enrol-form";
-import { enrolAction, goToClassesAction } from "../actions";
+import { enrolAction } from "../actions";
 
 export const dynamic = "force-dynamic";
 
@@ -28,7 +28,7 @@ export default async function Enrol({ searchParams }: { searchParams: Promise<{ 
 
   return (
     <>
-      <SiteHeader name={name} signedIn={signedIn} goToClasses={goToClassesAction} />
+      <SiteHeader name={name} signedIn={signedIn} />
       <main className="mx-auto w-full max-w-3xl flex-1 px-4 pt-6 pb-16 sm:px-6">
         <ActionLink href="/sample-website" icon="back">
           All courses
@@ -50,7 +50,7 @@ export default async function Enrol({ searchParams }: { searchParams: Promise<{ 
             <Card className="mt-6">
               <EnrolForm
                 action={enrolAction}
-                goToClasses={goToClassesAction}
+               
                 courseId={course.id}
                 batchId={batch.id}
                 courseName={`${course.title}, ${batch.name}`}

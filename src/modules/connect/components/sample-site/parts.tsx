@@ -4,7 +4,7 @@ import { ButtonLabel, Card, buttonClass } from "@/components/ui";
 export const inr = (paise: number) => `₹${(paise / 100).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
 
 /** The institute's own header: its name, and "Go to my classes" once the visitor has enrolled. */
-export function SiteHeader({ name, signedIn, goToClasses }: { name: string; signedIn: boolean; goToClasses: () => Promise<void> }) {
+export function SiteHeader({ name, signedIn }: { name: string; signedIn: boolean }) {
   return (
     <header className="border-b border-line bg-surface">
       <div className="mx-auto flex w-full max-w-6xl items-center justify-between gap-4 px-4 py-4 sm:px-6">
@@ -15,7 +15,7 @@ export function SiteHeader({ name, signedIn, goToClasses }: { name: string; sign
           <span className="truncate font-display text-[19px] font-medium">{name}</span>
         </Link>
         {signedIn && (
-          <form action={goToClasses}>
+          <form method="post" action="/sample-website/classes">
             <button type="submit" className={buttonClass("secondary", "sm")}>
               <ButtonLabel icon="open">Go to my classes</ButtonLabel>
             </button>

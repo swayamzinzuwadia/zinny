@@ -20,7 +20,6 @@ const REASONS: Record<string, string> = {
  */
 export function EnrolForm({
   action,
-  goToClasses,
   courseId,
   batchId,
   courseName,
@@ -29,7 +28,6 @@ export function EnrolForm({
   testKey,
 }: {
   action: (prev: EnrolState, data: FormData) => Promise<EnrolState>;
-  goToClasses: () => Promise<void>;
   courseId: string;
   batchId: string;
   courseName: string;
@@ -78,7 +76,7 @@ export function EnrolForm({
           </div>
         )}
         <div className="mt-6 flex flex-wrap items-center gap-3">
-          <form action={goToClasses}>
+          <form method="post" action="/sample-website/classes">
             <button type="submit" className={buttonClass("primary")}>
               <ButtonLabel icon="open">Go to my classes</ButtonLabel>
             </button>
