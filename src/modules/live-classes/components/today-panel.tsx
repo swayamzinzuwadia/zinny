@@ -49,10 +49,9 @@ export function TodayPanel({
           {classes.map((s) => {
             const target = { universityId: actor.universityId!, departmentIds: [s.departmentId], batchIds: [s.batchId] };
             // A cancel or move takes all of the batch's usual classes that day, and a class that has
-            // started stays as it is (the service refuses it too), so all of them must be still to start.
+            // ended stays as it is (the service refuses it too), so none of them may be over.
             const dayClasses = classes.filter((c) => c.batchId === s.batchId && c.kind === "regular");
-            const canEdit =
-              can(actor, "batch.update", target) && s.kind === "regular" && dayClasses.every((c) => c.state === "upcoming" || c.state === "open");
+            const canEdit = can(actor, "batch.update", target) && s.kind === "regular" && dayClasses.every((c) => c.state !== "ended");
             const several = dayClasses.length > 1;
             const times = dayClasses.map((c) => formatTime(c.startTime)).join(" and ");
             const both = dayClasses.length === 2 ? "both" : "all";
@@ -167,7 +166,7 @@ export function TodayPanel({
                         </div>
                         <div className="sm:col-span-3">
                           <SubmitButton size="sm" pendingText="Moving…">
-                            Move class and tell students
+                            {several ? `Move ${both} classes and tell students` : "Move class and tell students"}
                           </SubmitButton>
                         </div>
                       </ActionForm>

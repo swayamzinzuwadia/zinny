@@ -306,11 +306,12 @@ usualClasses(batch, date) → Slot[]                      // the date's weekly c
 // src/server/services/batches.ts (class changes, all need batch.update)
 addSessionOverride(actor, batchId, { date, kind, ... }) // a cancel or move replaces the date's earlier one; on a date with no usual class
                                                         // it changes the class moved there (by its original date), or is refused.
-                                                        // Once a class has started it stays as it is, and a moved or extra class must
-                                                        // be ahead (classAhead, in the institute's time zone)
+                                                        // A class can be cancelled or moved until it has ended (a teacher who doesn't
+                                                        // turn up); a moved or extra class must be ahead (classAhead, classNotOver,
+                                                        // in the institute's time zone)
 listSessionChanges / removeSessionChange / cancelMovedClass
                                                         // the standing changes, each with takeBack and cancelMoved: a change is taken
-                                                        // back, or a moved class called off, only while the classes it touches are ahead
+                                                        // back, or a moved class called off, until the classes it touches have ended
 // src/server/services/enrolment.ts
 firmClashesTx(tx, userId, batchId, courseId) → Clash[]  // the weekly clashes a seat in this batch would make; use it in any new way in.
                                                         // It locks the student's seats until the transaction ends, so call it in the

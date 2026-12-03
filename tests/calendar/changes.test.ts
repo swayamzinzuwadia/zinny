@@ -13,9 +13,9 @@ import { ForbiddenError, NotFoundError, ValidationError } from "@/server/errors"
 import { addSessionOverride, cancelMovedClass, createBatch, listSessionChanges, removeSessionChange, scheduledBatches, updateBatch } from "@/server/services/batches";
 import { addStudentToBatch } from "@/server/services/enrolment";
 import { createCourse } from "@/server/services/courses";
-import { addDays, todayIn } from "@/server/lib/dates";
+import { addDays, formatDate, minutesNowIn, todayIn } from "@/server/lib/dates";
 import { liveClashes } from "@/modules/marketplace/service";
-import { batchTimetable, changeOptions, expandSessions, latestOverrides, usualClasses } from "@/server/services/schedule";
+import { batchTimetable, changeOptions, classAhead, expandSessions, latestOverrides, usualClasses } from "@/server/services/schedule";
 import { person, setupCourse, slots } from "../fixtures";
 
 afterAll(() => closeDb());
@@ -47,6 +47,7 @@ async function read(s: Shop) {
   return { week, offDays };
 }
 
+const day = (d: string) => formatDate(d, { weekday: true });
 const lastAudit = async (action: string) => (await systemDb().select().from(auditLog).where(eq(auditLog.action, action)).orderBy(desc(auditLog.at)).limit(1))[0];
 const move = (to: string, start = "14:00", end = "16:00") => ({ date: MON, kind: "rescheduled" as const, newDate: to, startTime: start, endTime: end });
 
@@ -252,26 +253,36 @@ describe("what can still be taken back", () => {
   const TODAY = "2030-11-04";
   const at = (h: number, m = 0) => h * 60 + m;
 
-  it("is only a change whose classes are all still ahead", () => {
-    const cancel = { date: TODAY, kind: "cancelled" as const, newDate: null, startTime: null };
+  it("is a change whose classes haven't ended", () => {
+    const cancel = { date: TODAY, kind: "cancelled" as const, newDate: null, startTime: null, endTime: null };
     expect(changeOptions(cancel, usual, TODAY, at(8, 59))).toEqual({ takeBack: true, cancelMoved: false });
-    expect(changeOptions(cancel, usual, TODAY, at(9))).toEqual({ takeBack: false, cancelMoved: false });
+    // Under way (a teacher who didn't turn up, cancelled by mistake): still brought back.
+    expect(changeOptions(cancel, usual, TODAY, at(10))).toEqual({ takeBack: true, cancelMoved: false });
+    expect(changeOptions(cancel, usual, TODAY, at(11))).toEqual({ takeBack: false, cancelMoved: false });
     expect(changeOptions(cancel, usual, "2030-11-03", at(23, 59)).takeBack).toBe(true);
+    // A day the batch no longer meets has nothing to bring back.
+    expect(changeOptions(cancel, [], "2030-11-03", at(0)).takeBack).toBe(false);
 
-    // Moved from today to tomorrow: back while today's class is ahead; called off while tomorrow's is.
-    const moved = { date: TODAY, kind: "rescheduled" as const, newDate: "2030-11-05", startTime: "14:00:00" };
-    expect(changeOptions(moved, usual, TODAY, at(8))).toEqual({ takeBack: true, cancelMoved: true });
-    expect(changeOptions(moved, usual, TODAY, at(10))).toEqual({ takeBack: false, cancelMoved: true });
-    expect(changeOptions(moved, usual, "2030-11-05", at(14))).toEqual({ takeBack: false, cancelMoved: false });
+    // Moved from today to tomorrow, 2 to 4 pm.
+    const moved = { date: TODAY, kind: "rescheduled" as const, newDate: "2030-11-05", startTime: "14:00:00", endTime: "16:00:00" };
+    expect(changeOptions(moved, usual, TODAY, at(10))).toEqual({ takeBack: true, cancelMoved: true });
+    expect(changeOptions(moved, usual, TODAY, at(11))).toEqual({ takeBack: false, cancelMoved: true });
+    expect(changeOptions(moved, usual, "2030-11-05", at(15))).toEqual({ takeBack: false, cancelMoved: true });
+    expect(changeOptions(moved, usual, "2030-11-05", at(16))).toEqual({ takeBack: false, cancelMoved: false });
+    expect(changeOptions(moved, [], "2030-11-03", at(0))).toEqual({ takeBack: false, cancelMoved: true });
 
-    const extra = { date: TODAY, kind: "extra" as const, newDate: null, startTime: "18:00:00" };
-    expect(changeOptions(extra, [], TODAY, at(17, 59)).takeBack).toBe(true);
-    expect(changeOptions(extra, [], TODAY, at(18)).takeBack).toBe(false);
-    // A date with no usual class has nothing to bring back once that day has begun.
-    expect(changeOptions(cancel, [], TODAY, at(0)).takeBack).toBe(false);
+    const extra = { date: TODAY, kind: "extra" as const, newDate: null, startTime: "18:00:00", endTime: "19:00:00" };
+    expect(changeOptions(extra, [], TODAY, at(18, 30)).takeBack).toBe(true);
+    expect(changeOptions(extra, [], TODAY, at(19)).takeBack).toBe(false);
+
+    // Two classes that day: once the first has ended, the day stays.
+    const two = [...usual, { weekday: 1, startTime: "16:00:00", endTime: "17:00:00" }];
+    expect(changeOptions(cancel, two, TODAY, at(12)).takeBack).toBe(false);
+    expect(classAhead(TODAY, "09:00", TODAY, at(8, 59))).toBe(true);
+    expect(classAhead(TODAY, "09:00", TODAY, at(9))).toBe(false);
   });
 
-  it("refuses classes that have started; a moved class still ahead can be cancelled", async () => {
+  it("refuses classes that have gone by; a moved class still to end can be cancelled", async () => {
     const s = await setupCourse({ name: "Changes Past" });
     const student = await person("Changes Past Student", "student", { universityId: s.uni.id });
     const today = todayIn(s.uni.timezone);
@@ -290,7 +301,7 @@ describe("what can still be taken back", () => {
 
     // A class that has gone by can't be cancelled or moved, and nothing new can be put in the past.
     await expect(addSessionOverride(s.hod, b.id, { date: addDays(today, -1), kind: "cancelled" })).rejects.toThrow(
-      /has gone by, so it can't be cancelled now/,
+      `The class on ${day(addDays(today, -1))} has gone by, so it can't be cancelled now.`,
     );
     await expect(addSessionOverride(s.hod, b.id, { date: addDays(today, -1), kind: "rescheduled", newDate: ahead, startTime: "15:00", endTime: "16:00" })).rejects.toThrow(
       /has gone by, so it can't be moved now/,
@@ -319,7 +330,9 @@ describe("what can still be taken back", () => {
       [false, false],
       [true, false],
     ]);
-    await expect(removeSessionChange(s.hod, b.id, cancelled.id)).rejects.toThrow(/has gone by, so its cancel can't be taken back/);
+    await expect(removeSessionChange(s.hod, b.id, cancelled.id)).rejects.toThrow(
+      `The class time on ${day(addDays(today, -3))} has passed, so its cancel can't be taken back.`,
+    );
     await expect(removeSessionChange(s.hod, b.id, moved.id)).rejects.toThrow(/You can still cancel the class moved to/);
     await expect(removeSessionChange(s.hod, b.id, back.id)).rejects.toThrow(/has gone by, so this change can't be taken back/);
     await expect(removeSessionChange(s.hod, b.id, extraPast.id)).rejects.toThrow(/has gone by, so it can't be taken off/);
@@ -327,6 +340,11 @@ describe("what can still be taken back", () => {
     await expect(cancelMovedClass(s.hod, b.id, extraAhead.id)).rejects.toThrow("Only a moved class can be cancelled here.");
     // The class moved to a day gone by can't be cancelled or moved again through its original date either.
     await expect(addSessionOverride(s.hod, b.id, { date: addDays(today, 2), kind: "cancelled" })).rejects.toThrow(/has gone by, so it can't be cancelled now/);
+    // A day gone by that was cancelled can't be cancelled again, but its class can be made up later.
+    await expect(addSessionOverride(s.hod, b.id, { date: addDays(today, -3), kind: "cancelled", note: "Holiday" })).rejects.toThrow(
+      `The class on ${day(addDays(today, -3))} is already cancelled, and its time has passed.`,
+    );
+    await addSessionOverride(s.hod, b.id, { date: addDays(today, -3), kind: "rescheduled", newDate: addDays(today, 4), startTime: "15:00", endTime: "16:00" });
 
     // Calling off the moved class stores a cancel of its original date in place of the move.
     await cancelMovedClass(s.hod, b.id, moved.id);
@@ -343,6 +361,30 @@ describe("what can still be taken back", () => {
     await expect(cancelMovedClass(other.admin, b.id, extraAhead.id)).rejects.toBeInstanceOf(NotFoundError);
   });
 
+  it("lets a class under way be cancelled, brought back or moved, but not one added in the past", async () => {
+    const s = await setupCourse({ name: "Changes Now" });
+    const today = todayIn(s.uni.timezone);
+    // Needs a class that has started and not ended: all day, except in the day's last two minutes.
+    if (minutesNowIn(s.uni.timezone) >= 1438) return;
+    const b = await createBatch(s.hod, {
+      courseId: s.course.id,
+      name: "All day",
+      startDate: addDays(today, -7),
+      endDate: addDays(today, 7),
+      seatLimit: 10,
+      slots: slots([1, 2, 3, 4, 5, 6, 7], "00:00", "23:59"),
+      faculty: [{ userId: s.facultyUserId, role: "permanent_faculty" }],
+    });
+    // The teacher didn't turn up: the class under way is cancelled, and the mistake undone.
+    const c = await addSessionOverride(s.hod, b.id, { date: today, kind: "cancelled", note: "Teacher unwell" });
+    expect((await listSessionChanges(s.hod, b.id)).find((x) => x.id === c.id)).toMatchObject({ takeBack: true });
+    await removeSessionChange(s.hod, b.id, c.id);
+    await addSessionOverride(s.hod, b.id, { date: today, kind: "rescheduled", newDate: addDays(today, 1), startTime: "10:00", endTime: "11:00" });
+    await expect(addSessionOverride(s.hod, b.id, { date: today, kind: "extra", startTime: "00:00", endTime: "00:30" })).rejects.toThrow(
+      "Pick a date and time for the extra class that are still ahead.",
+    );
+  });
+
   it("calls off exactly the moved class asked for, even once its original day has no usual class", async () => {
     const s = await shop();
     const fromMon = await addSessionOverride(s.hod, s.batch.id, move(SAT, "10:00", "11:00"));
@@ -354,6 +396,30 @@ describe("what can still be taken back", () => {
     expect(week.filter((x) => !x.includes("regular"))).toEqual([`${MON} 14:00 rescheduled`]);
     const stored = await systemDb().select().from(sessionOverrides).where(eq(sessionOverrides.batchId, s.batch.id));
     expect(stored.map((o) => `${o.date} ${o.kind}`).sort()).toEqual([`${MON} cancelled`, "2030-11-05 rescheduled"]);
+  });
+
+  it("through the form, changes the class of the date asked for, or says which to use when two could be meant", async () => {
+    const s = await shop();
+    await addSessionOverride(s.hod, s.batch.id, move(SAT, "10:00", "11:00"));
+    await updateBatch(s.hod, s.batch.id, { slots: slots([2, 3, 4, 5], "09:00", "11:00") });
+    // Mondays stopped: the move can't go back, but the moved class can be called off.
+    const [m] = await listSessionChanges(s.hod, s.batch.id);
+    expect(m).toMatchObject({ takeBack: false, cancelMoved: true, usual: [] });
+    await expect(removeSessionChange(s.hod, s.batch.id, m.id)).rejects.toThrow(
+      "The batch no longer has a usual class on Mon, 4 Nov, so the class can't go back to it. You can still cancel the class moved to Sat, 9 Nov.",
+    );
+    // Cancel Monday in the form: Monday's own (moved) class, not refused for having no usual class.
+    await addSessionOverride(s.hod, s.batch.id, { date: MON, kind: "cancelled" });
+    expect((await read(s)).week.filter((x) => !x.includes("regular"))).toEqual([]);
+    expect((await titles(s.studentUserId))[0]).toContain("the class moved to Sat, 9 Nov is cancelled");
+
+    const t = await shop();
+    await addSessionOverride(t.hod, t.batch.id, move(SAT, "10:00", "11:00"));
+    await addSessionOverride(t.hod, t.batch.id, { date: "2030-11-05", kind: "rescheduled", newDate: MON, startTime: "14:00", endTime: "15:00" });
+    await updateBatch(t.hod, t.batch.id, { slots: slots([2, 3, 4, 5], "09:00", "11:00") });
+    await expect(addSessionOverride(t.hod, t.batch.id, { date: MON, kind: "cancelled" })).rejects.toThrow(
+      "Mon, 4 Nov has its own changed class and the class moved there from Tue, 5 Nov. Use Take back or Cancel this class under Changes made.",
+    );
   });
 });
 

@@ -32,9 +32,9 @@ const ROSTER_STATUS: Record<string, { label: string; tone: "brand" | "neutral" |
   approved: { label: "Accepted, not paid yet", tone: "warn" },
 };
 
-export default async function BatchPage({ params, searchParams }: { params: Promise<{ uni: string; id: string }>; searchParams: Promise<{ done?: string; problem?: string; tab?: string; section?: string; faculty?: string; week?: string; month?: string }> }) {
+export default async function BatchPage({ params, searchParams }: { params: Promise<{ uni: string; id: string }>; searchParams: Promise<{ done?: string; tab?: string; section?: string; faculty?: string; week?: string; month?: string }> }) {
   const { uni, id } = await params;
-  const { done, problem, tab: requestedTab, section: sectionFilter, faculty: facultyFilter, week, month } = await searchParams;
+  const { done, tab: requestedTab, section: sectionFilter, faculty: facultyFilter, week, month } = await searchParams;
   const { actor, university } = await spaceContext(uni);
   const { batch, course, schedule, faculty, seatsTaken, target, incharge } = await getBatchDetail(actor, id);
   const canEdit = can(actor, "batch.update", target);
@@ -160,6 +160,8 @@ export default async function BatchPage({ params, searchParams }: { params: Prom
         />
       )}
 
+      {/* Answers that come back in the address (a change taken back, a request answered), where a redirect lands. */}
+      {tab === "overview" && done && <p className="mb-6 rounded-2xl bg-brand-soft px-4 py-3 text-[14px] text-brand-strong">{done.slice(0, 300)}</p>}
       {tab === "overview" && (
       <div className="grid gap-6 grid-cols-1 xl:grid-cols-[minmax(0,1fr)_380px]">
         <div className="space-y-6">
@@ -209,8 +211,6 @@ export default async function BatchPage({ params, searchParams }: { params: Prom
             }}
           />
 
-          {done && <p className="rounded-2xl bg-brand-soft px-4 py-3 text-[14px] text-brand-strong">{done}</p>}
-          {problem && <Notice tone="danger">{problem.slice(0, 300)}</Notice>}
           {doubleBooked.length > 0 && (
             <Notice tone="gold">
               <p className="font-medium">
@@ -427,7 +427,7 @@ export default async function BatchPage({ params, searchParams }: { params: Prom
   );
 }
 
-/** The changes to classes that stand, from today on: each can be taken back while its classes are still ahead. */
+/** The changes to classes that stand, from today on: each can be taken back until its classes have ended. */
 function ChangesMade({ uni, batchId, changes, today }: { uni: string; batchId: string; changes: SessionChange[]; today: string }) {
   const ahead = changes.filter((c) => c.takeBack || c.cancelMoved || c.date >= today || (c.newDate !== null && c.newDate >= today));
   if (ahead.length === 0) return null;
@@ -440,6 +440,15 @@ function ChangesMade({ uni, batchId, changes, today }: { uni: string; batchId: s
       : c.kind === "rescheduled"
         ? `${on(c)}: moved to ${formatDate(c.newDate!, { weekday: true })}, ${span(c)}`
         : `${formatDate(c.date, { weekday: true })}: extra class, ${span(c)}`;
+  // Why a change has no action left.
+  const stays = (c: SessionChange) =>
+    c.kind !== "cancelled"
+      ? "The class has ended, so this stays."
+      : c.usual.length === 0
+        ? "The batch no longer meets that day, so this stays."
+        : c.usual.length > 1
+          ? "Its class times have passed, so this stays."
+          : "Its class time has passed, so this stays.";
   const hidden = (c: SessionChange) => (
     <>
       <input type="hidden" name="uni" value={uni} />
@@ -457,7 +466,7 @@ function ChangesMade({ uni, batchId, changes, today }: { uni: string; batchId: s
               <span className="block">{said(c)}</span>
               {c.note && <span className="block text-[13px] text-muted">{c.note}</span>}
             </span>
-            {!c.takeBack && !c.cancelMoved && <span className="shrink-0 text-[13px] text-muted">Its class has started, so this stays.</span>}
+            {!c.takeBack && !c.cancelMoved && <span className="shrink-0 text-[13px] text-muted">{stays(c)}</span>}
             {(c.takeBack || c.cancelMoved) && (
               <span className="flex shrink-0 flex-wrap justify-end gap-2">
                 {c.takeBack && (

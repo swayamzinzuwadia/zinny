@@ -9,7 +9,7 @@ import { attempt, num, rupeesToPaise, str } from "@/server/action";
 import { spaceContext } from "@/server/context";
 import { AppError, ValidationError } from "@/server/errors";
 import { formatDate } from "@/server/lib/dates";
-import { addSessionOverride, assignFaculty, cancelMovedClass, removeFaculty, removeSessionChange, setSeatLimit, updateBatch } from "@/server/services/batches";
+import { addSessionOverride, assignFaculty, cancelMovedClass, ChangeGoneError, removeFaculty, removeSessionChange, setSeatLimit, updateBatch } from "@/server/services/batches";
 import { updateCourse } from "@/server/services/courses";
 import { createBatchWithTeachers, createCourseQuickly, type QuickSection } from "@/server/services/quick-course";
 import { canSeeSetup, setupHiddenCookie } from "@/server/services/setup";
@@ -242,11 +242,27 @@ export async function overrideAction(_: ActionState, data: FormData): Promise<Ac
 }
 
 /**
- * A taken-back change leaves the list, and a refused one may too (it changed in the meantime),
- * taking its form with it: the answer goes to the top of the batch page instead.
+ * A change taken back, or one gone in the meantime, leaves the list and takes its form (and its
+ * message) with it, so that answer goes to the top of the batch page. Any other refusal stays
+ * by the button, with the page as it was.
  */
-function changeAnswer(uni: string, batchId: string, answer: { done: string } | { problem: string }): never {
-  redirect(`/${uni}/admin/products/batches/${encodeURIComponent(batchId)}?${new URLSearchParams(answer)}`);
+async function changeAction(uni: string, batchId: string, run: () => Promise<string>): Promise<ActionState> {
+  let done = "";
+  let gone = "";
+  const res = await attempt(async () => {
+    try {
+      done = await run();
+    } catch (e) {
+      if (e instanceof ChangeGoneError) gone = e.message;
+      throw e;
+    }
+  });
+  const answer = done || gone;
+  if (answer) {
+    revalidatePath(`/${uni}/admin/products/batches/${batchId}`);
+    redirect(`/${uni}/admin/products/batches/${encodeURIComponent(batchId)}?done=${encodeURIComponent(answer)}`);
+  }
+  return res;
 }
 
 const dayOf = (d: string) => formatDate(d, { weekday: true });
@@ -255,35 +271,24 @@ const dayOf = (d: string) => formatDate(d, { weekday: true });
 export async function removeOverrideAction(_: ActionState, data: FormData): Promise<ActionState> {
   const { uni, actor } = await ctx(data);
   const batchId = str(data, "batchId");
-  let done = "";
-  const res = await attempt(async () => {
+  return changeAction(uni, batchId, async () => {
     const c = await removeSessionChange(actor, batchId, str(data, "changeId"));
-    done =
-      c.kind === "extra"
-        ? `The extra class on ${dayOf(c.date)} is off. Students in this batch were told.`
-        : c.usualCount > 1
-          ? `The classes on ${dayOf(c.date)} are back on as usual. Students in this batch were told.`
-          : `The class on ${dayOf(c.date)} is back on as usual. Students in this batch were told.`;
+    return c.kind === "extra"
+      ? `The extra class on ${dayOf(c.date)} is off. Students in this batch were told.`
+      : c.usualCount > 1
+        ? `The classes on ${dayOf(c.date)} are back on as usual. Students in this batch were told.`
+        : `The class on ${dayOf(c.date)} is back on as usual. Students in this batch were told.`;
   });
-  revalidatePath(`/${uni}/admin/products/batches/${batchId}`);
-  if (done) changeAnswer(uni, batchId, { done });
-  if (res?.error) changeAnswer(uni, batchId, { problem: res.error });
-  return res;
 }
 
-/** Calls off a class that was moved, while it is still ahead. Students are told. */
+/** Calls off a class that was moved, until it has ended. Students are told. */
 export async function cancelMovedAction(_: ActionState, data: FormData): Promise<ActionState> {
   const { uni, actor } = await ctx(data);
   const batchId = str(data, "batchId");
-  let done = "";
-  const res = await attempt(async () => {
+  return changeAction(uni, batchId, async () => {
     const c = await cancelMovedClass(actor, batchId, str(data, "changeId"));
-    done = `The class moved to ${dayOf(c.newDate!)} is cancelled. Students in this batch were told.`;
+    return `The class moved to ${dayOf(c.newDate!)} is cancelled. Students in this batch were told.`;
   });
-  revalidatePath(`/${uni}/admin/products/batches/${batchId}`);
-  if (done) changeAnswer(uni, batchId, { done });
-  if (res?.error) changeAnswer(uni, batchId, { problem: res.error });
-  return res;
 }
 
 export async function addFacultyAction(_: ActionState, data: FormData): Promise<ActionState> {

@@ -51,32 +51,43 @@ export function usualClasses(b: { startDate: string; endDate: string; slots: Slo
   return b.slots.filter((s) => s.weekday === wd).sort((x, y) => x.startTime.localeCompare(y.startTime));
 }
 
-/**
- * What can still be done with a standing change, at `today` and `minutesNow` (minutes since
- * midnight) in the institute's time zone. A class that has started is left alone: its register
- * may be taken, and bringing a date back or taking one off renumbers the plan's days.
- * - takeBack: a cancel or move is undone (the date's usual classes are back) or an extra class
- *   is taken off, while every class it touches is still ahead.
- * - cancelMoved: a moved class still ahead can be called off, even once its original date is past.
- */
-/** Whether a class on `date` at `start` is still ahead (hasn't started) at `today`, `minutesNow` in the institute's time zone. */
+/** Whether a class on `date` starting at `start` is still ahead (hasn't started), at `today` and `minutesNow` in the institute's time zone. */
 export function classAhead(date: string, start: string, today: string, minutesNow: number): boolean {
   return date > today || (date === today && toMinutes(start) > minutesNow);
 }
 
+/** Whether a class on `date` ending at `end` hasn't ended yet (it is ahead or under way). */
+export function classNotOver(date: string, end: string, today: string, minutesNow: number): boolean {
+  return date > today || (date === today && toMinutes(end) > minutesNow);
+}
+
+/** Whether none of these classes on `date` has ended (false with no classes). */
+export function noneOver(date: string, classes: { endTime: string }[], today: string, minutesNow: number): boolean {
+  return classes.length > 0 && classes.every((c) => classNotOver(date, c.endTime, today, minutesNow));
+}
+
+/**
+ * What can still be done with a standing change, at `today` and `minutesNow` (minutes since
+ * midnight) in the institute's time zone. A class can be taken off the timetable, or a
+ * cancelled one brought back, until it has ended (a teacher who doesn't turn up); after that
+ * it stays as it is, since its register may be taken and the plan's day numbers would shift.
+ * - takeBack: a cancel or move is undone (the date's usual classes come back, so there must be
+ *   some, none of them over) or an extra class is taken off, before the classes it touches end.
+ * - cancelMoved: a moved class can be called off until it has ended, even once its original
+ *   date is past.
+ */
 export function changeOptions(
-  change: Pick<Override, "date" | "kind" | "newDate" | "startTime">,
+  change: Pick<Override, "date" | "kind" | "newDate" | "startTime" | "endTime">,
   usual: Slot[],
   today: string,
   minutesNow: number,
 ): { takeBack: boolean; cancelMoved: boolean } {
-  const ahead = (date: string, start: string) => classAhead(date, start, today, minutesNow);
-  // With no usual class that day there is nothing to bring back once the day has begun.
-  const usualAhead = ahead(change.date, usual[0]?.startTime ?? "00:00");
-  if (change.kind === "cancelled") return { takeBack: usualAhead, cancelMoved: false };
-  if (change.kind === "extra") return { takeBack: ahead(change.date, change.startTime ?? "00:00"), cancelMoved: false };
-  const movedAhead = !!change.newDate && ahead(change.newDate, change.startTime ?? "00:00");
-  return { takeBack: usualAhead && movedAhead, cancelMoved: movedAhead };
+  const notOver = (date: string, end: string | null) => classNotOver(date, end ?? "00:00", today, minutesNow);
+  const usualBack = noneOver(change.date, usual, today, minutesNow);
+  if (change.kind === "cancelled") return { takeBack: usualBack, cancelMoved: false };
+  if (change.kind === "extra") return { takeBack: notOver(change.date, change.endTime), cancelMoved: false };
+  const movedOn = !!change.newDate && notOver(change.newDate, change.endTime);
+  return { takeBack: usualBack && movedOn, cancelMoved: movedOn };
 }
 
 export type ScheduledBatch = {
