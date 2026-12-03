@@ -11,19 +11,18 @@ import {
   Empty,
   Field,
   Input,
-  buttonClass,
   cx,
 } from "@/components/ui";
 import { can, reach } from "@/server/authz/engine";
 import { spaceContext } from "@/server/context";
 import {
   STUDENT_VIEWS,
+  listParents,
   listStudentRows,
   type StudentView,
 } from "@/server/core";
 import { quickChoices } from "@/server/services/daily";
 import { listDepartments } from "@/server/services/departments";
-import { listPeople } from "@/server/services/users";
 import { waitingStudentIds } from "@/modules/connect/arrivals";
 import { recentClasses } from "@/modules/live-classes/students";
 import { studentFeeStates } from "@/modules/payments/fees";
@@ -65,7 +64,8 @@ export default async function StudentsPage({
   const view: StudentView = STUDENT_VIEWS.includes(sp.view as StudentView)
     ? (sp.view as StudentView)
     : "everyone";
-  const page = Math.max(1, Math.trunc(Number(sp.page) || 1));
+  const asked = Number(sp.page);
+  const page = Number.isFinite(asked) ? Math.min(Math.max(1, Math.trunc(asked)), 100_000) : 1;
   const seesMoney = can(actor, "finance.view", { universityId: university.id });
   const base = `/${uni}/admin/users/students`;
 
@@ -92,17 +92,16 @@ export default async function StudentsPage({
   const isAdmin = can(actor, "user.manage_roles", {
     universityId: university.id,
   });
-  const [depts, placeBatches, people] = await Promise.all([
+  const [depts, placeBatches, parents] = await Promise.all([
     listDepartments(actor),
     quickChoices(actor).then((c) => c.place),
-    listPeople(actor, "students"),
+    listParents(actor),
   ]);
   const admitDepts = depts.filter(
     (d) => admits.all || admits.departmentIds.has(d.id),
   );
-  const parents = people.filter(
-    (p) => p.roles.length > 0 && p.roles.every((r) => r.role === "parent"),
-  );
+  // A teacher sees their batch's students here; the file of everyone's contacts is for admins and HODs.
+  const canExport = sees.all || sees.departmentIds.size > 0;
   const bulk = placeBatches.length > 0;
 
   const href = (over: Partial<Search>) => {
@@ -276,7 +275,9 @@ export default async function StudentsPage({
       {list.rows.length === 0 ? (
         <Empty
           title={
-            q
+            list.total > 0
+              ? "There is no such page"
+              : q
               ? `Nobody matches “${q}”`
               : view === "waiting"
                 ? "Nobody is waiting for a seat"
@@ -285,7 +286,9 @@ export default async function StudentsPage({
                   : "No students here yet"
           }
         >
-          {q
+          {list.total > 0
+            ? "Go back to an earlier page with the button below."
+            : q
             ? "Check the spelling, or search by mobile number or student ID instead."
             : view === "everyone"
               ? "Add a student above, import a list, or connect your website under Settings."
@@ -343,13 +346,16 @@ export default async function StudentsPage({
                       <span className="min-w-0 pl-[56px] text-[14.5px] lg:pl-0">
                         {s.status === "left" ? (
                           <Pill tone="muted">Has left</Pill>
-                        ) : waiting ? (
-                          <Pill tone="gold">Waiting for a seat</Pill>
-                        ) : seats.length > 0 ? (
-                          <span className="block truncate">
-                            {seats
-                              .map((b) => `${b.courseTitle}, ${b.batchName}`)
-                              .join(" · ")}
+                        ) : seats.length > 0 || waiting ? (
+                          <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                            {seats.length > 0 && (
+                              <span className="min-w-0 truncate">
+                                {seats
+                                  .map((b) => `${b.courseTitle}, ${b.batchName}`)
+                                  .join(" · ")}
+                              </span>
+                            )}
+                            {waiting && <Pill tone="gold">Waiting for a seat</Pill>}
                           </span>
                         ) : (
                           <span className="text-muted">
@@ -386,27 +392,31 @@ export default async function StudentsPage({
           {list.total === 0
             ? ""
             : pages > 1
-              ? `${(page - 1) * PAGE + 1} to ${Math.min(page * PAGE, list.total)} of ${list.total} students`
+              ? page > pages
+                ? `${list.total} students, on ${pages} pages`
+                : `${(page - 1) * PAGE + 1} to ${Math.min(page * PAGE, list.total)} of ${list.total} students`
               : `${list.total} ${list.total === 1 ? "student" : "students"}`}
         </span>
         <span className="flex flex-wrap items-center gap-2">
           {page > 1 && (
-            <Link
-              href={href({ page: String(page - 1) })}
-              className={buttonClass("secondary", "sm")}
+            <ButtonLink
+              href={href({ page: String(Math.min(page - 1, pages)) })}
+              variant="secondary"
+              size="sm"
             >
               Previous page
-            </Link>
+            </ButtonLink>
           )}
           {page < pages && (
-            <Link
+            <ButtonLink
               href={href({ page: String(page + 1) })}
-              className={buttonClass("secondary", "sm")}
+              variant="secondary"
+              size="sm"
             >
               Next page
-            </Link>
+            </ButtonLink>
           )}
-          {list.total > 0 && (
+          {list.total > 0 && canExport && (
             <ActionAnchor
               href={`${base}/export?${new URLSearchParams({ ...(q ? { q } : {}), ...(view !== "everyone" ? { view } : {}) })}`}
             >
@@ -426,35 +436,33 @@ export default async function StudentsPage({
           <ul className="divide-y divide-line">
             {parents.map((p) => (
               <li
-                key={p.id}
+                key={p.assignmentId}
                 className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-2.5 text-[14px]"
               >
                 <span className="min-w-0">
                   <span className="font-medium">{p.name}</span>{" "}
                   <span className="text-muted">{p.email}</span>
                 </span>
-                {isAdmin &&
-                  p.roles.map((r) => (
-                    <ActionForm
-                      key={r.assignmentId}
-                      action={revokeRoleAction}
-                      confirm={`Remove ${p.name} as a parent?`}
+                {isAdmin && (
+                  <ActionForm
+                    action={revokeRoleAction}
+                    confirm={`Remove ${p.name} as a parent?`}
+                  >
+                    <input type="hidden" name="uni" value={uni} />
+                    <input
+                      type="hidden"
+                      name="assignmentId"
+                      value={p.assignmentId}
+                    />
+                    <SubmitButton
+                      variant="quiet"
+                      size="sm"
+                      pendingText="Removing…"
                     >
-                      <input type="hidden" name="uni" value={uni} />
-                      <input
-                        type="hidden"
-                        name="assignmentId"
-                        value={r.assignmentId}
-                      />
-                      <SubmitButton
-                        variant="quiet"
-                        size="sm"
-                        pendingText="Removing…"
-                      >
-                        Remove parent
-                      </SubmitButton>
-                    </ActionForm>
-                  ))}
+                      Remove parent
+                    </SubmitButton>
+                  </ActionForm>
+                )}
               </li>
             ))}
           </ul>

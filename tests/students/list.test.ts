@@ -6,8 +6,9 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
 import { closeDb, systemDb } from "@/db/client";
 import { students } from "@/db/schema";
-import { ensureStudentRecordTx, getStudentPage, listStudentRows, systemActorFor, withTenant, type Actor } from "@/server/core";
+import { ensureStudentRecordTx, getStudentPage, listParents, listStudentRows, recordExternalOrder, systemActorFor, withTenant, type Actor } from "@/server/core";
 import { createBatch } from "@/server/services/batches";
+import { createCourse } from "@/server/services/courses";
 import { addStudentToBatch } from "@/server/services/enrolment";
 import { studentWaiting, waitingStudentIds } from "@/modules/connect/arrivals";
 import { sendOrder } from "@/modules/connect/orders";
@@ -109,10 +110,41 @@ describe("the students list", () => {
     // Faculty see the students of their own batches.
     const faculty = await (await person("Faculty Two", "permanent_faculty", { universityId: s.uni.id, batchId: s.batch.id })).actor();
     expect(names((await listStudentRows(faculty)).rows)).toEqual(["Ishaan Gupta", "Riya Shah"]);
+    // A viewer is told only the batches in their own reach: a seat in another department's batch is not theirs to see.
+    const mkt = await makeDepartment(s.uni.id, "MK2", "Marketing two");
+    const mktHod = await (await person("Hod Mkt", "hod", { universityId: s.uni.id, departmentId: mkt.id })).actor();
+    const mktFaculty = await person("Faculty Mkt", "permanent_faculty", { universityId: s.uni.id, departmentId: mkt.id });
+    const mktCourse = await createCourse(mktHod, { departmentId: mkt.id, title: "Brand Basics", pricePaise: 0 });
+    const mktBatch = await createBatch(mktHod, { courseId: mktCourse.id, name: "Evening", startDate: "2030-11-04", endDate: "2031-01-31", seatLimit: 10, slots: slots([1, 3], "18:00", "19:00"), faculty: [{ userId: mktFaculty.user.id, role: "permanent_faculty" }] });
+    await addStudentToBatch(s.admin, { batchId: mktBatch.id, email: riya.email });
+    const seatsOf = async (viewer: Actor) => (await listStudentRows(viewer, { search: "Riya Shah" })).rows[0].seats.map((x) => x.batchName).sort();
+    expect(await seatsOf(s.admin)).toEqual(["Evening", "Weekday morning"]);
+    expect(await seatsOf(faculty)).toEqual(["Weekday morning"]);
+    expect((await getStudentPage(faculty, riya.record.id)).seats.map((x) => x.batchName)).toEqual(["Weekday morning"]);
+    // A HOD also sees a student who paid on the website for one of their courses and has no seat yet.
+    await systemDb().execute(`delete from student_departments where department_id = '${mkt.id}'`);
+    const paidUp = await student(s, "Paid For Brand", "website");
+    await systemDb().execute(`delete from student_departments where user_id = '${paidUp.userId}'`);
+    expect(names((await listStudentRows(mktHod)).rows)).toEqual(["Riya Shah"]);
+    await recordExternalOrder(s.admin, { studentId: paidUp.record.id, courseId: mktCourse.id, basePaise: 100, gstPaise: 0, totalPaise: 100, externalRef: uniq("BR"), paidAt: new Date() });
+    expect(names((await listStudentRows(mktHod)).rows)).toEqual(["Paid For Brand", "Riya Shah"]);
+    expect(names((await listStudentRows(s.hod, { search: "Paid For Brand" })).rows)).toEqual([]);
+    // A page number that is no number at all is the first page, not an error.
+    expect((await listStudentRows(s.admin, { offset: Infinity, limit: NaN })).rows.length).toBeGreaterThan(0);
     // A student sees no list, and neither does another institute's admin see this one's.
     expect((await listStudentRows(await riya.actor())).rows).toEqual([]);
     const elsewhere = await setupCourse({ name: "Elsewhere" });
     expect((await listStudentRows(elsewhere.admin)).rows).toEqual([]);
+  });
+});
+
+describe("the parents under the list", () => {
+  it("lists parents for people who see everyone, and for nobody else", async () => {
+    const shop = await setupCourse({ name: "Parents Institute" });
+    const parent = await person("Meena Shah", "parent", { universityId: shop.uni.id });
+    expect(await listParents(shop.admin)).toEqual([{ userId: parent.user.id, name: "Meena Shah", email: parent.user.email, assignmentId: expect.any(String) }]);
+    expect(await listParents(shop.hod)).toEqual([]);
+    expect(await listParents(await shop.student("Some Student"))).toEqual([]);
   });
 });
 

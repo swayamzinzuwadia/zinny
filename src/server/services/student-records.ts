@@ -15,9 +15,9 @@
  *  - Changing the details needs `user.admit` for one of the student's departments (admins
  *    everywhere, a HOD in their own department), as the Students page's other edits do.
  */
-import { and, asc, eq, ilike, inArray, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, eq, ilike, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
 import type { Tx } from "@/db/client";
-import { batches, enrolments, studentDepartments, studentNoCounters, students, universities, users, type StudentSource, type StudentStatus } from "@/db/schema";
+import { batches, courses, enrolments, orders, studentDepartments, studentNoCounters, students, universities, users, type StudentSource, type StudentStatus } from "@/db/schema";
 import type { StudentRecord } from "@/contracts/core";
 import { assertCan, reach, type Actor } from "../authz/engine";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../errors";
@@ -369,6 +369,22 @@ export async function studentsInReach(tx: Tx, universityId: string, r: Reach, us
     .where(and(eq(enrolments.universityId, universityId), inArray(enrolments.status, ["held", "active", "completed"]), or(...scope), userIds ? inArray(enrolments.userId, userIds) : undefined));
   seated.forEach((s) => out.add(s.userId));
   if (r.departmentIds.size > 0) {
+    // Paid on the website for a course of the department, and no seat yet: theirs to place, so theirs to see.
+    const waiting = await tx
+      .selectDistinct({ userId: orders.userId })
+      .from(orders)
+      .innerJoin(courses, eq(courses.id, orders.courseId))
+      .where(
+        and(
+          eq(orders.universityId, universityId),
+          eq(orders.channel, "website"),
+          eq(orders.status, "paid"),
+          isNull(orders.enrolmentId),
+          inArray(courses.departmentId, [...r.departmentIds]),
+          userIds ? inArray(orders.userId, userIds) : undefined,
+        ),
+      );
+    waiting.forEach((s) => out.add(s.userId));
     const placed = await tx
       .select({ userId: studentDepartments.userId })
       .from(studentDepartments)

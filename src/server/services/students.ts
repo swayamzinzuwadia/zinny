@@ -213,6 +213,15 @@ export type StudentList = { rows: StudentRow[]; counts: Record<StudentView, numb
 const NO_COUNTS: Record<StudentView, number> = { everyone: 0, website: 0, staff: 0, marketplace: 0, waiting: 0, fees_due: 0 };
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+/** Only the batches a viewer's reach covers: a HOD's departments, a teacher's own batches. A student they may see can sit in others; those are not theirs to be told. */
+function batchesInReach(r: ReturnType<typeof reach>): SQL | undefined {
+  if (r.all) return undefined;
+  const parts: SQL[] = [];
+  if (r.departmentIds.size > 0) parts.push(inArray(batches.departmentId, [...r.departmentIds]));
+  if (r.batchIds.size > 0) parts.push(inArray(batches.id, [...r.batchIds]));
+  return parts.length ? or(...parts) : sql`false`;
+}
+
 /** `id in (…)` that is simply false for an empty list, instead of invalid SQL. */
 const among = (column: Parameters<typeof inArray>[0], ids: readonly string[]): SQL => (ids.length ? inArray(column, [...ids]) : sql`false`);
 
@@ -227,8 +236,10 @@ export async function listStudentRows(actor: Actor, input: StudentListInput = {}
   const r = reach(actor, "user.view", universityId);
   if (!r.all && r.departmentIds.size === 0 && r.batchIds.size === 0) return { rows: [], counts: { ...NO_COUNTS }, total: 0 };
   const view: StudentView = STUDENT_VIEWS.includes(input.view as StudentView) ? (input.view as StudentView) : "everyone";
-  const limit = Math.min(Math.max(1, Math.trunc(input.limit ?? 100)), 5000);
-  const offset = Math.max(0, Math.trunc(input.offset ?? 0));
+  // A page number typed into the address can be anything: keep both to whole numbers Postgres takes.
+  const whole = (v: number | undefined, fallback: number) => (Number.isFinite(v) ? Math.trunc(v as number) : fallback);
+  const limit = Math.min(Math.max(1, whole(input.limit, 100)), 5000);
+  const offset = Math.min(Math.max(0, whole(input.offset, 0)), 10_000_000);
   const waitingIds = (input.waitingStudentIds ?? []).filter((id) => UUID_RE.test(id));
   const dueIds = (input.feesDueUserIds ?? []).filter((id) => UUID_RE.test(id));
   const q = (input.search ?? "").trim().slice(0, 100);
@@ -287,7 +298,7 @@ export async function listStudentRows(actor: Actor, input: StudentListInput = {}
           .from(enrolments)
           .innerJoin(batches, eq(batches.id, enrolments.batchId))
           .innerJoin(courses, eq(courses.id, enrolments.courseId))
-          .where(and(eq(enrolments.universityId, universityId), eq(enrolments.status, "active"), eq(batches.recorded, false), inArray(enrolments.userId, records.map((s) => s.userId))))
+          .where(and(eq(enrolments.universityId, universityId), eq(enrolments.status, "active"), eq(batches.recorded, false), inArray(enrolments.userId, records.map((s) => s.userId)), batchesInReach(r)))
           .orderBy(asc(courses.title), asc(batches.name))
       : [];
     const waiting = new Set(waitingIds);
@@ -301,6 +312,23 @@ export async function listStudentRows(actor: Actor, input: StudentListInput = {}
       total: counts[view],
     };
   });
+}
+
+export type ParentRow = { userId: string; name: string; email: string; assignmentId: string };
+
+/** The parents of the institute, by name, for the card under the students list. For people who see everyone (`user.view` everywhere); anyone else gets none. */
+export async function listParents(actor: Actor): Promise<ParentRow[]> {
+  const universityId = uni(actor);
+  if (!reach(actor, "user.view", universityId).all) return [];
+  return withTenant(actor, (tx) =>
+    tx
+      .select({ userId: users.id, name: users.name, email: users.email, assignmentId: roleAssignments.id })
+      .from(roleAssignments)
+      .innerJoin(users, eq(users.id, roleAssignments.userId))
+      .where(and(eq(roleAssignments.universityId, universityId), eq(roleAssignments.role, "parent"), isNull(roleAssignments.revokedAt)))
+      .orderBy(asc(users.name))
+      .limit(500),
+  );
 }
 
 /* ─────────────────────────── The student page (v2 step 3) ─────────────────────────── */
@@ -546,7 +574,7 @@ export async function getStudentPage(actor: Actor, studentId: string, opts: { al
       .from(enrolments)
       .innerJoin(batches, eq(batches.id, enrolments.batchId))
       .innerJoin(courses, eq(courses.id, enrolments.courseId))
-      .where(and(eq(enrolments.universityId, universityId), eq(enrolments.userId, record.userId)))
+      .where(and(eq(enrolments.universityId, universityId), eq(enrolments.userId, record.userId), batchesInReach(r)))
       .orderBy(desc(enrolments.createdAt));
     const held = seatRows.filter((s) => (SEAT_STATUSES as readonly string[]).includes(s.e.status) && (s.e.enrolledAt || s.e.status === "active"));
     const live = held.filter((s) => (s.e.status === "active" || s.e.status === "completed") && !s.recorded);

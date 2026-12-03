@@ -46,6 +46,7 @@ const CONTRACT_EXPORTS = [
   "listStudentRows",
       "getStudentPage",
       "studentJourney",
+      "listParents",
 ];
 
 describe("contracts section 8: the core API facade", () => {

@@ -53,8 +53,8 @@ export { notify, hodsOf, settleNotifications } from "../services/notifications";
 // Students and their departments (join requests admit students through these)
 export { admitStudentTx, ensureStudentRoleTx, addStudentDepartmentsTx } from "../services/students";
 // The students list (v2 step 3)
-export { listStudentRows, STUDENT_VIEWS, getStudentPage, studentJourney } from "../services/students";
-export type { StudentList, StudentListInput, StudentRow, StudentView, StudentPage, StudentSeat, StudentOrder, StudentHappening, JourneyStep } from "../services/students";
+export { listStudentRows, STUDENT_VIEWS, getStudentPage, studentJourney, listParents } from "../services/students";
+export type { StudentList, StudentListInput, StudentRow, StudentView, StudentPage, StudentSeat, StudentOrder, StudentHappening, JourneyStep, ParentRow } from "../services/students";
 export { storage, sendEmail, sendSms } from "../messaging";
 export { gateway } from "../payments/gateway";
 
