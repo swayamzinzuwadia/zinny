@@ -474,6 +474,11 @@ export type PlaceAllResult = { placed: Placed[]; left: { student: string; why: s
  * suggestion has just filled is left in Arrivals with the reason. Nobody is ever placed in a
  * full or clashing batch.
  */
+/** Whether "Place all where suggested" takes this arrival: it has a suggestion and paid the fee. */
+export function placedByPlaceAll(a: Pick<Arrival, "suggestion" | "reason">): boolean {
+  return !!a.suggestion && a.reason?.kind !== "amount_differs";
+}
+
 export async function placeAllSuggested(actor: Actor): Promise<PlaceAllResult> {
   const result: PlaceAllResult = { placed: [], left: [] };
   for (const a of await listArrivals(actor)) {
