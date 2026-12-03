@@ -8,8 +8,8 @@ Four parts, committed and pushed in small pieces on branch `v2/step-2-connect`, 
 |---|---|---|
 | 1 | `0a83f38` (service), `c18948c` (screens), review fixes `03a158e` | The rules as data: Zinny's own, each institute's, templates and concession types |
 | 2 | `94b23bc`, review fixes `f9727be` | Fee plans: a course's or a batch's fee and its instalments |
-| 3 | `8988372`, review fixes in `206cddf` | Dues, concessions, the dues list, the student page, the learner's view |
-| 4 | `206cddf`, review fixes (the commit after `ee1c943`) | The daily reminders and late fees, "Needs you", the report, demo data |
+| 3 | `8988372`, review fixes in `206cddf` and `db7041e` | Dues, concessions, the dues list, the student page, the learner's view |
+| 4 | `206cddf`, review fixes `db7041e` | The daily reminders and late fees, "Needs you", the report, demo data |
 
 The suite started at 204 files and 2,194 tests (the first release, green). It ends at **208 files and 2,247 tests, all passing**, with type check and lint clean.
 
