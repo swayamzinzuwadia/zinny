@@ -102,3 +102,19 @@ None.
 - Reminders go to the student only, not to a linked parent.
 - The dues list shows the first 200 rows of a filter.
 - `npx drizzle-kit push` is how the tables reach a database here; the integrator generates the migration for this step when it is merged into `main` (rule 7).
+
+## The merge
+
+`v2/step-2-connect` (fees, on top of the first release) was merged into `main` with a merge commit; `main` had nothing the branch lacked, so there were no conflicts.
+
+**Migration** `drizzle/0013_v2_fees.sql`. It only adds: 7 tables (`fee_defaults`, `fee_institute_rules`, `fee_templates`, `fee_concession_types`, `pay_fee_plans`, `pay_fee_dues`, `pay_fee_concessions`), their keys, checks and indexes. No existing table is changed; nothing is dropped or renamed.
+
+Checked on an empty database: every migration from `0000`, then `policies.sql` and `backfill.sql` (`src/db/migrate.ts`), then `npm run db:seed`. Every fee table has row-level security on; the app's role can't read the three Zinny-wide tables (they are read through the system connection, in core), and reads an institute's own rows under its row-level security. The backfill puts in Zinny's starting values: reminders on (3 days before, on the day, then weekly, at most 3), late fees off, limits (12 instalments, at least ₹1,000, concessions up to 100%), three templates and three concession types. The seed makes its 2 plans and 33 instalments. A second `drizzle-kit generate` finds nothing left to migrate.
+
+**Checks on `main`:** type check and lint clean; **208 test files and 2,247 tests**: all pass, except one calendar test that ran across midnight and passed when run again (`tests/calendar/joining.test.ts`, a clash described by weekday; it depends on the day the run starts, and fails only when a run crosses midnight). `npm run build` compiles, with the static CSP check passing.
+
+**What production needs.** A deploy on Vercel runs `scripts/deploy-db.ts` first: it pushes the schema, applies `policies.sql` and runs `backfill.sql`, which puts in Zinny's starting fee rules, templates and concession types. Nothing to run by hand.
+
+- No new environment variable.
+- No new cron entry: the daily job `payments.fee-dues` runs with the other daily jobs (`/api/jobs/run?every=day`).
+- Late fees start off. The Super Admin turns them on, Zinny-wide or for one institute, in `/platform/fees`.
