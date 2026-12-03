@@ -37,7 +37,7 @@ Tests: `tests/core/release-security.test.ts`, one per fix.
 
 Checked on an empty database: every migration from `0000`, then `policies.sql` and `backfill.sql` (`npm run db:migrate`), then `npm run db:seed`. Drizzle finds no difference for any table of this release. (It still reports its usual noise on older tables: expression indexes it always rebuilds and defaults it re-formats.)
 
-**Checks on `main`:** type check, lint, every test and `npm run build`; results in the merge's report below.
+**Checks on `main`:** type check and lint clean; **204 test files and 2,194 tests, all passing**; `npm run build` compiles.
 
 **What production needs.** A deploy on Vercel runs `scripts/deploy-db.ts` first: it pushes the schema, applies `policies.sql` and runs `backfill.sql`, which gives every existing student their record and student ID. Nothing to run by hand.
 
