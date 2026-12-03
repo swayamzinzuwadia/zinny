@@ -3,6 +3,7 @@ import type { CSSProperties, ReactNode } from "react";
 import { cx } from "@/components/ui";
 import { formatDate } from "@/server/lib/dates";
 import { fewSeatsLeft, startsSoon, type LiveCatalogItem, type LiveInfo } from "../service";
+import { InstituteLogo } from "./institute-logo";
 import { FORMAT_LINE, Price } from "./price";
 
 /** Playfair, from the --font-playfair variable the marketplace layout sets. */
@@ -172,13 +173,7 @@ export function firstLine(text: string, max = 130) {
 
 /** The institute's logo, or its initial on its own colour (Zinny green when it has none). */
 export function InstituteMark({ face, size = 56 }: { face: Pick<InstituteFace, "name" | "logoSrc" | "color">; size?: number }) {
-  if (face.logoSrc) {
-    return (
-      // eslint-disable-next-line @next/next/no-img-element -- institutes upload logos of any size; the media route already serves a small file
-      <img src={face.logoSrc} alt="" width={size} height={size} className="shrink-0 rounded-[14px] bg-surface object-contain ring-1 ring-line" style={{ width: size, height: size }} />
-    );
-  }
-  return (
+  const initial = (
     <span
       aria-hidden
       className="flex shrink-0 items-center justify-center rounded-[14px] bg-brand font-semibold text-canvas"
@@ -187,6 +182,7 @@ export function InstituteMark({ face, size = 56 }: { face: Pick<InstituteFace, "
       {face.name.trim().charAt(0).toUpperCase()}
     </span>
   );
+  return face.logoSrc ? <InstituteLogo src={face.logoSrc} size={size} fallback={initial} /> : initial;
 }
 
 /** An institute in the directory, and under every listing: who they are and how much they sell here. */
