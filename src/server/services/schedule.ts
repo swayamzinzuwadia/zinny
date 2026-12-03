@@ -56,14 +56,18 @@ export function classAhead(date: string, start: string, today: string, minutesNo
   return date > today || (date === today && toMinutes(start) > minutesNow);
 }
 
-/** Whether a class on `date` ending at `end` hasn't ended yet (it is ahead or under way). */
-export function classNotOver(date: string, end: string, today: string, minutesNow: number): boolean {
-  return date > today || (date === today && toMinutes(end) > minutesNow);
+/**
+ * Whether a class on `date` from `start` to `end` hasn't ended yet (it is ahead or under way).
+ * A class ending at or before its start runs past midnight, as live classes reads it.
+ */
+export function classNotOver(date: string, start: string, end: string, today: string, minutesNow: number): boolean {
+  const endDate = toMinutes(end) <= toMinutes(start) ? addDays(date, 1) : date;
+  return endDate > today || (endDate === today && toMinutes(end) > minutesNow);
 }
 
 /** Whether none of these classes on `date` has ended (false with no classes). */
-export function noneOver(date: string, classes: { endTime: string }[], today: string, minutesNow: number): boolean {
-  return classes.length > 0 && classes.every((c) => classNotOver(date, c.endTime, today, minutesNow));
+export function noneOver(date: string, classes: { startTime: string; endTime: string }[], today: string, minutesNow: number): boolean {
+  return classes.length > 0 && classes.every((c) => classNotOver(date, c.startTime, c.endTime, today, minutesNow));
 }
 
 /**
@@ -82,11 +86,11 @@ export function changeOptions(
   today: string,
   minutesNow: number,
 ): { takeBack: boolean; cancelMoved: boolean } {
-  const notOver = (date: string, end: string | null) => classNotOver(date, end ?? "00:00", today, minutesNow);
+  const notOver = (date: string) => classNotOver(date, change.startTime ?? "00:00", change.endTime ?? "00:00", today, minutesNow);
   const usualBack = noneOver(change.date, usual, today, minutesNow);
   if (change.kind === "cancelled") return { takeBack: usualBack, cancelMoved: false };
-  if (change.kind === "extra") return { takeBack: notOver(change.date, change.endTime), cancelMoved: false };
-  const movedOn = !!change.newDate && notOver(change.newDate, change.endTime);
+  if (change.kind === "extra") return { takeBack: notOver(change.date), cancelMoved: false };
+  const movedOn = !!change.newDate && notOver(change.newDate);
   return { takeBack: usualBack && movedOn, cancelMoved: movedOn };
 }
 

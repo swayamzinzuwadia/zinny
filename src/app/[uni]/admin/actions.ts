@@ -248,19 +248,18 @@ export async function overrideAction(_: ActionState, data: FormData): Promise<Ac
  */
 async function changeAction(uni: string, batchId: string, run: () => Promise<string>): Promise<ActionState> {
   let done = "";
-  let gone = "";
+  let gone = false;
   const res = await attempt(async () => {
     try {
       done = await run();
     } catch (e) {
-      if (e instanceof ChangeGoneError) gone = e.message;
+      if (e instanceof ChangeGoneError) gone = true;
       throw e;
     }
   });
-  const answer = done || gone;
-  if (answer) {
+  if (done || gone) {
     revalidatePath(`/${uni}/admin/products/batches/${batchId}`);
-    redirect(`/${uni}/admin/products/batches/${encodeURIComponent(batchId)}?done=${encodeURIComponent(answer)}`);
+    redirect(`/${uni}/admin/products/batches/${encodeURIComponent(batchId)}?${done ? `done=${encodeURIComponent(done)}` : "changed=1"}`);
   }
   return res;
 }
