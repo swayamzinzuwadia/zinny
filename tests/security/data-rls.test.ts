@@ -145,7 +145,7 @@ describe("the app role is bound by row-level security and holds only what it use
       for (const k of kinds) expected.push(`${r.relname}:${k}`);
     }
     expected.push("universities:SELECT", "universities.gst_enabled:UPDATE", "universities.student_no_prefix:UPDATE");
-    expected.push("users:SELECT", "users.email:UPDATE", "users.name:UPDATE", "users.password_hash:UPDATE", "users.phone:UPDATE");
+    expected.push("users:SELECT", "users.email:UPDATE", "users.name:UPDATE", "users.password_hash:UPDATE", "users.phone:UPDATE", "users.phone_bound_by:UPDATE", "users.phone_bound_university_id:UPDATE");
     expect([...privs].sort()).toEqual(expected.sort());
   });
 

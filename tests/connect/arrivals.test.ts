@@ -230,17 +230,23 @@ describe("placing", () => {
     const b = await buy(s, "Bela Rao", course, 2_000_000);
     const c = await buy(s, "Chirag Shah", course);
     const d = await buy(s, "Unmatched Dev", siteCourse("Something New"));
-    expect((await listArrivals(s.admin)).map((x) => x.suggestion?.id ?? null)).toEqual([s.batch.id, s.batch.id, s.batch.id, null]);
+    const e = await buy(s, "Esha Iyer", course);
+    expect((await listArrivals(s.admin)).map((x) => x.suggestion?.id ?? null)).toEqual([s.batch.id, s.batch.id, s.batch.id, null, s.batch.id]);
 
     const result = await placeAllSuggested(s.admin);
-    expect(result.placed.map((p) => p.student)).toEqual(["Arjun Mehta", "Bela Rao"]);
-    expect(result.left).toEqual([{ student: "Chirag Shah", why: "Weekday morning is full. Add seats to the batch first, or pick another batch." }]);
+    // Bela paid an amount that isn't the fee: a person decides, so Place all leaves her (release security review, finding 2).
+    expect(result.placed.map((p) => p.student)).toEqual(["Arjun Mehta", "Chirag Shah"]);
+    expect(result.left).toEqual([
+      { student: "Bela Rao", why: "Paid ₹20,000. The fee is ₹18,000." },
+      { student: "Esha Iyer", why: "Weekday morning is full. Add seats to the batch first, or pick another batch." },
+    ]);
     expect(await taken(s.batch.id)).toBe(3);
     expect(await seat(first.student.userId, s.batch.id)).toBeTruthy();
     expect(await seat(a.student.userId, s.batch.id)).toBeTruthy();
-    expect(await seat(b.student.userId, s.batch.id)).toBeTruthy();
-    expect(await seat(c.student.userId, s.batch.id)).toBeUndefined();
-    expect((await listArrivals(s.admin)).map((x) => x.student.id).sort()).toEqual([c.student.id, d.student.id].sort());
+    expect(await seat(b.student.userId, s.batch.id)).toBeUndefined();
+    expect(await seat(c.student.userId, s.batch.id)).toBeTruthy();
+    expect(await seat(e.student.userId, s.batch.id)).toBeUndefined();
+    expect((await listArrivals(s.admin)).map((x) => x.student.id).sort()).toEqual([b.student.id, d.student.id, e.student.id].sort());
   });
 });
 
@@ -264,7 +270,10 @@ describe("who may see and place", () => {
     expect(await countArrivals(s.admin)).toBe(3);
     expect((await listArrivals(s.admin)).every((x) => typeof x.paidPaise === "number")).toBe(true);
 
-    await expect(placeArrival(s.hod, seen.find((x) => x.student.id === mine.student.id)!.key, s.batch.id)).resolves.toMatchObject({ student: "In My Department" });
+    // A payment that isn't the fee is placed only by someone who looks after fees (release security review, finding 2).
+    const myKey = seen.find((x) => x.student.id === mine.student.id)!.key;
+    await expect(placeArrival(s.hod, myKey, s.batch.id)).rejects.toMatchObject({ code: "forbidden", message: expect.stringContaining("isn't the fee") });
+    await expect(placeArrival(s.admin, myKey, s.batch.id)).resolves.toMatchObject({ student: "In My Department" });
 
     // A HOD of another department sees nothing here and can't place into this department's batch.
     const otherDept = await makeDepartment(s.uni.id, "MKT", "Marketing");
