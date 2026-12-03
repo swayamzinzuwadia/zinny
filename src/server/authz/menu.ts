@@ -101,6 +101,8 @@ export const MENU: MenuSection[] = [
     items: [
       { label: "Sales", href: "/finance/sales" },
       { label: "Invoices", href: "/finance/invoices" },
+      // Fee plans, and the rules they follow (v2 fees).
+      { label: "Fees", href: "/finance/fees" },
       { label: "Reports", href: "/finance/reports" },
     ],
   },

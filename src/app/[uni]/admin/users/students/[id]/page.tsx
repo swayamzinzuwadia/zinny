@@ -4,6 +4,10 @@ import { searchCertificates } from "@/modules/certificates/service";
 import { studentWaiting } from "@/modules/connect/arrivals";
 import { recentClasses, type ClassDot } from "@/modules/live-classes/students";
 import { studentFeeStates, studentInvoices } from "@/modules/payments/fees";
+import { StudentDues } from "@/modules/payments/components/student-dues";
+import { FeeNotice } from "@/modules/payments/components/due-parts";
+import { studentFees } from "@/modules/payments/fee-dues";
+import { giveConcessionAction, payDueAction, remindDueAction, setUpFeesAction, undoDuePaymentAction, waiveDueAction, waiveLateFeeAction } from "../../../finance/fees/dues/actions";
 import { can, reach } from "@/server/authz/engine";
 import { spaceContext } from "@/server/context";
 import {
@@ -84,9 +88,16 @@ const DONE: Record<string, string> = {
 };
 
 /** One student: their card, where they are on the way, their details, classes, fees and what has happened. */
-export default async function StudentPage({ params, searchParams }: { params: Promise<{ uni: string; id: string }>; searchParams: Promise<{ done?: string }> }) {
+export default async function StudentPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ uni: string; id: string }>;
+  searchParams: Promise<{ done?: string; fee?: string; receipt?: string; no?: string }>;
+}) {
   const { uni, id } = await params;
-  const done = DONE[(await searchParams).done ?? ""];
+  const sp = await searchParams;
+  const done = DONE[sp.done ?? ""];
   const { actor, university } = await spaceContext(uni);
   const base = `/${uni}/admin`;
 
@@ -123,15 +134,18 @@ export default async function StudentPage({ params, searchParams }: { params: Pr
     seesAttendance.all ||
     seesAttendance.departmentIds.size > 0 ||
     seesAttendance.batchIds.size > 0;
-  const [dotsOf, fee, raised, depts] = await Promise.all([
+  const [dotsOf, fee, raised, depts, seats] = await Promise.all([
     recentClasses(actor, [userId], 24),
     studentFeeStates(actor, [userId]),
     studentInvoices(actor, userId),
     listDepartments(actor),
+    studentFees(actor, userId),
   ]);
   const dots = dotsOf.get(userId) ?? [];
   const due = fee.get(userId)?.duePaise ?? 0;
   const paidAnything = (fee.get(userId)?.paidPaise ?? 0) > 0;
+  // Fee instalments not yet due: nothing owed today, but not paid in full either.
+  const toCome = fee.get(userId)?.upcomingPaise ?? 0;
 
   const today = todayIn(timezone);
   const nowTime = new Date()
@@ -330,13 +344,21 @@ export default async function StudentPage({ params, searchParams }: { params: Pr
                 <h2 className="text-[19px] font-semibold">Fees</h2>
                 {due > 0 ? (
                   <Pill tone="gold">{`${rupees(due)} due`}</Pill>
+                ) : toCome > 0 ? (
+                  <Pill>{`${rupees(toCome)} to come`}</Pill>
                 ) : paidAnything || heldPayments.length > 0 ? (
                   <Pill tone="brand">Paid in full</Pill>
                 ) : null}
               </div>
+              {sp.fee && (
+                <div className="mt-3">
+                  <FeeNotice uni={uni} fee={sp.fee} receipt={sp.receipt} no={sp.no} />
+                </div>
+              )}
               {page.orders.length === 0 &&
                 raised.length === 0 &&
-                heldPayments.length === 0 && (
+                heldPayments.length === 0 &&
+                seats.length === 0 && (
                   <p className="mt-3 text-[14.5px] text-muted">
                     Nothing paid and nothing due.
                   </p>
@@ -408,6 +430,22 @@ export default async function StudentPage({ params, searchParams }: { params: Pr
                   </li>
                 ))}
               </ul>
+              <StudentDues
+                uni={uni}
+                actor={actor}
+                seats={seats}
+                today={today}
+                back={`${base}/users/students/${id}`}
+                actions={{
+                  pay: payDueAction.bind(null, uni),
+                  waive: waiveDueAction.bind(null, uni),
+                  remind: remindDueAction.bind(null, uni),
+                  setUp: setUpFeesAction.bind(null, uni),
+                  give: giveConcessionAction.bind(null, uni),
+                  waiveLate: waiveLateFeeAction.bind(null, uni),
+                  undo: undoDuePaymentAction.bind(null, uni),
+                }}
+              />
             </Card>
           )}
 

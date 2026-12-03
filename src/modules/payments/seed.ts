@@ -4,13 +4,19 @@
  *  - invoice settings for the Demo University (SAC code and footer);
  *  - the marketplace seed's purchase, partly refunded by Arun from Accounts;
  *  - invoice categories (Exam fees, Hostel, Library, Workshop, and an archived one) and
- *    invoices Arun raised in them, one in every state: unpaid, overdue, paid, cancelled.
+ *    invoices Arun raised in them, one in every state: unpaid, overdue, paid, cancelled;
+ *  - fees (v2): a three-part plan on Data Analytics and a fixed-date plan on one Python
+ *    Basics batch, dues for the students seated there (one student overdue), a payment at
+ *    the desk and a sibling concession. Zinny's templates and concession types come from
+ *    src/db/backfill.sql.
  */
-import { and, eq } from "drizzle-orm";
+import { and, asc, eq, inArray } from "drizzle-orm";
 import type { SeedContext } from "@/contracts/module";
-import { orders, users } from "@/db/schema";
-import { gateway, withTenant } from "@/server/core";
+import { batches, courses, enrolments, orders, users } from "@/db/schema";
+import { gateway, listConcessionTypes, listFeeTemplates, withTenant } from "@/server/core";
 import { archiveCategory, createCategory } from "./categories";
+import { createDuesForSeatTx, giveConcession, recordDuePayment, studentFees } from "./fee-dues";
+import { saveFeePlan, splitByTemplate } from "./fee-plans";
 import { cancelManualInvoice, createManualInvoice, recordManualPayment } from "./manual-invoices";
 import { refundOrder } from "./refunds";
 import { payInvoiceDocuments } from "./schema";
@@ -52,6 +58,87 @@ export async function seed(ctx: SeedContext) {
   }
 
   await seedInvoices(ctx, arun);
+  await seedFees(ctx, arun);
+}
+
+const daysAfter = (day: string, n: number) => {
+  const d = new Date(`${day}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+};
+
+/** Fee plans, dues, a payment and a concession (v2 fees). Skips what the demo lacks. */
+async function seedFees(ctx: SeedContext, arun: Awaited<ReturnType<SeedContext["actorFor"]>>) {
+  const sys = ctx.systemActor;
+  const t = ctx.today;
+  const picks = await withTenant(sys, (tx) =>
+    tx
+      .select({ id: courses.id, title: courses.title, pricePaise: courses.pricePaise })
+      .from(courses)
+      .where(and(eq(courses.universityId, ctx.universityId), inArray(courses.title, ["Data Analytics", "Python Basics"]))),
+  );
+  const analytics = picks.find((c) => c.title === "Data Analytics");
+  const python = picks.find((c) => c.title === "Python Basics");
+  if (!analytics || !python) {
+    console.log("  payments: skipped fees (the demo courses aren't there).");
+    return;
+  }
+  const three = (await listFeeTemplates()).find((x) => x.name === "Three parts");
+  const fee = analytics.pricePaise > 0 ? analytics.pricePaise : 1_200_000;
+  await saveFeePlan(arun, {
+    courseId: analytics.id,
+    feePaise: fee,
+    schedule: "after_seat",
+    instalments: three ? splitByTemplate(fee, three.parts) : [{ amountPaise: fee, afterDays: 0 }],
+    templateId: three?.id ?? null,
+  });
+  const [pythonBatch] = await withTenant(sys, (tx) =>
+    tx.select({ id: batches.id }).from(batches).where(and(eq(batches.courseId, python.id), eq(batches.recorded, false))).orderBy(asc(batches.startDate)).limit(1),
+  );
+  if (pythonBatch) {
+    const pfee = python.pricePaise > 0 ? python.pricePaise : 400_000;
+    const half = Math.floor(pfee / 2);
+    await saveFeePlan(arun, {
+      courseId: python.id,
+      batchId: pythonBatch.id,
+      feePaise: pfee,
+      schedule: "dates",
+      instalments: [
+        { amountPaise: pfee - half, dueOn: daysAfter(t, 10) },
+        { amountPaise: half, dueOn: daysAfter(t, 70) },
+      ],
+    });
+  }
+  // Dues for everyone seated in those courses. The first Data Analytics student got their seat
+  // 40 days ago: two instalments overdue, the reminders and a late fee to show.
+  const seats = await withTenant(sys, (tx) =>
+    tx
+      .select({ enrolmentId: enrolments.id, userId: enrolments.userId, courseId: enrolments.courseId, batchId: enrolments.batchId })
+      .from(enrolments)
+      .innerJoin(batches, eq(batches.id, enrolments.batchId))
+      .where(and(inArray(enrolments.courseId, [analytics.id, python.id]), eq(enrolments.status, "active"), eq(batches.recorded, false)))
+      .orderBy(asc(enrolments.createdAt)),
+  );
+  let made = 0;
+  let late: string | null = null;
+  for (const seat of seats) {
+    const overdue = !late && seat.courseId === analytics.id;
+    const n = await withTenant(sys, (tx) => createDuesForSeatTx(tx, sys, { ...seat, seatDate: overdue ? daysAfter(t, -40) : t }));
+    if (n > 0 && overdue) late = seat.userId;
+    made += n;
+  }
+  // A payment at the desk and a concession, on two other Data Analytics students.
+  const others = seats.filter((x) => x.courseId === analytics.id && x.userId !== late);
+  if (others[0]) {
+    const [seat] = await studentFees(arun, others[0].userId);
+    const first = seat?.dues.find((d) => d.status === "open");
+    if (first) await recordDuePayment(arun, first.id, { mode: "upi", reference: "UPI 4471 0092 1183", paidOn: t });
+  }
+  const sibling = (await listConcessionTypes()).find((x) => x.name === "Sibling");
+  if (others[1] && sibling) {
+    await giveConcession(arun, { enrolmentId: others[1].enrolmentId, typeId: sibling.id, value: sibling.defaultValue, reason: "Her brother is in the weekend batch" });
+  }
+  console.log(`  payments: 2 fee plans, ${made} instalments, one student overdue.`);
 }
 
 const daysBefore = (day: string, n: number) => {

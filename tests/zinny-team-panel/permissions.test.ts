@@ -101,7 +101,7 @@ describe("the sidebar shows only the sections a person's roles allow", () => {
     expect(keys(qa)).toEqual(["overview", "content"]);
     // Plans, licences and invoices live together under "Plans and billing".
     expect(keys(fin)).toEqual(["overview", "billing"]);
-    expect(navFor(fin).find((s) => s.key === "billing")!.items.map((i) => i.label)).toEqual(["Plans and prices", "Licences", "Invoices", "Billing settings"]);
+    expect(navFor(fin).find((s) => s.key === "billing")!.items.map((i) => i.label)).toEqual(["Plans and prices", "Licences", "Invoices", "Billing settings", "Fees"]);
     expect(keys(am)).toEqual(["overview", "universities", "billing", "content", "privacy", "analytics"]);
     expect(navFor(am).find((s) => s.key === "billing")!.items.map((i) => i.label)).toEqual(["Plans and prices", "Licences"]);
     expect(navFor(am).find((s) => s.key === "universities")!.items.map((i) => i.label)).toEqual(["Institutes"]);

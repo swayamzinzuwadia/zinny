@@ -182,12 +182,12 @@ Public website; sign-up, sign-in, reset, invitation and guardian pages; learner 
 - Settings gains: Plan and billing, Website connection, Brand and web address, Payment gateway, Student ID format, Custom fields, API and webhooks, Activity log for the institute's own admins (1A to 1F).
 - The class meeting link becomes "Built-in classroom or outside link" per batch (1E).
 
-**New: fees** (1G)
+**New: fees** (1G). Built after the first release, with every rule editable by the Super Admin: see `docs/handoff/v2-fees.md`.
 
-- Fee structure per course or batch; instalment plans with due dates; concessions and scholarships; late fees.
-- Dues list, reminders, a pay link through the institute's own gateway, receipts.
-- Credit notes; coupons for the institute's own courses.
-- Fee reports: collected and outstanding by batch, by month and by source.
+- Fee structure per course or batch; instalment plans with due dates; concessions and scholarships; late fees. **Built.**
+- Dues list, reminders, receipts. **Built.** A pay link through the institute's own gateway waits for white label (1C).
+- Credit notes; coupons for the institute's own courses. Not yet.
+- Fee reports: collected and outstanding by batch and by month. **Built.** By source not yet.
 
 **New: admissions** (1G)
 

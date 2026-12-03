@@ -25,8 +25,20 @@ async function html(node: ReactNode) {
 
 describe("what payments registers", () => {
   it("an invoices hub section for learners, a refunds card for Accounts, its handler and its job", async () => {
-    expect(payments.learnerHubSections?.map((s) => [s.key, s.action])).toEqual([["invoices", "self.view_invoices"]]);
-    expect(payments.dashboardCards?.map((s) => [s.key, s.action])).toEqual([["refunds-due", "finance.refund"]]);
+    expect(payments.learnerHubSections?.map((s) => [s.key, s.action])).toEqual([
+      ["fees", "self.view_invoices"],
+      ["invoices", "self.view_invoices"],
+    ]);
+    // v2 fees: the learner's instalments on home and on My learning, and dues made on a seat.
+    expect(payments.learnerHomeCards?.map((s) => [s.key, s.action])).toEqual([["fees-due", "self.view_invoices"]]);
+    expect(payments.adminCourseTabs?.map((s) => [s.key, s.action])).toEqual([["fees", "finance.view"]]);
+    expect(eventHandlers().map((h) => h.id)).toEqual(expect.arrayContaining(["payments.fee-dues", "payments.fee-dues-end"]));
+    expect(jobs("day").map((j) => j.id)).toContain("payments.fee-dues");
+    expect(payments.reports?.map((r) => [r.id, r.action])).toEqual([["payments.fee-collection", "finance.view"]]);
+    expect(payments.dashboardCards?.map((s) => [s.key, s.action])).toEqual([
+      ["refunds-due", "finance.refund"],
+      ["fees-overdue", "finance.view"],
+    ]);
     expect(eventHandlers().map((h) => h.id)).toContain("payments.invoice-ready");
     expect(jobs("hour").map((j) => j.id)).toContain("payments.reconcile");
     const c = await paidCourse("Slots U");

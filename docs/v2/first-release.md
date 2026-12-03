@@ -86,7 +86,7 @@ Courses, batches, timetable, teachers, curriculum, tests, assignments, attendanc
 
 ## 4. What waits, in order
 
-1. Fees: instalments and a dues list.
+1. Fees: instalments and a dues list. **Built** (`docs/handoff/v2-fees.md`): every fee rule is data the Super Admin edits in `/platform/fees`.
 2. White label on the shared platform: web addresses, private accounts, brand.
 3. Marketplace money: commission and payouts.
 4. Plans enforced and institutes paying Zinny online.

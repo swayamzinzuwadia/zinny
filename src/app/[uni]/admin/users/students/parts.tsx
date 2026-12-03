@@ -22,10 +22,12 @@ export function Pill({ tone = "plain", children }: { tone?: "plain" | "brand" | 
   return <span className={cx("inline-flex max-w-full items-center truncate rounded-full px-2.5 py-0.5 text-[12.5px] font-medium", tones[tone])}>{children}</span>;
 }
 
-/** "Paid", or what is due and by when, or nothing at all for someone who has neither paid nor owes. */
+/** "Paid", or what is due and by when, or instalments still to come, or "No fees yet" for someone who has neither paid nor owes. */
 export function FeePill({ fee }: { fee: StudentFeeState | undefined }) {
   if (!fee) return <span className="text-[13px] text-muted">No fees yet</span>;
   if (fee.duePaise > 0) return <Pill tone="gold">{`${rupees(fee.duePaise)} due${fee.dueDate ? ` ${formatDate(fee.dueDate, { year: false })}` : ""}`}</Pill>;
+  // Instalments still to come: nothing owed today, but not paid in full either.
+  if (fee.upcomingPaise > 0) return <Pill>{`${rupees(fee.upcomingPaise)} to come${fee.nextDueDate ? `, next ${formatDate(fee.nextDueDate, { year: false })}` : ""}`}</Pill>;
   return <Pill tone="brand">Paid</Pill>;
 }
 

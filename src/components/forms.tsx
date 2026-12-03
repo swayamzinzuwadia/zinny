@@ -54,6 +54,12 @@ export function ActionForm({
 }) {
   const [state, formAction] = useActionState(action, null);
   const ref = useRef<HTMLFormElement>(null);
+  // React empties a form after every action, even one that came back with an error, which
+  // throws away what the person typed. Only a success on a form that asks to be cleared may
+  // empty it. Read when React resets the form, which happens as the new state commits.
+  const clearNow = useRef(false);
+  // Set while rendering: it must be current when React resets the form, before any effect runs.
+  clearNow.current = !!state?.ok && resetOnSuccess;
   useEffect(() => {
     if (state?.ok && resetOnSuccess) ref.current?.reset();
   }, [state, resetOnSuccess]);
@@ -64,6 +70,14 @@ export function ActionForm({
       className={className}
       onSubmit={(e) => {
         if (confirm && !window.confirm(confirm)) e.preventDefault();
+      }}
+      // Capture, so it runs before the fields' own reset listeners (dropdowns, file pickers,
+      // editors): stopped here, none of them empties itself while the typed text stays.
+      onResetCapture={(e) => {
+        if (!clearNow.current) {
+          e.preventDefault();
+          e.stopPropagation();
+        }
       }}
     >
       {children}
