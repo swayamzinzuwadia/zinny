@@ -58,7 +58,7 @@ export function ActionsRow({
 
   return (
     <div className="mt-5 flex flex-wrap items-start gap-x-2 gap-y-2">
-      {showArrivals && <ActionLink href={`${base}/arrivals`}>Open Arrivals</ActionLink>}
+      {showArrivals && <ActionLink href={`${base}/arrivals`} size="md">Open Arrivals</ActionLink>}
 
       {manages && !erased && (
         <Unfold label="Edit details" icon="edit" panelClassName="order-last">
@@ -98,7 +98,7 @@ export function ActionsRow({
       {manages && !left && (
         <ActionForm action={sendSignInLinkAction} confirm={`Email ${first} a link that signs them in to ${institute}? It goes to the email they sign in with.`}>
           {ids}
-          <SubmitButton size="sm" variant="quiet" icon="send" pendingText="Sending…">
+          <SubmitButton variant="quiet" icon="send" pendingText="Sending…">
             Send sign-in link
           </SubmitButton>
         </ActionForm>
@@ -228,7 +228,7 @@ export function ActionsRow({
           {left ? (
             <ActionForm action={bringBackAction}>
               {ids}
-              <SubmitButton size="sm" variant="secondary" icon="restore" pendingText="Bringing back…">
+              <SubmitButton variant="secondary" icon="restore" pendingText="Bringing back…">
                 Bring back
               </SubmitButton>
             </ActionForm>
@@ -238,7 +238,7 @@ export function ActionsRow({
               confirm={`Mark ${s.displayName} as left? They will no longer be able to open ${institute}'s portal. Their seats, attendance, marks and invoices stay; remove them from a batch to free its seat.`}
             >
               {ids}
-              <SubmitButton size="sm" variant="quietDanger" icon="archive" pendingText="Saving…">
+              <SubmitButton variant="quietDanger" icon="archive" pendingText="Saving…">
                 Mark as left
               </SubmitButton>
             </ActionForm>
