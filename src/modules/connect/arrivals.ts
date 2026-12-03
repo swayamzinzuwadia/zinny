@@ -334,6 +334,17 @@ export async function countArrivals(actor: Actor): Promise<number> {
   });
 }
 
+/**
+ * The record ids of every student who paid on the website and has no seat yet, for the
+ * students list's "Waiting for a seat". Only ids: the list itself decides who the viewer may
+ * see. Needs `user.view` somewhere in the institute.
+ */
+export async function waitingStudentIds(actor: Actor): Promise<string[]> {
+  const r = reach(actor, "user.view", uni(actor));
+  if (!r.all && r.departmentIds.size === 0 && r.batchIds.size === 0) return [];
+  return withTenant(actor, async (tx) => [...new Set((await waitingTx(tx, uni(actor))).map((w) => w.student.id))]);
+}
+
 export type Placed = { student: string; batch: string; course: string };
 
 /**

@@ -52,6 +52,9 @@ export { studentTimetable } from "../services/timetable";
 export { notify, hodsOf, settleNotifications } from "../services/notifications";
 // Students and their departments (join requests admit students through these)
 export { admitStudentTx, ensureStudentRoleTx, addStudentDepartmentsTx } from "../services/students";
+// The students list (v2 step 3)
+export { listStudentRows, STUDENT_VIEWS } from "../services/students";
+export type { StudentList, StudentListInput, StudentRow, StudentView } from "../services/students";
 export { storage, sendEmail, sendSms } from "../messaging";
 export { gateway } from "../payments/gateway";
 

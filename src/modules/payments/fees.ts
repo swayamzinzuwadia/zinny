@@ -12,7 +12,7 @@
  */
 import { and, eq, gte, inArray, isNotNull, isNull, lt, sql } from "drizzle-orm";
 import type { Tx } from "@/db/client";
-import { courses, notifications, roleAssignments, users } from "@/db/schema";
+import { courses, notifications, orders, roleAssignments, users } from "@/db/schema";
 import { assertCan, audit, can, notify, todayIn, withTenant, type Actor } from "@/server/core";
 import { ValidationError } from "@/server/errors";
 import { COURSE_FEES_ID } from "./categories";
@@ -106,6 +106,65 @@ export async function overdueFees(actor: Actor): Promise<OverdueSummary> {
       .where(and(eq(payManualInvoices.status, "unpaid"), lt(payManualInvoices.dueDate, today)));
     return r;
   });
+}
+
+export type StudentFeeState = {
+  userId: string;
+  /** Unpaid raised invoices: their total, and the earliest due date among them. */
+  duePaise: number;
+  dueDate: string | null;
+  /** Paid in all: orders (the portal, the desk, the website) and raised invoices marked paid. */
+  paidPaise: number;
+};
+
+/**
+ * Where each student stands on fees, for the students list and the student page (v2 step 3).
+ * With `userIds`, a row for each of those people who has paid or owes anything. Without, only
+ * the people who owe something now. Needs `finance.view`: anyone else gets nothing.
+ */
+export async function studentFeeStates(actor: Actor, userIds?: readonly string[]): Promise<Map<string, StudentFeeState>> {
+  const out = new Map<string, StudentFeeState>();
+  if (!can(actor, "finance.view", { universityId: uni(actor) })) return out;
+  if (userIds && userIds.length === 0) return out;
+  const get = (userId: string) => {
+    let s = out.get(userId);
+    if (!s) out.set(userId, (s = { userId, duePaise: 0, dueDate: null, paidPaise: 0 }));
+    return s;
+  };
+  await withTenant(actor, async (tx) => {
+    const raised = await tx
+      .select({
+        userId: payManualInvoices.userId,
+        status: payManualInvoices.status,
+        totalPaise: sql<number>`coalesce(sum(${payManualInvoices.totalPaise}), 0)::int`,
+        dueDate: sql<string | null>`min(${payManualInvoices.dueDate})`,
+      })
+      .from(payManualInvoices)
+      .where(
+        and(
+          eq(payManualInvoices.universityId, uni(actor)),
+          sql`${payManualInvoices.userId} is not null`,
+          userIds ? inArray(payManualInvoices.userId, [...userIds]) : eq(payManualInvoices.status, "unpaid"),
+          sql`${payManualInvoices.status} <> 'cancelled'`,
+        ),
+      )
+      .groupBy(payManualInvoices.userId, payManualInvoices.status);
+    for (const r of raised) {
+      const s = get(r.userId!);
+      if (r.status === "unpaid") {
+        s.duePaise += r.totalPaise;
+        s.dueDate = r.dueDate;
+      } else s.paidPaise += r.totalPaise;
+    }
+    if (!userIds) return;
+    const paid = await tx
+      .select({ userId: orders.userId, totalPaise: sql<number>`coalesce(sum(${orders.totalPaise}), 0)::int` })
+      .from(orders)
+      .where(and(eq(orders.universityId, uni(actor)), eq(orders.status, "paid"), inArray(orders.userId, [...userIds])))
+      .groupBy(orders.userId);
+    for (const r of paid) get(r.userId).paidPaise += r.totalPaise;
+  });
+  return out;
 }
 
 export const REMINDER_KIND = "payments.fee_reminder";

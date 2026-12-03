@@ -355,7 +355,7 @@ type Reach = ReturnType<typeof reach>;
  * record the viewer may see without being an admin: students of the viewer's departments
  * (by department or by a seat in one of its batches) and of the viewer's batches.
  */
-async function studentsInReach(tx: Tx, universityId: string, r: Reach, userIds?: string[]): Promise<Set<string>> {
+export async function studentsInReach(tx: Tx, universityId: string, r: Reach, userIds?: string[]): Promise<Set<string>> {
   const out = new Set<string>();
   if (r.departmentIds.size === 0 && r.batchIds.size === 0) return out;
   if (userIds && userIds.length === 0) return out;

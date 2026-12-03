@@ -42,6 +42,8 @@ const CONTRACT_EXPORTS = [
   "recordExternalOrderTx", "placeExternalOrderTx", "createSignInLinkTx", "upsertPerson",
   "seatsTaken", "lockStudentSeatsTx", "firmClashesTx", "describeSlots", "weeklyClashes", "allowWebsiteSignInTx",
   "firstVisitState", "completeFirstVisit",
+  // v2 first release, step 3: managing students.
+  "listStudentRows",
 ];
 
 describe("contracts section 8: the core API facade", () => {

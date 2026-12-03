@@ -7,13 +7,14 @@
  * `user.admit`. Admins reach every department; a HOD only their own, checked one
  * department at a time so a HOD can never add or remove someone else's.
  */
-import { and, eq, inArray, isNull } from "drizzle-orm";
+import { and, asc, eq, ilike, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
 import type { Tx } from "@/db/client";
-import { departments, roleAssignments, studentDepartments, users, type StudentSource } from "@/db/schema";
-import { assertCan, isActive, type Actor } from "../authz/engine";
+import { batches, courses, departments, enrolments, roleAssignments, studentDepartments, students, users, type StudentSource } from "@/db/schema";
+import type { StudentRecord } from "@/contracts/core";
+import { assertCan, isActive, reach, type Actor } from "../authz/engine";
 import { NotFoundError, ValidationError } from "../errors";
 import { audit, withTenant } from "../tenant";
-import { ensureStudentRecordTx, type StudentDetails } from "./student-records";
+import { ensureStudentRecordTx, studentsInReach, type StudentDetails } from "./student-records";
 
 const LEARNER_ROLES = new Set(["student", "alumni", "individual_learner", "parent"]);
 
@@ -172,5 +173,129 @@ export async function setStudentDepartments(actor: Actor, userId: string, depart
     }
     await addStudentDepartmentsTx(tx, actor, userId, added);
     return { added: added.length, removed: removed.length };
+  });
+}
+
+/* ─────────────────────────── The students list (v2 step 3) ─────────────────────────── */
+
+/** The filters above the students list. Each has a count beside it. */
+export const STUDENT_VIEWS = ["everyone", "website", "staff", "marketplace", "waiting", "fees_due"] as const;
+export type StudentView = (typeof STUDENT_VIEWS)[number];
+
+export type StudentRow = {
+  record: StudentRecord;
+  /** The batches on their timetable now. */
+  seats: { enrolmentId: string; batchId: string; batchName: string; courseTitle: string }[];
+  /** They paid and have no seat yet. */
+  waiting: boolean;
+};
+
+export type StudentListInput = {
+  view?: StudentView;
+  /** Part of a name, a mobile number or a student ID (an email or a website ID works too). */
+  search?: string;
+  /**
+   * Students who paid and have no seat yet, by record id. Who is waiting is known by whoever
+   * holds the orders (the website connection), so the page passes it in.
+   */
+  waitingStudentIds?: readonly string[];
+  /** People with a fee due, by user id. The payments module knows; the page passes it in. */
+  feesDueUserIds?: readonly string[];
+  limit?: number;
+  offset?: number;
+};
+
+export type StudentList = { rows: StudentRow[]; counts: Record<StudentView, number>; /** How many match the chosen view, before `limit`. */ total: number };
+
+const NO_COUNTS: Record<StudentView, number> = { everyone: 0, website: 0, staff: 0, marketplace: 0, waiting: 0, fees_due: 0 };
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** `id in (…)` that is simply false for an empty list, instead of invalid SQL. */
+const among = (column: Parameters<typeof inArray>[0], ids: readonly string[]): SQL => (ids.length ? inArray(column, [...ids]) : sql`false`);
+
+/**
+ * The students list: who they are, the batch they are in, and whether they wait for a seat.
+ * Limited to what the viewer's `user.view` reaches (an admin sees everyone, a HOD their
+ * department's students, faculty their batches' students); anyone else gets an empty list.
+ * The counts beside the filters follow the search, so they always add up to what is listed.
+ */
+export async function listStudentRows(actor: Actor, input: StudentListInput = {}): Promise<StudentList> {
+  const universityId = uni(actor);
+  const r = reach(actor, "user.view", universityId);
+  if (!r.all && r.departmentIds.size === 0 && r.batchIds.size === 0) return { rows: [], counts: { ...NO_COUNTS }, total: 0 };
+  const view: StudentView = STUDENT_VIEWS.includes(input.view as StudentView) ? (input.view as StudentView) : "everyone";
+  const limit = Math.min(Math.max(1, Math.trunc(input.limit ?? 100)), 5000);
+  const offset = Math.max(0, Math.trunc(input.offset ?? 0));
+  const waitingIds = (input.waitingStudentIds ?? []).filter((id) => UUID_RE.test(id));
+  const dueIds = (input.feesDueUserIds ?? []).filter((id) => UUID_RE.test(id));
+  const q = (input.search ?? "").trim().slice(0, 100);
+  const like = q ? `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%` : null;
+  // "98200 11001" finds +919820011001: a number is matched on its digits.
+  const digits = /^[+\d\s().-]{4,}$/.test(q) ? q.replace(/\D/g, "") : "";
+
+  return withTenant(actor, async (tx) => {
+    const visible = r.all ? null : [...(await studentsInReach(tx, universityId, r))];
+    if (visible && visible.length === 0) return { rows: [], counts: { ...NO_COUNTS }, total: 0 };
+    const base = and(
+      eq(students.universityId, universityId),
+      visible ? inArray(students.userId, visible) : undefined,
+      like
+        ? or(
+            ilike(students.displayName, like),
+            ilike(students.studentNo, like),
+            ilike(students.contactPhone, like),
+            ilike(students.contactEmail, like),
+            ilike(students.sourceRef, like),
+            digits.length >= 4 ? sql`regexp_replace(coalesce(${students.contactPhone}, ''), '\\D', '', 'g') like ${`%${digits}%`}` : undefined,
+          )
+        : undefined,
+    );
+    const inView: Record<StudentView, SQL | undefined> = {
+      everyone: undefined,
+      website: eq(students.source, "website"),
+      // Typed in one at a time or loaded from a file: either way, staff put them there.
+      staff: inArray(students.source, ["staff", "import"]),
+      marketplace: eq(students.source, "marketplace"),
+      waiting: among(students.id, waitingIds),
+      fees_due: among(students.userId, dueIds),
+    };
+    const [c] = await tx
+      .select({
+        everyone: sql<number>`count(*)::int`,
+        website: sql<number>`count(*) filter (where ${inView.website})::int`,
+        staff: sql<number>`count(*) filter (where ${inView.staff})::int`,
+        marketplace: sql<number>`count(*) filter (where ${inView.marketplace})::int`,
+        waiting: sql<number>`count(*) filter (where ${inView.waiting})::int`,
+        fees_due: sql<number>`count(*) filter (where ${inView.fees_due})::int`,
+      })
+      .from(students)
+      .where(base);
+    const counts: Record<StudentView, number> = { ...NO_COUNTS, ...c };
+    const records = await tx
+      .select()
+      .from(students)
+      .where(and(base, inView[view]))
+      .orderBy(asc(students.displayName), asc(students.studentNo))
+      .limit(limit)
+      .offset(offset);
+    const seats = records.length
+      ? await tx
+          .select({ enrolmentId: enrolments.id, userId: enrolments.userId, batchId: batches.id, batchName: batches.name, courseTitle: courses.title })
+          .from(enrolments)
+          .innerJoin(batches, eq(batches.id, enrolments.batchId))
+          .innerJoin(courses, eq(courses.id, enrolments.courseId))
+          .where(and(eq(enrolments.universityId, universityId), eq(enrolments.status, "active"), eq(batches.recorded, false), inArray(enrolments.userId, records.map((s) => s.userId))))
+          .orderBy(asc(courses.title), asc(batches.name))
+      : [];
+    const waiting = new Set(waitingIds);
+    return {
+      rows: records.map((record) => ({
+        record,
+        seats: seats.filter((s) => s.userId === record.userId).map(({ enrolmentId, batchId, batchName, courseTitle }) => ({ enrolmentId, batchId, batchName, courseTitle })),
+        waiting: waiting.has(record.id),
+      })),
+      counts,
+      total: counts[view],
+    };
   });
 }
