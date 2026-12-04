@@ -22,6 +22,7 @@ import { allowWebsiteSignInTx, ensureStudentRecordTx } from "@/server/core";
 import { addPerson } from "@/server/services/users";
 import { setTestModules } from "@/server/registry";
 import { SITE_HEADERS } from "@/server/site/hosts";
+import { APP_SEGMENTS } from "@/server/site/paths";
 import { clearSiteCache } from "@/server/site/resolve";
 import type { SiteContext } from "@/server/site/context";
 import { withTenant } from "@/server/tenant";
@@ -182,6 +183,18 @@ describe("where signing in lands on an institute's own address", () => {
     // Deny: next naming the other institute's slug is not followed into it.
     expect(await landingAfterSignIn(s.outsider.id, `/${s.other.uni.slug}`, s.site)).toBe(`/${s.other.uni.slug}`);
     // (That path is the address's own not-found page: the proxy refuses another slug there.)
+  });
+
+  it("sends someone with no role here who signs in from a deep link to the no-access page, not on to the website", async () => {
+    const s = await scene();
+    for (const seg of APP_SEGMENTS) {
+      expect(await landingAfterSignIn(s.outsider.id, `/${seg}`, s.site), seg).toBe("/login");
+      expect(await landingAfterSignIn(s.outsider.id, `/${seg}/x?y=1`, s.site), seg).toBe("/login");
+    }
+    // Website pages stay open to anyone (signing in to enrol on a course).
+    expect(await landingAfterSignIn(s.outsider.id, "/courses/c1/enrol", s.site)).toBe("/courses/c1/enrol");
+    // Someone with a role here still goes where they were going.
+    expect(await landingAfterSignIn(s.learner.id, "/learn/x", s.site)).toBe("/learn/x");
   });
 
   it("a password sign-in with next=/learn lands on /learn", async () => {
@@ -438,6 +451,15 @@ describe("joining codes on an institute's own address", () => {
     const zinny = await html(await SignUpPage({ searchParams: Promise.resolve({ code: theirs }) }));
     expect(zinny).toContain("Lakeside College");
     expect(zinny).toContain("Not your institute?");
+  });
+
+  it("the sign-up page at an address whose institute isn't there is not found, never another institute's", async () => {
+    const s = await scene();
+    const theirs = (await getJoinSettings(s.other.admin)).code;
+    atAddress(here(randomUUID()));
+    expect(await outcome(() => SignUpPage({ searchParams: Promise.resolve({ code: theirs }) }))).toBe("not found");
+    expect(await outcome(() => SignUpPage({ searchParams: Promise.resolve({}) }))).toBe("not found");
+    browser.site = null;
   });
 
   it("the sign-up page at the address is that institute's, whatever ?uni= says", async () => {

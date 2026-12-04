@@ -112,6 +112,9 @@ export function safeNext(next: string | null | undefined, site: SiteContext = PL
   return next;
 }
 
+/** A page of the learner app or admin panel on an institute's own address (APP_SEGMENTS in src/server/site/paths.ts). */
+const APP_PAGE = /^\/(learn|admin|profile|join-poster)(\/|$|\?|#)/;
+
 /**
  * Where someone lands in the institute whose own address this is: its admin panel or learner
  * app, by their roles there (a marketplace purchase alone isn't a place here). Null when they
@@ -135,8 +138,12 @@ export async function homeHere(userId: string, universityId: string): Promise<st
 export async function landingAfterSignIn(userId: string, next: string | null | undefined, site: SiteContext = PLATFORM_SITE): Promise<string> {
   if (site.kind === "institute") {
     const safe = safeNext(next, site);
-    if (safe && safe !== "/") return safe;
-    return (await homeHere(userId, site.universityId)) ?? "/login";
+    const home = await homeHere(userId, site.universityId);
+    // The app's pages need a role here: without one, /login says this account has no access
+    // (the app's layouts would otherwise send them on to the website). Website pages, such as
+    // a course's enrol page, stay open to anyone.
+    if (safe && safe !== "/" && (home || !APP_PAGE.test(safe))) return safe;
+    return home ?? "/login";
   }
   const safe = safeNext(next) ?? "/";
   if (safe !== "/") return safe;

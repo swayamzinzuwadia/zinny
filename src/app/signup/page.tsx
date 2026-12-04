@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { redirect } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { Notice } from "@/components/ui";
 import { clientInfo, currentUserId } from "@/server/auth/session";
 import { guardFailure, guardLockedUntil, joinCodeGuard, joinCodeLockedMessage } from "@/server/security/limits";
@@ -37,13 +37,16 @@ export default async function SignUpPage({ searchParams }: { searchParams: Promi
   const site = await siteContext();
   const here = await instituteHere(site);
   const own = site.kind === "institute";
+  // The address names an institute that isn't there (any more): nothing to sign up to, and
+  // never another institute in its place.
+  if (own && !here) notFound();
   const code = (sp.code ?? "").trim();
   const slug = own ? (here?.slug ?? "") : (sp.uni ?? "").trim();
   // A matching code shows the institute's name and lets anyone sign up as its student, so wrong
   // codes from one network count towards a lock-out (src/server/security/limits.ts).
   const guard = joinCodeGuard({ ip: (await clientInfo()).ip });
   let locked = code ? await guardLockedUntil(guard) : null;
-  const byCode = code && !locked ? await findInstituteByCode(code, here?.id ?? null) : null;
+  const byCode = code && !locked ? await findInstituteByCode(code, site.kind === "institute" ? site.universityId : null) : null;
   if (code && !locked && !byCode) locked = await guardFailure(guard);
   const bySlug = !code && slug ? (own ? here : await loginUniversity(slug)) : null;
   const signInHref = own ? "/login" : bySlug ? `/login?uni=${bySlug.slug}` : byCode ? `/login?uni=${byCode.slug}` : "/login";
