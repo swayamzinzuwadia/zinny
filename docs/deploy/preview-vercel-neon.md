@@ -42,6 +42,7 @@ You can run it again at any time to restore the demo data. Tick **reset** only i
    | `ZINNY_DEMO` | `1` |
    | `APP_URL` | `https://<project>.vercel.app` (see step 5) |
    | `CERTIFICATE_VERIFY_BASE_URL` | the same as `APP_URL` |
+   | `SITE_FALLBACK_DOMAIN` | a neutral domain you own for white-label institutes, without the word "zinny" (for a preview, any such domain, e.g. `campus-sites.in`; see `src/server/site/ENV.md`) |
    | `STORAGE_DIR` | `/tmp/zinny-storage` |
 
    Use letters and numbers only in `APP_PASSWORD`, so it needs no escaping inside `DATABASE_URL`.

@@ -7,7 +7,8 @@
  *     browser has no standing here. That is what lets these routes skip the cross-site
  *     write check (src/server/security/origin.ts): there is no ambient sign-in to abuse.
  *  2. The key resolves to its institute. An unknown or revoked key is 401; a network that
- *     keeps sending wrong keys is shut out for a while.
+ *     keeps sending wrong keys is shut out for a while. On an institute's own web address
+ *     (white label) only that institute's keys work.
  *  3. The institute must be active.
  *  4. The route is found among core's and the modules' (`apiRoutes`).
  *  5. The key's rate limit for that route.
@@ -23,6 +24,7 @@ import type { ApiContext, ApiMethod, ApiRoute } from "@/contracts/module";
 import { returnCookieName } from "../auth/impersonation";
 import { clientIpFrom, sessionCookieName } from "../auth/session";
 import { apiRoutes } from "../registry";
+import { SITE_HEADERS } from "../site/hosts";
 import { apiKeyActor, bearerKey, resolveApiKey } from "./auth";
 import { ApiError, errorReply, jsonResponse, type ApiReply } from "./errors";
 import { IDEMPOTENCY_HEADER, checkIdempotencyKey, withIdempotency } from "./idempotency";
@@ -121,6 +123,13 @@ async function answer(req: Request, segments: string[]): Promise<ApiReply & { re
       const seconds = Math.max(1, Math.ceil((until.getTime() - Date.now()) / 1000));
       throw new ApiError(429, "too_many_attempts", "Too many requests with keys that don't exist came from your network. Check the key, wait a few minutes, then try again.", undefined, { "retry-after": String(seconds) });
     }
+    throw new ApiError(401, "invalid_key", "This API key isn't valid, or it has been revoked. Make a new key under Settings, Website connection.", undefined, { "www-authenticate": "Bearer" });
+  }
+
+  // On an institute's own web address only its own keys work (src/proxy.ts sets this header,
+  // after deleting any the caller sent). Another institute's key gets the unknown-key answer.
+  const addressOf = req.headers.get(SITE_HEADERS.university);
+  if (addressOf && addressOf !== resolved.university.id) {
     throw new ApiError(401, "invalid_key", "This API key isn't valid, or it has been revoked. Make a new key under Settings, Website connection.", undefined, { "www-authenticate": "Bearer" });
   }
 

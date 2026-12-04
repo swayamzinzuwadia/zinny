@@ -120,6 +120,11 @@ export { listUniversities, createUniversity, enterSupportMode, exitSupportMode, 
 export { updateUniversity, grantPlatformRole, revokePlatformRole } from "../services/core-api";
 export { ZINNY_DEFAULTS, customRoleChoices, deleteRole, listRoles, parseRoleChoice, resetRole, roleDraft, saveRole, type RoleDraft, type RoleScope } from "../services/roles";
 export { assertPlatform, canPlatform } from "../authz/engine";
+// White label, stage 1C: an institute's mode and its own web address (Zinny team only).
+export { setUniversityModeTx, ensureFallbackAddressTx } from "../services/site-addresses";
+// Web addresses no institute can take (top-level pages, and the short paths on its own address).
+export { RESERVED_SLUGS } from "../site/paths";
+export type { UniversityMode } from "@/db/schema";
 
 // Shapes returned by the functions above
 export type { BatchLite, CheckoutOrder, CourseLite, EnrolmentLite, PersonLite, StudentEnrolment, StudentRecord, UniversityLite } from "@/contracts/core";

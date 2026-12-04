@@ -10,6 +10,8 @@ const GOOD = {
   AUTH_SECRET: "a".repeat(48),
   CRON_SECRET: "b".repeat(40),
   KYC_ENCRYPTION_KEY: "0123456789abcdef".repeat(4),
+  APP_URL: "https://app.zinny.in",
+  SITE_FALLBACK_DOMAIN: "campus-sites.in",
 };
 const names = (env: Record<string, string | undefined>) => productionSecretProblems(env).map((p) => p.name);
 
@@ -36,6 +38,22 @@ describe("productionSecretProblems", () => {
   it("needs RAZORPAY_WEBHOOK_SECRET once live Razorpay keys are set", () => {
     expect(names({ ...GOOD, RAZORPAY_KEY_ID: "rzp_live_x" })).toEqual(["RAZORPAY_WEBHOOK_SECRET"]);
     expect(names({ ...GOOD, RAZORPAY_KEY_ID: "rzp_live_x", RAZORPAY_WEBHOOK_SECRET: "whsec" })).toEqual([]);
+  });
+
+  it("needs APP_URL: Zinny's own address decides which requests are Zinny's", () => {
+    expect(names({ ...GOOD, APP_URL: undefined })).toEqual(["APP_URL"]);
+    expect(names({ ...GOOD, APP_URL: "app.zinny.in" })).toEqual(["APP_URL"]);
+    expect(names({ ...GOOD, APP_URL: "ftp://app.zinny.in" })).toEqual(["APP_URL"]);
+    expect(names({ ...GOOD, APP_URL: "https://app.zinny.in/learn" })).toEqual(["APP_URL"]);
+    expect(names({ ...GOOD, APP_URL: "https://app.zinny.in/" })).toEqual([]);
+  });
+
+  it("needs SITE_FALLBACK_DOMAIN: a bare domain without the word zinny", () => {
+    expect(names({ ...GOOD, SITE_FALLBACK_DOMAIN: undefined })).toEqual(["SITE_FALLBACK_DOMAIN"]);
+    for (const bad of ["sites.zinny.in", "ZinnySites.com", "https://campus-sites.in", "campus-sites.in:443", "campus-sites.in/", "localhost", "Campus-Sites.in", ".campus-sites.in", "campus-sites.in."]) {
+      expect(names({ ...GOOD, SITE_FALLBACK_DOMAIN: bad }), bad).toEqual(["SITE_FALLBACK_DOMAIN"]);
+    }
+    expect(names({ ...GOOD, SITE_FALLBACK_DOMAIN: "learn.campus-sites.co.in" })).toEqual([]);
   });
 
   it("never echoes a secret's value", () => {

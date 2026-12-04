@@ -100,6 +100,17 @@ export const orderChannel = pgEnum("order_channel", ["portal", "desk", "marketpl
 /** How a person became a student of an institute. */
 export const studentSource = pgEnum("student_source", ["website", "staff", "import", "joining_code", "marketplace"]);
 export const studentStatus = pgEnum("student_status", ["active", "left", "alumni"]);
+/**
+ * How an institute runs on Zinny (v2 README 3.1): "shared" is today's (Zinny's address, brand
+ * and accounts); "white_label" answers at its own web addresses (tenant_domains). Set when the
+ * institute is created and fixed after that (setUniversityModeTx).
+ */
+export const universityMode = pgEnum("university_mode", ["shared", "direct", "white_label", "marketplace_only"]);
+/** What a web address serves: the learner app and admin panel, the public website, or both. */
+export const tenantDomainPurpose = pgEnum("tenant_domain_purpose", ["app", "site", "both"]);
+/** "fallback": `<slug>.<SITE_FALLBACK_DOMAIN>`, made with the institute; "custom": its own domain. */
+export const tenantDomainKind = pgEnum("tenant_domain_kind", ["fallback", "custom"]);
+export const tenantDomainStatus = pgEnum("tenant_domain_status", ["pending", "verifying", "active", "redirect", "failed", "removed"]);
 
 /* ─────────────────────────── Platform ─────────────────────────── */
 
@@ -123,6 +134,8 @@ export const universities = pgTable("universities", {
   trialEndsAt: date("trial_ends_at"),
   /** The start of this institute's student IDs ("SCC" in SCC/26/0042). Null = use the invoice prefix. */
   studentNoPrefix: text("student_no_prefix"),
+  /** Shared, direct, white label or marketplace only (universityMode). Fixed once the institute exists. */
+  mode: universityMode("mode").notNull().default("shared"),
   createdAt: createdAt(),
 }, (t) => [
   check("invoice_prefix_len", sql`char_length(${t.invoicePrefix}) between 1 and 4`),
@@ -724,6 +737,52 @@ export const apiIdempotency = pgTable("api_idempotency", {
   createdAt: createdAt(),
 }, (t) => [primaryKey({ columns: [t.apiKeyId, t.key] }), index("api_idempotency_uni_created_idx").on(t.universityId, t.createdAt)]);
 
+/* ─────────────────────── Web addresses (white label, stage 1C) ─────────────────────── */
+
+/**
+ * The web addresses an institute answers at (src/server/site/). The proxy looks a request's
+ * host up here: an active row serves the institute with short paths (/learn, /admin, its
+ * website at /), a redirect row sends the visitor to the address it points at, and anything
+ * else is not an institute's address. Changed only through the core API
+ * (src/server/services/site-addresses.ts).
+ */
+export const tenantDomains = pgTable("tenant_domains", {
+  id: id(),
+  universityId: universityId(),
+  /** Lowercase, punycode, no port and no trailing dot (normaliseHost). */
+  hostname: text("hostname").notNull(),
+  purpose: tenantDomainPurpose("purpose").notNull(),
+  kind: tenantDomainKind("kind").notNull(),
+  status: tenantDomainStatus("status").notNull().default("pending"),
+  /** The address links are built on, one per purpose ("both" counts for app and site). Only an active address can be primary. */
+  isPrimary: boolean("is_primary").notNull().default(false),
+  /** For a redirect row: the address it sends visitors to (www to the bare domain, an old address to the new one). */
+  redirectToId: uuid("redirect_to_id").references((): AnyPgColumn => tenantDomains.id),
+  /** The value the institute puts in its `_site-verify` TXT record to prove the domain is theirs (custom addresses). */
+  verifyToken: text("verify_token"),
+  /** Which provider serves the address (custom addresses: the domains module's DomainProvider). */
+  provider: text("provider"),
+  providerState: jsonb("provider_state").$type<Record<string, unknown>>().notNull().default({}),
+  lastCheckedAt: timestamp("last_checked_at", { withTimezone: true }),
+  lastError: text("last_error"),
+  verifiedAt: timestamp("verified_at", { withTimezone: true }),
+  activatedAt: timestamp("activated_at", { withTimezone: true }),
+  createdAt: createdAt(),
+  createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+}, (t) => [
+  index("tenant_domains_uni_idx").on(t.universityId),
+  // A hostname belongs to one institute once claimed. Unproved claims don't block anyone, so a
+  // domain can't be squatted by typing it in first.
+  uniqueIndex("tenant_domains_claimed_host_uq").on(t.hostname).where(sql`${t.status} in ('verifying', 'active', 'redirect')`),
+  uniqueIndex("tenant_domains_primary_app_uq").on(t.universityId).where(sql`${t.isPrimary} and ${t.purpose} in ('app', 'both')`),
+  uniqueIndex("tenant_domains_primary_site_uq").on(t.universityId).where(sql`${t.isPrimary} and ${t.purpose} in ('site', 'both')`),
+  // One fallback address per institute, kept for good: a slug rename never moves it.
+  uniqueIndex("tenant_domains_fallback_uq").on(t.universityId).where(sql`${t.kind} = 'fallback' and ${t.status} <> 'removed'`),
+  check("tenant_domains_hostname_shape", sql`${t.hostname} ~ '^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*$' and char_length(${t.hostname}) <= 253`),
+  check("tenant_domains_redirect_target", sql`(${t.status} = 'redirect') = (${t.redirectToId} is not null)`),
+  check("tenant_domains_primary_active", sql`not ${t.isPrimary} or ${t.status} = 'active'`),
+]);
+
 /* ─────────────────────── Events (contracts.md section 2) ─────────────────────── */
 
 /**
@@ -758,6 +817,8 @@ export const domainEventDeliveries = pgTable("domain_event_deliveries", {
 }, (t) => [uniqueIndex("domain_event_deliveries_uq").on(t.eventId, t.handlerId)]);
 
 export type RoleName = (typeof roleName.enumValues)[number];
+export type UniversityMode = (typeof universityMode.enumValues)[number];
+export type TenantDomainPurpose = (typeof tenantDomainPurpose.enumValues)[number];
 export type StudentSource = (typeof studentSource.enumValues)[number];
 export type StudentStatus = (typeof studentStatus.enumValues)[number];
 export type ScopeType = (typeof scopeType.enumValues)[number];

@@ -5,7 +5,7 @@
  */
 import { and, asc, count, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import { courses, departments, enrolments, universities, users } from "@/db/schema";
-import { assertCan, assertPlatform, canPlatform, createUniversity, updateUniversity, withTenant, type Actor } from "@/server/core";
+import { RESERVED_SLUGS, assertCan, assertPlatform, canPlatform, createUniversity, updateUniversity, withTenant, type Actor } from "@/server/core";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "@/server/errors";
 import { platAlerts, platContentFlags, platLicences } from "../schema";
 import { checkNewPassword } from "@/server/auth/passwords";
@@ -17,20 +17,6 @@ import { planForLicence, saveLicence, syncAlertsFor, validateLicence, type Licen
 import { planNameFallback, planNames } from "./plans";
 import { isSuperAdmin, type PlatformAction } from "../lib/access";
 import { db, EMAIL_RE, emptyUsage, isUuid, logAction, universityOrThrow, usageFor } from "./shared";
-
-/**
- * Web addresses a university can't take, because the app already uses them at the top
- * level (zinny.app/<slug> would never reach the university).
- */
-export const RESERVED_SLUGS = new Set([
-  "platform", "login", "logout", "signup", "join", "marketplace", "api", "invite", "reset", "verify", "site", "admin", "learn", "_next", "static",
-  "public", "brand", "favicon.ico", "robots.txt", "sitemap.xml", "help", "support", "www", "app", "zinny",
-  // Every other top-level page, so no institute's address can shadow it (tests/security/auth-reserved-slugs).
-  "privacy", "frozen", "suspended", "book-a-demo", "kyc", "terms", "legal", "grievance", "security", "status",
-  "pricing", "about", "contact", "blog", "docs", "onboarding", "account", "settings",
-  // One-time sign-in links from an institute's own website: /enter/<token>.
-  "enter",
-]);
 
 const SLUG_RE = /^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$/;
 

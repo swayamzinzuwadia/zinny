@@ -2,8 +2,9 @@
  * Cross-site request forgery: writes from another site are refused before any route handler
  * or server action runs; our own pages, webhooks and non-browser callers still get through.
  */
-import { describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
+import { closeDb } from "@/db/client";
 import { proxy } from "@/proxy";
 import { checkWriteOrigin, requestHost } from "@/server/security/origin";
 
@@ -52,16 +53,21 @@ describe("checkWriteOrigin", () => {
 });
 
 describe("Proxy", () => {
+  // The test host is Zinny's own address, as APP_URL makes it in production.
+  beforeEach(() => vi.stubEnv("APP_URL", "https://app.zinny.test"));
+  afterEach(() => vi.unstubAllEnvs());
+  afterAll(() => closeDb());
+
   it("answers a cross-site write with 403 and a plain explanation", async () => {
-    const res = proxy(
+    const res = await proxy(
       new NextRequest("https://app.zinny.test/demo/learn/lessons/1/progress", { method: "POST", headers: { host: "app.zinny.test", "sec-fetch-site": "cross-site" } }),
     );
     expect(res.status).toBe(403);
     expect(await res.text()).toMatch(/came from another website/);
   });
 
-  it("passes a same-origin server action on to Next.js", () => {
-    const res = proxy(
+  it("passes a same-origin server action on to Next.js", async () => {
+    const res = await proxy(
       new NextRequest("https://app.zinny.test/login", { method: "POST", headers: { host: "app.zinny.test", "sec-fetch-site": "same-origin", origin: "https://app.zinny.test", "next-action": "abc" } }),
     );
     expect(res.status).toBe(200);

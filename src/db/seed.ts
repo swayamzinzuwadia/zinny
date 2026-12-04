@@ -27,10 +27,14 @@ import { createDepartment, listDepartments } from "../server/services/department
 import { holdSeat, requestSwitch } from "../server/services/enrolment";
 import { recordExternalOrder } from "../server/services/external-orders";
 import { createUniversity } from "../server/services/support";
+import { ensureFallbackAddressTx, setUniversityModeTx } from "../server/services/site-addresses";
+import { fallbackHostFor } from "../server/site/hosts";
 import { importPeople, linkParent, listPeople } from "../server/services/users";
 
 const PASSWORD = "zinny123";
 const SLUG = "demo";
+/** The white-label test institute: its own address is <slug>.localhost in development. */
+export const WHITE_LABEL_SLUG = "sunrise";
 
 async function upsertStaff(email: string, name: string, role: "super_admin" | "support_agent") {
   const db = systemDb();
@@ -376,7 +380,36 @@ export async function seedDemo(): Promise<SeedContext> {
     .set({ passwordHash: hash })
     .where(and(like(users.email, "%@zinny.demo"), isNull(users.passwordHash)));
 
+  await seedWhiteLabel(zaraActor);
+
   return ctx;
+}
+
+/**
+ * A white-label institute beside the Demo Institute (replacing it), made the way the Zinny
+ * team makes one: its mode and its fallback address in the transaction that creates it. It
+ * answers at <slug>.localhost:PORT with short paths. Its people, brand and payments come with
+ * the later parts of white label.
+ */
+async function seedWhiteLabel(zinnyTeam: Actor) {
+  console.log("White-label institute…");
+  const db = systemDb();
+  await db.delete(universities).where(eq(universities.slug, WHITE_LABEL_SLUG));
+  await db.transaction(async (tx) => {
+    const [uni] = await tx
+      .insert(universities)
+      .values({
+        name: "Sunrise Academy",
+        slug: WHITE_LABEL_SLUG,
+        invoicePrefix: "SUN",
+        legalName: "Sunrise Learning Foundation",
+        address: "Pune, Maharashtra",
+        gstin: "27AAECS4821K1Z3",
+      })
+      .returning();
+    await setUniversityModeTx(tx, zinnyTeam, uni.id, "white_label");
+    await ensureFallbackAddressTx(tx, zinnyTeam, uni.id);
+  });
 }
 
 /** The core seed's records by name, for module seeds (contracts.md section 6). */
@@ -429,6 +462,7 @@ if (process.argv[1]?.endsWith("seed.ts")) {
     .then(() => {
       const port = process.env.PORT ?? "3000";
       console.log(`\nDone. Open http://localhost:${port}/login — every demo account uses the password "${PASSWORD}".`);
+      console.log(`The white-label institute answers at http://${fallbackHostFor(WHITE_LABEL_SLUG)}:${port}/ (its own address).`);
     })
     .catch((e) => {
       console.error(e);

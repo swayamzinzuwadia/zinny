@@ -2,7 +2,7 @@
  * Rate limits: the in-memory sliding window (public searches) and the Postgres-backed guard
  * against guessing joining codes (/signup?code=, /join?code= and the join form).
  */
-import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import { closeDb } from "@/db/client";
 import { clearThrottle } from "@/server/auth/throttle";
@@ -48,15 +48,19 @@ describe("slidingWindow", () => {
 });
 
 describe("Marketplace search limit in the proxy", () => {
-  it("answers 429 with Retry-After once a network has searched 60 times in a minute", () => {
+  // The test host is Zinny's own address, as APP_URL makes it in production.
+  beforeEach(() => vi.stubEnv("APP_URL", "https://app.zinny.test"));
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("answers 429 with Retry-After once a network has searched 60 times in a minute", async () => {
     const ip = `198.51.100.${Math.floor(Math.random() * 200)}`;
     const search = (q: string) => proxy(new NextRequest(`https://app.zinny.test/marketplace?q=${q}`, { headers: { host: "app.zinny.test", "x-forwarded-for": ip } }));
-    for (let i = 0; i < 60; i++) expect(search(`a${i}`).status).toBe(200);
-    const res = search("one-more");
+    for (let i = 0; i < 60; i++) expect((await search(`a${i}`)).status).toBe(200);
+    const res = await search("one-more");
     expect(res.status).toBe(429);
     expect(Number(res.headers.get("retry-after"))).toBeGreaterThan(0);
     // Browsing without a search isn't limited.
-    expect(proxy(new NextRequest("https://app.zinny.test/marketplace", { headers: { host: "app.zinny.test", "x-forwarded-for": ip } })).status).toBe(200);
+    expect((await proxy(new NextRequest("https://app.zinny.test/marketplace", { headers: { host: "app.zinny.test", "x-forwarded-for": ip } }))).status).toBe(200);
   });
 });
 

@@ -1,5 +1,5 @@
 import type { NextConfig } from "next";
-import { SAME_ORIGIN_FRAMEABLE_SOURCES, staticSecurityHeaders } from "./src/server/security/csp";
+import { SAME_ORIGIN_FRAMEABLE_SOURCES, hstsHeaderRules, staticSecurityHeaders } from "./src/server/security/csp";
 
 const nextConfig: NextConfig = {
   // No "X-Powered-By: Next.js" on responses.
@@ -21,9 +21,12 @@ const nextConfig: NextConfig = {
   },
   // Security headers for every response, static files included. The Content-Security-Policy
   // carries a per-request nonce, so src/proxy.ts sets it (src/server/security/csp.ts).
+  // HSTS depends on the address: Zinny's own and the fallback domain get the full value, an
+  // institute's custom address one year for that host only (read from the build's settings).
   async headers() {
     return [
       { source: "/:path*", headers: staticSecurityHeaders() },
+      ...hstsHeaderRules(process.env),
       // Files our own pages show in an iframe (the PDF viewer) may be framed by Zinny only.
       ...SAME_ORIGIN_FRAMEABLE_SOURCES.map((source) => ({ source, headers: [{ key: "X-Frame-Options", value: "SAMEORIGIN" }] })),
     ];

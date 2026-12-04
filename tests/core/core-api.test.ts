@@ -72,6 +72,9 @@ const CONTRACT_EXPORTS = [
       "moveFeeListItem",
       "getInstituteFeeRules",
       "saveInstituteFeeRules",
+      // White label (1C), part 1: an institute's mode and its fallback web address.
+      "setUniversityModeTx",
+      "ensureFallbackAddressTx",
 ];
 
 describe("contracts section 8: the core API facade", () => {

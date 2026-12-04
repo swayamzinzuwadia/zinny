@@ -1,10 +1,10 @@
 import { afterAll, describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
 import { closeDb, systemDb } from "@/db/client";
-import { users } from "@/db/schema";
+import { tenantDomains, universities, users } from "@/db/schema";
 import type { SeedContext, ZinnyModule } from "@/contracts/module";
 import { setTestModules } from "@/server/registry";
-import { seedDemo } from "@/db/seed";
+import { WHITE_LABEL_SLUG, seedDemo } from "@/db/seed";
 
 afterAll(async () => {
   setTestModules([]);
@@ -49,5 +49,14 @@ describe("contracts section 6: seeds", () => {
     const [late] = await systemDb().select().from(users).where(eq(users.email, "late.member@zinny.demo"));
     expect(late.passwordHash).toBeTruthy();
     await systemDb().delete(users).where(eq(users.email, "late.member@zinny.demo"));
+
+    // A white-label institute beside it, at its own fallback address (white label, part 1).
+    const [wl] = await systemDb().select().from(universities).where(eq(universities.slug, WHITE_LABEL_SLUG));
+    expect(wl.mode).toBe("white_label");
+    const addresses = await systemDb().select().from(tenantDomains).where(eq(tenantDomains.universityId, wl.id));
+    expect(addresses.map((a) => [a.hostname, a.kind, a.purpose, a.status, a.isPrimary])).toEqual([[`${WHITE_LABEL_SLUG}.localhost`, "fallback", "both", "active", true]]);
+    // The demo institute stays shared, with no address of its own.
+    const [demo] = await systemDb().select().from(universities).where(eq(universities.slug, "demo"));
+    expect(demo.mode).toBe("shared");
   });
 });

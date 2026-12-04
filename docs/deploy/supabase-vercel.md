@@ -54,6 +54,7 @@ Menu names on Supabase and Vercel change from time to time. If a label differs s
    | `ZINNY_DEMO` | `1` while this is a test site |
    | `APP_URL` | `https://<project>.vercel.app` |
    | `CERTIFICATE_VERIFY_BASE_URL` | the same as `APP_URL` |
+   | `SITE_FALLBACK_DOMAIN` | a neutral domain you own for white-label institutes, without the word "zinny" (for a preview, any such domain, e.g. `campus-sites.in`; see `src/server/site/ENV.md`) |
 
 4. Click **Deploy**. The build creates every table and applies row-level security before the app goes live. If the build stops with a message about `zinny_app`, the message says exactly which SQL statement to run in Supabase.
 5. If the address Vercel gives differs from `APP_URL`, correct `APP_URL` and `CERTIFICATE_VERIFY_BASE_URL`, then redeploy.

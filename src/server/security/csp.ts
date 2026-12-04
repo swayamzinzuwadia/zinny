@@ -21,6 +21,7 @@
  *
  * Plain module: no Node or Next imports, so the proxy, the build check and tests can use it.
  */
+import { fallbackDomain, platformHosts, type HostKind } from "../site/hosts";
 
 export type CspMode = "nonce" | "static" | "handler";
 
@@ -187,12 +188,11 @@ export type Header = { key: string; value: string };
 
 /**
  * Headers for every response (pages, files, static assets), set in next.config.ts.
- * The CSP is set per request by the proxy, because it carries the nonce.
+ * The CSP is set per request by the proxy, because it carries the nonce. HSTS depends on the
+ * address, so it comes from hstsHeaderRules.
  */
 export function staticSecurityHeaders(): Header[] {
   return [
-    // Two years, every subdomain, and eligible for the browsers' preload list.
-    { key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains; preload" },
     { key: "X-Content-Type-Options", value: "nosniff" },
     { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
     { key: "Permissions-Policy", value: PERMISSIONS_POLICY },
@@ -206,11 +206,60 @@ export function staticSecurityHeaders(): Header[] {
 }
 
 /**
+ * Strict-Transport-Security by kind of address (src/server/site/hosts.ts):
+ *  - Zinny's own addresses and the neutral fallback domain: two years, every subdomain, and
+ *    eligible for the browsers' preload list. Both domains are Zinny's.
+ *  - An institute's custom address: one year, that host only. Its other subdomains (mail, an
+ *    intranet) are the institute's, and a header from its apex must not force them onto HTTPS.
+ */
+export const HSTS = {
+  full: "max-age=63072000; includeSubDomains; preload",
+  custom: "max-age=31536000",
+} as const;
+
+export function hstsFor(kind: HostKind): string {
+  return kind === "custom" ? HSTS.custom : HSTS.full;
+}
+
+const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/**
+ * Host pattern (Next's `has: host`, matched as `^value$` against the Host header without its
+ * port) for the addresses that get the full HSTS value: Zinny's own and anything under the
+ * fallback domain. Null when neither is known (a production build missing its settings, which
+ * the proxy then refuses to serve).
+ */
+export function fullHstsHostPattern(env: Record<string, string | undefined>): string | null {
+  const parts = [...platformHosts(env)].map(escapeRe);
+  const domain = fallbackDomain(env);
+  if (domain) parts.push(`(?:[^.]+\\.)*${escapeRe(domain)}`);
+  return parts.length ? `(?:${parts.join("|")})` : null;
+}
+
+/**
+ * next.config.ts `headers()` rules for HSTS: exactly one applies to any request, so a host
+ * gets the same value on every response (pages, files and static assets), and a browser that
+ * remembers the last value it saw never flips between two.
+ */
+export function hstsHeaderRules(env: Record<string, string | undefined>) {
+  const key = "Strict-Transport-Security";
+  const pattern = fullHstsHostPattern(env);
+  if (!pattern) return [{ source: "/:path*", headers: [{ key, value: HSTS.custom }] }];
+  return [
+    { source: "/:path*", has: [{ type: "host" as const, value: pattern }], headers: [{ key, value: HSTS.full }] },
+    { source: "/:path*", missing: [{ type: "host" as const, value: pattern }], headers: [{ key, value: HSTS.custom }] },
+  ];
+}
+
+/**
  * Files our own pages show inside an iframe (the PDF viewer's fallback frame): next.config.ts
- * `headers()` sources that get X-Frame-Options: SAMEORIGIN instead of DENY.
+ * `headers()` sources that get X-Frame-Options: SAMEORIGIN instead of DENY. Headers match the
+ * path the browser asked for, so an institute's own address needs the short paths too.
  */
 export const SAME_ORIGIN_FRAMEABLE_SOURCES = [
   "/api/storage/:path*",
   "/:uni/learn/lessons/:lessonId/file",
   "/:uni/admin/products/content/lessons/:lessonId/file",
+  "/learn/lessons/:lessonId/file",
+  "/admin/products/content/lessons/:lessonId/file",
 ];

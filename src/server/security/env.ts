@@ -1,5 +1,5 @@
 /**
- * Secrets production can't run safely without. Several modules fall back to a development
+ * Secrets and settings production can't run safely without. Several modules fall back to a development
  * constant when a secret is missing (phone-code HMACs, signed file links), which is fine on
  * a laptop and unsafe on the internet. In production the proxy refuses every request with a
  * plain 503 until they are set, so a deployment that forgot one fails closed instead of
@@ -57,5 +57,37 @@ export function productionSecretProblems(env: Env): SecretProblem[] {
   if (env.RAZORPAY_KEY_ID?.trim() && !env.RAZORPAY_WEBHOOK_SECRET?.trim()) {
     out.push({ name: "RAZORPAY_WEBHOOK_SECRET", problem: "missing while RAZORPAY_KEY_ID is set (verifies Razorpay webhooks)" });
   }
+
+  // Zinny's own address: the proxy tells Zinny's pages from an institute's address by it
+  // (src/server/site/hosts.ts), so without it every request would be looked up as an institute's.
+  const app = appUrlProblem(env.APP_URL);
+  if (app) out.push({ name: "APP_URL", problem: app });
+  // The neutral domain white-label institutes' fallback addresses live under.
+  const fallback = fallbackDomainProblem(env.SITE_FALLBACK_DOMAIN);
+  if (fallback) out.push({ name: "SITE_FALLBACK_DOMAIN", problem: fallback });
   return out;
+}
+
+function appUrlProblem(raw: string | undefined): string | null {
+  const v = raw?.trim() ?? "";
+  if (!v) return "missing (Zinny's own address; the proxy tells Zinny's pages from an institute's address by it)";
+  try {
+    const u = new URL(v);
+    if (u.protocol !== "https:" && u.protocol !== "http:") return "not an http or https address";
+    if (u.pathname !== "/" || u.search || u.hash || u.username || u.password) return "not just an address (no path, query or sign-in details)";
+    return null;
+  } catch {
+    return "not an address like https://app.example.com";
+  }
+}
+
+/** A bare domain: lowercase labels joined by dots, at least two labels, no scheme, port or path. */
+const BARE_DOMAIN = /^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/;
+
+function fallbackDomainProblem(raw: string | undefined): string | null {
+  const v = raw?.trim() ?? "";
+  if (!v) return "missing (the neutral domain under which white-label institutes get their first address)";
+  if (/zinny/i.test(v)) return "contains the word zinny (a white-label institute's address must not show it)";
+  if (!BARE_DOMAIN.test(v)) return "not a bare domain like campus-sites.in (lowercase, no scheme, port, path or trailing dot)";
+  return null;
 }

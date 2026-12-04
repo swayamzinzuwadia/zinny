@@ -1,29 +1,46 @@
 /**
- * Runs before every request (Next.js 16 "proxy", formerly middleware). Security only:
+ * Runs before every request (Next.js 16 "proxy", formerly middleware, on the Node.js runtime).
+ * It decides which site a request is for, then does the security work on the path that will
+ * really be served:
  *
- *  1. Production refuses to serve until its secrets are set (src/server/security/env.ts).
- *  2. Writes from another site are refused (src/server/security/origin.ts).
- *  3. Public searches are rate limited per network (in memory, per instance).
- *  4. Every page gets a Content-Security-Policy. Pages rendered per request get a fresh
- *     nonce, which Next.js reads from the request's CSP header and puts on its own scripts;
- *     prerendered pages get the static policy. Route handlers (files, JSON) keep their own
- *     (src/server/security/csp.ts).
+ *  1. Production refuses to serve until its secrets and settings are set (src/server/security/env.ts).
+ *  2. Any x-site-* header the client sent is deleted, on every host, before anything reads it.
+ *  3. The host decides the site (src/server/site/resolve.ts): Zinny's own addresses are known
+ *     from settings and never touch the database. An institute's address is looked up (and
+ *     cached); a redirect row gets a 308 to the stored address it points at; an unknown host
+ *     is not found in production and Zinny's own site in development and tests. If the lookup
+ *     fails the answer is 503: an institute's address never falls through to Zinny's site.
+ *  4. On an institute's address the path is mapped (src/server/site/paths.ts): short paths are
+ *     rewritten onto the existing /[uni]/… and /site/[uni]/… pages, old slug links get a 308,
+ *     and Zinny's pages and other institutes show the institute's not-found page.
+ *  5. On the path that will be served (after the rewrite):
+ *     - writes from another site are refused (src/server/security/origin.ts);
+ *     - public searches are rate limited per network (Zinny's address only);
+ *     - every page gets a Content-Security-Policy. Pages rendered per request get a fresh
+ *       nonce, which Next.js reads from the request's CSP header and puts on its own scripts;
+ *       prerendered pages (an institute's website at "/") get the static policy. Route
+ *       handlers (files, JSON) keep their own (src/server/security/csp.ts).
+ *  6. On an institute's address the request carries x-site-university, x-site-host and
+ *     x-site-purpose to the page (src/server/site/context.ts).
  *
- * The other security headers (HSTS, nosniff, Referrer-Policy, Permissions-Policy, COOP,
- * X-Frame-Options) are the same for every response, so next.config.ts sets them, static
- * files included.
+ * The other security headers (HSTS by kind of address, nosniff, Referrer-Policy,
+ * Permissions-Policy, COOP, X-Frame-Options) are set by next.config.ts, static files included.
  */
 import { NextResponse, type NextRequest } from "next/server";
 import { buildCsp, cspModeFor, makeNonce, storageOrigins } from "@/server/security/csp";
 import { isProductionServer, productionSecretProblems } from "@/server/security/env";
-import { checkWriteOrigin } from "@/server/security/origin";
+import { checkWriteOrigin, requestHost } from "@/server/security/origin";
 import { slidingWindow } from "@/server/security/rate-limit";
+import { SITE_HEADERS, hostKind, normaliseHost } from "@/server/site/hosts";
+import { mapInstituteRequest } from "@/server/site/paths";
+import { resolveHost, type HostResolution, type InstituteAddress } from "@/server/site/resolve";
 
-const g = globalThis as unknown as { __zinnySecurity?: { searches: ReturnType<typeof slidingWindow>; warned: boolean } };
+const g = globalThis as unknown as { __zinnySecurity?: { searches: ReturnType<typeof slidingWindow>; warned: boolean; lookupFailedAt: number } };
 const state = (g.__zinnySecurity ??= {
   /** Marketplace searches: 60 a minute from one network, per server instance. */
   searches: slidingWindow({ limit: 60, windowMs: 60_000 }),
   warned: false,
+  lookupFailedAt: 0,
 });
 
 const plain = (status: number, body: string, extra: Record<string, string> = {}) =>
@@ -34,8 +51,23 @@ function clientIp(req: NextRequest): string {
   return (forwarded || req.headers.get("x-real-ip")?.trim() || "unknown").slice(0, 64);
 }
 
-export function proxy(req: NextRequest) {
+/** The request's headers without any x-site-* a client sent, and whether there were any. */
+function withoutSiteHeaders(h: Headers): { headers: Headers; stripped: boolean } {
+  const headers = new Headers(h);
+  let stripped = false;
+  for (const name of [...headers.keys()]) {
+    if (name.toLowerCase().startsWith("x-site-")) {
+      headers.delete(name);
+      stripped = true;
+    }
+  }
+  return { headers, stripped };
+}
+
+export async function proxy(req: NextRequest) {
   const { pathname } = req.nextUrl;
+  const host = normaliseHost(requestHost(req.headers));
+  const ownAddress = hostKind(host) === "platform";
 
   if (isProductionServer(process.env)) {
     const problems = productionSecretProblems(process.env);
@@ -45,42 +77,96 @@ export function proxy(req: NextRequest) {
         // Names and reasons only, never values.
         console.error(`[security] Refusing requests until these are fixed: ${problems.map((p) => `${p.name} (${p.problem})`).join("; ")}`);
       }
-      return plain(503, "Zinny isn't available right now. The site's settings are incomplete; the team has been told.", { "retry-after": "300" });
+      return plain(503, ownAddress ? "Zinny isn't available right now. The site's settings are incomplete; the team has been told." : "This site isn't available right now. Try again in a few minutes.", { "retry-after": "300" });
     }
   }
 
-  const write = checkWriteOrigin(req.method, pathname, req.headers);
-  if (!write.ok) {
-    return plain(403, "This request came from another website, so it was refused. Open Zinny directly and try again.");
+  const { headers, stripped } = withoutSiteHeaders(req.headers);
+
+  let site: HostResolution;
+  try {
+    site = await resolveHost(host);
+  } catch (e) {
+    // Never Zinny's own site in its place: the visitor asked for an institute's address.
+    if (Date.now() - state.lookupFailedAt > 60_000) {
+      state.lookupFailedAt = Date.now();
+      console.error(`[site] Looking up a web address failed: ${(e as Error).message}`);
+    }
+    return plain(503, "This site isn't available right now. Try again in a few minutes.", { "retry-after": "30" });
   }
 
-  if (req.method === "GET" && pathname.startsWith("/marketplace") && req.nextUrl.searchParams.get("q")?.trim()) {
+  if (site.kind === "unknown") {
+    if (isProductionServer(process.env)) return plain(404, "There's no site at this address. Check the address and try again.");
+    // Development and tests: any other host (127.0.0.1, a LAN address) is Zinny's own site.
+    site = { kind: "platform" };
+  }
+
+  if (site.kind === "redirect") {
+    // Built only from the stored address; the path and query come along (and, in development,
+    // the port the visitor used).
+    const https = req.nextUrl.protocol === "https:" || req.headers.get("x-forwarded-proto") === "https";
+    const port = /:(\d+)$/.exec(requestHost(req.headers) ?? "")?.[1];
+    const to = new URL(`${https ? "https" : "http"}://${site.to}${port ? `:${port}` : ""}`);
+    to.pathname = pathname;
+    to.search = req.nextUrl.search;
+    return NextResponse.redirect(to, 308);
+  }
+
+  const institute: InstituteAddress | null = site.kind === "institute" ? site : null;
+  let servedPath = pathname;
+  if (institute) {
+    const mapped = mapInstituteRequest(institute, req.method, pathname);
+    if (mapped.kind === "redirect") {
+      const to = req.nextUrl.clone();
+      to.pathname = mapped.pathname;
+      return NextResponse.redirect(to, 308);
+    }
+    if (mapped.kind === "rewrite" || mapped.kind === "notFound") servedPath = mapped.pathname;
+    headers.set(SITE_HEADERS.university, institute.universityId);
+    headers.set(SITE_HEADERS.host, institute.hostname);
+    headers.set(SITE_HEADERS.purpose, institute.purpose);
+  }
+
+  const write = checkWriteOrigin(req.method, servedPath, req.headers);
+  if (!write.ok) {
+    return plain(403, institute ? "This request came from another website, so it was refused. Open the site directly and try again." : "This request came from another website, so it was refused. Open Zinny directly and try again.");
+  }
+
+  if (!institute && req.method === "GET" && pathname.startsWith("/marketplace") && req.nextUrl.searchParams.get("q")?.trim()) {
     const hit = state.searches.take(clientIp(req));
     if (!hit.ok) {
       return plain(429, "Too many searches from your network. Wait a minute, then search again.", { "retry-after": String(hit.retryAfterSeconds) });
     }
   }
 
-  const mode = cspModeFor(pathname);
-  // Route handlers (files, JSON, webhooks) keep whatever policy they set themselves.
-  if (mode === "handler") return NextResponse.next();
-
-  const dev = process.env.NODE_ENV === "development";
-  const https = req.nextUrl.protocol === "https:" || req.headers.get("x-forwarded-proto") === "https";
-  const nonce = mode === "nonce" ? makeNonce() : undefined;
-  const csp = buildCsp({ mode, nonce, dev, https, storage: storageOrigins(process.env) });
-
-  let res: NextResponse;
-  if (nonce) {
-    // Next.js takes the nonce from the request's CSP header while rendering.
-    const headers = new Headers(req.headers);
-    headers.set("content-security-policy", csp);
-    headers.set("x-nonce", nonce);
-    res = NextResponse.next({ request: { headers } });
-  } else {
-    res = NextResponse.next();
+  const mode = cspModeFor(servedPath);
+  let csp: string | null = null;
+  let nonce: string | undefined;
+  if (mode !== "handler") {
+    const dev = process.env.NODE_ENV === "development";
+    const https = req.nextUrl.protocol === "https:" || req.headers.get("x-forwarded-proto") === "https";
+    nonce = mode === "nonce" ? makeNonce() : undefined;
+    csp = buildCsp({ mode, nonce, dev, https, storage: storageOrigins(process.env) });
+    if (nonce) {
+      // Next.js takes the nonce from the request's CSP header while rendering.
+      headers.set("content-security-policy", csp);
+      headers.set("x-nonce", nonce);
+    }
   }
-  res.headers.set("Content-Security-Policy", csp);
+
+  // The request reaches the page unchanged unless a header had to go, or one was added.
+  const touched = stripped || !!institute || !!nonce;
+  const init = touched ? { request: { headers } } : undefined;
+  let res: NextResponse;
+  if (servedPath !== pathname) {
+    const url = req.nextUrl.clone();
+    url.pathname = servedPath;
+    res = NextResponse.rewrite(url, init);
+  } else {
+    res = NextResponse.next(init);
+  }
+  // Route handlers (files, JSON, webhooks) keep whatever policy they set themselves.
+  if (csp) res.headers.set("Content-Security-Policy", csp);
   return res;
 }
 

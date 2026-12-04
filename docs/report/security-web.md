@@ -50,7 +50,7 @@ Set on every response by `next.config.ts`, except the Content-Security-Policy, w
 |---|---|
 | `Content-Security-Policy` (pages rendered per request) | `default-src 'self'; script-src 'self' 'nonce-<random per request>' 'strict-dynamic' https://checkout.razorpay.com https://www.youtube.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; media-src 'self' blob:; connect-src 'self' https://api.razorpay.com https://lumberjack.razorpay.com https://lumberjack-cx.razorpay.com; frame-src 'self' https://api.razorpay.com https://checkout.razorpay.com https://www.youtube-nocookie.com https://www.youtube.com https://player.vimeo.com; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests` |
 | `Content-Security-Policy` (prerendered pages) | The same, with `script-src 'self' 'unsafe-inline' https://checkout.razorpay.com https://www.youtube.com` |
-| `Strict-Transport-Security` | `max-age=63072000; includeSubDomains; preload` |
+| `Strict-Transport-Security` | `max-age=63072000; includeSubDomains; preload` on Zinny's own addresses and the white-label fallback domain; `max-age=31536000` alone on an institute's custom address, so its other subdomains aren't claimed (`src/server/site/ENV.md`) |
 | `X-Content-Type-Options` | `nosniff` |
 | `X-Frame-Options` | `DENY` (`SAMEORIGIN` on `/api/storage/*` and the lesson PDF routes, which our own viewer frames) |
 | `Referrer-Policy` | `strict-origin-when-cross-origin` |

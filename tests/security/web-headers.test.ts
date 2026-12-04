@@ -3,11 +3,12 @@
  * fixed headers next.config.ts sets on every response, and the build check that keeps
  * prerendered pages on the static policy.
  */
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import nextConfig from "../../next.config";
 import { proxy } from "@/proxy";
 import {
+  HSTS,
   PERMISSIONS_POLICY,
   buildCsp,
   cspModeFor,
@@ -15,11 +16,15 @@ import {
   staticSecurityHeaders,
   storageOrigins,
 } from "@/server/security/csp";
+import { closeDb } from "@/db/client";
 import { misclassifiedRoutes, samplePath, uncoveredStaticRoutes } from "@/server/security/check-static-csp";
 
 const directives = (csp: string) => new Map(csp.split(";").map((d) => d.trim().split(/\s+/)).map(([k, ...v]) => [k, v] as const));
 
+// The proxy's test host is Zinny's own address, as APP_URL makes it in production.
+beforeEach(() => vi.stubEnv("APP_URL", "https://app.zinny.test"));
 afterEach(() => vi.unstubAllEnvs());
+afterAll(() => closeDb());
 
 describe("Content-Security-Policy", () => {
   it("allows scripts only with the request's nonce on pages rendered per request", () => {
@@ -116,10 +121,11 @@ describe("Content-Security-Policy", () => {
 });
 
 describe("Fixed security headers", () => {
-  it("sends HSTS with preload, nosniff, a strict referrer policy, COOP and frame denial", () => {
+  it("sends nosniff, a strict referrer policy, COOP and frame denial; HSTS comes per address (tests/site)", () => {
     const h = Object.fromEntries(staticSecurityHeaders().map((x) => [x.key, x.value]));
-    expect(h["Strict-Transport-Security"]).toMatch(/max-age=(\d+); includeSubDomains; preload/);
-    expect(Number(/max-age=(\d+)/.exec(h["Strict-Transport-Security"])![1])).toBeGreaterThanOrEqual(31_536_000);
+    expect(h["Strict-Transport-Security"]).toBeUndefined();
+    expect(HSTS.full).toMatch(/max-age=(\d+); includeSubDomains; preload/);
+    expect(Number(/max-age=(\d+)/.exec(HSTS.full)![1])).toBeGreaterThanOrEqual(31_536_000);
     expect(h["X-Content-Type-Options"]).toBe("nosniff");
     expect(h["Referrer-Policy"]).toBe("strict-origin-when-cross-origin");
     expect(h["Cross-Origin-Opener-Policy"]).toMatch(/^same-origin/);
@@ -139,7 +145,10 @@ describe("Fixed security headers", () => {
     expect(nextConfig.productionBrowserSourceMaps).toBe(false);
     const rules = await nextConfig.headers!();
     const all = rules.find((r) => r.source === "/:path*")!;
-    expect(all.headers.map((h) => h.key)).toEqual(expect.arrayContaining(["Strict-Transport-Security", "X-Content-Type-Options", "Referrer-Policy", "Permissions-Policy", "Cross-Origin-Opener-Policy", "X-Frame-Options"]));
+    expect(all.headers.map((h) => h.key)).toEqual(expect.arrayContaining(["X-Content-Type-Options", "Referrer-Policy", "Permissions-Policy", "Cross-Origin-Opener-Policy", "X-Frame-Options"]));
+    // HSTS: one rule for Zinny's own and fallback addresses, one for every other host.
+    const hsts = rules.filter((r) => r.source === "/:path*" && r.headers.some((h) => h.key === "Strict-Transport-Security"));
+    expect(hsts.map((r) => r.headers[0].value).sort()).toEqual([HSTS.full, HSTS.custom].sort());
     // Same-origin framing for the PDF routes comes after the catch-all, so it wins.
     const storage = rules.findIndex((r) => r.source === "/api/storage/:path*");
     expect(storage).toBeGreaterThan(rules.indexOf(all));
@@ -151,8 +160,8 @@ describe("Proxy", () => {
   const req = (path: string, init: { method?: string; headers?: Record<string, string> } = {}) =>
     new NextRequest(new URL(path, "https://app.zinny.test"), { method: init.method ?? "GET", headers: { host: "app.zinny.test", ...init.headers } });
 
-  it("sets a nonce CSP on the response and hands the same policy to Next.js through the request", () => {
-    const res = proxy(req("/demo/learn"));
+  it("sets a nonce CSP on the response and hands the same policy to Next.js through the request", async () => {
+    const res = await proxy(req("/demo/learn"));
     const csp = res.headers.get("content-security-policy")!;
     expect(csp).toMatch(/'nonce-[A-Za-z0-9+/=]+' 'strict-dynamic'/);
     expect(csp).toContain("upgrade-insecure-requests");
@@ -162,32 +171,33 @@ describe("Proxy", () => {
     expect(res.headers.get("x-middleware-request-x-nonce")).toBe(nonce);
   });
 
-  it("uses a different nonce on every request", () => {
-    const a = proxy(req("/login")).headers.get("content-security-policy");
-    const b = proxy(req("/login")).headers.get("content-security-policy");
+  it("uses a different nonce on every request", async () => {
+    const a = (await proxy(req("/login"))).headers.get("content-security-policy");
+    const b = (await proxy(req("/login"))).headers.get("content-security-policy");
     expect(a).not.toBe(b);
   });
 
-  it("gives prerendered pages the static policy without touching the request", () => {
-    const res = proxy(req("/site/demo"));
+  it("gives prerendered pages the static policy without touching the request", async () => {
+    const res = await proxy(req("/site/demo"));
     expect(res.headers.get("content-security-policy")).not.toContain("'nonce-");
     expect(res.headers.get("x-middleware-request-content-security-policy")).toBeNull();
   });
 
-  it("sets no policy on route handlers, so their own (stricter) headers stand", () => {
+  it("sets no policy on route handlers, so their own (stricter) headers stand", async () => {
     for (const p of ["/demo/learn/settings/notifications/unsubscribe", "/site/demo/media/1", "/api/storage/a/b.pdf"]) {
-      const res = proxy(req(p));
+      const res = await proxy(req(p));
       expect(res.headers.get("content-security-policy"), p).toBeNull();
       expect(res.headers.get("x-middleware-next")).toBe("1");
     }
   });
 
-  it("fails closed in production when a required secret is missing", () => {
+  it("fails closed in production when a required secret is missing", async () => {
     vi.stubEnv("NODE_ENV", "production");
     vi.stubEnv("AUTH_SECRET", "");
     vi.stubEnv("CRON_SECRET", "x".repeat(40));
     vi.stubEnv("KYC_ENCRYPTION_KEY", "a".repeat(64));
-    const res = proxy(req("/login"));
+    vi.stubEnv("SITE_FALLBACK_DOMAIN", "campus-sites.test");
+    const res = await proxy(req("/login"));
     expect(res.status).toBe(503);
     expect(res.headers.get("content-security-policy")).toBeNull();
   });
@@ -197,8 +207,9 @@ describe("Proxy", () => {
     vi.stubEnv("AUTH_SECRET", "y".repeat(48));
     vi.stubEnv("CRON_SECRET", "x".repeat(40));
     vi.stubEnv("KYC_ENCRYPTION_KEY", "a".repeat(64));
+    vi.stubEnv("SITE_FALLBACK_DOMAIN", "campus-sites.test");
     vi.stubEnv("ZINNY_DEMO", "");
-    const res = proxy(req("/login"));
+    const res = await proxy(req("/login"));
     expect(res.status).toBe(200);
     expect(res.headers.get("content-security-policy")).not.toContain("'unsafe-eval'");
   });
