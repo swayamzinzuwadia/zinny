@@ -190,22 +190,32 @@ describe("unknown hosts", () => {
     expect(passedOn(res, "x-site-university")).toBeNull();
   });
 
-  it("are not found in production, and never Zinny's site", async () => {
+  it("are Zinny's own site in production too, as before addresses existed", async () => {
     productionEnv();
-    const res = await proxy(req("nobody-here.example", "/login"));
-    expect(res.status).toBe(404);
-    expect(await res.text()).not.toMatch(/zinny/i);
+    // An alias of Zinny's domain nobody listed in PLATFORM_HOSTS keeps working.
+    const res = await proxy(req("www.zinny-alias.example", "/login"));
+    expect(res.status).toBe(200);
+    expect(passedOn(res, "x-site-university")).toBeNull();
     // Zinny's own address and an institute's still work.
     expect((await proxy(req(PLATFORM, "/login"))).status).toBe(200);
     expect(rewrittenTo(await proxy(req(host, "/learn")))).toBe(`/${wl.uni.slug}/learn`);
   });
 
-  it("include an address that isn't active yet", async () => {
+  it("under the neutral domain, with no institute holding the name, are not found in production, never Zinny's site", async () => {
     productionEnv();
+    const res = await proxy(req(`nobody-here.${process.env.SITE_FALLBACK_DOMAIN}`, "/login"));
+    expect(res.status).toBe(404);
+    expect(await res.text()).not.toMatch(/zinny/i);
+  });
+
+  it("an institute's address being verified is not found, never Zinny's site, in every environment", async () => {
     const u = await makeUniversity("Verifying");
     const pending = `verifying-${randomUUID().slice(0, 8)}.example`;
     await systemDb().insert(tenantDomains).values({ universityId: u.id, hostname: pending, purpose: "both", kind: "custom", status: "verifying" });
     expect((await proxy(req(pending, "/"))).status).toBe(404);
+    productionEnv();
+    clearSiteCache();
+    expect((await proxy(req(pending, "/login"))).status).toBe(404);
   });
 });
 

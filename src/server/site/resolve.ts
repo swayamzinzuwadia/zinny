@@ -36,6 +36,8 @@ export type HostResolution =
   | InstituteAddress
   /** A redirect row: send the visitor to this stored address. */
   | { kind: "redirect"; to: string; universityId: string }
+  /** An institute's claimed address that isn't live yet (being verified): not found, never Zinny's site. */
+  | { kind: "inactive" }
   | { kind: "unknown" };
 
 /** One tenant_domains row as the lookup finds it, with what the proxy needs from its institute. */
@@ -55,7 +57,7 @@ export type HostRow = {
 
 export type HostLookup = (host: string) => Promise<HostRow | null>;
 
-/** The active or redirect row for a host (the claimed-host index allows only one). */
+/** The claimed row for a host: active, redirect or being verified (the claimed-host index allows only one). */
 export const lookupHost: HostLookup = async (host) => {
   const target = alias(tenantDomains, "target");
   const [row] = await systemDb()
@@ -75,7 +77,7 @@ export const lookupHost: HostLookup = async (host) => {
     .from(tenantDomains)
     .innerJoin(universities, eq(universities.id, tenantDomains.universityId))
     .leftJoin(target, eq(target.id, tenantDomains.redirectToId))
-    .where(and(eq(tenantDomains.hostname, host), inArray(tenantDomains.status, ["active", "redirect"])))
+    .where(and(eq(tenantDomains.hostname, host), inArray(tenantDomains.status, ["active", "redirect", "verifying"])))
     .limit(1);
   return row ?? null;
 };
@@ -98,7 +100,7 @@ export function resolutionOf(row: HostRow | null): HostResolution {
   if (row.status === "redirect" && row.redirectHost && row.redirectStatus === "active" && row.redirectUniversityId === row.universityId) {
     return { kind: "redirect", to: row.redirectHost, universityId: row.universityId };
   }
-  return { kind: "unknown" };
+  return { kind: "inactive" };
 }
 
 /* ─────────────────────────── The cache ─────────────────────────── */

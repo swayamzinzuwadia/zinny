@@ -3,13 +3,14 @@
  * It decides which site a request is for, then does the security work on the path that will
  * really be served:
  *
- *  1. Production refuses to serve until its secrets and settings are set (src/server/security/env.ts).
+ *  1. Production refuses to serve until its secrets are set (src/server/security/env.ts).
  *  2. Any x-site-* header the client sent is deleted, on every host, before anything reads it.
  *  3. The host decides the site (src/server/site/resolve.ts): Zinny's own addresses are known
  *     from settings and never touch the database. An institute's address is looked up (and
- *     cached); a redirect row gets a 308 to the stored address it points at; an unknown host
- *     is not found in production and Zinny's own site in development and tests. If the lookup
- *     fails the answer is 503: an institute's address never falls through to Zinny's site.
+ *     cached); a redirect row gets a 308 to the stored address it points at. An address being
+ *     verified, and (in production) a name under the neutral domain no institute holds, are not
+ *     found; any other host is Zinny's own site, as before. If the lookup fails the answer is
+ *     503: an institute's address never falls through to Zinny's site.
  *  4. On an institute's address the path is mapped (src/server/site/paths.ts): short paths are
  *     rewritten onto the existing /[uni]/… and /site/[uni]/… pages, old slug links get a 308,
  *     and Zinny's pages and other institutes show the institute's not-found page.
@@ -31,7 +32,7 @@ import { buildCsp, cspModeFor, makeNonce, storageOrigins } from "@/server/securi
 import { isProductionServer, productionSecretProblems } from "@/server/security/env";
 import { checkWriteOrigin, requestHost } from "@/server/security/origin";
 import { slidingWindow } from "@/server/security/rate-limit";
-import { SITE_HEADERS, hostKind, normaliseHost } from "@/server/site/hosts";
+import { SITE_HEADERS, hostKind, isUnderFallbackDomain, normaliseHost } from "@/server/site/hosts";
 import { mapInstituteRequest } from "@/server/site/paths";
 import { resolveHost, type HostResolution, type InstituteAddress } from "@/server/site/resolve";
 
@@ -95,11 +96,14 @@ export async function proxy(req: NextRequest) {
     return plain(503, "This site isn't available right now. Try again in a few minutes.", { "retry-after": "30" });
   }
 
-  if (site.kind === "unknown") {
-    if (isProductionServer(process.env)) return plain(404, "There's no site at this address. Check the address and try again.");
-    // Development and tests: any other host (127.0.0.1, a LAN address) is Zinny's own site.
-    site = { kind: "platform" };
+  // An institute's address being verified, or a name under the neutral domain no institute
+  // holds, is not found: never Zinny's site at an address meant for an institute. Any other
+  // host is Zinny's own site, as before addresses existed (an alias of Zinny's domain that
+  // isn't listed in PLATFORM_HOSTS keeps working).
+  if (site.kind === "inactive" || (site.kind === "unknown" && host && isUnderFallbackDomain(host) && isProductionServer(process.env))) {
+    return plain(404, "There's no site at this address. Check the address and try again.");
   }
+  if (site.kind === "unknown") site = { kind: "platform" };
 
   if (site.kind === "redirect") {
     // Built only from the stored address; the path and query come along (and, in development,

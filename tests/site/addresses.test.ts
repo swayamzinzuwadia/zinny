@@ -3,7 +3,7 @@
  * (setUniversityModeTx, ensureFallbackAddressTx: Zinny team only), the host lookup the proxy
  * uses (resolveHost), and the links built from it (links, originFor, hrefs).
  */
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { and, eq } from "drizzle-orm";
 import { closeDb, systemDb } from "@/db/client";
 import { auditLog, tenantDomains, universities } from "@/db/schema";
@@ -134,6 +134,19 @@ describe("ensureFallbackAddressTx (Zinny team only)", () => {
     expect(await rowsOf(uni.id)).toHaveLength(0);
   });
 
+  it("is refused, with what to set, while Zinny's neutral domain isn't set", async () => {
+    const { uni } = await makeWhiteLabel(team);
+    await systemDb().delete(tenantDomains).where(eq(tenantDomains.universityId, uni.id));
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("SITE_FALLBACK_DOMAIN", "");
+    try {
+      await expect(systemDb().transaction((tx) => ensureFallbackAddressTx(tx, team, uni.id))).rejects.toThrow("Set SITE_FALLBACK_DOMAIN, then try again.");
+    } finally {
+      vi.unstubAllEnvs();
+    }
+    expect(await rowsOf(uni.id)).toHaveLength(0);
+  });
+
   it("is only for a white-label institute", async () => {
     const uni = await makeUniversity("Shared one");
     await expect(systemDb().transaction((tx) => ensureFallbackAddressTx(tx, team, uni.id))).rejects.toBeInstanceOf(ValidationError);
@@ -186,12 +199,15 @@ describe("resolveHost", () => {
     expect(r).toEqual({ kind: "institute", universityId: uni.id, slug: uni.slug, mode: "white_label", purpose: "both", addressId: address.id, hostname: address.hostname, addressKind: "fallback" });
   });
 
-  it("knows unknown hosts and addresses that aren't active as unknown", async () => {
+  it("knows unknown hosts, unproved claims and addresses being verified apart", async () => {
     expect(await resolveHost("nobody.localhost")).toEqual({ kind: "unknown" });
     expect(await resolveHost("not a host")).toEqual({ kind: "unknown" });
     const u = await makeUniversity("Pending one");
     await systemDb().insert(tenantDomains).values({ universityId: u.id, hostname: "pending-one.localhost", purpose: "both", kind: "custom", status: "verifying" });
-    expect(await resolveHost("pending-one.localhost")).toEqual({ kind: "unknown" });
+    expect(await resolveHost("pending-one.localhost")).toEqual({ kind: "inactive" });
+    // An unproved claim blocks nobody and changes nothing.
+    await systemDb().insert(tenantDomains).values({ universityId: u.id, hostname: "pending-two.localhost", purpose: "both", kind: "custom", status: "pending" });
+    expect(await resolveHost("pending-two.localhost")).toEqual({ kind: "unknown" });
   });
 
   it("answers a redirect row only with a stored, active address of the same institute", async () => {
@@ -204,13 +220,14 @@ describe("resolveHost", () => {
     const { uni: other, address: theirs } = await makeWhiteLabel(team, "Other Academy");
     const stray = `stray.${address.hostname}`;
     await systemDb().insert(tenantDomains).values({ universityId: uni.id, hostname: stray, purpose: "both", kind: "custom", status: "redirect", redirectToId: theirs.id });
-    expect(await resolveHost(stray)).toEqual({ kind: "unknown" });
+    // (It stays the institute's claimed host, so it is not found rather than Zinny's site.)
+    expect(await resolveHost(stray)).toEqual({ kind: "inactive" });
     expect(other.id).not.toBe(uni.id);
 
     // Nor is one whose target is no longer active.
     await systemDb().update(tenantDomains).set({ status: "removed", isPrimary: false }).where(eq(tenantDomains.id, address.id));
     clearSiteCache();
-    expect(await resolveHost(www)).toEqual({ kind: "unknown" });
+    expect(await resolveHost(www)).toEqual({ kind: "inactive" });
   });
 
   it("keeps answers, unknown ones too, for SITE_HOST_CACHE_SECONDS, until cleared", async () => {

@@ -40,16 +40,16 @@ describe("productionSecretProblems", () => {
     expect(names({ ...GOOD, RAZORPAY_KEY_ID: "rzp_live_x", RAZORPAY_WEBHOOK_SECRET: "whsec" })).toEqual([]);
   });
 
-  it("needs APP_URL: Zinny's own address decides which requests are Zinny's", () => {
-    expect(names({ ...GOOD, APP_URL: undefined })).toEqual(["APP_URL"]);
+  it("checks APP_URL when it is set (without it, Vercel's addresses are Zinny's own)", () => {
+    expect(names({ ...GOOD, APP_URL: undefined })).toEqual([]);
     expect(names({ ...GOOD, APP_URL: "app.zinny.in" })).toEqual(["APP_URL"]);
     expect(names({ ...GOOD, APP_URL: "ftp://app.zinny.in" })).toEqual(["APP_URL"]);
     expect(names({ ...GOOD, APP_URL: "https://app.zinny.in/learn" })).toEqual(["APP_URL"]);
     expect(names({ ...GOOD, APP_URL: "https://app.zinny.in/" })).toEqual([]);
   });
 
-  it("needs SITE_FALLBACK_DOMAIN: a bare domain without the word zinny", () => {
-    expect(names({ ...GOOD, SITE_FALLBACK_DOMAIN: undefined })).toEqual(["SITE_FALLBACK_DOMAIN"]);
+  it("checks SITE_FALLBACK_DOMAIN when it is set: a bare domain without the word zinny (without it, no institute can be made white label)", () => {
+    expect(names({ ...GOOD, SITE_FALLBACK_DOMAIN: undefined })).toEqual([]);
     for (const bad of ["sites.zinny.in", "ZinnySites.com", "https://campus-sites.in", "campus-sites.in:443", "campus-sites.in/", "localhost", "Campus-Sites.in", ".campus-sites.in", "campus-sites.in."]) {
       expect(names({ ...GOOD, SITE_FALLBACK_DOMAIN: bad }), bad).toEqual(["SITE_FALLBACK_DOMAIN"]);
     }

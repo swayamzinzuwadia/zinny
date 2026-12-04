@@ -58,13 +58,19 @@ export function productionSecretProblems(env: Env): SecretProblem[] {
     out.push({ name: "RAZORPAY_WEBHOOK_SECRET", problem: "missing while RAZORPAY_KEY_ID is set (verifies Razorpay webhooks)" });
   }
 
-  // Zinny's own address: the proxy tells Zinny's pages from an institute's address by it
-  // (src/server/site/hosts.ts), so without it every request would be looked up as an institute's.
-  const app = appUrlProblem(env.APP_URL);
-  if (app) out.push({ name: "APP_URL", problem: app });
-  // The neutral domain white-label institutes' fallback addresses live under.
-  const fallback = fallbackDomainProblem(env.SITE_FALLBACK_DOMAIN);
-  if (fallback) out.push({ name: "SITE_FALLBACK_DOMAIN", problem: fallback });
+  // Zinny's own address, and the neutral domain white-label institutes' fallback addresses live
+  // under (src/server/site/hosts.ts). Neither is required: without APP_URL, Vercel's addresses
+  // are Zinny's own and any host no institute holds is served as Zinny's site; without
+  // SITE_FALLBACK_DOMAIN, no institute can be made white label. A value that is set but wrong
+  // is refused, so a typo can't quietly send Zinny's pages to the wrong place.
+  if (env.APP_URL?.trim()) {
+    const app = appUrlProblem(env.APP_URL);
+    if (app) out.push({ name: "APP_URL", problem: app });
+  }
+  if (env.SITE_FALLBACK_DOMAIN?.trim()) {
+    const fallback = fallbackDomainProblem(env.SITE_FALLBACK_DOMAIN);
+    if (fallback) out.push({ name: "SITE_FALLBACK_DOMAIN", problem: fallback });
+  }
   return out;
 }
 

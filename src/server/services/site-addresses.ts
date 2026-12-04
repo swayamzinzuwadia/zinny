@@ -14,7 +14,7 @@ import { tenantDomains, universities, type UniversityMode } from "@/db/schema";
 import { assertPlatform, type Actor } from "../authz/engine";
 import { ConflictError, NotFoundError, ValidationError } from "../errors";
 import { audit } from "../tenant";
-import { fallbackHostFor } from "../site/hosts";
+import { fallbackDomain, fallbackHostFor } from "../site/hosts";
 import { clearSiteCache } from "../site/resolve";
 
 const MODES: readonly UniversityMode[] = ["shared", "direct", "white_label", "marketplace_only"];
@@ -79,6 +79,9 @@ export async function ensureFallbackAddressTx(tx: Tx, actor: Actor, universityId
     .where(and(eq(tenantDomains.universityId, universityId), eq(tenantDomains.kind, "fallback"), ne(tenantDomains.status, "removed")));
   if (existing) return existing;
 
+  if (!fallbackDomain()) {
+    throw new ValidationError("White-label institutes can't be made yet: Zinny's neutral domain for their first web address isn't set. Set SITE_FALLBACK_DOMAIN, then try again.");
+  }
   const hostname = fallbackHostFor(u.slug);
   const [primary] = await tx
     .select({ id: tenantDomains.id })
