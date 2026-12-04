@@ -6,7 +6,7 @@ import { FilterLink, InlineAction, QuestionPreview } from "@/modules/assessments
 import { ImportQuestionsForm } from "@/modules/assessments/components/import-form";
 import { QuestionForm } from "@/modules/assessments/components/question-form";
 import { DIFFICULTIES, DIFFICULTY_LABEL, QUESTION_TYPES, TYPE_LABEL, plural } from "@/modules/assessments/lib/labels";
-import { CSV_SAMPLE, searchQuestions } from "@/modules/assessments/pool";
+import { CSV_SAMPLE, listPools, searchQuestions } from "@/modules/assessments/pool";
 
 export const metadata = { title: "Question pool" };
 
@@ -18,6 +18,14 @@ export default async function PoolPage({ params, searchParams }: { params: Promi
   const search = await searchParams;
   const { actor } = await spaceContext(uni);
   const f = { pool: one(search.pool) || "all", q: one(search.q), type: one(search.type), difficulty: one(search.difficulty), tag: one(search.tag), page: Number(one(search.page)) || 1 };
+  if ((await listPools(actor)).length === 0) {
+    return (
+      <>
+        <PageHeader title="Question pool" />
+        <Empty title="You don't have a question pool">Pools open to staff who teach a batch.</Empty>
+      </>
+    );
+  }
   const data = await searchQuestions(actor, f);
   const base = `/${uni}/admin/products/tests/pool`;
   const panel = one(search.panel);

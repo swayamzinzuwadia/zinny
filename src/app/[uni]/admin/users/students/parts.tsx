@@ -17,9 +17,9 @@ export function showPhone(phone: string) {
 }
 
 /** A small pill. Gold only where a person is needed. */
-export function Pill({ tone = "plain", children }: { tone?: "plain" | "brand" | "gold" | "muted"; children: React.ReactNode }) {
+export function Pill({ tone = "plain", title, children }: { tone?: "plain" | "brand" | "gold" | "muted"; title?: string; children: React.ReactNode }) {
   const tones = { plain: "bg-canvas text-ink ring-1 ring-line", brand: "bg-brand-soft text-brand-strong", gold: "bg-gold-soft text-gold-strong", muted: "bg-canvas text-muted ring-1 ring-line" };
-  return <span className={cx("inline-flex max-w-full items-center truncate rounded-full px-2.5 py-0.5 text-[12.5px] font-medium", tones[tone])}>{children}</span>;
+  return <span title={title} className={cx("inline-flex max-w-full items-center truncate rounded-full px-2.5 py-0.5 text-[12.5px] font-medium", tones[tone])}>{children}</span>;
 }
 
 /** "Paid", or what is due and by when, or instalments still to come, or "No fees yet" for someone who has neither paid nor owes. */
@@ -27,7 +27,12 @@ export function FeePill({ fee }: { fee: StudentFeeState | undefined }) {
   if (!fee) return <span className="text-[13px] text-muted">No fees yet</span>;
   if (fee.duePaise > 0) return <Pill tone="gold">{`${rupees(fee.duePaise)} due${fee.dueDate ? ` ${formatDate(fee.dueDate, { year: false })}` : ""}`}</Pill>;
   // Instalments still to come: nothing owed today, but not paid in full either.
-  if (fee.upcomingPaise > 0) return <Pill>{`${rupees(fee.upcomingPaise)} to come${fee.nextDueDate ? `, next ${formatDate(fee.nextDueDate, { year: false })}` : ""}`}</Pill>;
+  // Short enough for the list's fees column; the whole sentence is in the tooltip.
+  if (fee.upcomingPaise > 0) {
+    const next = fee.nextDueDate ? formatDate(fee.nextDueDate, { year: false }) : null;
+    const full = `${rupees(fee.upcomingPaise)} to come${next ? `, next due ${next}` : ""}`;
+    return <Pill title={full}>{next ? `Next due ${next}` : `${rupees(fee.upcomingPaise)} to come`}</Pill>;
+  }
   return <Pill tone="brand">Paid</Pill>;
 }
 
