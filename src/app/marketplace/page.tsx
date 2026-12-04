@@ -57,7 +57,7 @@ export default async function Marketplace({ searchParams }: { searchParams: Prom
   const all = splitCatalog(everything);
   const results = found ? splitCatalog(found) : null;
   const selling = directory.filter((i) => i.listings > 0);
-  const faces = results ? [] : await instituteFaces(directory.slice(0, 6));
+  const faces = results ? [] : await instituteFaces((selling.length > 0 ? selling : directory).slice(0, 6));
 
   return (
     <>

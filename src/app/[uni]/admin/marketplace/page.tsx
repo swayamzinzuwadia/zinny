@@ -69,7 +69,7 @@ export default async function MarketplaceListings({ params }: { params: Promise<
                         <input type="hidden" name="uni" value={uni} />
                         <input type="hidden" name="listingId" value={l.id} />
                         <input type="hidden" name="status" value={l.status === "live" ? "paused" : "live"} />
-                        <SubmitButton variant="ghost" size="sm" pendingText="Saving…">
+                        <SubmitButton variant="ghost" size="sm" pendingText="Saving…" icon={l.status === "live" ? "hide" : "resend"}>
                           {l.status === "live" ? "Pause" : l.batch ? "Relist" : "Put back on sale"}
                         </SubmitButton>
                       </ActionForm>
