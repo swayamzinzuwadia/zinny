@@ -32,6 +32,8 @@ export const HANDLER_ROUTES: readonly RegExp[] = [
   /^\/api\//,
   // A one-time sign-in link from an institute's website: signs in and redirects.
   /^\/enter\/[^/]+\/?$/,
+  // The sample institute website's "Go to my classes": asks for that link and redirects.
+  /^\/sample-website\/classes\/?$/,
   // Files, downloads, exports and uploads.
   /\/(file|download|pdf|export|sample|upload|uploads|progress|start|search|unsubscribe)\/?$/,
   /\/uploads\/[^/]+\/?$/,

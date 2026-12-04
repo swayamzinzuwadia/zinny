@@ -18,7 +18,10 @@ export function CourseChoice({ uni, courseId, name, value, batches, action }: { 
     <form ref={form} action={formAction} className="min-w-0">
       <input type="hidden" name="uni" value={uni} />
       <input type="hidden" name="courseId" value={courseId} />
+      {/* Keyed by the saved choice: React resets a form after its action, which would put the
+          dropdown back on the choice it was first drawn with, not the one just saved. */}
       <Select
+        key={value}
         name="choice"
         defaultValue={value}
         aria-label={`Where students of ${name} go`}
