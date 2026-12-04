@@ -5,6 +5,7 @@
  */
 import type { SeedContext } from "@/contracts/module";
 import { audit, universityLite, withTenant } from "@/server/core";
+import { absoluteUrl } from "./config";
 import { runDeliveryJob } from "./delivery";
 import { consoleEmailProvider, consoleSmsProvider, consoleWhatsappProvider, ProviderError, type Providers } from "./providers";
 import { notifDeliveries } from "./schema";
@@ -97,7 +98,7 @@ export async function seed(ctx: SeedContext) {
         recipient: "+919812300003",
         status: "queued",
         nextAttemptAt: morning,
-        payload: { text: "Demo Institute: Data Analytics: extra class on Sat. Timetable: http://localhost:3110/demo/learn/timetable", vars: {} },
+        payload: { text: `Demo Institute: Data Analytics: extra class on Sat. Timetable: ${absoluteUrl("/demo/learn/timetable")}`, vars: {} },
       })
       .returning({ id: notifDeliveries.id });
     await audit(tx, ctx.systemActor, "notifications.direct_send", "notif_delivery", row.id, { kind: "timetable.changed", channel: "sms", status: "queued", seed: true });

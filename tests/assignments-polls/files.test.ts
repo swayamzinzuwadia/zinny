@@ -127,6 +127,19 @@ describe("file access", () => {
     expect((await storage().get(row.storageKey))!.size).toBe(body.length);
   });
 
+  it("the last part joins the file in its own request, so the finish call needs no parts on its disk", async () => {
+    const body = Buffer.from("one part, one request");
+    const started = await startUpload(c.kabir, { purpose: "submission", assignmentId, fileName: "short.txt", size: body.length });
+    expect(started.parts).toBe(1);
+    await putPart(c.kabir, started.fileId, 0, body);
+    const [row] = await systemDb().select().from(asgnFiles).where(eq(asgnFiles.id, started.fileId));
+    expect(row.storedAt).not.toBeNull();
+    expect((await storage().get(row.storageKey))?.body.equals(body)).toBe(true);
+    // Another serverless instance has neither the parts nor the file on its disk; finishing still succeeds.
+    await storage().delete(`${row.universityId}/assignments-polls/staging/${row.id}/part-0`).catch(() => {});
+    expect(await finishUpload(c.kabir, started.fileId)).toMatchObject({ fileId: started.fileId, sizeBytes: body.length });
+  });
+
   it("the daily job removes uploads nobody saved, and keeps saved files", async () => {
     const staged = await upload(c.kabir, { purpose: "submission", assignmentId, fileName: "forgotten.pdf" });
     const [row] = await systemDb().select().from(asgnFiles).where(eq(asgnFiles.id, staged));

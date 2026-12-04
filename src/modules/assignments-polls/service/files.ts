@@ -115,6 +115,10 @@ export async function putPart(actor: Actor, fileId: string, index: number, body:
   const expected = index === parts - 1 ? f.sizeBytes - PART_BYTES * (parts - 1) : PART_BYTES;
   if (body.byteLength !== expected) throw new ValidationError("Part of the file went missing on the way. Upload the file again.");
   await storage().put({ key: partKey(f.universityId, f.id, index), body, contentType: "application/octet-stream" });
+  // The last part joins the file in the same request. On a serverless host each request may run
+  // on another instance with its own disk, so a separate "finish" could find no parts; finishing
+  // is safe to repeat, so the browser's own finish call then just confirms it.
+  if (index === parts - 1) await finishUpload(actor, fileId);
 }
 
 /** Joins the parts into the file and marks it stored. Safe to call twice. */
