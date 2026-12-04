@@ -41,20 +41,20 @@ export const universityById = cache(async (id: string): Promise<UniversityLite |
   return u ?? null;
 });
 
-/** "active", "suspended" (set by the Zinny team panel) or "frozen" (a self sign-up's trial ended without a plan). */
-export const universityStatus = cache(async (universityId: string): Promise<string | null> => {
-  const [u] = await systemDb().select({ status: universities.status }).from(universities).where(eq(universities.id, universityId));
-  return u?.status ?? null;
+/**
+ * An institute's status and mode, read in one query per request: spaceContext needs both.
+ * Apart from universityBySlug, so UniversityLite (what other modules receive) stays as it is.
+ */
+const universityState = cache(async (universityId: string): Promise<{ status: string; mode: string } | null> => {
+  const [u] = await systemDb().select({ status: universities.status, mode: universities.mode }).from(universities).where(eq(universities.id, universityId));
+  return u ?? null;
 });
 
-/**
- * An institute's mode: "white_label" institutes have web addresses of their own. Read apart
- * from universityBySlug, so UniversityLite (what other modules receive) stays as it is.
- */
-export const universityMode = cache(async (universityId: string): Promise<string | null> => {
-  const [u] = await systemDb().select({ mode: universities.mode }).from(universities).where(eq(universities.id, universityId));
-  return u?.mode ?? null;
-});
+/** "active", "suspended" (set by the Zinny team panel) or "frozen" (a self sign-up's trial ended without a plan). */
+export const universityStatus = cache(async (universityId: string): Promise<string | null> => (await universityState(universityId))?.status ?? null);
+
+/** An institute's mode: "white_label" institutes have web addresses of their own. */
+export const universityMode = cache(async (universityId: string): Promise<string | null> => (await universityState(universityId))?.mode ?? null);
 
 /** The pages a frozen university's admins can still open: choosing and paying for a plan, and their documents. */
 export const CHOOSE_PLAN_ROUTE = "/[uni]/admin/choose-plan";
@@ -119,9 +119,10 @@ export function signInRedirect(site: SiteContext, slug: string, path: string | n
  * institute's own app address (signing in there first if they have no session on it yet;
  * cookies are per address). Null for a shared institute, or one with no live app address.
  * A page that isn't in the app (the website's draft preview) sends them to sign in there.
+ * `mode` is the institute's, when the caller has already read it.
  */
-export async function ownAddressRedirect(university: { id: string; slug: string }, path: string | null): Promise<string | null> {
-  if ((await universityMode(university.id)) !== "white_label") return null;
+export async function ownAddressRedirect(university: { id: string; slug: string }, path: string | null, mode?: string | null): Promise<string | null> {
+  if ((mode === undefined ? await universityMode(university.id) : mode) !== "white_label") return null;
   const addresses = await siteAddressesFor(university.id);
   if (!addressFor(addresses, "app")) return null;
   const to = linksFrom(university, addresses);
@@ -172,13 +173,15 @@ export const spaceContext = cache(async (slug: string) => {
   // support mode, by viewing as a learner, or signed in as one of its people.
   const zinnyTeam = !!signedIn.supportSessionId || !!viewed || !!signedIn.impersonatedBy;
   const now = new Date();
+  // Status and mode come from one read of the institute's row.
+  const state = await universityState(university.id);
   if (site.kind === "platform" && !zinnyTeam) {
     const roles = signedIn.assignments.filter((a) => isActive(a, now) && a.universityId === university.id).map((a) => a.role);
     const marketplaceBuyer = roles.length > 0 && roles.every((r) => r === "individual_learner");
-    const elsewhere = marketplaceBuyer ? null : await ownAddressRedirect(university, requestedPath());
+    const elsewhere = marketplaceBuyer ? null : await ownAddressRedirect(university, requestedPath(), state?.mode ?? null);
     if (elsewhere) redirect(elsewhere);
   }
-  const status = await universityStatus(university.id);
+  const status = state?.status ?? null;
   if (!zinnyTeam && status === "suspended") redirect(site.kind === "institute" ? "/suspended" : `/suspended?uni=${encodeURIComponent(slug)}`);
   if (status === "frozen") {
     const to = frozenRedirect({

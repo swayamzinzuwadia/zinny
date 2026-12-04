@@ -10,7 +10,9 @@
  *   /, /courses/…, /blog/… (the website)       rewrite to /site/<slug>/…
  *   /login, /signup, /reset, /invite, /join,
  *   /enter, /privacy, /verify, /frozen,
- *   /suspended, /api/storage, /api/v1          served as they are (shared pages)
+ *   /api/storage, /api/v1                      served as they are (shared pages)
+ *   /suspended                                 rewrite to /suspended/institute (Zinny's
+ *                                              /suspended names Zinny; both are prerendered)
  *   /platform, /marketplace, /book-a-demo,
  *   /signup/institute, /api/jobs,
  *   /api/payments, another institute           the institute's own not-found page
@@ -50,6 +52,12 @@ export const SHARED_PUBLIC_SEGMENTS: ReadonlySet<string> = new Set(["privacy", "
 
 /** Signing in, signing up and the pages around them: served where the app is (app and both). */
 export const SHARED_APP_SEGMENTS: ReadonlySet<string> = new Set(["login", "signup", "reset", "invite", "join", "enter", "frozen", "suspended"]);
+
+/**
+ * The institute's own "this space is paused" page. Zinny's /suspended stays a prerendered page
+ * that reads nothing of the request, so the institute's version is a page of its own.
+ */
+export const SUSPENDED_HERE = "/suspended/institute";
 
 /** Zinny's own pages, never shown on an institute's address. */
 export const REFUSED_SEGMENTS: ReadonlySet<string> = new Set(["platform", "marketplace", "book-a-demo"]);
@@ -130,6 +138,7 @@ export function mapInstituteRequest(site: { slug: string; purpose: SitePurpose }
 
   if (REFUSED_SEGMENTS.has(first) || (first === "signup" && second === "institute")) return notFound(slug);
   if (SHARED_PUBLIC_SEGMENTS.has(first)) return { kind: "pass" };
+  if (first === "suspended" && hasApp(purpose) && (pathname === "/suspended" || pathname === "/suspended/")) return { kind: "rewrite", pathname: SUSPENDED_HERE };
   if (SHARED_APP_SEGMENTS.has(first)) return hasApp(purpose) ? { kind: "pass" } : notFound(slug);
   if (APP_SEGMENTS.has(first)) return hasApp(purpose) ? { kind: "rewrite", pathname: platformPath(slug, "app", pathname) } : notFound(slug);
 

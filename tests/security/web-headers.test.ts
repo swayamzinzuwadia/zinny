@@ -80,7 +80,7 @@ describe("Content-Security-Policy", () => {
   });
 
   it("gives prerendered pages the static policy and every other page the nonce policy", () => {
-    for (const p of ["/site/demo", "/site/demo/blog/hello", "/book-a-demo", "/signup/institute", "/suspended", "/_not-found"]) {
+    for (const p of ["/site/demo", "/site/demo/blog/hello", "/book-a-demo", "/signup/institute", "/suspended", "/suspended/institute", "/_not-found"]) {
       expect(cspModeFor(p), p).toBe("static");
     }
     for (const p of ["/", "/login", "/marketplace", "/demo/admin", "/demo/learn", "/platform", "/signup", "/sitemap", "/siteadmin"]) {

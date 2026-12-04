@@ -89,10 +89,17 @@ describe("an address with the app and the website (both)", () => {
   });
 
   it("serves the shared pages as they are", () => {
-    for (const p of ["/login", "/signup", "/signup/phone", "/reset", "/reset/tok", "/invite/tok", "/join", "/enter/tok", "/enter/email/tok", "/privacy", "/privacy/guardian/tok", "/verify/ABC123", "/frozen", "/suspended", "/api/storage/u/a.png", "/api/v1/ping"]) {
+    for (const p of ["/login", "/signup", "/signup/phone", "/reset", "/reset/tok", "/invite/tok", "/join", "/enter/tok", "/enter/email/tok", "/privacy", "/privacy/guardian/tok", "/verify/ABC123", "/frozen", "/suspended/institute", "/api/storage/u/a.png", "/api/v1/ping"]) {
       expect(map("both", p), p).toEqual(pass);
       expect(map("both", p, "POST"), `POST ${p}`).toEqual(pass);
     }
+  });
+
+  it("serves the institute's own paused page at /suspended, so Zinny's stays prerendered", () => {
+    expect(map("both", "/suspended")).toEqual(rewrite("/suspended/institute"));
+    expect(map("both", "/suspended/")).toEqual(rewrite("/suspended/institute"));
+    expect(map("app", "/suspended")).toEqual(rewrite("/suspended/institute"));
+    expect(map("site", "/suspended")).toEqual(notFound);
   });
 
   it("refuses Zinny's own pages and other institutes with the institute's not-found page", () => {

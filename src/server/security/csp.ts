@@ -54,7 +54,8 @@ export const STATIC_ROUTES: readonly RegExp[] = [
   // Plain marketing and status pages with no per-request data.
   /^\/book-a-demo\/?$/,
   /^\/signup\/institute\/?$/,
-  /^\/suspended\/?$/,
+  // Zinny's /suspended, and the institute's own version its address is rewritten to.
+  /^\/suspended(\/institute)?\/?$/,
   // Next's own prerendered fallbacks (served for unmatched URLs and render errors).
   /^\/_not-found\/?$/,
   /^\/_global-error\/?$/,

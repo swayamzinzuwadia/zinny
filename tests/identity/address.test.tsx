@@ -55,9 +55,20 @@ vi.mock("next/headers", () => ({
 }));
 // next/font only works inside Next's compiler.
 vi.mock("@/modules/marketing/fonts", () => ({ display: { variable: "" } }));
+vi.mock("@/modules/onboarding/components/fonts", () => ({ display: { variable: "", className: "" } }));
 
-const { passwordSignInAction, phoneVerifyAction, signUpAction } = await import("@/app/login/actions");
+const { acceptInviteAction, passwordSignInAction, phoneVerifyAction, signUpAction } = await import("@/app/login/actions");
 const { default: LoginPage } = await import("@/app/login/page");
+const { GET: openSignInLink } = await import("@/app/enter/[token]/route");
+const { openEmailedLinkAction } = await import("@/app/enter/email/[token]/actions");
+const { default: EmailedLinkPage } = await import("@/app/enter/email/[token]/page");
+const { default: InvitePage } = await import("@/app/invite/[token]/page");
+const { joinAction } = await import("@/app/join/actions");
+const { default: JoinPage } = await import("@/app/join/page");
+const { default: SignUpPage } = await import("@/app/signup/page");
+const { default: FrozenPage } = await import("@/app/frozen/page");
+const { default: SuspendedPage } = await import("@/app/suspended/page");
+const { default: SuspendedHerePage } = await import("@/app/suspended/institute/page");
 
 const PW = "a quiet green field";
 const PLATFORM: SiteContext = { kind: "platform" };
@@ -298,6 +309,30 @@ describe("invitations on an institute's own address", () => {
     expect(await inspectInvite(token)).toMatchObject({ state: "valid" });
     await expect(acceptInvite({ token, password: PW, confirm: PW, site: lakeside })).resolves.toMatchObject({ landing: expect.stringMatching(new RegExp(`^/${s.other.uni.slug}/`)) });
   });
+
+  it("the invitation page and its form, at the address, take the institute from the address", async () => {
+    const s = await scene();
+    const email = `invitee.${uniqueCode("").toLowerCase()}@lakeside.test`;
+    await addPerson(s.other.admin, { name: "Ira Invitee", email, role: "permanent_faculty", departmentId: s.other.dept.id });
+    await drainEvents();
+    const token = linkIn(email, "invite");
+    const params = Promise.resolve({ token });
+
+    // Deny: at Sunrise's address the page says the link isn't valid, and names nobody.
+    atAddress(s.site);
+    const page = await html(await InvitePage({ params }));
+    expect(page).toContain("This invitation link isn't valid");
+    expect(page).not.toContain("Lakeside College");
+    expect(page).not.toContain("Ira");
+    // Deny: and its form sets no password.
+    expect(await outcome(() => acceptInviteAction(null, form({ token, password: PW, confirm: PW })))).toMatchObject({ code: "invalid_link" });
+    const [invitee] = await systemDb().select({ passwordHash: users.passwordHash }).from(users).where(eq(users.email, email));
+    expect(invitee.passwordHash).toBeNull();
+
+    // Allow: on Zinny's address, as before.
+    browser.site = null;
+    expect(await html(await InvitePage({ params }))).toContain("Join Lakeside College");
+  });
 });
 
 describe("joining codes on an institute's own address", () => {
@@ -323,6 +358,58 @@ describe("joining codes on an institute's own address", () => {
     await joinWithCode(joiner.id, { code: theirs, ip: browser.ip });
     expect((await myJoinRequests(joiner.id, s.wl.id)).map((r) => r.institute)).toEqual(["Sunrise Academy"]);
     expect(await myJoinRequests(joiner.id)).toHaveLength(2);
+  });
+
+  it("the join page and form, at the address, refuse another institute's code without naming it", async () => {
+    const s = await scene();
+    const ours = (await getJoinSettings(s.adminActor)).code;
+    const theirs = (await getJoinSettings(s.other.admin)).code;
+    const joiner = await makeUser("Joiner Jai");
+    const session = await createSession(joiner.id, "password", { ip: browser.ip, userAgent: "vitest" });
+    browser.jar = cookieJar({ [sessionCookieName()]: session.token });
+    atAddress(s.site);
+
+    // Deny: the page doesn't find it.
+    const page = await html(await JoinPage({ searchParams: Promise.resolve({ code: theirs }) }));
+    expect(page).not.toContain("Lakeside College");
+    expect(page).not.toContain("Not your institute?");
+    // Deny: the form doesn't file a request there.
+    expect(await outcome(() => joinAction(null, form({ code: theirs })))).toMatchObject({ error: expect.stringContaining("We can't find an institute with that code") });
+    expect(await systemDb().select().from(idnJoinRequests).where(eq(idnJoinRequests.userId, joiner.id))).toHaveLength(0);
+    // Allow: its own code is found, and joining works.
+    expect(await html(await JoinPage({ searchParams: Promise.resolve({ code: ours }) }))).toContain("Sunrise Academy");
+    expect(typeof (await outcome(() => joinAction(null, form({ code: ours }))))).toBe("string");
+    const places = await systemDb().select({ universityId: idnJoinRequests.universityId }).from(idnJoinRequests).where(eq(idnJoinRequests.userId, joiner.id));
+    const roles = await systemDb().select({ universityId: roleAssignments.universityId }).from(roleAssignments).where(eq(roleAssignments.userId, joiner.id));
+    expect([...places, ...roles].map((r) => r.universityId)).toContain(s.wl.id);
+
+    // Zinny's address: another institute's code is found, as before.
+    browser.site = null;
+    expect(await html(await JoinPage({ searchParams: Promise.resolve({ code: theirs }) }))).toContain("Lakeside College");
+  });
+
+  it("the sign-up page and form, at the address, refuse another institute's code without naming it", async () => {
+    const s = await scene();
+    const ours = (await getJoinSettings(s.adminActor)).code;
+    const theirs = (await getJoinSettings(s.other.admin)).code;
+    atAddress(s.site);
+
+    // Deny: the page doesn't name it, and offers no other institute.
+    const page = await html(await SignUpPage({ searchParams: Promise.resolve({ code: theirs }) }));
+    expect(page).not.toContain("Lakeside College");
+    expect(page).not.toContain("Not your institute?");
+    // Deny: the form makes no account for it.
+    const email = `code.${uniqueCode("").toLowerCase()}@sun.test`;
+    expect(await outcome(() => signUpAction(null, form({ name: "Cora Code", email, password: PW, confirm: PW, code: theirs })))).toMatchObject({ code: "unknown_code" });
+    expect(await systemDb().select().from(users).where(eq(users.email, email))).toHaveLength(0);
+    // Allow: its own code.
+    expect(await html(await SignUpPage({ searchParams: Promise.resolve({ code: ours }) }))).toContain("Sunrise Academy");
+
+    // Zinny's address: another institute's code is found, as before.
+    browser.site = null;
+    const zinny = await html(await SignUpPage({ searchParams: Promise.resolve({ code: theirs }) }));
+    expect(zinny).toContain("Lakeside College");
+    expect(zinny).toContain("Not your institute?");
   });
 
   it("a sign-up there joins that institute, whatever ?uni= the form carries", async () => {
@@ -366,6 +453,44 @@ describe("website sign-in links on an institute's own address", () => {
     expect(await redeemSignInLink(token, { jar: cookieJar(), client, only: s.other.uni.id })).toMatchObject({ status: "signed_in" });
   });
 
+  it("GET /enter/<token> at the address refuses another institute's link and leaves it unused", async () => {
+    const s = await scene();
+    const theirs = await linkAt(s.other.uni.id);
+    const ours = await linkAt(s.wl.id);
+    const open = (token: string) => openSignInLink(new Request(`http://${s.site.kind === "institute" ? s.site.host : ""}/enter/${token}`), { params: Promise.resolve({ token }) });
+    atAddress(s.site);
+
+    // Deny: Lakeside's link is "not valid" at Sunrise's address, and is not used up.
+    const refused = await open(theirs.token);
+    expect(refused.status).toBe(404);
+    expect(browser.jar!.values.has(sessionCookieName())).toBe(false);
+    const [row] = await systemDb().select({ usedAt: signInLinks.usedAt }).from(signInLinks).where(eq(signInLinks.universityId, s.other.uni.id));
+    expect(row.usedAt).toBeNull();
+    // Allow: Sunrise's own link signs in and lands on the short path.
+    const ok = await open(ours.token);
+    expect(ok.status).toBe(303);
+    expect(ok.headers.get("location")).toBe("/learn");
+    expect(browser.jar!.values.has(sessionCookieName())).toBe(true);
+  });
+
+  it("an emailed link of another institute can't be opened at the address", async () => {
+    const s = await scene();
+    const { token } = await linkAt(s.other.uni.id);
+    await systemDb().update(signInLinks).set({ emailed: true }).where(eq(signInLinks.universityId, s.other.uni.id));
+    atAddress(s.site);
+
+    // Deny: the page says it isn't valid and names nobody; pressing the button uses nothing up.
+    const page = await html(await EmailedLinkPage({ params: Promise.resolve({ token }), searchParams: Promise.resolve({}) }));
+    expect(page).toContain("This sign-in link isn't valid");
+    expect(page).not.toContain("Lakeside College");
+    expect(await outcome(() => openEmailedLinkAction(form({ token })))).toBe(`/enter/email/${token}?r=invalid`);
+    const [row] = await systemDb().select({ usedAt: signInLinks.usedAt }).from(signInLinks).where(eq(signInLinks.universityId, s.other.uni.id));
+    expect(row.usedAt).toBeNull();
+    // Allow: on Zinny's address, as before.
+    browser.site = null;
+    expect(await html(await EmailedLinkPage({ params: Promise.resolve({ token }), searchParams: Promise.resolve({}) }))).toContain("Sign in to Lakeside College");
+  });
+
   it("doesn't show another institute's emailed link there", async () => {
     const s = await scene();
     const { token } = await linkAt(s.other.uni.id);
@@ -373,5 +498,40 @@ describe("website sign-in links on an institute's own address", () => {
     expect(await emailedSignInLink(token, new Date(), s.wl.id)).toBeNull();
     expect(await emailedSignInLink(token, new Date(), s.other.uni.id)).toMatchObject({ institute: "Lakeside College", state: "ready" });
     expect(await emailedSignInLink(token)).toMatchObject({ institute: "Lakeside College" });
+  });
+});
+
+describe("the paused pages on an institute's own address", () => {
+  it("/frozen names the address's institute, whatever ?uni= says, and offers nothing of Zinny's", async () => {
+    const s = await scene();
+    atAddress(s.site);
+    const page = await html(await FrozenPage({ searchParams: Promise.resolve({ uni: s.other.uni.slug }) }));
+    expect(page).toContain("Sunrise Academy is paused for now");
+    expect(page).not.toContain("Lakeside College");
+    expect(page).not.toContain('href="/marketplace"');
+    expect(page).not.toContain("Sign in to another institute");
+    // Its words name nothing of Zinny's (the logo is Part 4's brand).
+    expect(page).not.toContain("Zinny space");
+    // Zinny's address: as before.
+    browser.site = null;
+    const zinny = await html(await FrozenPage({ searchParams: Promise.resolve({ uni: s.other.uni.slug }) }));
+    expect(zinny).toContain("Lakeside College is paused for now");
+    expect(zinny).toContain('href="/marketplace"');
+    expect(zinny).toContain("Sign in to another institute");
+  });
+
+  it("/suspended there is the institute's own page; Zinny's stays one that reads nothing of the request", async () => {
+    // The proxy serves /suspended/institute for /suspended there (tests/site/paths.test.ts).
+    const here = await html(SuspendedHerePage());
+    expect(here).toContain("This space is paused");
+    expect(here).not.toContain("Sign in to another institute");
+    expect(here).not.toContain("Zinny space");
+    expect(here).not.toContain("Zinny support");
+    // Zinny's: unchanged, and not async, so it is prerendered (src/server/security/csp.ts STATIC_ROUTES).
+    const zinny = SuspendedPage();
+    expect(zinny).not.toBeInstanceOf(Promise);
+    const out = await html(zinny);
+    expect(out).toContain("Zinny space is suspended");
+    expect(out).toContain("Sign in to another institute");
   });
 });

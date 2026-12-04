@@ -11,7 +11,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { eq } from "drizzle-orm";
 import { closeDb, systemDb } from "@/db/client";
-import { supportSessions, tenantDomains, universities } from "@/db/schema";
+import { sessions, supportSessions, tenantDomains, universities } from "@/db/schema";
 import type { Actor } from "@/server/authz/engine";
 import { createSession, sessionCookieName } from "@/server/auth/session";
 import { SITE_HEADERS } from "@/server/site/hosts";
@@ -21,6 +21,14 @@ import { hrefsFor, spaceHomeTarget, type SiteContext } from "@/server/site/conte
 import { grant, makeUniversity, makeUser } from "../fixtures";
 import { cookieJar } from "../identity/helpers";
 import { makeWhiteLabel, zinnyTeam } from "./fixtures";
+import { workUnitAsyncStorage } from "next/dist/server/app-render/work-unit-async-storage.external";
+
+// Next gives its request store a real AsyncLocalStorage only inside its own server; this lets a
+// test run code as part of a request (asRequestFor), before Next's modules load.
+vi.hoisted(() => {
+  const g = globalThis as { AsyncLocalStorage?: unknown };
+  g.AsyncLocalStorage ??= process.getBuiltinModule("node:async_hooks").AsyncLocalStorage;
+});
 
 const browser = vi.hoisted(() => ({
   jar: null as null | { get(name: string): { value: string } | undefined },
@@ -61,10 +69,17 @@ async function outcome(run: () => Promise<unknown>) {
   }
 }
 
-/** This browser, signed in as `userId` (password session). */
-async function signIn(userId: string) {
+/** This browser, signed in as `userId` (password session), with any other cookies it holds. */
+async function signIn(userId: string, cookies: Record<string, string> = {}) {
   const s = await createSession(userId, "password", client);
-  browser.jar = cookieJar({ [sessionCookieName()]: s.token });
+  browser.jar = cookieJar({ [sessionCookieName()]: s.token, ...cookies });
+  return s;
+}
+
+/** Runs `run` as Next runs a request for `path` (with its query), so requestedPath() sees it. */
+function asRequestFor<T>(path: string, run: () => Promise<T>): Promise<T> {
+  const url = new URL(path, "http://x.invalid");
+  return workUnitAsyncStorage.run({ type: "request", url: { pathname: url.pathname, search: url.search } } as never, run);
 }
 
 /** The request came to this institute's own address. */
@@ -136,6 +151,35 @@ describe("on an institute's own address", () => {
     expect(await outcome(() => spaceContext(s.wl.slug))).toBe("/suspended");
   });
 
+  it("sends a frozen institute's student to /frozen, without naming it in the address", async () => {
+    const s = await scene();
+    await systemDb().update(universities).set({ status: "frozen" }).where(eq(universities.id, s.wl.id));
+    atAddress(s.wl.id, s.host);
+    await signIn(s.learner.id);
+    expect(await outcome(() => spaceContext(s.wl.slug))).toBe("/frozen");
+    // Zinny's address: as before (a shared institute, frozen).
+    await systemDb().update(universities).set({ status: "frozen" }).where(eq(universities.id, s.shared.id));
+    browser.site = null;
+    await signIn(s.both.id);
+    // Its admin can choose a plan; the route is unknown outside Next, so they are let in.
+    expect(await outcome(() => spaceContext(s.shared.slug))).toBe("in");
+    const student = await makeUser("Lake Student");
+    await grant(student.id, "student", { universityId: s.shared.id });
+    await signIn(student.id);
+    expect(await outcome(() => spaceContext(s.shared.slug))).toBe(`/frozen?uni=${s.shared.slug}`);
+  });
+
+  it("sends signed-out people back to the page they asked for, read from the request", async () => {
+    const s = await scene();
+    atAddress(s.wl.id, s.host);
+    // The proxy rewrote /learn/courses to the slug path; Next's own ?_rsc= is not kept.
+    const asked = () => asRequestFor(`/${s.wl.slug}/learn/courses?tab=done&_rsc=abc`, () => outcome(() => spaceContext(s.wl.slug)));
+    expect(await asked()).toBe(`/login?${new URLSearchParams({ next: "/learn/courses?tab=done" })}`);
+    // Zinny's address: as before, the institute's slug.
+    browser.site = null;
+    expect(await asRequestFor(`/${s.shared.slug}/learn/courses?tab=done`, () => outcome(() => spaceContext(s.shared.slug)))).toBe(`/login?next=/${s.shared.slug}`);
+  });
+
   it("sends a frozen institute's people to its own short paths", async () => {
     const base = { slug: "sunrise", route: "/[uni]/learn", zinnyTeam: false, ownAddress: true };
     expect(frozenRedirect({ ...base, canChoosePlan: false })).toBe("/frozen");
@@ -184,6 +228,30 @@ describe("a white-label institute on Zinny's address", () => {
     expect(await outcome(() => spaceContext(s.wl.slug))).toBe("in");
   });
 
+  it("keeps the Zinny team on Zinny's address while viewing as one of its learners", async () => {
+    const s = await scene();
+    await signIn(team.userId, { zinny_view_as: `${s.wl.id}:${s.learner.id}` });
+    expect(await outcome(() => spaceContext(s.wl.slug))).toBe("in");
+    // Deny: the same cookie held by someone who isn't a Super Admin counts for nothing.
+    await signIn(s.admin.id, { zinny_view_as: `${s.wl.id}:${s.learner.id}` });
+    expect(await outcome(() => spaceContext(s.wl.slug))).toContain(s.host);
+  });
+
+  it("keeps the Zinny team on Zinny's address while signed in as one of its people", async () => {
+    const s = await scene();
+    const session = await signIn(s.admin.id);
+    await systemDb().update(sessions).set({ impersonatorUserId: team.userId }).where(eq(sessions.id, session.sessionId));
+    expect(await outcome(() => spaceContext(s.wl.slug))).toBe("in");
+  });
+
+  it("goes to the page they asked for, read from the request", async () => {
+    const s = await scene();
+    const origin = await originFor(s.wl.id, "app");
+    await signIn(s.admin.id);
+    expect(await asRequestFor(`/${s.wl.slug}/learn/courses?tab=done&_rsc=abc`, () => outcome(() => spaceContext(s.wl.slug)))).toBe(`${origin}/learn/courses?tab=done`);
+    expect(await asRequestFor(`/${s.wl.slug}/admin/users`, () => outcome(() => spaceContext(s.wl.slug)))).toBe(`${origin}/admin/users`);
+  });
+
   it("keeps people who only bought its courses on the marketplace", async () => {
     const s = await scene();
     await signIn(s.buyer.id);
@@ -199,6 +267,31 @@ describe("a white-label institute on Zinny's address", () => {
     clearSiteCache();
     await signIn(s.admin.id);
     expect(await outcome(() => spaceContext(s.wl.slug))).toBe("in");
+  });
+
+  it("reads an institute's status and mode in one query", async () => {
+    const s = await scene();
+    const db = systemDb();
+    const select = vi.spyOn(db, "select");
+    try {
+      const reads = () =>
+        select.mock.calls.filter(([fields]) => {
+          const f = (fields ?? {}) as Record<string, unknown>;
+          return f.status === universities.status || f.mode === universities.mode;
+        }).length;
+      // A shared institute's admin on Zinny's address.
+      await signIn(s.sharedAdmin.id);
+      select.mockClear();
+      expect(await outcome(() => spaceContext(s.shared.slug))).toBe("in");
+      expect(reads()).toBe(1);
+      // A white-label institute's admin, sent on to its address.
+      await signIn(s.admin.id);
+      select.mockClear();
+      expect(await outcome(() => spaceContext(s.wl.slug))).toContain(s.host);
+      expect(reads()).toBe(1);
+    } finally {
+      select.mockRestore();
+    }
   });
 
   it("leaves shared institutes exactly as they were", async () => {
