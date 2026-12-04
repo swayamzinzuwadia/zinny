@@ -12,7 +12,7 @@ import { ensureFallbackAddressTx, setUniversityModeTx } from "@/server/core";
 import { ConflictError, ForbiddenError, ValidationError } from "@/server/errors";
 import { hrefsFor, siteContextFrom } from "@/server/site/context";
 import { links, linksFrom, originFor, platformOrigin, siteAddressTag } from "@/server/site/links";
-import { clearSiteCache, resolveHost, siteAddressesFor, type HostLookup } from "@/server/site/resolve";
+import { RETRY_MS, STALE_MS, clearSiteCache, resolveHost, siteAddressesFor, type HostLookup, type HostRow } from "@/server/site/resolve";
 import { expectTenantIsolated } from "../helpers/isolation";
 import { makeUniversity, person, uniqueCode } from "../fixtures";
 import { makeWhiteLabel, zinnyTeam } from "./fixtures";
@@ -29,6 +29,16 @@ afterAll(async () => {
 });
 
 const rowsOf = (universityId: string) => systemDb().select().from(tenantDomains).where(eq(tenantDomains.universityId, universityId));
+
+/** That a write is refused by this very constraint, not by some other one. */
+async function refusedBy(write: PromiseLike<unknown>, constraint: string) {
+  const err = await Promise.resolve(write).then(
+    () => null,
+    (e: unknown) => e as { constraint_name?: string; cause?: { constraint_name?: string } },
+  );
+  expect(err, `expected ${constraint} to refuse the write`).not.toBeNull();
+  expect(err!.constraint_name ?? err!.cause?.constraint_name).toBe(constraint);
+}
 
 describe("tenant_domains", () => {
   it("is isolated between institutes", () =>
@@ -64,6 +74,39 @@ describe("tenant_domains", () => {
       systemDb().insert(tenantDomains).values({ universityId: u.id, hostname: "pending.primary.test", purpose: "app", kind: "custom", status: "pending", isPrimary: true }),
     ).rejects.toThrow();
     await expect(systemDb().insert(tenantDomains).values({ universityId: u.id, hostname: "www.primary.test", purpose: "both", kind: "custom", status: "redirect" })).rejects.toThrow();
+  });
+
+  it("checks each purpose's primary on its own: a website primary blocks a 'both' one with no app primary, and the other way round", async () => {
+    const add = (universityId: string, purpose: "app" | "site" | "both") =>
+      systemDb().insert(tenantDomains).values({ universityId, hostname: `${uniqueCode("p").toLowerCase()}.primary.test`, purpose, kind: "custom", status: "active", isPrimary: true });
+    const site = await makeUniversity("Website primary");
+    await add(site.id, "site");
+    await refusedBy(add(site.id, "both"), "tenant_domains_primary_site_uq");
+    await add(site.id, "app");
+    const app = await makeUniversity("App primary");
+    await add(app.id, "app");
+    await refusedBy(add(app.id, "both"), "tenant_domains_primary_app_uq");
+    await add(app.id, "site");
+  });
+
+  it("keeps one fallback address per institute; a removed one makes room for the next", async () => {
+    const u = await makeUniversity("Fallbacks");
+    const fallback = (status: "active" | "pending") =>
+      systemDb().insert(tenantDomains).values({ universityId: u.id, hostname: `${uniqueCode("f").toLowerCase()}.fallback.test`, purpose: "both", kind: "fallback", status }).returning();
+    const [first] = await fallback("active");
+    await refusedBy(fallback("pending"), "tenant_domains_fallback_uq");
+    await systemDb().update(tenantDomains).set({ status: "removed" }).where(eq(tenantDomains.id, first.id));
+    await fallback("active");
+  });
+
+  it("lets a redirect row hold its hostname against every other institute", async () => {
+    const a = await makeUniversity("Redirect A");
+    const b = await makeUniversity("Redirect B");
+    const code = uniqueCode("r").toLowerCase();
+    const [target] = await systemDb().insert(tenantDomains).values({ universityId: a.id, hostname: `${code}.redirect.test`, purpose: "both", kind: "custom", status: "active" }).returning();
+    const www = `www.${code}.redirect.test`;
+    await systemDb().insert(tenantDomains).values({ universityId: a.id, hostname: www, purpose: "both", kind: "custom", status: "redirect", redirectToId: target.id });
+    await refusedBy(systemDb().insert(tenantDomains).values({ universityId: b.id, hostname: www, purpose: "both", kind: "custom", status: "active" }), "tenant_domains_claimed_host_uq");
   });
 
   it("stores host names only as normalised: lowercase, no port, no trailing dot", async () => {
@@ -262,6 +305,66 @@ describe("resolveHost", () => {
     fail = false;
     expect(await resolveHost("flaky.localhost", { env, lookup })).toEqual({ kind: "unknown" });
     expect(calls).toBe(2);
+  });
+
+  it("gives up on a database that doesn't answer in time, and asks again next time", async () => {
+    let calls = 0;
+    const never: HostLookup = () => {
+      calls++;
+      return new Promise(() => {});
+    };
+    const env = { NODE_ENV: "test" };
+    await expect(resolveHost("slow.localhost", { env, lookup: never, timeoutMs: 20 })).rejects.toThrow(/No answer from the database/);
+    await expect(resolveHost("slow.localhost", { env, lookup: never, timeoutMs: 20 })).rejects.toThrow();
+    expect(calls).toBe(2);
+  });
+
+  it("keeps a host's last answer through a database outage, for up to an hour, asking again every few seconds", async () => {
+    const row: HostRow = {
+      id: "00000000-0000-4000-8000-000000000001",
+      universityId: "00000000-0000-4000-8000-000000000002",
+      hostname: "outage.localhost",
+      purpose: "both",
+      kind: "custom",
+      status: "active",
+      slug: "outage",
+      mode: "white_label",
+      redirectHost: null,
+      redirectStatus: null,
+      redirectUniversityId: null,
+    };
+    let calls = 0;
+    let down = false;
+    let hang = false;
+    const lookup: HostLookup = () => {
+      calls++;
+      if (hang) return new Promise(() => {});
+      return down ? Promise.reject(new Error("connection refused")) : Promise.resolve(row);
+    };
+    const env = { NODE_ENV: "test", SITE_HOST_CACHE_SECONDS: "60" };
+    const ask = (now: number) => resolveHost("outage.localhost", { env, lookup, now, timeoutMs: 20 });
+    const t0 = 5_000_000;
+    const live = await ask(t0);
+    expect(live).toMatchObject({ kind: "institute", slug: "outage" });
+
+    down = true;
+    expect(await ask(t0 + 61_000)).toEqual(live);
+    expect(calls).toBe(2);
+    // While it stands in, the database is asked again only every RETRY_MS.
+    expect(await ask(t0 + 61_000 + RETRY_MS - 1)).toEqual(live);
+    expect(calls).toBe(2);
+    // A database that hangs is no different from one that refuses.
+    hang = true;
+    expect(await ask(t0 + 61_000 + RETRY_MS + 1)).toEqual(live);
+    expect(calls).toBe(3);
+    hang = false;
+    // An hour after the last real answer, it no longer stands in.
+    await expect(ask(t0 + STALE_MS + 1)).rejects.toThrow(/connection refused/);
+    expect(calls).toBe(4);
+    // Back up: answered fresh again.
+    down = false;
+    expect(await ask(t0 + STALE_MS + 2)).toEqual(live);
+    expect(calls).toBe(5);
   });
 
   it("forgets every host of an institute when asked to (a slug rename)", async () => {

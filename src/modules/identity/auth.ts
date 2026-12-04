@@ -16,7 +16,7 @@ import bcrypt from "bcryptjs";
 import { systemDb, type Tx } from "@/db/client";
 import { departments, roleAssignments, sessions, universities, users, type RoleName } from "@/db/schema";
 import type { DomainEvent } from "@/contracts/events";
-import { RESERVED_SLUGS, audit, ownerClaimedLogin, sendEmail, sendSms, systemActorFor, universityLite, withTenant } from "@/server/core";
+import { audit, ownerClaimedLogin, sendEmail, sendSms, systemActorFor, universityLite, withTenant } from "@/server/core";
 import { ForbiddenError, NotFoundError, ValidationError } from "@/server/errors";
 import { auditEverywhere, personActor } from "@/server/auth/audit";
 import { AUTH, LIMITS, appUrl, demoEnabled, humanDuration } from "@/server/auth/config";
@@ -40,17 +40,24 @@ const resetUrl = () => `${appUrl()}/reset`;
 
 export type LoginUniversity = { id: string; slug: string; name: string; phoneSignIn: boolean; signupOpen: boolean };
 
+/**
+ * Zinny's own top-level pages (src/app), which are never an institute's slug. Only these, not
+ * every name new institutes are refused (RESERVED_SLUGS): an institute made before a name was
+ * reserved keeps its slug, and must still find its sign-in page (tests/identity/signin.test.ts).
+ */
+const ROUTES = new Set(["login", "signup", "join", "invite", "reset", "platform", "marketplace", "api", "verify", "site", "_next", "brand", "favicon.ico", "privacy", "frozen", "suspended", "book-a-demo", "enter"]);
+
 /** The university slug at the start of a `next` path ("/demo/learn" → "demo"), if any. */
 export function slugFromNext(next: string | null | undefined): string | null {
   if (!next || !next.startsWith("/") || next.startsWith("//") || next.startsWith("/\\")) return null;
   const first = next.split(/[/?#]/)[1]?.toLowerCase();
-  return first && /^[a-z0-9-]{2,40}$/.test(first) && !RESERVED_SLUGS.has(first) ? first : null;
+  return first && /^[a-z0-9-]{2,40}$/.test(first) && !ROUTES.has(first) ? first : null;
 }
 
 /** The university a sign-in screen is for, by slug. Null for unknown or reserved slugs. */
 export async function loginUniversity(slug: string | null | undefined): Promise<LoginUniversity | null> {
   const s = (slug ?? "").toLowerCase();
-  if (!s || RESERVED_SLUGS.has(s) || !/^[a-z0-9-]{2,40}$/.test(s)) return null;
+  if (!s || ROUTES.has(s) || !/^[a-z0-9-]{2,40}$/.test(s)) return null;
   const [u] = await systemDb()
     .select({ id: universities.id, slug: universities.slug, name: universities.name, status: universities.status })
     .from(universities)

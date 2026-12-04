@@ -145,6 +145,16 @@ describe("an institute's address", () => {
     expect(new URL(head.headers.get("location")!).pathname).toBe("/courses/c1");
   });
 
+  it("keeps an old slug link with a double slash on the institute's own address", async () => {
+    for (const path of [`/${wl.uni.slug}//evil.test/login`, `/site/${wl.uni.slug}//evil.test`]) {
+      const res = await proxy(req(host, path));
+      expect(res.status, path).toBe(308);
+      const location = res.headers.get("location")!;
+      expect(location, path).not.toMatch(/^\/\//);
+      expect(new URL(location, `https://${host}`).host, path).toBe(host);
+    }
+  });
+
   it("never redirects a write to an old slug link: it is served where it was sent", async () => {
     for (const method of ["POST", "PUT", "DELETE"]) {
       const res = await proxy(req(host, `/${wl.uni.slug}/admin/website/upload`, { method, headers: { "sec-fetch-site": "same-origin", origin: `https://${host}` } }));
@@ -243,19 +253,67 @@ describe("when the database can't be reached", () => {
   });
 });
 
-describe("HSTS in next.config.ts", () => {
-  it("gives Zinny's own and fallback addresses the full value, and other hosts one year without subdomains", async () => {
-    vi.stubEnv("APP_URL", "https://app.zinny.in");
-    vi.stubEnv("SITE_FALLBACK_DOMAIN", "campus-sites.in");
+describe("HSTS from the proxy", () => {
+  const hsts = (res: Response) => res.headers.get("strict-transport-security");
+
+  it("gives Zinny's own addresses and the fallback domain the full value, on pages, redirects and refusals alike", async () => {
+    expect(hsts(await proxy(req(PLATFORM, "/login")))).toBe(HSTS.full);
+    expect(hsts(await proxy(req(PLATFORM, "/demo/learn")))).toBe(HSTS.full);
+    expect(hsts(await proxy(req(host, "/learn")))).toBe(HSTS.full);
+    const old = await proxy(req(host, `/${wl.uni.slug}/learn`));
+    expect(old.status).toBe(308);
+    expect(hsts(old)).toBe(HSTS.full);
+    const refused = await proxy(req(host, "/learn/x", { method: "POST", headers: { origin: "https://evil.test" } }));
+    expect(refused.status).toBe(403);
+    expect(hsts(refused)).toBe(HSTS.full);
+  });
+
+  it("gives an institute's custom address one year for that host only, live or being verified", async () => {
+    const live = `learn-${randomUUID().slice(0, 8)}.example`;
+    const verifying = `verify-${randomUUID().slice(0, 8)}.example`;
+    await systemDb().insert(tenantDomains).values([
+      { universityId: wl.uni.id, hostname: live, purpose: "both", kind: "custom", status: "active" },
+      { universityId: wl.uni.id, hostname: verifying, purpose: "both", kind: "custom", status: "verifying" },
+    ]);
+    try {
+      const page = await proxy(req(live, "/learn"));
+      expect(rewrittenTo(page)).toBe(`/${wl.uni.slug}/learn`);
+      expect(hsts(page)).toBe(HSTS.custom);
+      const notYet = await proxy(req(verifying, "/"));
+      expect(notYet.status).toBe(404);
+      expect(hsts(notYet)).toBe(HSTS.custom);
+    } finally {
+      await systemDb().delete(tenantDomains).where(eq(tenantDomains.hostname, live));
+      await systemDb().delete(tenantDomains).where(eq(tenantDomains.hostname, verifying));
+    }
+  });
+
+  it("sends none on a host no setting or address names, so a browser keeps what it holds", async () => {
+    productionEnv();
+    const res = await proxy(req("www.zinny-alias.example", "/login"));
+    expect(res.status).toBe(200);
+    expect(hsts(res)).toBeNull();
+    // Listed, the alias gets the full value.
+    vi.stubEnv("PLATFORM_HOSTS", "www.zinny-alias.example");
+    expect(hsts(await proxy(req("www.zinny-alias.example", "/login")))).toBe(HSTS.full);
+  });
+
+  it("with white label off (no neutral domain in production), sends the full value on every host, as before", async () => {
+    productionEnv();
+    vi.stubEnv("SITE_FALLBACK_DOMAIN", "");
+    expect(hsts(await proxy(req("www.zinny-alias.example", "/login")))).toBe(HSTS.full);
+    expect(hsts(await proxy(req(PLATFORM, "/login")))).toBe(HSTS.full);
+  });
+
+  it("isn't fixed at build time any more: next.config.ts sets none", async () => {
     const rules = await nextConfig.headers!();
-    const hsts = rules.filter((r) => r.headers.some((h) => h.key === "Strict-Transport-Security"));
-    const valueFor = (h: string) =>
-      hsts.filter((r) => (r.has ?? []).every((c) => new RegExp(`^${c.value}$`).test(h)) && !(r.missing ?? []).some((c) => new RegExp(`^${c.value}$`).test(h)))
-        .map((r) => r.headers.find((x) => x.key === "Strict-Transport-Security")!.value);
-    expect(valueFor("app.zinny.in")).toEqual([HSTS.full]);
-    expect(valueFor("sunrise.campus-sites.in")).toEqual([HSTS.full]);
-    expect(valueFor("learn.sunrise.edu")).toEqual([HSTS.custom]);
-    // The PDF viewer's frame works on short paths too.
+    expect(rules.some((r) => r.headers.some((h) => h.key === "Strict-Transport-Security"))).toBe(false);
+  });
+});
+
+describe("next.config.ts", () => {
+  it("lets the PDF viewer's frame work on short paths too", async () => {
+    const rules = await nextConfig.headers!();
     const frameable = rules.filter((r) => r.headers.some((h) => h.key === "X-Frame-Options" && h.value === "SAMEORIGIN")).map((r) => r.source);
     expect(frameable).toEqual(expect.arrayContaining(["/learn/lessons/:lessonId/file", "/admin/products/content/lessons/:lessonId/file"]));
   });

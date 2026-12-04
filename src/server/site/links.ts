@@ -21,7 +21,7 @@ type Env = Record<string, string | undefined>;
 /**
  * Zinny's own address, without a trailing slash: APP_URL; on Vercel, its production URL; in
  * development, localhost on PORT. Production without any of these throws rather than build a
- * wrong link (and the proxy refuses to serve without APP_URL: src/server/security/env.ts).
+ * wrong link.
  */
 export function platformOrigin(env: Env = process.env): string {
   const explicit = env.APP_URL?.trim();

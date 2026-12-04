@@ -12,8 +12,15 @@ When `NODE_ENV=production` (`next start`, every Vercel deployment), `src/proxy.t
 | `CRON_SECRET` | 32+ characters, different from `AUTH_SECRET` | Vercel Cron sends it as `Authorization: Bearer …` to `/api/jobs/*`. It is also the fallback key for signed file links (`STORAGE_SIGNING_SECRET`), unsubscribe links (`NOTIFICATIONS_SIGNING_SECRET`) and the website's sender fingerprints (`SITE_FINGERPRINT_SECRET`). |
 | `KYC_ENCRYPTION_KEY` | 32 bytes: 64 hex characters or base64 | Encrypts student PAN numbers (onboarding). Not required when `ZINNY_DEMO=1`, which holds demo data only. |
 | `RAZORPAY_WEBHOOK_SECRET` | set whenever `RAZORPAY_KEY_ID` is set | Verifies Razorpay webhooks (payments). Without it no paid order is ever confirmed. |
-| `APP_URL` | an `https://` (or `http://`) address with no path | Zinny's own address. The proxy tells Zinny's pages from an institute's own address by its host (`src/server/site/ENV.md`). |
-| `SITE_FALLBACK_DOMAIN` | a bare domain without the word "zinny" | Where white-label institutes get their first address, `<slug>.<domain>` (`src/server/site/ENV.md`). |
+
+## Checked when set (a wrong value also means 503)
+
+Production serves without these. When one is set, it must have the right shape, because a wrong one would build wrong links or let the wrong host count as Zinny's.
+
+| Variable | Rule | Why |
+|---|---|---|
+| `APP_URL` | an `https://` (or `http://`) address with no path | Zinny's own address. The proxy tells Zinny's pages from an institute's own address by its host, and links are built on it (`src/server/site/ENV.md`). Recommended: without it, Vercel's own addresses are Zinny's. |
+| `SITE_FALLBACK_DOMAIN` | a bare domain without the word "zinny" | Where white-label institutes get their first address, `<slug>.<domain>` (`src/server/site/ENV.md`). Needed only to make white-label institutes: without it, the Zinny team can't make one, and every host is Zinny's own. |
 
 ## Recommended in production
 
@@ -28,6 +35,6 @@ With `STORAGE_DRIVER=s3`, the origin of `S3_ENDPOINT` is added to the policy's `
 
 ## Headers and limits (no settings)
 
-- The CSP, HSTS and the other headers are listed in `docs/report/security-web.md`, and defined in `src/server/security/csp.ts`. HSTS depends on the kind of address (`src/server/site/ENV.md`).
+- The CSP, HSTS and the other headers are listed in `docs/report/security-web.md`, and defined in `src/server/security/csp.ts`. HSTS depends on the kind of address, and the proxy sets it when the request is served (`src/server/site/ENV.md`).
 - A prerendered page must be listed in `STATIC_ROUTES` there, and a route handler must match `HANDLER_ROUTES` (the proxy leaves its headers alone); `npm run build` fails otherwise (`check-static-csp.ts`).
 - Marketplace searches: 60 a minute per network, per server instance. Wrong joining codes: 10 an hour per person, 60 an hour per network, kept in `idn_throttles`.

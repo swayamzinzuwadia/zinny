@@ -33,6 +33,10 @@ function isUniqueViolation(e: unknown): boolean {
  * set only in the transaction that created the institute (the Zinny team's "New institute"),
  * and setting the mode it already has does nothing. Existing institutes stay as they are;
  * converting one waits for a customer who asks.
+ *
+ * Insert the institute at the top level of that transaction, not inside a savepoint
+ * (`tx.transaction(…)`): a row written in a savepoint carries the savepoint's own transaction
+ * id, so it doesn't count as made here and the mode is refused.
  */
 export async function setUniversityModeTx(tx: Tx, actor: Actor, universityId: string, mode: UniversityMode) {
   assertPlatform(actor, "platform.manage_universities");

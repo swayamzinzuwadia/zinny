@@ -44,13 +44,13 @@ All of these are fixed, with regression tests. Three low or informational items 
 
 ## Headers
 
-Set on every response by `next.config.ts`, except the Content-Security-Policy, which `src/proxy.ts` sets per request because it carries a fresh nonce. Route handlers (files, downloads, JSON, webhooks) keep the policy they set themselves; the unsubscribe page and website images set stricter ones.
+Set on every response by `next.config.ts`, except the Content-Security-Policy, which `src/proxy.ts` sets per request because it carries a fresh nonce, and Strict-Transport-Security, which the proxy sets by what the address turned out to be. Route handlers (files, downloads, JSON, webhooks) keep the policy they set themselves; the unsubscribe page and website images set stricter ones.
 
 | Header | Value |
 |---|---|
 | `Content-Security-Policy` (pages rendered per request) | `default-src 'self'; script-src 'self' 'nonce-<random per request>' 'strict-dynamic' https://checkout.razorpay.com https://www.youtube.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; media-src 'self' blob:; connect-src 'self' https://api.razorpay.com https://lumberjack.razorpay.com https://lumberjack-cx.razorpay.com; frame-src 'self' https://api.razorpay.com https://checkout.razorpay.com https://www.youtube-nocookie.com https://www.youtube.com https://player.vimeo.com; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests` |
 | `Content-Security-Policy` (prerendered pages) | The same, with `script-src 'self' 'unsafe-inline' https://checkout.razorpay.com https://www.youtube.com` |
-| `Strict-Transport-Security` | `max-age=63072000; includeSubDomains; preload` on Zinny's own addresses and the white-label fallback domain; `max-age=31536000` alone on an institute's custom address, so its other subdomains aren't claimed (`src/server/site/ENV.md`) |
+| `Strict-Transport-Security` | `max-age=63072000; includeSubDomains; preload` on Zinny's own addresses and the white-label fallback domain (and on every host while white label is off); `max-age=31536000` alone on an institute's custom address, so its other subdomains aren't claimed; none on a host no setting or address names (`src/server/site/ENV.md`) |
 | `X-Content-Type-Options` | `nosniff` |
 | `X-Frame-Options` | `DENY` (`SAMEORIGIN` on `/api/storage/*` and the lesson PDF routes, which our own viewer frames) |
 | `Referrer-Policy` | `strict-origin-when-cross-origin` |

@@ -4,16 +4,23 @@
  * Zinny's own addresses are known from settings (./hosts.ts) and never reach the database.
  * Every other host is looked up once and then kept in this server instance's memory for
  * SITE_HOST_CACHE_SECONDS (default 60), unknown hosts included, so a stream of made-up
- * Host headers costs one query each per minute at most and the map stays bounded. A failed
- * lookup is not kept: the next request asks again. Changes made through the core API clear
- * this instance's copy (clearSiteCache); other instances catch up within the cache time.
+ * Host headers costs one query each per minute at most and the map stays bounded. Changes
+ * made through the core API clear this instance's copy (clearSiteCache); other instances
+ * catch up within the cache time.
  *
- * Reads with the system connection: the host is all there is to go on, before any institute
- * is known. One select per lookup, so it runs as its own transaction behind any pooler.
+ * When the database is slow or down: a lookup that takes longer than LOOKUP_TIMEOUT_MS fails
+ * like any other. A host that had an answer in the last STALE_MS keeps that answer (asked
+ * again every RETRY_MS), so an institute's address and Zinny's unlisted aliases stay up
+ * through a short outage; a host with no recent answer gets the proxy's 503. A failure is
+ * never remembered as an answer.
+ *
+ * Reads on the owner connection, through the proxy's own small pool (siteLookupDb): the host
+ * is all there is to go on, before any institute is known. One select per lookup, so it runs
+ * as its own transaction behind any pooler.
  */
 import { and, eq, inArray } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
-import { systemDb } from "@/db/client";
+import { siteLookupDb, systemDb } from "@/db/client";
 import { tenantDomains, universities, type TenantDomainPurpose, type UniversityMode } from "@/db/schema";
 import { isPlatformHost, normaliseHost } from "./hosts";
 
@@ -60,7 +67,7 @@ export type HostLookup = (host: string) => Promise<HostRow | null>;
 /** The claimed row for a host: active, redirect or being verified (the claimed-host index allows only one). */
 export const lookupHost: HostLookup = async (host) => {
   const target = alias(tenantDomains, "target");
-  const [row] = await systemDb()
+  const [row] = await siteLookupDb()
     .select({
       id: tenantDomains.id,
       universityId: tenantDomains.universityId,
@@ -107,8 +114,15 @@ export function resolutionOf(row: HostRow | null): HostResolution {
 
 /** Hosts kept at once per instance; the oldest go first. */
 const MAX_HOSTS = 5_000;
+/** How long the proxy waits for the database to answer a lookup. */
+export const LOOKUP_TIMEOUT_MS = 3_000;
+/** How long a host's last answer may stand in while the database can't answer. */
+export const STALE_MS = 60 * 60_000;
+/** While a last answer stands in, how often the database is asked again. */
+export const RETRY_MS = 10_000;
 
-type Entry = { expires: number; value: Promise<HostResolution>; resolved?: HostResolution };
+/** `resolved` and `at`: the answer this entry holds once settled, and when it was looked up. */
+type Entry = { expires: number; value: Promise<HostResolution>; resolved?: HostResolution; at?: number };
 type AddressEntry = { expires: number; value: Promise<SiteAddress[]> };
 const ga = globalThis as unknown as { __zinnySiteAddresses?: Map<string, AddressEntry> };
 const addressCache = (ga.__zinnySiteAddresses ??= new Map());
@@ -148,14 +162,24 @@ export function clearSiteCache(which?: { host?: string; universityId?: string })
   }
 }
 
+/** Rejects if `p` hasn't settled within `ms`. The query itself runs on; its answer is dropped. */
+function within<T>(p: Promise<T>, ms: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`No answer from the database within ${ms} ms.`)), ms);
+  });
+  return Promise.race([p, late]).finally(() => clearTimeout(timer));
+}
+
 /**
  * What a request's host is: Zinny's own, an institute's address, a redirect to another of an
- * institute's addresses, or unknown. Throws only when the database can't be reached (the
+ * institute's addresses, an institute's address that isn't live, or unknown. Throws only when
+ * the database can't answer in time and the host has no recent answer to fall back on (the
  * proxy answers 503 then; it never falls back to Zinny's own site).
  */
 export async function resolveHost(
   rawHost: string | null | undefined,
-  opts: { env?: Env; lookup?: HostLookup; now?: number } = {},
+  opts: { env?: Env; lookup?: HostLookup; now?: number; timeoutMs?: number } = {},
 ): Promise<HostResolution> {
   const env = opts.env ?? process.env;
   const host = normaliseHost(rawHost);
@@ -168,19 +192,34 @@ export async function resolveHost(
   const hit = ttl > 0 ? hostCache.get(host) : undefined;
   if (hit && hit.expires > now) return hit.value;
 
-  const value = lookup(host).then(resolutionOf);
-  if (ttl > 0) {
-    const entry: Entry = { expires: now + ttl, value };
-    value.then((r) => (entry.resolved = r), () => {});
-    hostCache.delete(host);
-    hostCache.set(host, entry);
-    if (hostCache.size > MAX_HOSTS) hostCache.delete(hostCache.keys().next().value!);
-    // A failed lookup isn't remembered: the next request tries the database again.
-    value.catch(() => {
-      if (hostCache.get(host) === entry) hostCache.delete(host);
-    });
-  }
-  return value;
+  const fresh = within(lookup(host), opts.timeoutMs ?? LOOKUP_TIMEOUT_MS).then(resolutionOf);
+  if (ttl <= 0) return fresh;
+
+  // The host's last answer, if recent enough to stand in should the database fail now.
+  const last = hit?.resolved && hit.at !== undefined && now - hit.at <= STALE_MS ? { resolved: hit.resolved, at: hit.at } : null;
+  const entry: Entry = { expires: now + ttl, value: last ? fresh.catch(() => last.resolved) : fresh };
+  fresh.then(
+    (r) => {
+      entry.resolved = r;
+      entry.at = now;
+    },
+    () => {
+      if (hostCache.get(host) !== entry) return;
+      if (!last) {
+        // Nothing to fall back on, and a failure isn't an answer: the next request asks again.
+        hostCache.delete(host);
+        return;
+      }
+      // Keep the last answer (from when it was looked up), and ask again shortly.
+      entry.resolved = last.resolved;
+      entry.at = last.at;
+      entry.expires = now + RETRY_MS;
+    },
+  );
+  hostCache.delete(host);
+  hostCache.set(host, entry);
+  if (hostCache.size > MAX_HOSTS) hostCache.delete(hostCache.keys().next().value!);
+  return entry.value;
 }
 
 /* ─────────────────────────── An institute's addresses ─────────────────────────── */

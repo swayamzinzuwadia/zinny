@@ -1,11 +1,11 @@
 /**
  * Web addresses (src/server/site/hosts.ts): how a Host header is read, which hosts are Zinny's
  * own (from settings alone, Vercel's included), the fallback address, and HSTS per kind of
- * address as next.config.ts applies it.
+ * address as the proxy sends it.
  */
 import { describe, expect, it } from "vitest";
 import { fallbackDomain, fallbackHostFor, hostKind, isPlatformHost, normaliseHost, platformHosts } from "@/server/site/hosts";
-import { HSTS, fullHstsHostPattern, hstsFor, hstsHeaderRules } from "@/server/security/csp";
+import { HSTS, hstsFor, hstsForRequest } from "@/server/security/csp";
 
 describe("normaliseHost", () => {
   it("lowercases and drops the port and trailing dots", () => {
@@ -89,39 +89,53 @@ describe("HSTS per kind of address", () => {
     VERCEL_URL: "zinny-abc123.vercel.app",
     SITE_FALLBACK_DOMAIN: "campus-sites.in",
   };
-
-  /** What Next does with a `headers()` rule's `has`/`missing` host (prepare-destination.js matchHas). */
-  const valueFor = (host: string) => {
-    const hostname = host.split(":", 1)[0].toLowerCase();
-    const hits = hstsHeaderRules(env).filter((r) => {
-      const has = "has" in r ? r.has!.every((h) => new RegExp(`^${h.value}$`).test(hostname)) : true;
-      const missing = "missing" in r ? r.missing!.some((h) => new RegExp(`^${h.value}$`).test(hostname)) : false;
-      return has && !missing;
-    });
-    expect(hits, host).toHaveLength(1);
-    return hits[0].headers[0].value;
-  };
+  const institute = { kind: "institute" };
+  const unknown = { kind: "unknown" };
+  const valueFor = (host: string, site: { kind: string } = unknown, e: Record<string, string | undefined> = env) => hstsForRequest(normaliseHost(host), site, e);
 
   it("keeps the full value (two years, subdomains, preload) on Zinny's own addresses and the fallback domain", () => {
     expect(hstsFor("platform")).toBe("max-age=63072000; includeSubDomains; preload");
     expect(hstsFor("fallback")).toBe(HSTS.full);
-    for (const h of ["app.zinny.in", "zinny.in", "zinny-abc123.vercel.app", "sunrise.campus-sites.in", "SUNRISE.campus-sites.in:443"]) expect(valueFor(h), h).toBe(HSTS.full);
+    for (const h of ["app.zinny.in", "zinny.in", "zinny-abc123.vercel.app", "sunrise.campus-sites.in", "SUNRISE.campus-sites.in:443"]) {
+      expect(valueFor(h), h).toBe(HSTS.full);
+      expect(valueFor(h, institute), h).toBe(HSTS.full);
+    }
+    // Before any lookup (the settings check, a failed lookup) Zinny's own addresses still get it.
+    expect(valueFor("app.zinny.in", { kind: "unknown" })).toBe(HSTS.full);
   });
 
   it("gives an institute's own domain one year for that host only, never its other subdomains", () => {
     expect(hstsFor("custom")).toBe("max-age=31536000");
-    for (const h of ["learn.sunrise.edu", "sunrise.edu", "app.zinny.in.evil.com", "appxzinny.in", "evilcampus-sites.in", "campus-sites.in.evil.com"]) {
-      expect(valueFor(h), h).toBe(HSTS.custom);
-      expect(valueFor(h)).not.toMatch(/includeSubDomains|preload/);
+    for (const kind of ["institute", "redirect", "inactive"]) {
+      for (const h of ["learn.sunrise.edu", "sunrise.edu", "app.zinny.in.evil.com", "appxzinny.in", "evilcampus-sites.in", "campus-sites.in.evil.com"]) {
+        expect(valueFor(h, { kind }), `${kind} ${h}`).toBe(HSTS.custom);
+      }
     }
   });
 
-  it("escapes the dots in host names, so a look-alike host doesn't get Zinny's value", () => {
-    expect(fullHstsHostPattern(env)).toContain("app\\.zinny\\.in");
-    expect(valueFor("appXzinny.in")).toBe(HSTS.custom);
+  it("sends none on a host nobody named (an unlisted alias, or a domain an institute has left), so the browser keeps what it has", () => {
+    for (const h of ["www.zinny.in", "old.sunrise.edu"]) {
+      expect(valueFor(h, { kind: "unknown" }), h).toBeNull();
+      expect(valueFor(h, { kind: "platform" }), h).toBeNull();
+    }
+    // Listing the alias gives it the full value.
+    expect(valueFor("www.zinny.in", unknown, { ...env, PLATFORM_HOSTS: "zinny.in,www.zinny.in" })).toBe(HSTS.full);
   });
 
-  it("sends the one-year value everywhere when a build knows no hosts (it refuses to serve then)", () => {
-    expect(hstsHeaderRules({ NODE_ENV: "production" })).toEqual([{ source: "/:path*", headers: [{ key: "Strict-Transport-Security", value: HSTS.custom }] }]);
+  it("with no neutral domain set, white label is off and every host is Zinny's: the full value everywhere, as before", () => {
+    const off = { NODE_ENV: "production" };
+    for (const h of ["app.zinny.in", "zinny-abc123.vercel.app", "www.zinny.in", "anything.example"]) expect(valueFor(h, unknown, off), h).toBe(HSTS.full);
+  });
+
+  it("never takes a look-alike host for Zinny's", () => {
+    expect(valueFor("appXzinny.in", unknown)).toBeNull();
+    expect(valueFor("app-zinny.in", institute)).toBe(HSTS.custom);
+  });
+
+  it("counts the website's and the certificates' public addresses as Zinny's own", () => {
+    const more = { ...env, SITE_ORIGIN: "https://campus.zinny.in", CERTIFICATE_VERIFY_BASE_URL: "https://verify.zinny.in/" };
+    expect(isPlatformHost("campus.zinny.in", more)).toBe(true);
+    expect(isPlatformHost("verify.zinny.in", more)).toBe(true);
+    expect(valueFor("campus.zinny.in", unknown, more)).toBe(HSTS.full);
   });
 });

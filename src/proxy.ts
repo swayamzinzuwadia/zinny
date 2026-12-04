@@ -23,12 +23,14 @@
  *       handlers (files, JSON) keep their own (src/server/security/csp.ts).
  *  6. On an institute's address the request carries x-site-university, x-site-host and
  *     x-site-purpose to the page (src/server/site/context.ts).
+ *  7. Every response it makes or passes on gets Strict-Transport-Security for what the
+ *     address turned out to be (hstsForRequest in src/server/security/csp.ts).
  *
- * The other security headers (HSTS by kind of address, nosniff, Referrer-Policy,
- * Permissions-Policy, COOP, X-Frame-Options) are set by next.config.ts, static files included.
+ * The other security headers (nosniff, Referrer-Policy, Permissions-Policy, COOP,
+ * X-Frame-Options) are set by next.config.ts, static files included.
  */
 import { NextResponse, type NextRequest } from "next/server";
-import { buildCsp, cspModeFor, makeNonce, storageOrigins } from "@/server/security/csp";
+import { buildCsp, cspModeFor, hstsForRequest, makeNonce, storageOrigins } from "@/server/security/csp";
 import { isProductionServer, productionSecretProblems } from "@/server/security/env";
 import { checkWriteOrigin, requestHost } from "@/server/security/origin";
 import { slidingWindow } from "@/server/security/rate-limit";
@@ -69,6 +71,12 @@ export async function proxy(req: NextRequest) {
   const { pathname } = req.nextUrl;
   const host = normaliseHost(requestHost(req.headers));
   const ownAddress = hostKind(host) === "platform";
+  // Strict-Transport-Security for this response, refined once the host has been looked up.
+  let hsts = hstsForRequest(host, { kind: "unknown" }, process.env);
+  const send = (res: NextResponse) => {
+    if (hsts) res.headers.set("Strict-Transport-Security", hsts);
+    return res;
+  };
 
   if (isProductionServer(process.env)) {
     const problems = productionSecretProblems(process.env);
@@ -78,7 +86,7 @@ export async function proxy(req: NextRequest) {
         // Names and reasons only, never values.
         console.error(`[security] Refusing requests until these are fixed: ${problems.map((p) => `${p.name} (${p.problem})`).join("; ")}`);
       }
-      return plain(503, ownAddress ? "Zinny isn't available right now. The site's settings are incomplete; the team has been told." : "This site isn't available right now. Try again in a few minutes.", { "retry-after": "300" });
+      return send(plain(503, ownAddress ? "Zinny isn't available right now. The site's settings are incomplete; the team has been told." : "This site isn't available right now. Try again in a few minutes.", { "retry-after": "300" }));
     }
   }
 
@@ -93,15 +101,16 @@ export async function proxy(req: NextRequest) {
       state.lookupFailedAt = Date.now();
       console.error(`[site] Looking up a web address failed: ${(e as Error).message}`);
     }
-    return plain(503, "This site isn't available right now. Try again in a few minutes.", { "retry-after": "30" });
+    return send(plain(503, "This site isn't available right now. Try again in a few minutes.", { "retry-after": "30" }));
   }
+  hsts = hstsForRequest(host, site, process.env);
 
   // An institute's address being verified, or a name under the neutral domain no institute
   // holds, is not found: never Zinny's site at an address meant for an institute. Any other
   // host is Zinny's own site, as before addresses existed (an alias of Zinny's domain that
   // isn't listed in PLATFORM_HOSTS keeps working).
   if (site.kind === "inactive" || (site.kind === "unknown" && host && isUnderFallbackDomain(host) && isProductionServer(process.env))) {
-    return plain(404, "There's no site at this address. Check the address and try again.");
+    return send(plain(404, "There's no site at this address. Check the address and try again."));
   }
   if (site.kind === "unknown") site = { kind: "platform" };
 
@@ -113,7 +122,7 @@ export async function proxy(req: NextRequest) {
     const to = new URL(`${https ? "https" : "http"}://${site.to}${port ? `:${port}` : ""}`);
     to.pathname = pathname;
     to.search = req.nextUrl.search;
-    return NextResponse.redirect(to, 308);
+    return send(NextResponse.redirect(to, 308));
   }
 
   const institute: InstituteAddress | null = site.kind === "institute" ? site : null;
@@ -123,7 +132,7 @@ export async function proxy(req: NextRequest) {
     if (mapped.kind === "redirect") {
       const to = req.nextUrl.clone();
       to.pathname = mapped.pathname;
-      return NextResponse.redirect(to, 308);
+      return send(NextResponse.redirect(to, 308));
     }
     if (mapped.kind === "rewrite" || mapped.kind === "notFound") servedPath = mapped.pathname;
     headers.set(SITE_HEADERS.university, institute.universityId);
@@ -133,13 +142,13 @@ export async function proxy(req: NextRequest) {
 
   const write = checkWriteOrigin(req.method, servedPath, req.headers);
   if (!write.ok) {
-    return plain(403, institute ? "This request came from another website, so it was refused. Open the site directly and try again." : "This request came from another website, so it was refused. Open Zinny directly and try again.");
+    return send(plain(403, institute ? "This request came from another website, so it was refused. Open the site directly and try again." : "This request came from another website, so it was refused. Open Zinny directly and try again."));
   }
 
   if (!institute && req.method === "GET" && pathname.startsWith("/marketplace") && req.nextUrl.searchParams.get("q")?.trim()) {
     const hit = state.searches.take(clientIp(req));
     if (!hit.ok) {
-      return plain(429, "Too many searches from your network. Wait a minute, then search again.", { "retry-after": String(hit.retryAfterSeconds) });
+      return send(plain(429, "Too many searches from your network. Wait a minute, then search again.", { "retry-after": String(hit.retryAfterSeconds) }));
     }
   }
 
@@ -171,10 +180,11 @@ export async function proxy(req: NextRequest) {
   }
   // Route handlers (files, JSON, webhooks) keep whatever policy they set themselves.
   if (csp) res.headers.set("Content-Security-Policy", csp);
-  return res;
+  return send(res);
 }
 
 export const config = {
-  // Everything except build assets, which carry no HTML (next.config.ts still gives them the other headers).
+  // Everything except build assets, which carry no HTML (next.config.ts still gives them the
+  // other headers; they need no HSTS of their own, as the pages that load them carry it).
   matcher: ["/((?!_next/static|_next/image|favicon\\.ico|icon\\.png|apple-icon\\.png|opengraph-image\\.png).*)"],
 };

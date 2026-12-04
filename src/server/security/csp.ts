@@ -21,7 +21,7 @@
  *
  * Plain module: no Node or Next imports, so the proxy, the build check and tests can use it.
  */
-import { fallbackDomain, platformHosts, type HostKind } from "../site/hosts";
+import { fallbackDomain, hostKind, type HostKind } from "../site/hosts";
 
 export type CspMode = "nonce" | "static" | "handler";
 
@@ -188,8 +188,8 @@ export type Header = { key: string; value: string };
 
 /**
  * Headers for every response (pages, files, static assets), set in next.config.ts.
- * The CSP is set per request by the proxy, because it carries the nonce. HSTS depends on the
- * address, so it comes from hstsHeaderRules.
+ * The CSP is set per request by the proxy, because it carries the nonce. HSTS depends on what
+ * the address turned out to be, so the proxy sets it too (hstsForRequest).
  */
 export function staticSecurityHeaders(): Header[] {
   return [
@@ -221,34 +221,29 @@ export function hstsFor(kind: HostKind): string {
   return kind === "custom" ? HSTS.custom : HSTS.full;
 }
 
-const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-
 /**
- * Host pattern (Next's `has: host`, matched as `^value$` against the Host header without its
- * port) for the addresses that get the full HSTS value: Zinny's own and anything under the
- * fallback domain. Null when neither is known (a production build missing its settings, which
- * the proxy then refuses to serve).
+ * The Strict-Transport-Security value the proxy sends, from what the request's host turned
+ * out to be (`site` is the proxy's lookup, or "unknown" before or without one). It is chosen
+ * when the request is served, from the server's own settings, so it never depends on what the
+ * build happened to know. Null: send none, and the browser keeps what it already holds.
+ *
+ *  - No neutral domain (SITE_FALLBACK_DOMAIN unset in production): white label is off, no
+ *    institute has an address of its own, and every host is Zinny's: the full value, as before.
+ *  - Zinny's own addresses (settings) and anything under the neutral domain: the full value.
+ *  - An institute's custom address, live, being verified or redirecting: one year, that host only.
+ *  - Any other host (served as Zinny's site, or not looked up because the database failed):
+ *    none. It may be an alias of Zinny's domain nobody listed, or a domain an institute has
+ *    just left; neither should be told about subdomains or preload. List every alias of
+ *    Zinny's domain in APP_URL or PLATFORM_HOSTS (src/server/site/ENV.md) to give it the full value.
+ *
+ * Static build files (/_next/static, the icons) skip the proxy and carry none; a browser takes
+ * HSTS from the pages, which always pass through it.
  */
-export function fullHstsHostPattern(env: Record<string, string | undefined>): string | null {
-  const parts = [...platformHosts(env)].map(escapeRe);
-  const domain = fallbackDomain(env);
-  if (domain) parts.push(`(?:[^.]+\\.)*${escapeRe(domain)}`);
-  return parts.length ? `(?:${parts.join("|")})` : null;
-}
-
-/**
- * next.config.ts `headers()` rules for HSTS: exactly one applies to any request, so a host
- * gets the same value on every response (pages, files and static assets), and a browser that
- * remembers the last value it saw never flips between two.
- */
-export function hstsHeaderRules(env: Record<string, string | undefined>) {
-  const key = "Strict-Transport-Security";
-  const pattern = fullHstsHostPattern(env);
-  if (!pattern) return [{ source: "/:path*", headers: [{ key, value: HSTS.custom }] }];
-  return [
-    { source: "/:path*", has: [{ type: "host" as const, value: pattern }], headers: [{ key, value: HSTS.full }] },
-    { source: "/:path*", missing: [{ type: "host" as const, value: pattern }], headers: [{ key, value: HSTS.custom }] },
-  ];
+export function hstsForRequest(host: string | null, site: { kind: string }, env: Record<string, string | undefined> = process.env): string | null {
+  if (!fallbackDomain(env)) return HSTS.full;
+  const kind = hostKind(host, env);
+  if (kind !== "custom") return HSTS.full;
+  return site.kind === "institute" || site.kind === "redirect" || site.kind === "inactive" ? HSTS.custom : null;
 }
 
 /**

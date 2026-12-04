@@ -113,6 +113,20 @@ describe("an address with the app and the website (both)", () => {
     expect(map("both", "/learn")).toEqual(rewrite("/sunrise/learn"));
   });
 
+  it("never redirects to a path a browser would read as another site (//host or /\\host)", () => {
+    for (const [p, to] of [
+      ["/sunrise//evil.test/login", "/evil.test/login"],
+      ["/sunrise///evil.test", "/evil.test"],
+      ["/sunrise/\\evil.test", "/evil.test"],
+      ["/site/sunrise//evil.test", "/evil.test"],
+      ["/site/sunrise/\\/evil.test", "/evil.test"],
+    ]) {
+      const m = map("both", p);
+      expect(m, p).toEqual(redirect(to));
+      expect((m as { pathname: string }).pathname, p).not.toMatch(/^\/[/\\]/);
+    }
+  });
+
   it("serves writes to old slug links where they were sent, so a body is never lost to a redirect", () => {
     for (const m of WRITES) {
       expect(map("both", "/sunrise/admin/website/upload", m), m).toEqual(pass);

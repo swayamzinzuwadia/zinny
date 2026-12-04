@@ -1,9 +1,11 @@
 /**
  * Which web address a request came to, and what kind of address it is.
  *
- *  - Zinny's own addresses ("platform"): APP_URL's host, PLATFORM_HOSTS, and the addresses
- *    Vercel gives a deployment (VERCEL_URL, VERCEL_BRANCH_URL, VERCEL_PROJECT_PRODUCTION_URL).
- *    They are known from settings alone, so the proxy never asks the database about them.
+ *  - Zinny's own addresses ("platform"): APP_URL's host, PLATFORM_HOSTS, the public addresses
+ *    other settings name (SITE_ORIGIN for websites' sitemaps, CERTIFICATE_VERIFY_BASE_URL),
+ *    and the addresses Vercel gives a deployment (VERCEL_URL, VERCEL_BRANCH_URL,
+ *    VERCEL_PROJECT_PRODUCTION_URL). They are known from settings alone, so the proxy never
+ *    asks the database about them.
  *  - Fallback addresses: `<slug>.<SITE_FALLBACK_DOMAIN>`, one per white-label institute, made
  *    when the institute is created and stored (tenant_domains), so renaming the slug never
  *    moves it. Dev and tests use `localhost` (`<slug>.localhost:PORT`).
@@ -68,6 +70,10 @@ export function platformHosts(env: Env = process.env): Set<string> {
   const add = (h: string | null) => h && hosts.add(h);
   add(hostOfSetting(env.APP_URL));
   for (const h of (env.PLATFORM_HOSTS ?? "").split(",")) add(hostOfSetting(h));
+  // Public addresses other settings already give as Zinny's (src/modules/website-builder/ENV.md,
+  // src/modules/certificates/ENV.md).
+  add(hostOfSetting(env.SITE_ORIGIN));
+  add(hostOfSetting(env.CERTIFICATE_VERIFY_BASE_URL));
   add(hostOfSetting(env.VERCEL_URL));
   add(hostOfSetting(env.VERCEL_BRANCH_URL));
   add(hostOfSetting(env.VERCEL_PROJECT_PRODUCTION_URL));
@@ -84,8 +90,8 @@ export function isPlatformHost(host: string, env: Env = process.env): boolean {
 
 /**
  * The neutral domain fallback addresses live under (SITE_FALLBACK_DOMAIN). `localhost` outside
- * production when it isn't set; null in production when it isn't (the proxy then refuses to
- * serve: src/server/security/env.ts).
+ * production when it isn't set; null in production when it isn't, and then white label is off:
+ * no institute can be made white label (site-addresses.ts refuses), and every host is Zinny's.
  */
 export function fallbackDomain(env: Env = process.env): string | null {
   const set = normaliseHost(env.SITE_FALLBACK_DOMAIN);

@@ -91,12 +91,15 @@ export function platformPath(slug: string, area: SiteArea, path: string): string
 /**
  * The short form of an old slug path of this institute: "/demo/learn/x" → app "/learn/x",
  * "/site/demo/courses/1" → site "/courses/1", "/demo" → app "/". Null for any other path.
+ * The short form never starts with "//" or "/\": a browser reads those as another site, and
+ * the proxy redirects to it.
  */
 export function legacyToShort(slug: string, pathname: string): { area: SiteArea; short: string } | null {
   const segs = pathname.split("/");
+  const short = (rest: string[]) => `/${rest.join("/").replace(/^[/\\]+/, "")}`;
   // segs[0] is "" (the path starts with "/").
-  if (segs[1] === slug) return { area: "app", short: `/${segs.slice(2).join("/")}` };
-  if (segs[1] === "site" && segs[2] === slug) return { area: "site", short: `/${segs.slice(3).join("/")}` };
+  if (segs[1] === slug) return { area: "app", short: short(segs.slice(2)) };
+  if (segs[1] === "site" && segs[2] === slug) return { area: "site", short: short(segs.slice(3)) };
   return null;
 }
 

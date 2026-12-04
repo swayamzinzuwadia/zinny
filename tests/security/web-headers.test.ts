@@ -146,9 +146,8 @@ describe("Fixed security headers", () => {
     const rules = await nextConfig.headers!();
     const all = rules.find((r) => r.source === "/:path*")!;
     expect(all.headers.map((h) => h.key)).toEqual(expect.arrayContaining(["X-Content-Type-Options", "Referrer-Policy", "Permissions-Policy", "Cross-Origin-Opener-Policy", "X-Frame-Options"]));
-    // HSTS: one rule for Zinny's own and fallback addresses, one for every other host.
-    const hsts = rules.filter((r) => r.source === "/:path*" && r.headers.some((h) => h.key === "Strict-Transport-Security"));
-    expect(hsts.map((r) => r.headers[0].value).sort()).toEqual([HSTS.full, HSTS.custom].sort());
+    // HSTS isn't fixed at build time: the proxy sets it per address (tests/site/proxy.test.ts).
+    expect(rules.some((r) => r.headers.some((h) => h.key === "Strict-Transport-Security"))).toBe(false);
     // Same-origin framing for the PDF routes comes after the catch-all, so it wins.
     const storage = rules.findIndex((r) => r.source === "/api/storage/:path*");
     expect(storage).toBeGreaterThan(rules.indexOf(all));
