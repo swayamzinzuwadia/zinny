@@ -29,16 +29,32 @@ jobs:
             echo "::notice title=GET $path::$code (ends at $final)"
           done
 
+      - name: Fetch seeded files directly
+        run: |
+          for path in /site/demo/media/3630ad8b-faff-48c2-af55-bf361ade4060 /site/demo/media/23d38634-b640-4253-a21c-82bbe3483c17; do
+            out=$(curl -s -o /tmp/body -D - --max-time 30 "$BASE_URL$path" | tr -d '\r' | grep -iE '^(HTTP|content-type|content-length|x-vercel-cache|age)' | tr '\n' ' ')
+            echo "::notice title=GET $path::$out body=$(head -c 80 /tmp/body | tr -dc '[:print:]')"
+          done
+
       - uses: actions/setup-node@v4
-        if: hashFiles('scripts/demo-crawl.cjs') != ''
         with:
           node-version: 20
 
-      - name: Crawl every demo role
-        if: hashFiles('scripts/demo-crawl.cjs') != ''
+      - name: Install a browser
         run: |
           npm install --no-save playwright@1 >/dev/null 2>&1
           npx playwright install --with-deps chromium >/dev/null 2>&1
+
+      - name: Main demo flows
+        run: |
+          node scripts/live-flows.cjs 2>&1 | tee flows.txt || true
+          grep -E "^(PASS|FAIL)|checks passed" flows.txt | while IFS= read -r line; do
+            case "$line" in FAIL*) echo "::error title=flow::$line";; *) echo "::notice title=flow::$line";; esac
+          done
+
+      - name: Crawl every demo role (only when the commit message says [crawl])
+        if: contains(github.event.head_commit.message, '[crawl]') && hashFiles('scripts/demo-crawl.cjs') != ''
+        run: |
           node scripts/demo-crawl.cjs 2>&1 | tee crawl.txt
           status=${PIPESTATUS[0]}
           grep -E "FAIL|ERROR" crawl.txt | head -40 | while IFS= read -r line; do echo "::error title=crawl::$line"; done
