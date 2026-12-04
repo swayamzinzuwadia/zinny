@@ -99,6 +99,13 @@
       "when": 1796323196237,
       "tag": "0013_v2_fees",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1796416324434,
+      "tag": "0014_v2_white_label_part1",
+      "breakpoints": true
     }
   ]
 }
