@@ -11,7 +11,7 @@ import { recordExternalOrder, seatsTaken } from "@/server/core";
 import { createBatch } from "@/server/services/batches";
 import { createCourse, updateCourse } from "@/server/services/courses";
 import { addStudentToBatch } from "@/server/services/enrolment";
-import { countArrivals, listArrivals, placeAllSuggested, placeArrival } from "@/modules/connect/arrivals";
+import { countArrivals, listArrivals, placeAllSuggested, placeArrival, placedByPlaceAll } from "@/modules/connect/arrivals";
 import { chooseForCourse } from "@/modules/connect/courses";
 import { sendOrder } from "@/modules/connect/orders";
 import { connCourses, connOrders } from "@/modules/connect/schema";
@@ -232,6 +232,10 @@ describe("placing", () => {
     const d = await buy(s, "Unmatched Dev", siteCourse("Something New"));
     const e = await buy(s, "Esha Iyer", course);
     expect((await listArrivals(s.admin)).map((x) => x.suggestion?.id ?? null)).toEqual([s.batch.id, s.batch.id, s.batch.id, null, s.batch.id]);
+
+    // The button counts only who Place all really takes: Bela's amount is left to a person.
+    const before = await listArrivals(s.admin);
+    expect(before.filter(placedByPlaceAll).map((x) => x.student.name)).toEqual(["Arjun Mehta", "Chirag Shah", "Esha Iyer"]);
 
     const result = await placeAllSuggested(s.admin);
     // Bela paid an amount that isn't the fee: a person decides, so Place all leaves her (release security review, finding 2).

@@ -69,7 +69,7 @@ export default async function FeePlansPage({ params, searchParams }: { params: P
               <Td className="tabular whitespace-nowrap">{describeFee(p)}</Td>
               <Td>
                 <div className="text-[14px]">{describeInstalments(p)}</div>
-                {p.templateName && <div className="text-[13px] text-muted">From {p.templateName}</div>}
+                {p.templateName && <div className="text-[13px] text-muted">Started from the {p.templateName} template</div>}
               </Td>
               <Td className="whitespace-nowrap text-right">
                 {manages && !p.archived && (

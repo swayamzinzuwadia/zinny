@@ -247,7 +247,7 @@ export function Film() {
       <div data-stage className={css.stage}>
         {/* ── The desk ── */}
         <div className={`${css.desk} absolute inset-0`} />
-        <div className="pointer-events-none absolute inset-x-0 top-1/2 z-20 mx-auto max-w-[23rem] -translate-y-[58%] px-5 text-center sm:max-w-[46rem] xl:max-w-[54rem]">
+        <div className={`${css.messTitle} pointer-events-none absolute inset-x-0 top-1/2 z-20 mx-auto max-w-[23rem] -translate-y-[58%] px-5 text-center sm:max-w-[46rem] xl:max-w-[54rem]`}>
           <h2 data-mess-title className={`${display.className} ${css.headline} text-[clamp(2.2rem,5vw,4.8rem)] leading-[1.14] tracking-[-0.025em] text-ink`}>
             Your institute used to run on WhatsApp, spreadsheets and paper.
           </h2>
@@ -262,7 +262,7 @@ export function Film() {
           Now,
         </p>
         {/* A hint, not a control: plain text, so it isn't mistaken for a button. */}
-        <div data-cue aria-hidden className="pointer-events-none absolute inset-x-0 bottom-6 z-20">
+        <div data-cue aria-hidden className={`${css.cue} pointer-events-none absolute inset-x-0 bottom-6 z-20`}>
           <div data-cue-in className="flex flex-col items-center gap-1 text-[14px] font-medium text-ink/70">
             <span>Keep scrolling to sort it out</span>
             <svg data-cue-arrow aria-hidden viewBox="0 0 20 20" className="size-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">

@@ -37,7 +37,7 @@ import {
   pathHere,
   phoneRefHere,
 } from "@/modules/identity/auth";
-import { PHONE_COOKIE, UNI_COOKIE } from "@/modules/identity/cookies";
+import { DEMO_CODE_COOKIE, PHONE_COOKIE, UNI_COOKIE, demoCodesShown } from "@/modules/identity/cookies";
 
 
 /**
@@ -72,8 +72,8 @@ async function signInWithPhoneAt(userId: string, ref: string | null, next?: stri
 }
 
 /** /login for the phone tab, keeping `next`. On Zinny's address it names the institute (?uni=); on its own address the address does. */
-function phoneLogin(site: SiteContext, uni: string, next: string | null): string {
-  const q = new URLSearchParams({ ...(site.kind === "platform" ? { uni } : {}), tab: "phone", ...(next && next !== "/" ? { next } : {}) });
+function phoneLogin(site: SiteContext, uni: string, next: string | null, extra: Record<string, string> = {}): string {
+  const q = new URLSearchParams({ ...(site.kind === "platform" ? { uni } : {}), tab: "phone", ...extra, ...(next && next !== "/" ? { next } : {}) });
   return `/login?${q}`;
 }
 
@@ -93,7 +93,7 @@ export async function signOutHereAction() {
 }
 
 /** Codes the screens use to pick a state (locked, expired link …). */
-export type AuthState = (ActionState & { code?: string; email?: string; name?: string }) | null;
+export type AuthState = (ActionState & { code?: string; email?: string; name?: string; demoLink?: string }) | null;
 
 function fail(e: unknown): AuthState {
   unstable_rethrow(e);
@@ -172,7 +172,8 @@ export async function signUpAction(_: AuthState, data: FormData): Promise<AuthSt
 async function startSignUpPhone(userId: string, institute: { id: string; slug: string }, phone: string, ip: string | null, landing: string) {
   const step = (failed: boolean) => `/signup/phone?${new URLSearchParams({ uni: institute.slug, next: landing, ...(failed ? { failed: "1" } : {}) })}`;
   try {
-    await startPhoneChange(await signUpPhoneActor(userId, institute.id), userId, { phone, ip });
+    const r = await startPhoneChange(await signUpPhoneActor(userId, institute.id), userId, { phone, ip });
+    await setDemoCode(r.demoCode);
     return step(false);
   } catch (e) {
     unstable_rethrow(e);
@@ -191,7 +192,16 @@ async function setPhoneRef(ref: string) {
 }
 
 async function clearPhoneRef() {
-  (await cookies()).delete(PHONE_COOKIE);
+  const jar = await cookies();
+  jar.delete(PHONE_COOKIE);
+  jar.delete(DEMO_CODE_COOKIE);
+}
+
+/** Demo mode only: keeps the texted code so the code screen can show it (no SMS goes out). */
+async function setDemoCode(code: string | undefined) {
+  if (!demoCodesShown()) return;
+  if (!code) return void (await cookies()).delete(DEMO_CODE_COOKIE);
+  (await cookies()).set(DEMO_CODE_COOKIE, code, { ...cookieOptions(), maxAge: Math.floor(PHONE_COOKIE_MS / 1000) });
 }
 
 /** Back to the number step from the code step. */
@@ -211,6 +221,7 @@ export async function phoneSendAction(_: AuthState, data: FormData): Promise<Aut
     const { ip } = await clientInfo();
     const s = await startPhoneSignIn({ universityId: uni.id, phone: joinPhone(str(data, "countryCode"), str(data, "phone")), ip });
     await setPhoneRef(s.ref);
+    await setDemoCode(s.demoCode);
   } catch (e) {
     return fail(e);
   }
@@ -221,7 +232,8 @@ export async function phoneResendAction(_: AuthState, _data: FormData): Promise<
   void _data;
   try {
     const { ip } = await clientInfo();
-    await resendPhoneCode({ ref: phoneRefHere(await phoneRef(), await siteContext()), ip });
+    const r = await resendPhoneCode({ ref: phoneRefHere(await phoneRef(), await siteContext()), ip });
+    await setDemoCode(r.demoCode);
     return { ok: "We sent a new code. Codes you had before no longer work.", at: Date.now() };
   } catch (e) {
     if (e instanceof AppError && e.code === "restart") await clearPhoneRef();
@@ -235,7 +247,8 @@ export async function phoneVerifyAction(_: AuthState, data: FormData): Promise<A
     const site = await siteContext();
     const ref = phoneRefHere(await phoneRef(), site);
     const r = await verifyPhoneCode({ ref, code: str(data, "code") });
-    if (r.status === "choose") redirect(phoneLogin(site, str(data, "uni"), safeNext(str(data, "next"), site)));
+    // Its own address: a redirect to the page already open wouldn't show the new step.
+    if (r.status === "choose") redirect(phoneLogin(site, str(data, "uni"), safeNext(str(data, "next"), site), { step: "choose" }));
     await clearPhoneRef();
     dest = await signInWithPhoneAt(r.userId, ref, str(data, "next"));
   } catch (e) {
@@ -268,7 +281,7 @@ export async function resetRequestAction(_: AuthState, data: FormData): Promise<
     if (r.status === "network_limited") {
       return { error: "Too many reset requests from your network. Try again in an hour.", code: "rate_limited", email, at: Date.now() };
     }
-    return { ok: "sent", code: "sent", email: email.trim().toLowerCase(), at: Date.now() };
+    return { ok: "sent", code: "sent", email: email.trim().toLowerCase(), ...(r.demoLink ? { demoLink: r.demoLink } : {}), at: Date.now() };
   } catch (e) {
     return { ...fail(e), email };
   }

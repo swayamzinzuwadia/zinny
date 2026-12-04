@@ -2,7 +2,7 @@ import Link from "next/link";
 import { EditRow, StillRow } from "@/components/fees/fold";
 import { Empty, Field, PageHeader, Select, Stat, buttonClass, cx } from "@/components/ui";
 import { spaceContext } from "@/server/context";
-import { can } from "@/server/core";
+import { can, reach } from "@/server/core";
 import { DueActions, DueBadge, DueLine, FeeNotice, PaidDueActions } from "@/modules/payments/components/due-parts";
 import { FeesTabs } from "@/modules/payments/components/fees-tabs";
 import { feePlanChoices } from "@/modules/payments/fee-plans";
@@ -38,6 +38,8 @@ export default async function DuesPage({ params, searchParams }: { params: Promi
   const when = sp.when === "overdue" || sp.when === "week" ? sp.when : "";
   const filter: DuesFilter = { status, courseId: sp.course || undefined, batchId: sp.batch || undefined, when };
   const [list, choices] = await Promise.all([listDues(actor, filter), feePlanChoices(actor)]);
+  // Accounts staff see money, not student records: their names stay plain text.
+  const seesStudents = reach(actor, "user.view", university.id).all;
   const manages = can(actor, "finance.manage", { universityId: university.id });
   const base = `/${uni}/admin/finance/fees/dues`;
   const link = (extra: Partial<Search>) => {
@@ -131,7 +133,7 @@ export default async function DuesPage({ params, searchParams }: { params: Promi
             const summary = (
               <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1">
                 <div className="min-w-0">
-                  {d.studentId ? (
+                  {d.studentId && seesStudents ? (
                     <Link href={`/${uni}/admin/users/students/${d.studentId}`} className="font-medium text-ink hover:text-brand">
                       {d.studentName}
                     </Link>

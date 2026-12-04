@@ -67,7 +67,7 @@ export default async function EditListing({ params }: { params: Promise<{ uni: s
               <input type="hidden" name="uni" value={uni} />
               <input type="hidden" name="listingId" value={listing.id} />
               <input type="hidden" name="status" value={listing.status === "live" ? "paused" : "live"} />
-              <SubmitButton variant="secondary" pendingText="Saving…">
+              <SubmitButton variant="secondary" pendingText="Saving…" icon={listing.status === "live" ? "hide" : "resend"}>
                 {listing.status === "live" ? "Pause listing" : "Relist on the marketplace"}
               </SubmitButton>
             </ActionForm>

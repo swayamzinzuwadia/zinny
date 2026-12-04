@@ -26,6 +26,7 @@ import { auditEverywhere } from "@/server/auth/audit";
 import { notifyPasswordChanged, passwordRecord, storePassword } from "./auth";
 import { verifyPhoneSms } from "./emails";
 import { idnJoinRequests, idnOtpChallenges, idnPhotos } from "./schema";
+import { demoCodesShown } from "./cookies";
 
 const uni = (actor: Actor) => actor.universityId!;
 
@@ -274,7 +275,7 @@ export async function startPhoneChange(actor: Actor, userId: string, input: { ph
   (input.defer ?? deferAfterResponse)(async () => {
     await sendSms({ to: e164, text: verifyPhoneSms({ code, validMinutes: AUTH.otp.validMs / 60_000 }), kind: "security.otp", universityId: uni(actor) });
   });
-  return { masked: maskPhone(e164) };
+  return { masked: maskPhone(e164), ...(demoCodesShown() ? { demoCode: code } : {}) };
 }
 
 /** Saves the new number once its code is right. 5 tries per code, 5 minutes. */

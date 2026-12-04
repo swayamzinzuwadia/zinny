@@ -18,7 +18,8 @@ export async function resendInviteAction(_: ActionState, data: FormData): Promis
   return attempt(async () => {
     const r = await resendInvite(actor, str(data, "userId"));
     revalidatePath(path);
-    return `Invitation sent to ${r.email}. The new link works until ${formatWhen(r.expiresAt, university.timezone)}.`;
+    const sent = `Invitation sent to ${r.email}. The new link works until ${formatWhen(r.expiresAt, university.timezone)}.`;
+    return r.demoLink ? `${sent} Demo mode: this site doesn't send emails, so open the invitation here instead: ${r.demoLink}` : sent;
   });
 }
 

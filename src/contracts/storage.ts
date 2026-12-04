@@ -11,6 +11,7 @@
  *   - any S3-compatible bucket (Cloudflare R2, AWS S3, MinIO), with presigned URLs (SigV4)
  */
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
+import { existsSync } from "node:fs";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, join, resolve, sep } from "node:path";
 import { MODULE_IDS } from "./module";
@@ -20,6 +21,11 @@ export type StoredObject = { body: Buffer; contentType: string; size: number };
 export interface Storage {
   /** "local" or "s3". */
   name: string;
+  /**
+   * True when signedUrl() points at the app's own /api/storage route, which then reads the
+   * file through get(): always for local disk, and for S3 when S3_SIGNED_URLS=app.
+   */
+  servedByApp?: boolean;
   put(o: { key: string; body: Buffer | Uint8Array | string; contentType: string }): Promise<{ key: string; size: number }>;
   /** null when the key doesn't exist. */
   get(key: string): Promise<StoredObject | null>;
@@ -72,7 +78,21 @@ export function verifyLocal(key: string, expires: number, downloadName: string, 
   return want.length === got.length && timingSafeEqual(want, got);
 }
 
-export function localStorage(root = resolve(process.cwd(), ".storage"), publicBase = "/api/storage"): Storage {
+/** A link to the app's own /api/storage route, signed with the storage signing secret. */
+function appSignedUrl(key: string, expiresInSeconds: number, downloadName = "", publicBase = "/api/storage") {
+  assertValidKey(key);
+  const expires = Math.floor(Date.now() / 1000) + clampExpiry(expiresInSeconds);
+  const q = new URLSearchParams({ exp: String(expires), sig: signLocal(key, expires, downloadName) });
+  if (downloadName) q.set("name", downloadName);
+  return `${publicBase}/${encodeKey(key)}?${q}`;
+}
+
+/**
+ * Local disk, under `root`. With `readOnlyFallback`, a file missing under `root` is read from
+ * that folder instead: a demo deployment ships the files its demo data refers to there
+ * (`demo-files/`, see demoFilesDir), while new uploads still go to `root`.
+ */
+export function localStorage(root = resolve(process.cwd(), ".storage"), publicBase = "/api/storage", readOnlyFallback?: string): Storage {
   const pathOf = (key: string) => {
     assertValidKey(key);
     const p = resolve(root, ...key.split("/"));
@@ -81,6 +101,7 @@ export function localStorage(root = resolve(process.cwd(), ".storage"), publicBa
   };
   return {
     name: "local",
+    servedByApp: true,
     async put({ key, body, contentType }) {
       const p = pathOf(key);
       const buf = toBuffer(body);
@@ -90,15 +111,22 @@ export function localStorage(root = resolve(process.cwd(), ".storage"), publicBa
       return { key, size: buf.length };
     },
     async get(key) {
-      const p = pathOf(key);
-      try {
-        const body = await readFile(p);
-        const meta = JSON.parse(await readFile(`${p}.meta.json`, "utf8").catch(() => "{}")) as { contentType?: string };
-        return { body, contentType: meta.contentType ?? "application/octet-stream", size: body.length };
-      } catch (e) {
-        if ((e as NodeJS.ErrnoException).code === "ENOENT") return null;
-        throw e;
-      }
+      const read = async (p: string) => {
+        try {
+          const body = await readFile(p);
+          const meta = JSON.parse(await readFile(`${p}.meta.json`, "utf8").catch(() => "{}")) as { contentType?: string };
+          return { body, contentType: meta.contentType ?? "application/octet-stream", size: body.length };
+        } catch (e) {
+          if ((e as NodeJS.ErrnoException).code === "ENOENT") return null;
+          throw e;
+        }
+      };
+      const own = await read(pathOf(key));
+      if (own || !readOnlyFallback) return own;
+      const fallbackRoot = resolve(readOnlyFallback);
+      const p = resolve(fallbackRoot, ...key.split("/"));
+      if (!p.startsWith(fallbackRoot + sep)) return null;
+      return read(p);
     },
     async delete(key) {
       const p = pathOf(key);
@@ -106,12 +134,7 @@ export function localStorage(root = resolve(process.cwd(), ".storage"), publicBa
       await rm(`${p}.meta.json`, { force: true });
     },
     async signedUrl(key, expiresInSeconds, opts) {
-      assertValidKey(key);
-      const expires = Math.floor(Date.now() / 1000) + clampExpiry(expiresInSeconds);
-      const name = opts?.downloadName ?? "";
-      const q = new URLSearchParams({ exp: String(expires), sig: signLocal(key, expires, name) });
-      if (name) q.set("name", name);
-      return `${publicBase}/${encodeKey(key)}?${q}`;
+      return appSignedUrl(key, expiresInSeconds, opts?.downloadName, publicBase);
     },
   };
 }
@@ -125,6 +148,18 @@ export type S3Config = {
   bucket: string;
   accessKeyId: string;
   secretAccessKey: string;
+  /**
+   * A temporary session token, sent as X-Amz-Security-Token on every request. Supabase Storage
+   * accepts its project ref as the access key id, the anon key as the secret and the
+   * service-role key as this token.
+   */
+  sessionToken?: string;
+  /**
+   * "app": signedUrl() returns a link to the app's own /api/storage route (signed like local
+   * disk links), which reads the file through get(). For providers that don't accept presigned
+   * URLs made with a session token. Default "presign": a presigned bucket URL.
+   */
+  signedUrls?: "presign" | "app";
 };
 
 const sha256hex = (data: string | Buffer) => createHash("sha256").update(data).digest("hex");
@@ -150,6 +185,7 @@ export function presignUrl(o: {
   region: string;
   accessKeyId: string;
   secretAccessKey: string;
+  sessionToken?: string;
   expiresInSeconds: number;
   now?: Date;
   extraQuery?: Record<string, string>;
@@ -164,6 +200,7 @@ export function presignUrl(o: {
     "X-Amz-Date": stamp,
     "X-Amz-Expires": String(clampExpiry(o.expiresInSeconds)),
     "X-Amz-SignedHeaders": "host",
+    ...(o.sessionToken ? { "X-Amz-Security-Token": o.sessionToken } : {}),
   };
   const query = Object.keys(params)
     .sort()
@@ -176,12 +213,23 @@ export function presignUrl(o: {
 }
 
 /** Headers for a signed S3 request (header auth). */
-function signedHeaders(o: { method: string; url: URL; region: string; accessKeyId: string; secretAccessKey: string; body: Buffer; contentType?: string }) {
-  const { stamp, day } = amzDate(new Date());
+export function signedHeaders(o: {
+  method: string;
+  url: URL;
+  region: string;
+  accessKeyId: string;
+  secretAccessKey: string;
+  sessionToken?: string;
+  body: Buffer;
+  contentType?: string;
+  now?: Date;
+}): Record<string, string> {
+  const { stamp, day } = amzDate(o.now ?? new Date());
   const scope = `${day}/${o.region}/s3/aws4_request`;
   const payloadHash = sha256hex(o.body);
   const headers: Record<string, string> = { host: o.url.host, "x-amz-content-sha256": payloadHash, "x-amz-date": stamp };
   if (o.contentType) headers["content-type"] = o.contentType;
+  if (o.sessionToken) headers["x-amz-security-token"] = o.sessionToken;
   const names = Object.keys(headers).sort();
   const canonical = [
     o.method,
@@ -205,11 +253,22 @@ export function s3Storage(c: S3Config): Storage {
   };
   const send = async (method: string, key: string, body = Buffer.alloc(0), contentType?: string) => {
     const url = urlOf(key);
-    const headers = signedHeaders({ method, url, region: c.region, accessKeyId: c.accessKeyId, secretAccessKey: c.secretAccessKey, body, contentType });
+    const headers = signedHeaders({
+      method,
+      url,
+      region: c.region,
+      accessKeyId: c.accessKeyId,
+      secretAccessKey: c.secretAccessKey,
+      sessionToken: c.sessionToken,
+      body,
+      contentType,
+    });
     return fetch(url, { method, headers, body: method === "PUT" ? new Uint8Array(body) : undefined });
   };
+  const viaApp = c.signedUrls === "app";
   return {
     name: "s3",
+    servedByApp: viaApp,
     async put({ key, body, contentType }) {
       const buf = toBuffer(body);
       const res = await send("PUT", key, buf, contentType);
@@ -228,6 +287,7 @@ export function s3Storage(c: S3Config): Storage {
       if (!res.ok && res.status !== 404) throw new Error(`Storage delete failed: ${res.status} ${await res.text()}`);
     },
     async signedUrl(key, expiresInSeconds, opts) {
+      if (viaApp) return appSignedUrl(key, expiresInSeconds, opts?.downloadName);
       const extraQuery: Record<string, string> = opts?.downloadName
         ? { "response-content-disposition": `attachment; filename="${opts.downloadName.replace(/["\\\r\n]/g, "")}"` }
         : {};
@@ -237,6 +297,7 @@ export function s3Storage(c: S3Config): Storage {
         region: c.region,
         accessKeyId: c.accessKeyId,
         secretAccessKey: c.secretAccessKey,
+        sessionToken: c.sessionToken,
         expiresInSeconds,
         extraQuery,
       });
@@ -247,7 +308,9 @@ export function s3Storage(c: S3Config): Storage {
 /**
  * Picks the implementation from env:
  *   STORAGE_DRIVER=s3 with S3_ENDPOINT, S3_BUCKET, S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY
- *   (and S3_REGION, default "auto" for R2) → S3-compatible bucket
+ *   (and S3_REGION, default "auto" for R2; S3_SESSION_TOKEN for temporary credentials;
+ *   S3_SIGNED_URLS=app to serve files through /api/storage instead of presigned URLs)
+ *   → S3-compatible bucket
  *   anything else → local disk under STORAGE_DIR (default ./.storage)
  */
 export function storageFromEnv(env: NodeJS.ProcessEnv = process.env): Storage {
@@ -260,7 +323,21 @@ export function storageFromEnv(env: NodeJS.ProcessEnv = process.env): Storage {
       bucket: env.S3_BUCKET!,
       accessKeyId: env.S3_ACCESS_KEY_ID!,
       secretAccessKey: env.S3_SECRET_ACCESS_KEY!,
+      sessionToken: env.S3_SESSION_TOKEN?.trim() || undefined,
+      signedUrls: env.S3_SIGNED_URLS === "app" ? "app" : "presign",
     });
   }
-  return localStorage(env.STORAGE_DIR ? resolve(env.STORAGE_DIR) : join(process.cwd(), ".storage"));
+  return localStorage(env.STORAGE_DIR ? resolve(env.STORAGE_DIR) : join(process.cwd(), ".storage"), "/api/storage", demoFilesDir(env));
+}
+
+/**
+ * The read-only folder of seeded files a demo deployment ships with (`demo-files/` at the
+ * project root), when ZINNY_DEMO=1 and the folder exists. A serverless deployment has no disk
+ * that lasts, so this is how the demo data's certificates, invoices, lesson files and images
+ * open there. Never used outside a demo deployment.
+ */
+export function demoFilesDir(env: NodeJS.ProcessEnv = process.env, cwd = process.cwd()): string | undefined {
+  if (env.ZINNY_DEMO !== "1") return undefined;
+  const dir = join(cwd, "demo-files");
+  return existsSync(dir) ? dir : undefined;
 }

@@ -29,9 +29,13 @@ type Props = {
   where: string;
   /** What "Reset" goes back to, in words. */
   resetTo?: string;
-  /** Where the people holding a role are listed. */
-  peopleHref?: string;
+  /** Where the people holding a role are listed: one page, or one per role kind. */
+  peopleHref?: string | Partial<Record<string, string>>;
 };
+
+function peopleFor(href: Props["peopleHref"], kind: string): string | undefined {
+  return typeof href === "string" ? href : href?.[kind];
+}
 
 function Hidden({ fields }: { fields?: Record<string, string> }) {
   return (
@@ -263,10 +267,10 @@ function RoleForm({
           <p className="mt-1 text-[14px] text-muted">
             {where}
             {role ? ` · ${role.reach} · ${role.holders} ${role.holders === 1 ? "person has" : "people have"} this role` : ""}
-            {role && peopleHref && (
+            {role && peopleFor(peopleHref, role.kind) && (
               <>
                 {" · "}
-                <ActionAnchor href={peopleHref} icon="view">
+                <ActionAnchor href={peopleFor(peopleHref, role.kind)!} icon="view">
                   See them
                 </ActionAnchor>
               </>

@@ -18,6 +18,8 @@ import { FACULTY_QUESTIONS, HOD_QUESTIONS } from "./seed-data";
 const TZ = "Asia/Kolkata";
 const local = (d: Date) => utcToZonedInput(d, TZ);
 const days = (n: number) => new Date(Date.now() + n * 86_400_000);
+/** A day n days from now at a round time ("…T23:59"), so demo deadlines don't read "4:32 am". */
+const dayAt = (n: number, time: string) => `${local(days(n)).slice(0, 10)}T${time}`;
 
 /** Answers a paper: each question right with probability `skill` (deterministic per student and question). */
 async function sit(actor: Actor, attemptId: string, skill: number, seedKey: string) {
@@ -102,7 +104,7 @@ export async function seed(ctx: SeedContext) {
     onePerPage: false,
     attemptLimit: 3,
     opensAt: "",
-    closesAt: local(days(10)),
+    closesAt: dayAt(10, "23:59"),
   });
   await setPublished(hema, quiz.id, true);
 
@@ -122,7 +124,7 @@ export async function seed(ctx: SeedContext) {
     onePerPage: true,
     attemptLimit: 1,
     opensAt: "",
-    closesAt: local(days(5)),
+    closesAt: dayAt(5, "23:59"),
   });
   await updateSettings(hema, mock.id, {
     title: "Mid-term mock test",
@@ -141,7 +143,7 @@ export async function seed(ctx: SeedContext) {
   const weeks = [
     { title: "Week 1: Excel essentials", draw: { count: 5, pool: cs, tag: "Excel" }, opens: "" },
     { title: "Week 2: Statistics warm-up", draw: { count: 5, pool: cs, tag: "Statistics" }, opens: "" },
-    { title: "Week 3: Dashboards", draw: { count: 5, pool: cs, tag: "Dashboards" }, opens: local(days(4)) },
+    { title: "Week 3: Dashboards", draw: { count: 5, pool: cs, tag: "Dashboards" }, opens: dayAt(4, "09:00") },
   ];
   for (const w of weeks) {
     const t = await createTest(hema, { kind: "quiz", title: w.title, courseId: da, allBatches: true, batchIds: [] });
@@ -175,7 +177,7 @@ export async function seed(ctx: SeedContext) {
     onePerPage: false,
     attemptLimit: 1,
     opensAt: "",
-    closesAt: local(days(3)),
+    closesAt: dayAt(3, "23:59"),
   });
   await setPublished(farah, farahQuiz.id, true);
 

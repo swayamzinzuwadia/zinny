@@ -1,4 +1,7 @@
+import type { Metadata } from "next";
 import { PlatformNotFound } from "@/components/not-found-page";
+
+export const metadata: Metadata = { title: "Page not found" };
 
 /**
  * Any address that isn't a page: on brand, with a way back. Next renders this into every

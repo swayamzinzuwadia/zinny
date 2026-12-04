@@ -1,3 +1,4 @@
+import { cookies } from "next/headers";
 import Link from "next/link";
 import { ActionIcon, Logo, cx } from "@/components/ui";
 import { maskPhone, normalizePhone } from "@/server/auth/phone";
@@ -5,6 +6,8 @@ import type { Actor } from "@/server/authz/engine";
 import type { Welcome } from "@/modules/connect/first-visit";
 import { getProfile } from "@/modules/identity/profile";
 import { getSignInSettings } from "@/modules/identity/settings";
+import { DemoNote } from "@/modules/identity/components/demo-note";
+import { DEMO_CODE_COOKIE, demoCodesShown } from "@/modules/identity/cookies";
 import { myMinorState } from "@/modules/privacy/services/children";
 import "@/modules/connect/components/connect-motion.css";
 import { acceptAction, confirmCodeAction, resendCodeAction, sendCodeAction } from "./actions";
@@ -36,6 +39,8 @@ export async function FirstVisitScreen({ uni, actor, welcome }: { uni: string; a
   const ownSignIn = !!profile.phone || profile.hasPassword;
   const phoneDone = ownSignIn;
   const pending = profile.pendingPhone;
+  // A demo site sends no text messages, so it shows the code here instead (ZINNY_DEMO=1 only).
+  const demoCode = pending && demoCodesShown() ? (await cookies()).get(DEMO_CODE_COOKIE)?.value : undefined;
   const known = welcome.contactPhone ? normalizePhone(welcome.contactPhone) : null;
   const tail = (masked: string) => masked.replace(/[^\d]/g, "").slice(-3);
 
@@ -83,6 +88,13 @@ export async function FirstVisitScreen({ uni, actor, welcome }: { uni: string; a
                 ) : pending ? (
                   <>
                     <p className="mt-0.5 mb-4 text-[15px] text-muted">We sent a code to the number ending {tail(pending.masked)}.</p>
+                    {demoCode && (
+                      <div className="mb-4">
+                        <DemoNote>
+                          This demo site doesn&apos;t send text messages. Your code is <span className="font-semibold tracking-[0.2em] tabular-nums">{demoCode}</span>.
+                        </DemoNote>
+                      </div>
+                    )}
                     <CodeForm action={confirmCodeAction} uni={uni} />
                     <div className="mt-2 flex flex-wrap items-start gap-x-1">
                       <OneTap action={resendCodeAction} uni={uni} label="Send it again" pending="Sending…" quiet />

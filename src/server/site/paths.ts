@@ -79,7 +79,7 @@ export function refusedOnPlatform(pathname: string): boolean {
 }
 
 /** Zinny's own pages, never shown on an institute's address. */
-export const REFUSED_SEGMENTS: ReadonlySet<string> = new Set(["platform", "marketplace", "book-a-demo"]);
+export const REFUSED_SEGMENTS: ReadonlySet<string> = new Set(["platform", "marketplace", "book-a-demo", "sample-website"]);
 
 /** Top-level entries of public/: served as files on every address (logos, images). */
 export const PUBLIC_FILES: ReadonlySet<string> = new Set(["brand", "file.svg", "globe.svg", "next.svg", "vercel.svg", "window.svg"]);
@@ -93,7 +93,7 @@ export const RESERVED_SLUGS: ReadonlySet<string> = new Set([
   "platform", "login", "logout", "signup", "join", "marketplace", "api", "invite", "reset", "verify", "site", "admin", "learn", "_next", "static",
   "public", "brand", "favicon.ico", "robots.txt", "sitemap.xml", "help", "support", "www", "app", "zinny",
   // Every other top-level page, so no institute's address can shadow it (tests/security/auth-reserved-slugs).
-  "privacy", "frozen", "suspended", "book-a-demo", "kyc", "terms", "legal", "grievance", "security", "status",
+  "privacy", "frozen", "suspended", "book-a-demo", "sample-website", "kyc", "terms", "legal", "grievance", "security", "status",
   "pricing", "about", "contact", "blog", "docs", "onboarding", "account", "settings",
   // One-time sign-in links from an institute's own website: /enter/<token>.
   "enter",

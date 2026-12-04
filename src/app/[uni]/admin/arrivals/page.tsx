@@ -4,7 +4,7 @@ import { ButtonLabel, buttonClass } from "@/components/ui";
 import { reach } from "@/server/authz/engine";
 import { spaceContext } from "@/server/context";
 import { todayIn } from "@/server/lib/dates";
-import { listArrivals } from "@/modules/connect/arrivals";
+import { listArrivals, placedByPlaceAll } from "@/modules/connect/arrivals";
 import { ArrivalCard } from "@/modules/connect/components/arrival-card";
 import { Board, BoardFacts } from "@/modules/connect/components/board";
 import { ListItem } from "@/modules/connect/components/motion";
@@ -34,7 +34,8 @@ export default async function ArrivalsPage({
 
   const arrivals = await listArrivals(actor);
   const n = arrivals.length;
-  const withSuggestion = arrivals.filter((a) => a.suggestion).length;
+  // Only those Place all really places: a payment that isn't the fee is decided one at a time.
+  const withSuggestion = arrivals.filter(placedByPlaceAll).length;
   const count = (kind: string) =>
     arrivals.filter((a) => a.reason?.kind === kind).length;
   // Each fact counts students, because that is what a card is.

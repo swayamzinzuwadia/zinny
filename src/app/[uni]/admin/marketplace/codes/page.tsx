@@ -55,7 +55,7 @@ export default async function Codes({ params }: { params: Promise<{ uni: string 
                       <input type="hidden" name="uni" value={uni} />
                       <input type="hidden" name="codeId" value={c.id} />
                       <input type="hidden" name="status" value={c.status === "active" ? "paused" : "active"} />
-                      <SubmitButton variant="ghost" size="sm" pendingText="Saving…">
+                      <SubmitButton variant="ghost" size="sm" pendingText="Saving…" icon={c.status === "active" ? "hide" : "resend"}>
                         {c.status === "active" ? "Pause" : "Switch back on"}
                       </SubmitButton>
                     </ActionForm>
@@ -90,7 +90,7 @@ export default async function Codes({ params }: { params: Promise<{ uni: string 
                   {everything && <option value="">Everything you sell</option>}
                   {listings.map((l) => (
                     <option key={l.id} value={l.id}>
-                      {l.title}
+                      {l.batch ? `${l.title}, ${l.batch.batchName} (live batch)` : l.title}
                     </option>
                   ))}
                 </Select>

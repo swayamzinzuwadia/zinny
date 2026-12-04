@@ -5,10 +5,10 @@
  */
 import { and, desc, eq, gte, ilike, inArray, isNotNull, lt, lte, or, sql, type SQL } from "drizzle-orm";
 import { enrolments } from "@/db/schema";
-import { assertCan, can, courseTarget, getCourseLite, listCourseBatches, peopleLite, storage, todayFor, universityLite, withTenant, type Actor } from "@/server/core";
+import { assertCan, audit, can, courseTarget, getCourseLite, listCourseBatches, peopleLite, storage, todayFor, universityLite, withTenant, type Actor } from "@/server/core";
 import { ConflictError, ForbiddenError, NotFoundError } from "@/server/errors";
 import { addDays, downloadName, effectiveStatus, formatCode, monthStart, normalizeCode, verifyPath, verifyUrl, type EffectiveStatus } from "../lib";
-import { renderCertificateSvg } from "../render";
+import { renderCertificatePdf, renderCertificateSvg } from "../render";
 import { certCertificates } from "../schema";
 import { buildContent } from "./content";
 import { RENEWAL_WINDOW_DAYS, chainTip, type Certificate } from "./issue";
@@ -262,11 +262,51 @@ async function loadVisible(actor: Actor, id: string) {
  * the certificate is no longer its holder's to download (staff still can, for their records).
  */
 export async function certificateDownloadUrl(actor: Actor, id: string): Promise<string> {
-  const { c } = await loadVisible(actor, id);
+  const { c, university } = await loadVisible(actor, id);
+  assertDownloadable(actor, c);
+  await storedCertificatePdf(actor, c, university);
+  return storage().signedUrl(c.pdfKey, 300, { downloadName: downloadName("Certificate", c.courseTitle, c.studentName) });
+}
+
+/**
+ * The certificate's PDF itself, for a download route to send as it is, with no second request
+ * to /api/storage. Same rules as certificateDownloadUrl.
+ */
+export async function certificatePdf(actor: Actor, id: string): Promise<{ bytes: Uint8Array; fileName: string }> {
+  const { c, university } = await loadVisible(actor, id);
+  assertDownloadable(actor, c);
+  return { bytes: await storedCertificatePdf(actor, c, university), fileName: downloadName("Certificate", c.courseTitle, c.studentName) };
+}
+
+/** Once revoked, the certificate is no longer its holder's to download (staff still can, for their records). */
+function assertDownloadable(actor: Actor, c: Certificate) {
   if (c.status === "revoked" && c.userId === actor.userId) {
     throw new ConflictError("Your institute revoked this certificate, so it can't be downloaded. Ask your institute if you have questions.", "revoked");
   }
-  return storage().signedUrl(c.pdfKey, 300, { downloadName: downloadName("Certificate", c.courseTitle, c.studentName) });
+}
+
+/**
+ * The stored PDF, drawn again from what was frozen at issue when the stored file went missing.
+ * A serverless host's local disk lasts only as long as one instance, so without this a
+ * certificate issued minutes earlier could fail to download (invoices already do the same).
+ */
+async function storedCertificatePdf(actor: Actor, c: Certificate, university: Awaited<ReturnType<typeof universityLite>>): Promise<Uint8Array> {
+  const stored = await storage().get(c.pdfKey);
+  if (stored) return new Uint8Array(stored.body);
+  const content = await buildContent(c.template, {
+    universityName: c.universityName,
+    logoUrl: university.branding.logoUrl,
+    studentName: c.studentName,
+    courseTitle: c.courseTitle,
+    completedOn: c.completedOn,
+    validUntil: c.validUntil,
+    code: c.code,
+    verifyUrl: safeVerifyUrl(c.code),
+  });
+  const pdf = await renderCertificatePdf(content, { createdAt: c.createdAt });
+  await storage().put({ key: c.pdfKey, body: pdf, contentType: "application/pdf" });
+  await withTenant(actor, (tx) => audit(tx, actor, "certificate.pdf_restored", "certificate", c.id, { code: c.code }));
+  return pdf;
 }
 
 /** The certificate drawn as SVG from what was frozen at issue (the same layout as its PDF). */

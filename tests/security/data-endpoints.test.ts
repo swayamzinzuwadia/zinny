@@ -15,7 +15,7 @@ import { randomUUID } from "node:crypto";
 import { closeDb } from "@/db/client";
 import { signLocal } from "@/contracts/storage";
 import { storage } from "@/server/core";
-import { fileHeaders, inlineType, signingSecretConfigured } from "@/server/storage-serve";
+import { byteRange, fileHeaders, inlineType, MAX_RANGE_BYTES, signingSecretConfigured } from "@/server/storage-serve";
 import { seedRefusal } from "@/db/seed";
 
 afterAll(closeDb);
@@ -113,6 +113,40 @@ describe("/api/storage", () => {
     vi.stubEnv("STORAGE_SIGNING_SECRET", "");
     vi.stubEnv("CRON_SECRET", "");
     expect((await fetchSigned(url)).status).toBe(503);
+  });
+
+  it("answers byte ranges (Safari video), at most MAX_RANGE_BYTES per response (Vercel's body limit)", async () => {
+    const key = `${UNI}/content-progress/sec/lesson.mp4`;
+    const body = Buffer.alloc(MAX_RANGE_BYTES + 1000);
+    for (let i = 0; i < body.length; i++) body[i] = i % 251;
+    await storage().put({ key, body, contentType: "video/mp4" });
+    const url = new URL(await storage().signedUrl(key, 60), "http://localhost");
+    const { GET } = await import("@/app/api/storage/[...key]/route");
+    const ranged = (range: string) =>
+      GET(new Request(url, { headers: { range } }), { params: Promise.resolve({ key: url.pathname.replace(/^\/api\/storage\//, "").split("/") }) });
+
+    const first = await ranged("bytes=0-99");
+    expect(first.status).toBe(206);
+    expect(first.headers.get("content-range")).toBe(`bytes 0-99/${body.length}`);
+    expect(first.headers.get("content-length")).toBe("100");
+    expect(first.headers.get("content-type")).toBe("video/mp4");
+    expect(Buffer.from(await first.arrayBuffer()).equals(body.subarray(0, 100))).toBe(true);
+
+    // An open range is cut to MAX_RANGE_BYTES; the player asks for the rest.
+    const open = await ranged("bytes=0-");
+    expect(open.status).toBe(206);
+    expect(open.headers.get("content-range")).toBe(`bytes 0-${MAX_RANGE_BYTES - 1}/${body.length}`);
+    const rest = await ranged(`bytes=${MAX_RANGE_BYTES}-`);
+    expect(Buffer.from(await rest.arrayBuffer()).equals(body.subarray(MAX_RANGE_BYTES))).toBe(true);
+    expect(Buffer.from(await (await ranged("bytes=-10")).arrayBuffer()).equals(body.subarray(body.length - 10))).toBe(true);
+
+    expect((await ranged(`bytes=${body.length}-`)).status).toBe(416);
+    // No range, or one we don't handle: the whole file, saying ranges are accepted.
+    const whole = await ranged("items=0-5");
+    expect(whole.status).toBe(200);
+    expect(whole.headers.get("accept-ranges")).toBe("bytes");
+    expect(byteRange("bytes=0-1,4-5", 10)).toBeNull();
+    expect(byteRange("bytes=5-2", 10)).toBe("unsatisfiable");
   });
 });
 

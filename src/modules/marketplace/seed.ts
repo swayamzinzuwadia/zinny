@@ -62,6 +62,7 @@ export async function seed(ctx: SeedContext) {
       description: "One lecture from our recorded catalogue, for when you want this topic and nothing else.",
       pricePaise: 29_900,
     });
+    await seedMoreRecordings([hema, await ctx.actorFor("mehul@demo.edu")]);
     // The first paid order of the demo: the payments seed refunds part of it.
     const { orderId } = await startPurchase(neha.id, single.id);
     await confirmPayment(ctx.universityId, { orderId, gatewayPaymentId: `mock_pay_seed_${orderId.slice(0, 8)}` });
@@ -69,6 +70,38 @@ export async function seed(ctx: SeedContext) {
 
   await seedLiveBatches(ctx, neha.id);
   await seedSecondInstitute(ctx.today).catch((e) => console.log(`  marketplace: skipped the second institute's listings (${e instanceof Error ? e.message : e}).`));
+}
+
+/** The other courses with recordings, so the recorded shelf looks like a real catalogue. */
+const MORE_RECORDINGS: Record<string, { title: string; description: string; pricePaise: number; compareAtPaise?: number }> = {
+  "Machine Learning Foundations": {
+    title: "Machine Learning Foundations: recorded edition",
+    description: "Regression, classification and model evaluation, recorded from our weekday morning batch. Work through the problem sets at your own pace and rewatch the hard parts as often as you need.",
+    pricePaise: 599_900,
+    compareAtPaise: 799_900,
+  },
+  "Digital Marketing": {
+    title: "Digital Marketing: search, social and email",
+    description: "Plan a campaign, write ads that get clicked and read the numbers afterwards. Recorded from our Saturday intensive, with the real campaigns our students ran.",
+    pricePaise: 249_900,
+  },
+  "Python Basics": {
+    title: "Python Basics for absolute beginners",
+    description: "Programming from zero: variables, loops, functions and files, explained slowly with plenty of small exercises. No maths beyond school level needed.",
+    pricePaise: 199_900,
+    compareAtPaise: 299_900,
+  },
+};
+
+async function seedMoreRecordings(heads: Awaited<ReturnType<SeedContext["actorFor"]>>[]) {
+  // Each department head lists the courses of their own department.
+  for (const head of heads) {
+    for (const source of await listableSources(head)) {
+      const fields = MORE_RECORDINGS[source.title];
+      if (!fields || !source.canSellWhole) continue;
+      await createListing(head, { kind: "course", sourceId: source.id, ...fields });
+    }
+  }
 }
 
 /** Seats in the Demo University's own batches: two starting soon, one running, one nearly full and one full. */
