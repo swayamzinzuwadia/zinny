@@ -56,6 +56,16 @@ export const universityStatus = cache(async (universityId: string): Promise<stri
 /** An institute's mode: "white_label" institutes have web addresses of their own. */
 export const universityMode = cache(async (universityId: string): Promise<string | null> => (await universityState(universityId))?.mode ?? null);
 
+/**
+ * Whether Zinny's marketplace shows inside an institute's portal (My library, Marketplace, the
+ * links and redirects to them). Not inside a white-label institute's: its people never see
+ * Zinny there. The institute may still sell on the marketplace, and people who bought from it
+ * there are Zinny's customers and keep it (the learner app's buyer view).
+ */
+export async function marketplaceVisible(university: { id: string }): Promise<boolean> {
+  return (await universityMode(university.id)) !== "white_label";
+}
+
 /** The pages a frozen university's admins can still open: choosing and paying for a plan, and their documents. */
 export const CHOOSE_PLAN_ROUTE = "/[uni]/admin/choose-plan";
 

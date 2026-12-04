@@ -5,6 +5,7 @@ import { Card, CardTitle, Empty, buttonClass, cx } from "@/components/ui";
 import { WeekView } from "@/components/week-view";
 import { hasRole } from "@/server/authz/engine";
 import { spaceContext } from "@/server/context";
+import { hrefs } from "@/server/site/context";
 import { joinPath, joinWindowOpen } from "@/server/lib/links";
 import { visibleSlots } from "@/server/registry";
 import { addDays, formatDate, formatTime, minutesNowIn, toMinutes, todayIn, weekStart } from "@/server/lib/dates";
@@ -12,6 +13,7 @@ import { myLearning } from "@/server/services/enrolment";
 import { myNotifications } from "@/server/services/notifications";
 import { myChildren, studentTimetable } from "@/server/services/timetable";
 import { DayAgenda } from "./day-agenda";
+import { buyerShop } from "./view";
 
 export const metadata = { title: "Today" };
 
@@ -48,7 +50,9 @@ const sessionKey = (s: { date: string; batchId: string; startTime: string }) => 
 export default async function LearnHome({ params }: { params: Promise<{ uni: string }> }) {
   const { uni } = await params;
   const { actor, university } = await spaceContext(uni);
-  if (!hasRole(actor, ["student", "alumni", "parent"])) redirect("/marketplace/library");
+  const here = await hrefs(uni);
+  // Someone who only bought from this institute: their purchases are in their marketplace library.
+  if (!hasRole(actor, ["student", "alumni", "parent"])) redirect((await buyerShop(university)).library);
   const isStudent = hasRole(actor, ["student", "alumni"]);
   const nowMin = minutesNowIn(university.timezone);
 
@@ -87,7 +91,7 @@ export default async function LearnHome({ params }: { params: Promise<{ uni: str
   const mainCards = cards.filter((c) => c.order < SIDE_CARDS_FROM).sort((a, b) => rank(a.key) - rank(b.key) || a.order - b.order);
   const sideCards = cards.filter((c) => c.order >= SIDE_CARDS_FROM && c.order < LATER_CARDS_FROM);
   const laterCards = cards.filter((c) => c.order >= LATER_CARDS_FROM);
-  const slotProps = { uni, actor, university, today };
+  const slotProps = { uni, href: here.app, actor, university, today };
 
   const next = ahead.sessions.find((s) => s.date > today || toMinutes(s.endTime) > nowMin);
   const isLive = !!next && next.date === today && toMinutes(next.startTime) <= nowMin;
@@ -143,11 +147,11 @@ export default async function LearnHome({ params }: { params: Promise<{ uni: str
                   </a>
                 ) : null}
                 {nextEnrolment && (
-                  <Link href={`/${uni}/learn/my/${nextEnrolment.enrolmentId}?tab=live`} className={boardLink}>
+                  <Link href={`${here.base}/learn/my/${nextEnrolment.enrolmentId}?tab=live`} className={boardLink}>
                     Attendance
                   </Link>
                 )}
-                <Link href={`/${uni}/learn/timetable`} className={boardLink}>
+                <Link href={`${here.base}/learn/timetable`} className={boardLink}>
                   Full timetable
                 </Link>
               </div>
@@ -155,7 +159,7 @@ export default async function LearnHome({ params }: { params: Promise<{ uni: str
           ) : (
             <div className="mt-4 border-t border-canvas/15 pt-4 text-[15px] text-canvas/80">
               No classes in the next two weeks.{" "}
-              <Link href={`/${uni}/learn/courses`} className="text-gold underline underline-offset-4">
+              <Link href={`${here.base}/learn/courses`} className="text-gold underline underline-offset-4">
                 Find a course
               </Link>
             </div>
@@ -171,7 +175,7 @@ export default async function LearnHome({ params }: { params: Promise<{ uni: str
         sessions={week.sessions}
         onBoard={next ? sessionKey(next) : null}
         dotFor={Object.fromEntries(week.sessions.map((s) => [s.courseId, colorOf(s.courseId)]))}
-        timetableHref={`/${uni}/learn/timetable`}
+        timetableHref={`${here.base}/learn/timetable`}
       />
 
       <div className="grid items-start gap-4 lg:grid-cols-[3fr_2fr] lg:gap-6">
@@ -182,7 +186,7 @@ export default async function LearnHome({ params }: { params: Promise<{ uni: str
             <CardTitle
               hint={
                 notes.length > 0 ? (
-                  <Link href={`/${uni}/learn/updates`} className={cardLink}>
+                  <Link href={`${here.base}/learn/updates`} className={cardLink}>
                     See all
                   </Link>
                 ) : undefined
@@ -208,7 +212,7 @@ export default async function LearnHome({ params }: { params: Promise<{ uni: str
           <Card className="p-5">
             <CardTitle
               hint={
-                <Link href={`/${uni}/learn/courses`} className={cardLink}>
+                <Link href={`${here.base}/learn/courses`} className={cardLink}>
                   Browse courses
                 </Link>
               }
@@ -218,7 +222,7 @@ export default async function LearnHome({ params }: { params: Promise<{ uni: str
             {active.length === 0 ? (
               <p className="text-[14px] text-muted">
                 You haven&apos;t joined a course yet.{" "}
-                <Link className="text-brand hover:underline" href={`/${uni}/learn/courses`}>
+                <Link className="text-brand hover:underline" href={`${here.base}/learn/courses`}>
                   Pick a course and a batch that fits your week
                 </Link>
               </p>
@@ -226,7 +230,7 @@ export default async function LearnHome({ params }: { params: Promise<{ uni: str
               <ul className="-my-3 divide-y divide-line">
                 {active.map((l) => (
                   <li key={l.enrolmentId}>
-                    <Link href={`/${uni}/learn/my/${l.enrolmentId}`} className="group flex items-start gap-3 py-3">
+                    <Link href={`${here.base}/learn/my/${l.enrolmentId}`} className="group flex items-start gap-3 py-3">
                       <span aria-hidden className={cx("mt-[7px] h-2 w-2 shrink-0 rounded-full", colorOf(l.course.id))} />
                       <span className="min-w-0">
                         <span className="block truncate text-[14px] font-medium group-hover:text-brand">{l.course.title}</span>

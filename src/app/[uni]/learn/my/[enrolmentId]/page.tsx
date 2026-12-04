@@ -3,13 +3,14 @@ import { notFound } from "next/navigation";
 import { Badge, Card, Empty, Tabs, buttonClass } from "@/components/ui";
 import { SlotOutlet } from "@/components/slots";
 import { spaceContext } from "@/server/context";
+import { hrefs } from "@/server/site/context";
 import { NotFoundError } from "@/server/errors";
 import { formatDate, formatTime, todayIn } from "@/server/lib/dates";
 import { visibleSlots } from "@/server/registry";
 import { myBatchTimetable } from "@/server/services/batch-plan";
 import { myEnrolment } from "@/server/services/enrolment";
 import { SwitchBatch } from "../switch-batch";
-import { sendParentsHome } from "../../view";
+import { learnView, marketplaceFor, sendParentsHome } from "../../view";
 
 export const metadata = { title: "Course" };
 
@@ -24,12 +25,15 @@ export default async function CourseHub({ params, searchParams }: { params: Prom
   const { uni, enrolmentId } = await params;
   const search = await searchParams;
   const { actor, university } = await spaceContext(uni);
+  const here = await hrefs(uni);
   sendParentsHome(actor, uni);
   const e = await myEnrolment(actor, enrolmentId).catch((err) => {
     if (err instanceof NotFoundError) notFound();
     throw err;
   });
   const b = e.batchRecord;
+  // A marketplace purchase belongs to My library, where the app shows the marketplace.
+  const shop = b.recorded ? await marketplaceFor(university, learnView(actor, false)) : null;
   // The batch's dated timetable: its incharge and the next class, with section, faculty and topic.
   const timetable = b.recorded ? null : await myBatchTimetable(actor, enrolmentId).catch(() => null);
   const nextDay = timetable?.days.find((d) => d.date === timetable.nextClassDate) ?? null;
@@ -43,8 +47,8 @@ export default async function CourseHub({ params, searchParams }: { params: Prom
   return (
     <>
       {/* The back pill above leads to My learning; a marketplace purchase belongs to My library instead. */}
-      {b.recorded && (
-        <Link href="/marketplace/library" className="mb-2 inline-block py-1 text-sm text-muted">
+      {shop && (
+        <Link href={shop.library} className="mb-2 inline-block py-1 text-sm text-muted">
           My library
         </Link>
       )}
@@ -133,6 +137,7 @@ export default async function CourseHub({ params, searchParams }: { params: Prom
             entry={active}
             props={{
               uni,
+              href: here.app,
               actor,
               university,
               enrolment: { enrolmentId: e.enrolmentId, courseId: e.course.id, batchId: b.id, status: e.status },

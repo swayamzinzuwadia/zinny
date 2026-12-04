@@ -126,6 +126,8 @@ export { setUniversityModeTx, ensureFallbackAddressTx } from "../services/site-a
 // (hrefs), absolute for anything read elsewhere (links, originFor).
 export { siteContext, hrefs, hrefsFor, PLATFORM_SITE, type SiteContext, type Hrefs } from "../site/context";
 export { links, originFor, platformOrigin, type Links } from "../site/links";
+// Whether Zinny's marketplace shows inside an institute's portal (not a white-label one's).
+export { marketplaceVisible } from "../context";
 // Web addresses no institute can take (top-level pages, and the short paths on its own address).
 export { RESERVED_SLUGS, isInstitutePage } from "../site/paths";
 export type { UniversityMode } from "@/db/schema";

@@ -8,6 +8,7 @@ import { EnrolmentRequests, SeatLimitForm } from "@/components/enrolment-request
 import { can } from "@/server/authz/engine";
 import { ROLE_LABELS } from "@/server/authz/roles";
 import { spaceContext } from "@/server/context";
+import { hrefs } from "@/server/site/context";
 import { visibleSlots } from "@/server/registry";
 import { formatDate, formatTime, todayIn } from "@/server/lib/dates";
 import { getBatchPlan, inchargeChoices, plansToCopy } from "@/server/services/batch-plan";
@@ -36,6 +37,7 @@ export default async function BatchPage({ params, searchParams }: { params: Prom
   const { uni, id } = await params;
   const { done, changed, tab: requestedTab, section: sectionFilter, faculty: facultyFilter, week, month } = await searchParams;
   const { actor, university } = await spaceContext(uni);
+  const here = await hrefs(uni);
   const { batch, course, schedule, faculty, seatsTaken, target, incharge } = await getBatchDetail(actor, id);
   const canEdit = can(actor, "batch.update", target);
   const canStaff = can(actor, "batch.assign_faculty", target);
@@ -189,6 +191,7 @@ export default async function BatchPage({ params, searchParams }: { params: Prom
             entries={visibleSlots("adminBatchSections", actor, target)}
             props={{
               uni,
+              href: here.app,
               actor,
               university,
               batch: {

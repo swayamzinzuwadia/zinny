@@ -8,6 +8,7 @@ import { Card, CardTitle, Stat, cx, ActionLink } from "@/components/ui";
 import type { DashboardCard, DashboardCardProps, DashboardLine, DashboardRow } from "@/contracts/module";
 import { can, reach } from "@/server/authz/engine";
 import { spaceContext } from "@/server/context";
+import { hrefs } from "@/server/site/context";
 import { slotsInReach } from "@/server/registry";
 import { formatDate } from "@/server/lib/dates";
 import { dashboard } from "@/server/services/dashboard";
@@ -93,6 +94,7 @@ export default async function Dashboard({
   const { uni } = await params;
   const { done, classDone } = await searchParams;
   const { actor, university } = await spaceContext(uni);
+  const here = await hrefs(uni);
   const base = `/${uni}/admin`;
   // "Get set up" for a new institute: until every step is done, or the admin hides it.
   const hidden = (await cookies()).get(setupHiddenCookie(university.id))?.value === "1";
@@ -114,6 +116,7 @@ export default async function Dashboard({
   const canFinanceManage = canFinanceView && can(actor, "finance.manage", { universityId: university.id });
   const slotProps: DashboardCardProps = {
     uni,
+    href: here.app,
     actor,
     university,
     today: data.today,

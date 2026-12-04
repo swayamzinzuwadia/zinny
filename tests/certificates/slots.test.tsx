@@ -8,6 +8,7 @@ import { setTestModules, slotsInReach, visibleSlots } from "@/server/registry";
 import certificates from "@/modules/certificates";
 import { courseTarget } from "@/server/services/courses";
 import { certWorld, withTempStorage } from "./helpers";
+import { slotHref } from "../fixtures";
 
 withTempStorage();
 beforeAll(() => setTestModules([certificates], { only: true }));
@@ -31,7 +32,7 @@ async function world(name: string) {
   const courseTab = async (actor: Actor) => {
     const tab = visibleSlots("adminCourseTabs", actor, target).find((t) => t.key === "certificates");
     if (!tab) return null;
-    return html(<SlotOutlet slot="adminCourseTabs" entry={tab} props={{ uni: "u", actor, university, course: await course(), target, searchParams: {} }} />);
+    return html(<SlotOutlet slot="adminCourseTabs" entry={tab} props={{ uni: "u", href: slotHref("u"), actor, university, course: await course(), target, searchParams: {} }} />);
   };
   const learnerTab = async (actor: Actor, enrolmentId: string, status: "active" | "completed") => {
     const t = { universityId: w.uni.id, departmentIds: [w.dept.id], batchIds: [w.batch.id], ownerUserId: actor.userId };
@@ -42,7 +43,7 @@ async function world(name: string) {
       <SlotOutlet
         slot="learnerCourseTabs"
         entry={tab}
-        props={{ uni: "u", actor, university, enrolment: { enrolmentId, courseId: w.course.id, batchId: w.batch.id, status }, course: await course(), batch, target: t, searchParams: {} }}
+        props={{ uni: "u", href: slotHref("u"), actor, university, enrolment: { enrolmentId, courseId: w.course.id, batchId: w.batch.id, status }, course: await course(), batch, target: t, searchParams: {} }}
       />,
     );
   };
@@ -93,7 +94,7 @@ describe("certificates slots", () => {
     expect(before).toContain("Complete the course to earn your certificate");
 
     const hubBefore = await html(
-      <SlotList slot="learnerHubSections" entries={visibleSlots("learnerHubSections", riya.actor, { universityId: w.uni.id, ownerUserId: riya.actor.userId })} props={{ uni: "u", actor: riya.actor, university: w.university, enrolments: [] }} />,
+      <SlotList slot="learnerHubSections" entries={visibleSlots("learnerHubSections", riya.actor, { universityId: w.uni.id, ownerUserId: riya.actor.userId })} props={{ uni: "u", href: slotHref("u"), actor: riya.actor, university: w.university, enrolments: [] }} />,
     );
     expect(hubBefore).toBe("");
 
@@ -105,7 +106,7 @@ describe("certificates slots", () => {
     expect(after).toContain("Riya Learner Slot");
 
     const hub = await html(
-      <SlotList slot="learnerHubSections" entries={visibleSlots("learnerHubSections", riya.actor, { universityId: w.uni.id, ownerUserId: riya.actor.userId })} props={{ uni: "u", actor: riya.actor, university: w.university, enrolments: [] }} />,
+      <SlotList slot="learnerHubSections" entries={visibleSlots("learnerHubSections", riya.actor, { universityId: w.uni.id, ownerUserId: riya.actor.userId })} props={{ uni: "u", href: slotHref("u"), actor: riya.actor, university: w.university, enrolments: [] }} />,
     );
     expect(hub).toContain("Certificates");
     expect(hub).toContain("Data Analytics");
@@ -124,7 +125,7 @@ describe("certificates slots", () => {
     const a = await w.enrolled("Dash One");
     await w.complete(a.enrolmentId);
     const card = async (actor: Actor) =>
-      html(<SlotList slot="dashboardCards" entries={slotsInReach("dashboardCards", actor, w.uni.id)} props={{ uni: "u", actor, university: w.university, today: new Date().toISOString().slice(0, 10) }} />);
+      html(<SlotList slot="dashboardCards" entries={slotsInReach("dashboardCards", actor, w.uni.id)} props={{ uni: "u", href: slotHref("u"), actor, university: w.university, today: new Date().toISOString().slice(0, 10) }} />);
     const admin = await card(w.admin);
     expect(admin).toContain("Certificates issued");
     expect(admin).toMatch(/>1<\/div>/);

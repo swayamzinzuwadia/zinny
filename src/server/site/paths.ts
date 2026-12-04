@@ -189,3 +189,14 @@ export function isInstitutePage(site: { slug: string; purpose: SitePurpose }, pa
   if (m.kind === "redirect") return true;
   return m.kind === "rewrite" && legacyToShort(site.slug, m.pathname) !== null;
 }
+
+/**
+ * The website's home for a page the browser shows at `browserPath`: "/site/<slug>" on Zinny's
+ * address, "/" on the institute's own, where the website is at the root. For client code on
+ * the website (its not-found page), which is cached once for both addresses and so can't be
+ * told which one it is on.
+ */
+export function websiteHome(browserPath: string, slug: string): string {
+  const legacy = platformPath(slug, "site", "/");
+  return slug && (browserPath === legacy || browserPath.startsWith(`${legacy}/`)) ? legacy : "/";
+}

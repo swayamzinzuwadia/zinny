@@ -18,7 +18,7 @@ import { feeCollection } from "@/modules/payments/fee-report";
 import { payFeeDues, payManualInvoices } from "@/modules/payments/schema";
 import { addStudentToBatch } from "@/server/services/enrolment";
 import { drainEvents } from "../helpers/events";
-import { grant, makeUser, person, setupCourse } from "../fixtures";
+import { grant, makeUser, person, setupCourse, slotHref } from "../fixtures";
 
 afterAll(() => closeDb());
 
@@ -167,9 +167,9 @@ describe("what staff see", () => {
     const today = todayIn("Asia/Kolkata");
     const s = await oneDue("Jobs Needs", addDays(today, -2));
     const university = { id: s.shop.uni.id, slug: s.shop.uni.slug } as never;
-    const rows = await overdueFeeRows({ uni: s.shop.uni.slug, actor: s.shop.admin, university, today });
+    const rows = await overdueFeeRows({ uni: s.shop.uni.slug, href: slotHref(s.shop.uni.slug), actor: s.shop.admin, university, today });
     expect(rows).toEqual([expect.objectContaining({ key: "fees-overdue", text: "1 fee instalment overdue", tone: "warn", href: `/${s.shop.uni.slug}/admin/finance/fees/dues?when=overdue` })]);
-    expect(await overdueFeeRows({ uni: s.shop.uni.slug, actor: s.shop.hod, university, today })).toEqual([]);
+    expect(await overdueFeeRows({ uni: s.shop.uni.slug, href: slotHref(s.shop.uni.slug), actor: s.shop.hod, university, today })).toEqual([]);
   });
 
   it("the report shows collected and outstanding by batch and month", async () => {

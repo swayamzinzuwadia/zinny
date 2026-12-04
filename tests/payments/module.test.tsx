@@ -13,6 +13,7 @@ import { InvoicesHubSection } from "@/modules/payments/components/invoices-hub-s
 import { reconcilePayments } from "@/modules/payments/jobs";
 import { abandonCheckout } from "@/modules/payments/checkout";
 import { fakeRazorpay, orderRow, paidCourse, paidTwice, startCheckout, useRazorpay, type FakeRazorpay } from "./helpers";
+import { slotHref } from "../fixtures";
 
 afterAll(closeDb);
 
@@ -52,10 +53,10 @@ describe("what payments registers", () => {
     const c = await paidCourse("Hub U");
     const s = await c.student("Hub Student");
     const university = await withTenant(s, (tx) => universityLite(tx));
-    expect(await InvoicesHubSection({ uni: university.slug, actor: s, university, enrolments: [] })).toBeNull();
+    expect(await InvoicesHubSection({ uni: university.slug, href: slotHref(university.slug), actor: s, university, enrolments: [] })).toBeNull();
     const { orderId } = await startCheckout(s, c.batch.id);
     await payInTestMode(s, orderId);
-    const out = await html(await InvoicesHubSection({ uni: university.slug, actor: s, university, enrolments: [] }));
+    const out = await html(await InvoicesHubSection({ uni: university.slug, href: slotHref(university.slug), actor: s, university, enrolments: [] }));
     expect(out).toContain("Invoices");
     expect(out).toContain("Data Analytics");
     expect(out).toContain("₹11,800");
@@ -65,7 +66,7 @@ describe("what payments registers", () => {
   it("the dashboard card shows only refunds that failed; refunds still to send are in Needs you", async () => {
     const c = await paidCourse("Card U");
     const university = await withTenant(c.accounts, (tx) => universityLite(tx));
-    const props = { uni: university.slug, actor: c.accounts, university, today: "2030-01-01" };
+    const props = { uni: university.slug, href: slotHref(university.slug), actor: c.accounts, university, today: "2030-01-01" };
     expect(await RefundsDueCard(props)).toBeNull();
     const s = await c.student("Two Checkouts");
     const { first, second } = await paidTwice(s, c.batch.id);

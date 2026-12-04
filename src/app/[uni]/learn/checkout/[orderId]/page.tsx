@@ -2,6 +2,8 @@ import Link from "next/link";
 import { ActionForm, SubmitButton } from "@/components/forms";
 import { ButtonLink, Card, Notice } from "@/components/ui";
 import { spaceContext } from "@/server/context";
+import { hrefs } from "@/server/site/context";
+import { buyerShop } from "../../view";
 import { cancelCheckoutAction, failTestModeAction, payTestModeAction } from "@/modules/payments/actions";
 import { checkoutView } from "@/modules/payments/checkout";
 import { RazorpayCheckout } from "@/modules/payments/components/razorpay-checkout";
@@ -15,12 +17,15 @@ const pct = (n: number) => `${Number(n.toFixed(2))}%`;
 
 export default async function Checkout({ params }: { params: Promise<{ uni: string; orderId: string }> }) {
   const { uni, orderId } = await params;
-  const { actor } = await spaceContext(uni);
+  const { actor, university } = await spaceContext(uni);
   const v = await checkoutView(actor, orderId);
   const { order, course, batch, enrolment } = v;
   // A marketplace purchase has no batch to pick: every way back leads to the marketplace.
   const recorded = batch.recorded;
-  const coursePage = recorded ? "/marketplace" : `/${uni}/learn/courses/${course.id}`;
+  // Bought on Zinny's marketplace, so its links lead there (on Zinny's address, whatever this one is).
+  const shop = recorded ? await buyerShop(university) : null;
+  const here = await hrefs(uni);
+  const coursePage = shop ? shop.browse : here.app(`/learn/courses/${course.id}`);
 
   const cancel = (
     <ActionForm action={cancelCheckoutAction}>
@@ -119,9 +124,9 @@ export default async function Checkout({ params }: { params: Promise<{ uni: stri
             <>
               <Notice>{recorded ? `Payment received. ${course.title} is in your library.` : <>Payment received. You&apos;re enrolled in {batch.name}.</>}</Notice>
               <div className="flex flex-wrap gap-2">
-                {recorded ? <ButtonLink href="/marketplace/library">Open my library</ButtonLink> : <ButtonLink href={`/${uni}/learn/timetable`}>Open my timetable</ButtonLink>}
+                {shop ? <ButtonLink href={shop.library}>Open my library</ButtonLink> : <ButtonLink href={here.app("/learn/timetable")}>Open my timetable</ButtonLink>}
                 {v.invoice && (
-                  <a href={`/${uni}/learn/invoices/${v.invoice.id}`} className="inline-flex h-10 items-center rounded-full border border-line bg-surface px-5 text-[14px] font-medium hover:border-brand/40">
+                  <a href={here.app(`/learn/invoices/${v.invoice.id}`)} className="inline-flex h-10 items-center rounded-full border border-line bg-surface px-5 text-[14px] font-medium hover:border-brand/40">
                     Download invoice
                   </a>
                 )}

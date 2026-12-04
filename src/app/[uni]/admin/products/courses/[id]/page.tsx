@@ -7,6 +7,7 @@ import { Badge, Card, CardTitle, Empty, Field, Input, Notice, PageHeader, SeatMa
 import { SlotOutlet } from "@/components/slots";
 import { can } from "@/server/authz/engine";
 import { spaceContext } from "@/server/context";
+import { hrefs } from "@/server/site/context";
 import { visibleSlots } from "@/server/registry";
 import { listBatches } from "@/server/services/batches";
 import { getCourse } from "@/server/services/courses";
@@ -28,6 +29,7 @@ export default async function CoursePage({ params, searchParams }: { params: Pro
   const { uni, id } = await params;
   const search = await searchParams;
   const { actor, university } = await spaceContext(uni);
+  const here = await hrefs(uni);
   const { course, department, target } = await getCourse(actor, id);
   const canEdit = can(actor, "course.update", target);
 
@@ -296,6 +298,7 @@ export default async function CoursePage({ params, searchParams }: { params: Pro
           entry={moduleTab}
           props={{
             uni,
+            href: here.app,
             actor,
             university,
             course: {

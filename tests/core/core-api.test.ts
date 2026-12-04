@@ -84,6 +84,8 @@ const CONTRACT_EXPORTS = [
       "platformOrigin",
       // Whether a path on an institute's address is one of its own app or website pages.
       "isInstitutePage",
+      // White label (1C), part 1: no marketplace inside a white-label institute's portal.
+      "marketplaceVisible",
 ];
 
 describe("contracts section 8: the core API facade", () => {

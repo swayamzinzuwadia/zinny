@@ -2,6 +2,7 @@ import { cookies } from "next/headers";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { AdminNav } from "@/components/admin-nav";
+import { AppBaseProvider } from "@/components/app-base";
 import { CollapsibleAside, SidebarToggle } from "@/components/collapsible-sidebar";
 import { modeFromCookie } from "@/components/sidebar-mode";
 import { PageTrail, type TrailParent } from "@/components/page-trail";
@@ -12,6 +13,8 @@ import { ACCESS_LABEL, menuFor } from "@/server/authz/menu";
 import { can, isActive } from "@/server/authz/engine";
 import { ROLE_LABELS } from "@/server/authz/roles";
 import { spaceContext } from "@/server/context";
+import { hrefs, siteContext } from "@/server/site/context";
+import { NoAccessHere } from "@/modules/identity/components/no-access";
 import { exitSupportMode } from "@/server/services/support";
 import { countArrivals } from "@/modules/connect/arrivals";
 import { getPreferences } from "@/modules/notifications-delivery/service";
@@ -20,13 +23,20 @@ import { TrialBanner } from "@/modules/onboarding/components/trial-banner";
 import { LicenceBanner } from "@/modules/zinny-team-panel/components/licence-banner";
 import { formatDate, todayIST } from "@/modules/zinny-team-panel/lib/format";
 import { ownLicenceReminder } from "@/modules/zinny-team-panel/services/universities";
+import { signOutHereAction } from "../../login/actions";
 
 export default async function AdminLayout({ children, params }: { children: React.ReactNode; params: Promise<{ uni: string }> }) {
   const { uni } = await params;
   const { actor, university, isAdminUser, isLearner } = await spaceContext(uni);
-  if (!isAdminUser) redirect(`/${uni}/learn`);
+  const here = await hrefs(uni);
+  if (!isAdminUser) {
+    // On the institute's own address someone with no role here is told so, rather than sent
+    // on to the learner app and from there to its website.
+    if (!isLearner && (await siteContext()).kind === "institute") return <NoAccessHere institute={university.name} email={actor.email} signOut={signOutHereAction} />;
+    redirect(here.app("/learn"));
+  }
 
-  const base = `/${uni}/admin`;
+  const base = here.app("/admin");
   const menu = menuFor(actor, university.id);
   // How many paid on the website and have no seat yet. A failed count must never block the panel.
   const waiting = menu.some((s) => s.key === "arrivals") ? await countArrivals(actor).catch(() => 0) : 0;
@@ -81,11 +91,11 @@ export default async function AdminLayout({ children, params }: { children: Reac
       </div>
       <SidebarToggle />
       <SidebarAccount name={actor.name} roles={roles.join(", ")} logout={logout}>
-        <SidebarLink href={`/${uni}/profile`}>Your profile</SidebarLink>
+        <SidebarLink href={here.app("/profile")}>Your profile</SidebarLink>
         {/* Staff reach their own "My notifications" here; admins also get the Settings item. */}
-        {notificationsLink && <SidebarLink href={`/${uni}/admin/settings/notifications`}>Notifications</SidebarLink>}
+        {notificationsLink && <SidebarLink href={`${base}/settings/notifications`}>Notifications</SidebarLink>}
         {isLearner && (
-          <SidebarLink href={`/${uni}/learn`} gold>
+          <SidebarLink href={here.app("/learn")} gold>
             Learner app
           </SidebarLink>
         )}
@@ -94,52 +104,54 @@ export default async function AdminLayout({ children, params }: { children: Reac
   );
 
   return (
-    <div className="min-h-dvh">
-      <ImpersonationBanner slug={uni} />
-      {actor.supportSessionId && (
-        // Stays in view while scrolling, so nobody forgets they're inside someone else's institute.
-        <div role="status" className="sticky top-0 z-30 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 bg-gold px-4 py-2 text-[13px] text-brand-deep">
-          <span>
-            You are in support mode at <span className="font-semibold">{university.name}</span>. Everything you do here is logged with your name.
-          </span>
-          <Link href="/platform" className="font-semibold underline underline-offset-2">
-            Back to the Zinny team panel
-          </Link>
-          <form action={leaveSupport}>
-            <button className="font-semibold underline underline-offset-2">Leave support mode</button>
-          </form>
-        </div>
-      )}
-      <div className="flex">
-        {/* The aside is the full-height green column (flex stretch makes it as tall as the page); only its contents stick. */}
-        <CollapsibleAside cookie="zinny-sb-admin" initial={sidebarMode}>
-          {sidebar}
-        </CollapsibleAside>
-        <div className="min-w-0 flex-1">
-          <details className="group border-b border-line bg-brand-deep md:hidden">
-            <summary className="flex cursor-pointer list-none items-center justify-between px-4 py-3">
-              <Logo height={26} tone="cream" />
-              <span className="text-[13px] text-canvas/80">Menu</span>
-            </summary>
-            <div className="max-h-[75dvh] overflow-y-auto px-3 pb-4">{sidebar}</div>
-          </details>
-          {reminder && (
-            <LicenceBanner
-              endText={formatDate(reminder.endDate)}
-              daysLeft={reminder.daysLeft}
-              urgent={reminder.level.urgent}
-              // Renewals are agreed with the Zinny team; the settings page is where an admin starts.
-              renewHref={`${base}/settings`}
-              today={today}
-            />
-          )}
-          <TrialBanner uni={uni} actor={actor} />
-          <main className="mx-auto max-w-[1280px] px-5 py-8 lg:px-10 lg:py-10">
-            <PageTrail base={base} parents={trail} />
-            {children}
-          </main>
+    <AppBaseProvider base={here.base}>
+      <div className="min-h-dvh">
+        <ImpersonationBanner slug={uni} />
+        {actor.supportSessionId && (
+          // Stays in view while scrolling, so nobody forgets they're inside someone else's institute.
+          <div role="status" className="sticky top-0 z-30 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 bg-gold px-4 py-2 text-[13px] text-brand-deep">
+            <span>
+              You are in support mode at <span className="font-semibold">{university.name}</span>. Everything you do here is logged with your name.
+            </span>
+            <Link href="/platform" className="font-semibold underline underline-offset-2">
+              Back to the Zinny team panel
+            </Link>
+            <form action={leaveSupport}>
+              <button className="font-semibold underline underline-offset-2">Leave support mode</button>
+            </form>
+          </div>
+        )}
+        <div className="flex">
+          {/* The aside is the full-height green column (flex stretch makes it as tall as the page); only its contents stick. */}
+          <CollapsibleAside cookie="zinny-sb-admin" initial={sidebarMode}>
+            {sidebar}
+          </CollapsibleAside>
+          <div className="min-w-0 flex-1">
+            <details className="group border-b border-line bg-brand-deep md:hidden">
+              <summary className="flex cursor-pointer list-none items-center justify-between px-4 py-3">
+                <Logo height={26} tone="cream" />
+                <span className="text-[13px] text-canvas/80">Menu</span>
+              </summary>
+              <div className="max-h-[75dvh] overflow-y-auto px-3 pb-4">{sidebar}</div>
+            </details>
+            {reminder && (
+              <LicenceBanner
+                endText={formatDate(reminder.endDate)}
+                daysLeft={reminder.daysLeft}
+                urgent={reminder.level.urgent}
+                // Renewals are agreed with the Zinny team; the settings page is where an admin starts.
+                renewHref={`${base}/settings`}
+                today={today}
+              />
+            )}
+            <TrialBanner uni={uni} actor={actor} />
+            <main className="mx-auto max-w-[1280px] px-5 py-8 lg:px-10 lg:py-10">
+              <PageTrail base={base} parents={trail} />
+              {children}
+            </main>
+          </div>
         </div>
       </div>
-    </div>
+    </AppBaseProvider>
   );
 }

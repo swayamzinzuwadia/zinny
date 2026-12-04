@@ -4,22 +4,27 @@ import Link from "next/link";
 import { useNavPath } from "@/components/nav-progress";
 import { cx } from "@/components/ui";
 import type { TrailParent } from "@/components/page-trail";
+import { ZINNY_SHOP, type ShopLinks } from "./shop";
 
 type Item = { href: string; label: string };
 
 /** "buyer": someone who only bought from this institute on the marketplace. */
 export type LearnView = "student" | "parent" | "buyer";
 
-/** The learner app's sections. The first four are the phone tab bar; the rest join them on wider screens. */
-export function learnSections(base: string, view: LearnView, canShop: boolean, buyerLive = false): { primary: Item[]; more: Item[] } {
+/**
+ * The learner app's sections. The first four are the phone tab bar; the rest join them on wider
+ * screens. `shop` is where the marketplace is (view.ts `marketplaceFor`); a student sees it only
+ * with `canShop`.
+ */
+export function learnSections(base: string, view: LearnView, canShop: boolean, buyerLive = false, shop: ShopLinks = ZINNY_SHOP): { primary: Item[]; more: Item[] } {
   if (view === "parent") return { primary: [{ href: base, label: "Home" }], more: [] };
   if (view === "buyer") {
     return {
       primary: [
         // A buyer with a seat in a live batch has classes to get to.
         ...(buyerLive ? [{ href: `${base}/timetable`, label: "Timetable" }] : []),
-        { href: "/marketplace/library", label: "My library" },
-        { href: "/marketplace", label: "Marketplace" },
+        { href: shop.library, label: "My library" },
+        { href: shop.browse, label: "Marketplace" },
       ],
       more: [],
     };
@@ -39,15 +44,15 @@ export function learnSections(base: string, view: LearnView, canShop: boolean, b
       { href: `${base}/certificates`, label: "Certificates" },
       ...(canShop
         ? [
-            { href: "/marketplace/library", label: "My library" },
-            { href: "/marketplace", label: "Marketplace" },
+            { href: shop.library, label: "My library" },
+            { href: shop.browse, label: "Marketplace" },
           ]
         : []),
     ],
   };
 }
 
-/** Where each deeper learner page leads back to (relative to /<uni>/learn). */
+/** Where each deeper learner page leads back to (relative to the learner app's root, /learn or /<uni>/learn). */
 export const LEARN_PARENTS: TrailParent[] = [
   { prefix: "/timetable", href: "/timetable", label: "Timetable" },
   { prefix: "/courses", href: "/courses", label: "Courses" },
@@ -71,9 +76,23 @@ function useActive(base: string) {
 }
 
 /** Tabs across the top on tablets and desktops. */
-export function LearnTabs({ base, view, canShop, buyerLive, className }: { base: string; view: LearnView; canShop: boolean; buyerLive?: boolean; className?: string }) {
+export function LearnTabs({
+  base,
+  view,
+  canShop,
+  buyerLive,
+  shop,
+  className,
+}: {
+  base: string;
+  view: LearnView;
+  canShop: boolean;
+  buyerLive?: boolean;
+  shop?: ShopLinks;
+  className?: string;
+}) {
   const active = useActive(base);
-  const { primary, more } = learnSections(base, view, canShop, buyerLive);
+  const { primary, more } = learnSections(base, view, canShop, buyerLive, shop);
   // A single tab (a parent's Home) is no navigation: the logo already leads home.
   if (primary.length + more.length < 2) return null;
   return (
@@ -112,9 +131,9 @@ const ICONS: Record<string, React.ReactNode> = {
 };
 
 /** The tab bar on phones (the learner app is mobile first). */
-export function LearnBottomBar({ base, view, canShop, buyerLive }: { base: string; view: LearnView; canShop: boolean; buyerLive?: boolean }) {
+export function LearnBottomBar({ base, view, canShop, buyerLive, shop }: { base: string; view: LearnView; canShop: boolean; buyerLive?: boolean; shop?: ShopLinks }) {
   const active = useActive(base);
-  const { primary } = learnSections(base, view, canShop, buyerLive);
+  const { primary } = learnSections(base, view, canShop, buyerLive, shop);
   if (primary.length < 2) return null;
   return (
     <nav

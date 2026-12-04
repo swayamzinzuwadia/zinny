@@ -12,6 +12,7 @@ import { eq } from "drizzle-orm";
 import { systemDb } from "@/db/client";
 import { assessAttempts } from "@/modules/assessments/schema";
 import { quiz, single, world, type World } from "./setup";
+import { slotHref } from "../fixtures";
 
 afterEach(() => setTestModules([]));
 afterAll(closeDb);
@@ -53,7 +54,7 @@ describe("assessments: slots", () => {
     expect(visibleSlots("adminCourseTabs", w.riya, target)).toEqual([]);
     const university = await withTenant(w.admin, (tx) => universityLite(tx));
     const out = await html(
-      <SlotOutlet slot="adminCourseTabs" entry={tab} props={{ uni: w.uni.slug, actor: w.hod, university, course: courseLite(w), target, searchParams: {} }} />,
+      <SlotOutlet slot="adminCourseTabs" entry={tab} props={{ uni: w.uni.slug, href: slotHref(w.uni.slug), actor: w.hod, university, course: courseLite(w), target, searchParams: {} }} />,
     );
     expect(out).toContain("Slot quiz");
     expect(out).toContain("New test");
@@ -68,7 +69,7 @@ describe("assessments: slots", () => {
     const morningTarget = { universityId: w.uni.id, departmentIds: [w.dept.id], batchIds: [w.morning.id] };
     const entries = visibleSlots("adminBatchSections", w.hod, morningTarget);
     const batch = { ...w.morning, courseId: w.course.id, departmentId: w.dept.id, meetingUrl: null, target: morningTarget, status: "open" as const };
-    const out = await html(<SlotList slot="adminBatchSections" entries={entries} props={{ uni: w.uni.slug, actor: w.hod, university, batch, course: courseLite(w), target: morningTarget }} />);
+    const out = await html(<SlotList slot="adminBatchSections" entries={entries} props={{ uni: w.uni.slug, href: slotHref(w.uni.slug), actor: w.hod, university, batch, course: courseLite(w), target: morningTarget }} />);
     expect(out).toContain("Whole course");
     expect(out).not.toContain("Evening only");
   });
@@ -81,7 +82,7 @@ describe("assessments: slots", () => {
     const university = await withTenant(w.admin, (tx) => universityLite(tx));
     const own = { universityId: w.uni.id, ownerUserId: w.riya.userId };
     const home = await html(
-      <SlotList slot="learnerHomeCards" entries={visibleSlots("learnerHomeCards", w.riya, own)} props={{ uni: w.uni.slug, actor: w.riya, university, today: "2030-11-04" }} />,
+      <SlotList slot="learnerHomeCards" entries={visibleSlots("learnerHomeCards", w.riya, own)} props={{ uni: w.uni.slug, href: slotHref(w.uni.slug), actor: w.riya, university, today: "2030-11-04" }} />,
     );
     expect(home).toContain("Learner quiz");
     expect(home).not.toContain("Not for Riya");
@@ -91,7 +92,7 @@ describe("assessments: slots", () => {
     if (p.state === "in_progress") await saveAnswer(w.riya, attemptId, p.paper.items[0].id, { option: p.paper.items[0].options[0].id });
     await submitAttempt(w.riya, attemptId);
     const enrolments = [{ enrolmentId: "e", courseId: w.course.id, batchId: w.morning.id, status: "active" as const }];
-    const hub = await html(<SlotList slot="learnerHubSections" entries={visibleSlots("learnerHubSections", w.riya, own)} props={{ uni: w.uni.slug, actor: w.riya, university, enrolments }} />);
+    const hub = await html(<SlotList slot="learnerHubSections" entries={visibleSlots("learnerHubSections", w.riya, own)} props={{ uni: w.uni.slug, href: slotHref(w.uni.slug), actor: w.riya, university, enrolments }} />);
     expect(hub).toContain("Test results");
     expect(hub).toContain("Learner quiz");
 
@@ -102,7 +103,7 @@ describe("assessments: slots", () => {
       <SlotOutlet
         slot="learnerCourseTabs"
         entry={tab}
-        props={{ uni: w.uni.slug, actor: w.riya, university, enrolment: enrolments[0], course: courseLite(w), batch, target: batchTarget, searchParams: {} }}
+        props={{ uni: w.uni.slug, href: slotHref(w.uni.slug), actor: w.riya, university, enrolment: enrolments[0], course: courseLite(w), batch, target: batchTarget, searchParams: {} }}
       />,
     );
     expect(courseTab).toContain("Learner quiz");
@@ -121,7 +122,7 @@ describe("assessments: slots", () => {
     await submitAttempt(w.tara, attemptId);
     const university = await withTenant(w.admin, (tx) => universityLite(tx));
     const render = async (actor: World["hod"]) =>
-      html(<SlotList slot="dashboardCards" entries={slotsInReach("dashboardCards", actor, w.uni.id)} props={{ uni: w.uni.slug, actor, university, today: "2030-11-04" }} />);
+      html(<SlotList slot="dashboardCards" entries={slotsInReach("dashboardCards", actor, w.uni.id)} props={{ uni: w.uni.slug, href: slotHref(w.uni.slug), actor, university, today: "2030-11-04" }} />);
     expect(await render(w.neil)).toContain("Keys quiz");
     const farahView = await render(w.farah);
     expect(farahView).toContain("No short answers waiting");

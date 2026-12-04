@@ -5,6 +5,7 @@ import { batches, courses, departments, orders, roleAssignments, studentDepartme
 import { loadActor } from "@/server/actor";
 import { ensureRecordedBatch, systemActorFor, withTenant, type Actor } from "@/server/core";
 import { holdRecordedSeat } from "@/server/services/enrolment";
+import { platformPath } from "@/server/site/paths";
 
 // 12 hex characters: with every module's tests sharing one database, 6 collided now and then.
 const tag = () => randomUUID().replace(/-/g, "").slice(0, 12);
@@ -131,3 +132,6 @@ export async function buyRecordings(student: Actor, batchId: string) {
   const [order] = await db.select().from(orders).where(eq(orders.id, held.orderId));
   return { ...held, order, recordedBatchId: recorded.id };
 }
+
+/** A slot's `href` (SlotContext) as Zinny's own address builds it: "/<slug>/learn/…". */
+export const slotHref = (slug: string) => (path: string) => platformPath(slug, "app", path);

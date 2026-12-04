@@ -14,6 +14,7 @@ import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from ".
 import { emit, emitFor } from "../events";
 import { audit, auditData, withTenant } from "../tenant";
 import { addDays, todayIn } from "../lib/dates";
+import { afterSlugChange } from "../site/revalidate";
 
 function uni(actor: Actor) {
   if (!actor.universityId) throw new ForbiddenError("No institute selected.");
@@ -198,7 +199,7 @@ export async function updateUniversity(actor: Actor, universityId: string, patch
     if (patch.trialEndsAt !== null && !isDay(patch.trialEndsAt)) throw new ValidationError("Enter the trial's end date as YYYY-MM-DD.");
     set.trialEndsAt = patch.trialEndsAt;
   }
-  return systemDb().transaction(async (tx) => {
+  const { before, after } = await systemDb().transaction(async (tx) => {
     const [before] = await tx.select().from(universities).where(eq(universities.id, universityId)).for("update");
     if (!before) throw new NotFoundError("Institute");
     if (set.slug && set.slug !== before.slug) {
@@ -216,8 +217,11 @@ export async function updateUniversity(actor: Actor, universityId: string, patch
       entityId: universityId,
       data: auditData(actor, patch as Record<string, unknown>),
     });
-    return after;
+    return { before, after };
   });
+  // A new slug moves the institute's slug paths and its website's cache: forget both, once committed.
+  if (after.slug !== before.slug) afterSlugChange(universityId, before.slug, after.slug);
+  return after;
 }
 
 function assertSuperAdmin(actor: Actor) {

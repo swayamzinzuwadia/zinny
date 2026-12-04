@@ -8,7 +8,7 @@ import marketplace from "@/modules/marketplace";
 import payments from "@/modules/payments";
 import websiteBuilder from "@/modules/website-builder";
 import gamification from "@/modules/gamification";
-import { makeDepartment, makeUniversity, person } from "../fixtures";
+import { makeDepartment, makeUniversity, person, slotHref } from "../fixtures";
 
 afterAll(closeDb);
 
@@ -37,9 +37,9 @@ describe("dashboard: compact slot forms", () => {
     const sys = await systemActorFor(u.id);
     const [university, today] = await withTenant(sys, async (tx) => [await universityLite(tx), await todayFor(tx)] as const);
     const rows = websiteBuilder.dashboardCards!.find((c) => c.key === "website")!.needsYou!;
-    const forAdmin = await rows({ uni: u.slug, actor: admin, university, today });
+    const forAdmin = await rows({ uni: u.slug, href: slotHref(u.slug), actor: admin, university, today });
     // A new institute's website isn't published yet: one row, one link, nothing else.
     expect(forAdmin.map((r) => [r.key, r.link])).toEqual([["page", "Open builder"]]);
-    expect(await rows({ uni: u.slug, actor: faculty, university, today })).toEqual([]);
+    expect(await rows({ uni: u.slug, href: slotHref(u.slug), actor: faculty, university, today })).toEqual([]);
   });
 });

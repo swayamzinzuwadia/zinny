@@ -9,7 +9,7 @@ import assignmentsPolls from "@/modules/assignments-polls";
 import { createAssignment, gradeSubmission, gradingQueue, submitAssignment } from "@/modules/assignments-polls/service/assignments";
 import { GradingView } from "@/modules/assignments-polls/components/grading";
 import { createPoll } from "@/modules/assignments-polls/service/polls";
-import { person } from "../fixtures";
+import { person, slotHref } from "../fixtures";
 import { assignmentInput, tempStorage, twoBatches, type Two } from "./setup";
 
 const store = tempStorage();
@@ -114,7 +114,7 @@ describe("slots registered by assignments-polls", () => {
 describe("slot rendering", () => {
   it("the Assignments tab lists the course's work with counts and a New assignment button", async () => {
     const tab = visibleSlots("adminCourseTabs", c.hod, courseTarget()).find((t) => t.key === "assignments")!;
-    const out = await html(<SlotOutlet slot="adminCourseTabs" entry={tab} props={{ uni: c.uni.slug, actor: c.hod, university, course: course(), target: courseTarget(), searchParams: {} }} />);
+    const out = await html(<SlotOutlet slot="adminCourseTabs" entry={tab} props={{ uni: c.uni.slug, href: slotHref(c.uni.slug), actor: c.hod, university, course: course(), target: courseTarget(), searchParams: {} }} />);
     expect(out).toContain("Due very soon");
     expect(out).toContain("Graded essay");
     expect(out).toContain("New assignment");
@@ -124,7 +124,7 @@ describe("slot rendering", () => {
 
   it("the Polls tab shows results and the add form to managers", async () => {
     const tab = visibleSlots("adminCourseTabs", c.hod, courseTarget()).find((t) => t.key === "polls")!;
-    const out = await html(<SlotOutlet slot="adminCourseTabs" entry={tab} props={{ uni: c.uni.slug, actor: c.hod, university, course: course(), target: courseTarget(), searchParams: {} }} />);
+    const out = await html(<SlotOutlet slot="adminCourseTabs" entry={tab} props={{ uni: c.uni.slug, href: slotHref(c.uni.slug), actor: c.hod, university, course: course(), target: courseTarget(), searchParams: {} }} />);
     expect(out).toContain("Pick a revision day");
     expect(out).toContain("Add a poll");
     expect(out).toContain("0 of 3 students voted");
@@ -132,10 +132,10 @@ describe("slot rendering", () => {
 
   it("the to-grade card lists waiting work for its grader only", async () => {
     const entries = slotsInReach("dashboardCards", c.farah, c.uni.id);
-    const farahView = await html(<SlotList slot="dashboardCards" entries={entries} props={{ uni: c.uni.slug, actor: c.farah, university, today: "2030-01-01" }} />);
+    const farahView = await html(<SlotList slot="dashboardCards" entries={entries} props={{ uni: c.uni.slug, href: slotHref(c.uni.slug), actor: c.farah, university, today: "2030-01-01" }} />);
     expect(farahView).toContain("Assignments to grade");
     expect(farahView).toContain("Due very soon");
-    const omarView = await html(<SlotList slot="dashboardCards" entries={entries} props={{ uni: c.uni.slug, actor: c.omar, university, today: "2030-01-01" }} />);
+    const omarView = await html(<SlotList slot="dashboardCards" entries={entries} props={{ uni: c.uni.slug, href: slotHref(c.uni.slug), actor: c.omar, university, today: "2030-01-01" }} />);
     expect(omarView).toContain("Nothing to grade");
   });
 
@@ -144,24 +144,24 @@ describe("slot rendering", () => {
     const tab = visibleSlots("learnerCourseTabs", c.riya, target)[0];
     const batch = { id: c.batchA.id, courseId: c.course.id, departmentId: c.dept.id, name: "Weekday morning", startDate: "2030-11-04", endDate: "2031-01-31", seatLimit: 20, status: "open" as const, meetingUrl: null, target };
     const enrolment = { enrolmentId: c.riyaEnrolment, courseId: c.course.id, batchId: c.batchA.id, status: "active" as const };
-    const tabHtml = await html(<SlotOutlet slot="learnerCourseTabs" entry={tab} props={{ uni: c.uni.slug, actor: c.riya, university, enrolment, course: course(), batch, target, searchParams: {} }} />);
+    const tabHtml = await html(<SlotOutlet slot="learnerCourseTabs" entry={tab} props={{ uni: c.uni.slug, href: slotHref(c.uni.slug), actor: c.riya, university, enrolment, course: course(), batch, target, searchParams: {} }} />);
     expect(tabHtml).toContain("Due very soon");
     expect(tabHtml).toContain("Pick a revision day");
     expect(tabHtml).toContain("Graded");
 
     const own = { universityId: c.uni.id, ownerUserId: c.riya.userId };
-    const home = await html(<SlotList slot="learnerHomeCards" entries={visibleSlots("learnerHomeCards", c.riya, own)} props={{ uni: c.uni.slug, actor: c.riya, university, today: "2030-01-01" }} />);
+    const home = await html(<SlotList slot="learnerHomeCards" entries={visibleSlots("learnerHomeCards", c.riya, own)} props={{ uni: c.uni.slug, href: slotHref(c.uni.slug), actor: c.riya, university, today: "2030-01-01" }} />);
     expect(home).toContain("Due soon");
     expect(home).toContain("Due very soon");
     expect(home).not.toContain("Graded essay");
 
-    const hub = await html(<SlotList slot="learnerHubSections" entries={visibleSlots("learnerHubSections", c.riya, own)} props={{ uni: c.uni.slug, actor: c.riya, university, enrolments: [enrolment] }} />);
+    const hub = await html(<SlotList slot="learnerHubSections" entries={visibleSlots("learnerHubSections", c.riya, own)} props={{ uni: c.uni.slug, href: slotHref(c.uni.slug), actor: c.riya, university, enrolments: [enrolment] }} />);
     expect(hub).toContain("Assignment grades");
     expect(hub).toContain("Graded essay");
 
     // Zoya (evening batch) has nothing graded, so the grades section stays out of the way.
     const zoyaOwn = { universityId: c.uni.id, ownerUserId: c.zoya.userId };
-    const empty = await html(<SlotList slot="learnerHubSections" entries={visibleSlots("learnerHubSections", c.zoya, zoyaOwn)} props={{ uni: c.uni.slug, actor: c.zoya, university, enrolments: [] }} />);
+    const empty = await html(<SlotList slot="learnerHubSections" entries={visibleSlots("learnerHubSections", c.zoya, zoyaOwn)} props={{ uni: c.uni.slug, href: slotHref(c.uni.slug), actor: c.zoya, university, enrolments: [] }} />);
     expect(empty).toBe("");
   });
 });

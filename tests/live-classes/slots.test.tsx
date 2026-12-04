@@ -9,7 +9,7 @@ import { registerButton } from "@/modules/live-classes/components/staff";
 import { courseTarget, ensureRecordedBatch, systemActorFor, universityLite, withTenant } from "@/server/core";
 import { courseLive } from "@/modules/live-classes/overview";
 import { setTestModules, slotsInReach, visibleSlots } from "@/server/registry";
-import { makeDepartment, person } from "../fixtures";
+import { makeDepartment, person, slotHref } from "../fixtures";
 import { liveSetup } from "./helpers";
 
 afterEach(() => setTestModules([]));
@@ -76,7 +76,7 @@ describe("live-classes: slots", () => {
       meetingUrl: null,
       target: { universityId: ctx.uni.id, departmentIds: [ctx.dept.id], batchIds: [ctx.batch.id] },
     };
-    const base = { uni: university.slug, university };
+    const base = { uni: university.slug, href: slotHref(university.slug), university };
 
     // The course's recorded batch (marketplace buyers) has no classes: the tab leaves it out.
     const sys = systemActorFor(ctx.uni.id);

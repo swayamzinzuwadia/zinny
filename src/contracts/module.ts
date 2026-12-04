@@ -53,7 +53,13 @@ type SlotBase<P> = {
 
 /** Every slot component gets these. */
 export type SlotContext = {
-  /** The university slug from the URL, for building links: `/${uni}/learn/...`. */
+  /**
+   * A link to a page of this institute's app as this address serves it: `href("/learn/tests")`
+   * is "/learn/tests" on the institute's own address and "/<slug>/learn/tests" on Zinny's
+   * (core `hrefs(uni).app`). Build every in-app link with it, never from `uni`.
+   */
+  href(path: string): string;
+  /** The institute's slug, to name it (in a form field, say). Don't build links from it: use `href`. */
   uni: string;
   actor: Actor;
   university: UniversityLite;

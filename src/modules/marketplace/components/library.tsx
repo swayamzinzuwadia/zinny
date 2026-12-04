@@ -3,6 +3,7 @@ import { Badge, ButtonLink, Card, CardTitle, buttonClass, ActionAnchor, ActionLi
 import type { HomeCardProps } from "@/contracts/module";
 import { daysBetween, formatDate, formatTime } from "@/server/lib/dates";
 import { joinPath } from "@/server/lib/links";
+import { marketplaceVisible } from "@/server/core";
 import { marketplaceAccess, myLibrary, type LibraryItem } from "../service";
 import { Jacket } from "./jacket";
 import { DateLeaf, FactIcon, datesLine } from "./live";
@@ -133,7 +134,9 @@ export function LibraryCard({ item }: { item: LibraryItem }) {
 }
 
 /** Learner home: the way into the marketplace, and what this learner already bought there. */
-export async function LibraryHomeCard({ actor }: HomeCardProps) {
+export async function LibraryHomeCard({ actor, university }: HomeCardProps) {
+  // Not inside a white-label institute's app: Zinny's marketplace doesn't show there.
+  if (!(await marketplaceVisible(university))) return null;
   const [items, access] = await Promise.all([myLibrary(actor.userId), marketplaceAccess(actor.userId)]);
   if (items.length === 0 && !access.canShop) return null;
   if (items.length === 0) {

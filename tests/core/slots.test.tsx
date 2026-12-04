@@ -25,7 +25,7 @@ import {
 } from "@/server/registry";
 import { gateway } from "@/server/payments/gateway";
 import { runJobs } from "@/server/jobs-runner";
-import { setupCourse } from "../fixtures";
+import { setupCourse, slotHref } from "../fixtures";
 
 async function html(node: ReactNode) {
   const { prelude } = await prerenderToNodeStream(<>{node}</>);
@@ -131,8 +131,8 @@ describe("contracts section 3: slots", () => {
     const university = await withTenant(ctx.admin, (tx) => universityLite(tx));
     const out = await html(
       <>
-        <SlotList slot="dashboardCards" entries={slotsInReach("dashboardCards", ctx.admin, ctx.uni.id)} props={{ uni: "x", actor: ctx.admin, university, today: "2030-01-01" }} />
-        <SlotList slot="learnerHomeCards" entries={visibleSlots("learnerHomeCards", student, { universityId: ctx.uni.id, ownerUserId: student.userId })} props={{ uni: "x", actor: student, university, today: "2030-01-01" }} />
+        <SlotList slot="dashboardCards" entries={slotsInReach("dashboardCards", ctx.admin, ctx.uni.id)} props={{ uni: "x", href: slotHref("x"), actor: ctx.admin, university, today: "2030-01-01" }} />
+        <SlotList slot="learnerHomeCards" entries={visibleSlots("learnerHomeCards", student, { universityId: ctx.uni.id, ownerUserId: student.userId })} props={{ uni: "x", href: slotHref("x"), actor: student, university, today: "2030-01-01" }} />
       </>,
     );
     expect(out).toBe("");
@@ -166,7 +166,7 @@ describe("contracts section 3: slots", () => {
   it("renders admin course tabs, batch sections, learner tabs, hub sections, home cards and dashboard cards", async () => {
     setTestModules([fake], { only: true });
     const university = await withTenant(ctx.admin, (tx) => universityLite(tx));
-    const base = { uni: ctx.uni.slug, university };
+    const base = { uni: ctx.uni.slug, href: slotHref(ctx.uni.slug), university };
     const own = { universityId: ctx.uni.id, ownerUserId: student.userId };
     const batch = {
       id: ctx.batch.id,
@@ -230,7 +230,7 @@ describe("contracts section 3: slots", () => {
         <SlotOutlet
           slot="adminCourseTabs"
           entry={broken}
-          props={{ uni: "x", actor: ctx.admin, university, course: courseLite(), target: courseTarget(), searchParams: {} }}
+          props={{ uni: "x", href: slotHref("x"), actor: ctx.admin, university, course: courseLite(), target: courseTarget(), searchParams: {} }}
         />,
       );
       expect(out).toContain("couldn&#x27;t load");

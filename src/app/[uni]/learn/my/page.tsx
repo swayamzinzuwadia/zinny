@@ -4,19 +4,21 @@ import { Badge, Card, Empty, ActionLink } from "@/components/ui";
 import { SlotList } from "@/components/slots";
 import { hasRole } from "@/server/authz/engine";
 import { spaceContext } from "@/server/context";
+import { hrefs } from "@/server/site/context";
 import { formatDate, todayIn } from "@/server/lib/dates";
 import { visibleSlots } from "@/server/registry";
 import { batchOptions, myLearning } from "@/server/services/enrolment";
 import { SwitchBatch } from "./switch-batch";
-import { sendParentsHome } from "../view";
+import { buyerShop, sendParentsHome } from "../view";
 
 export const metadata = { title: "My learning" };
 
 export default async function MyLearning({ params }: { params: Promise<{ uni: string }> }) {
   const { uni } = await params;
   const { actor, university } = await spaceContext(uni);
+  const here = await hrefs(uni);
   sendParentsHome(actor, uni);
-  if (!hasRole(actor, ["student", "alumni"])) redirect("/marketplace/library");
+  if (!hasRole(actor, ["student", "alumni"])) redirect((await buyerShop(university)).library);
   const all = await myLearning(actor);
   const learning = all.filter((l) => l.status === "active");
   const completed = all.filter((l) => l.status === "completed");
@@ -80,6 +82,7 @@ export default async function MyLearning({ params }: { params: Promise<{ uni: st
         entries={visibleSlots("learnerHubSections", actor, own)}
         props={{
           uni,
+          href: here.app,
           actor,
           university,
           enrolments: all

@@ -1,9 +1,10 @@
 import Link from "next/link";
 import { Logo } from "@/components/ui";
 import { spaceContext } from "@/server/context";
+import { hrefs } from "@/server/site/context";
 import { marketplaceAccess } from "@/modules/marketplace/service";
 import { LearnBottomBar, LearnTabs } from "../learn/nav";
-import { learnView } from "../learn/view";
+import { learnView, marketplaceFor } from "../learn/view";
 
 /**
  * The profile page is shared by the admin panel and the learner app, so it has its own
@@ -16,13 +17,16 @@ export default async function ProfileLayout({ children, params }: { children: Re
   const view = learnView(actor, isParent);
   // A parent's learner app is one page, so it has no tabs to show here.
   const tabs = isLearner && !isAdminUser && view !== "parent";
-  const canShop = tabs ? (await marketplaceAccess(actor.userId)).canShop : false;
-  const base = `/${uni}/learn`;
+  // A white-label institute's app has no marketplace (core marketplaceVisible).
+  const shop = tabs ? await marketplaceFor(university, view) : null;
+  const canShop = shop ? (await marketplaceAccess(actor.userId)).canShop : false;
+  const here = await hrefs(uni);
+  const base = here.app("/learn");
   return (
     <div className={tabs ? "min-h-dvh pb-28 sm:pb-16" : "min-h-dvh pb-16"}>
       <div className="mx-auto max-w-4xl px-4 sm:px-6">
         <header className="flex items-center justify-between gap-3 py-5">
-          <Link href={isAdminUser ? `/${uni}/admin` : isLearner ? base : "/"} className="flex min-w-0 items-center gap-3">
+          <Link href={isAdminUser ? here.app("/admin") : isLearner ? base : "/"} className="flex min-w-0 items-center gap-3">
             <span className="shrink-0">
               <Logo height={28} />
             </span>
@@ -30,7 +34,7 @@ export default async function ProfileLayout({ children, params }: { children: Re
           </Link>
           <nav className="flex shrink-0 items-center gap-4 text-[14px]">
             {isAdminUser && (
-              <Link href={`/${uni}/admin`} className="text-brand hover:underline">
+              <Link href={here.app("/admin")} className="text-brand hover:underline">
                 Admin panel
               </Link>
             )}
@@ -42,10 +46,10 @@ export default async function ProfileLayout({ children, params }: { children: Re
             )}
           </nav>
         </header>
-        {tabs && <LearnTabs base={base} view={view} canShop={canShop} className="-mt-2 mb-6 hidden sm:block" />}
+        {tabs && <LearnTabs base={base} view={view} canShop={canShop} shop={shop ?? undefined} className="-mt-2 mb-6 hidden sm:block" />}
         <main>{children}</main>
       </div>
-      {tabs && <LearnBottomBar base={base} view={view} canShop={canShop} />}
+      {tabs && <LearnBottomBar base={base} view={view} canShop={canShop} shop={shop ?? undefined} />}
     </div>
   );
 }
