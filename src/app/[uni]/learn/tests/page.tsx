@@ -10,7 +10,7 @@ export const metadata = { title: "Tests" };
 export default async function LearnerTests({ params }: { params: Promise<{ uni: string }> }) {
   const { uni } = await params;
   const { actor } = await spaceContext(uni);
-  sendParentsHome(actor, uni);
+  await sendParentsHome(actor, uni);
   const { tests, series, timezone } = await myTests(actor);
   const sections = [
     { key: "available", title: "Available now", empty: "Nothing to take right now." },

@@ -12,7 +12,7 @@ import { buyerShop, sendParentsHome } from "../../view";
 export default async function CoursePage({ params }: { params: Promise<{ uni: string; id: string }> }) {
   const { uni, id } = await params;
   const { actor, university } = await spaceContext(uni);
-  sendParentsHome(actor, uni);
+  await sendParentsHome(actor, uni);
   // Someone here who isn't a student (they bought a recording from this institute, say): say how to get in, rather than sending them away.
   if (!hasRole(actor, ["student", "alumni"])) {
     const shop = await buyerShop(university);

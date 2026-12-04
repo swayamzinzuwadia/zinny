@@ -11,7 +11,7 @@ export const metadata = { title: "Courses" };
 export default async function Catalog({ params }: { params: Promise<{ uni: string }> }) {
   const { uni } = await params;
   const { actor, university } = await spaceContext(uni);
-  sendParentsHome(actor, uni);
+  await sendParentsHome(actor, uni);
   if (!hasRole(actor, ["student", "alumni"])) redirect((await buyerShop(university)).browse);
   const [courses, learning] = await Promise.all([browseCatalog(actor), myLearning(actor)]);
   const mine = new Map(learning.filter((l) => l.status === "active").map((l) => [l.course.id, l.enrolmentId]));

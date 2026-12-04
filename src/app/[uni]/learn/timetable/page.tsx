@@ -30,7 +30,7 @@ export default async function Timetable({ params, searchParams }: { params: Prom
   const { uni } = await params;
   const { week, month, enrolled } = await searchParams;
   const { actor } = await spaceContext(uni);
-  sendParentsHome(actor, uni);
+  await sendParentsHome(actor, uni);
   const base = `/${uni}/learn/timetable`;
   const monthMode = !!month && /^\d{4}-\d{2}$/.test(month);
   const grid = monthMode ? monthRange(month) : null;

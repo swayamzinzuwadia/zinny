@@ -7,6 +7,7 @@ import type { ActionState } from "@/components/forms";
 import type { RoleName } from "@/db/schema";
 import { attempt, num, rupeesToPaise, str } from "@/server/action";
 import { spaceContext } from "@/server/context";
+import { hrefs } from "@/server/site/context";
 import { AppError, ValidationError } from "@/server/errors";
 import { formatDate } from "@/server/lib/dates";
 import { addSessionOverride, assignFaculty, cancelMovedClass, ChangeGoneError, removeFaculty, removeSessionChange, setSeatLimit, updateBatch } from "@/server/services/batches";
@@ -112,7 +113,7 @@ export async function quickCourseAction(_: QuickCourseState, data: FormData): Pr
     return { error: "Something went wrong, and nothing was saved. Please try again.", at: Date.now() };
   }
   revalidatePath(`/${uni}/admin`, "layout");
-  redirect(`/${uni}/admin/products/courses/${created.courseId}?created=1`);
+  redirect((await hrefs(uni)).app(`/admin/products/courses/${created.courseId}?created=1`));
 }
 
 /** Hides the dashboard's "Get set up" card for this institute, in this browser. */
@@ -219,7 +220,7 @@ export async function decideEnrolmentAction(_: ActionState, data: FormData): Pro
   });
   // The request disappears once answered: say what happened at the top of the page it was on.
   const back = str(data, "back");
-  if (done && back.startsWith(`/${uni}/admin`)) redirect(`${back}${back.includes("?") ? "&" : "?"}done=${encodeURIComponent(done)}`);
+  if (done && back.startsWith((await hrefs(uni)).app("/admin"))) redirect(`${back}${back.includes("?") ? "&" : "?"}done=${encodeURIComponent(done)}`);
   return res;
 }
 
@@ -259,7 +260,7 @@ async function changeAction(uni: string, batchId: string, run: () => Promise<str
   });
   if (done || gone) {
     revalidatePath(`/${uni}/admin/products/batches/${batchId}`);
-    redirect(`/${uni}/admin/products/batches/${encodeURIComponent(batchId)}?${done ? `done=${encodeURIComponent(done)}` : "changed=1"}`);
+    redirect((await hrefs(uni)).app(`/admin/products/batches/${encodeURIComponent(batchId)}?${done ? `done=${encodeURIComponent(done)}` : "changed=1"}`));
   }
   return res;
 }

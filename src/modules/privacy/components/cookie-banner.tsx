@@ -20,8 +20,16 @@ const isPublic = (path: string) => path === "/" || PUBLIC.some((p) => path === p
  * Marks a public page whatever its path: an institute's website lives at its own address's
  * root ("/courses/1"), not under /site. The website's layout sets it (src/app/site/[uni]/layout.tsx).
  */
-const PUBLIC_PAGE_ATTRIBUTE = "data-public-page";
+export const PUBLIC_PAGE_ATTRIBUTE = "data-public-page";
 const markedPublic = () => document.querySelector(`[${PUBLIC_PAGE_ATTRIBUTE}]`) !== null;
+
+/**
+ * Whether the notice shows on this page (for someone who hasn't chosen yet): a public path, or
+ * a page marked public whatever its path (`marked`: an element carries data-public-page).
+ */
+export function cookieNoticeShows(path: string, marked: boolean): boolean {
+  return isPublic(path) || marked;
+}
 
 export function readCookieChoice(): "essential" | "analytics" | null {
   if (typeof document === "undefined") return null;
@@ -49,7 +57,7 @@ export function CookieBanner() {
   useEffect(() => {
     // Reading the cookie needs the browser, so the banner decides after the first paint.
     const choice = readCookieChoice();
-    if (!choice && (isPublic(path) || markedPublic())) setState("shown");
+    if (!choice && cookieNoticeShows(path, markedPublic())) setState("shown");
     const reopen = () => {
       setAnalytics(readCookieChoice() === "analytics");
       setState("shown");

@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
+import { useAppPath } from "./app-base";
 import { cx } from "./ui";
 
 /**
@@ -15,7 +16,7 @@ const pill =
   "mb-5 inline-flex items-center gap-1 rounded-full bg-surface/70 py-1.5 pr-3.5 pl-2 text-[13px] text-muted ring-1 ring-line [transition-property:background-color,color,box-shadow] duration-150 hover:bg-surface hover:text-ink hover:ring-faint";
 
 export function PageTrail({ base, parents }: { base: string; parents: TrailParent[] }) {
-  const path = usePathname();
+  const path = useAppPath(usePathname());
   const router = useRouter();
   if (!path.startsWith(base)) return null;
   const rel = path.slice(base.length);

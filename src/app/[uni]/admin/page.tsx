@@ -95,7 +95,7 @@ export default async function Dashboard({
   const { done, classDone } = await searchParams;
   const { actor, university } = await spaceContext(uni);
   const here = await hrefs(uni);
-  const base = `/${uni}/admin`;
+  const base = here.app("/admin");
   // "Get set up" for a new institute: until every step is done, or the admin hides it.
   const hidden = (await cookies()).get(setupHiddenCookie(university.id))?.value === "1";
   const [data, checklist] = await Promise.all([dashboard(actor), hidden ? Promise.resolve(null) : setupChecklist(actor, uni)]);

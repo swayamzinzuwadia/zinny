@@ -13,6 +13,7 @@ import { ACCESS_LABEL, menuFor } from "@/server/authz/menu";
 import { can, isActive } from "@/server/authz/engine";
 import { ROLE_LABELS } from "@/server/authz/roles";
 import { spaceContext } from "@/server/context";
+import { hasLeftInstitute } from "@/server/core";
 import { hrefs, siteContext } from "@/server/site/context";
 import { NoAccessHere } from "@/modules/identity/components/no-access";
 import { exitSupportMode } from "@/server/services/support";
@@ -31,8 +32,11 @@ export default async function AdminLayout({ children, params }: { children: Reac
   const here = await hrefs(uni);
   if (!isAdminUser) {
     // On the institute's own address someone with no role here is told so, rather than sent
-    // on to the learner app and from there to its website.
-    if (!isLearner && (await siteContext()).kind === "institute") return <NoAccessHere institute={university.name} email={actor.email} signOut={signOutHereAction} />;
+    // on to the learner app and from there to its website. A student the institute marked as
+    // left goes to the learner app, which tells them so (and never sends them back here).
+    if (!isLearner && (await siteContext()).kind === "institute" && !(await hasLeftInstitute(actor).catch(() => false))) {
+      return <NoAccessHere institute={university.name} email={actor.email} signOut={signOutHereAction} />;
+    }
     redirect(here.app("/learn"));
   }
 

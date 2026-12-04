@@ -13,7 +13,7 @@ export const metadata = { title: "Certificates" };
 export default async function LearnerCertificates({ params }: { params: Promise<{ uni: string }> }) {
   const { uni } = await params;
   const { actor } = await spaceContext(uni);
-  sendParentsHome(actor, uni);
+  await sendParentsHome(actor, uni);
   const mine = await myCertificates(actor).catch((e) => {
     if (e instanceof ForbiddenError) return null;
     throw e;

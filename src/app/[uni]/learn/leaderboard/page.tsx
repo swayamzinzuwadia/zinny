@@ -18,7 +18,7 @@ export default async function LearnerLeaderboard({ params, searchParams }: { par
   const { uni } = await params;
   const sp = await searchParams;
   const { actor, university } = await spaceContext(uni);
-  sendParentsHome(actor, uni);
+  await sendParentsHome(actor, uni);
   if (!can(actor, "self.view_xp", { universityId: university.id, ownerUserId: actor.userId })) {
     return (
       <>

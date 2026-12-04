@@ -61,8 +61,9 @@ export const SUSPENDED_HERE = "/suspended/institute";
 
 /**
  * On Zinny's own address the institute's paused page is not found, as it was before it
- * existed: the proxy serves this path instead, which matches no page, so Next answers with its
- * own not-found page (404). The page stays prerendered for the rewrite above.
+ * existed: the proxy serves this path instead, which matches no page of its own (only the
+ * catch-all src/app/[uni]/[...rest]), so Next answers with Zinny's not-found page (404). The
+ * page stays prerendered for the rewrite above.
  */
 export const PLATFORM_NOT_FOUND = `${SUSPENDED_HERE}/${MISSING_SEGMENT}`;
 
@@ -196,6 +197,19 @@ export function isInstitutePage(site: { slug: string; purpose: SitePurpose }, pa
  * the website (its not-found page), which is cached once for both addresses and so can't be
  * told which one it is on.
  */
+/**
+ * The browser's path as the app's chrome reads it on an institute's own address, where the app
+ * lives at short paths: "/<slug>/admin/x" becomes "/admin/x". A server action or old link can
+ * still leave the browser on the slug path (Next follows the proxy's 308 on the server and
+ * keeps the address it was sent to), and the trail and the menus must still match it. Any
+ * other path is unchanged. Only for an address that serves the app at short paths.
+ */
+export function shortAppPath(path: string, slug: string | undefined): string {
+  if (!slug) return path;
+  const legacy = legacyToShort(slug, path);
+  return legacy?.area === "app" ? legacy.short : path;
+}
+
 export function websiteHome(browserPath: string, slug: string): string {
   const legacy = platformPath(slug, "site", "/");
   return slug && (browserPath === legacy || browserPath.startsWith(`${legacy}/`)) ? legacy : "/";

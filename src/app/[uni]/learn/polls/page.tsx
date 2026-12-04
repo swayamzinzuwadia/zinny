@@ -11,7 +11,7 @@ export const metadata = { title: "Polls" };
 export default async function PollsPage({ params }: { params: Promise<{ uni: string }> }) {
   const { uni } = await params;
   const { actor, university } = await spaceContext(uni);
-  sendParentsHome(actor, uni);
+  await sendParentsHome(actor, uni);
   if (!can(actor, "self.vote", { universityId: university.id, ownerUserId: actor.userId })) {
     return <Empty title="Polls are for current students" />;
   }

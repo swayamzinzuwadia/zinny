@@ -9,7 +9,7 @@ export const metadata = { title: "Updates" };
 export default async function Updates({ params }: { params: Promise<{ uni: string }> }) {
   const { uni } = await params;
   const { actor, university } = await spaceContext(uni);
-  sendParentsHome(actor, uni);
+  await sendParentsHome(actor, uni);
   const notes = await myNotifications(actor, 30);
   const when = new Intl.DateTimeFormat("en-IN", { timeZone: university.timezone, weekday: "short", day: "numeric", month: "short" });
 

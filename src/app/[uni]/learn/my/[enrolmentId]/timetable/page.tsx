@@ -18,7 +18,7 @@ const monthOf = (date: string) => MONTH.format(new Date(`${date}T00:00:00Z`));
 export default async function FullTimetable({ params }: { params: Promise<{ uni: string; enrolmentId: string }> }) {
   const { uni, enrolmentId } = await params;
   const { actor } = await spaceContext(uni);
-  sendParentsHome(actor, uni);
+  await sendParentsHome(actor, uni);
   const t = await myBatchTimetable(actor, enrolmentId).catch((err) => {
     if (err instanceof NotFoundError) notFound();
     throw err;

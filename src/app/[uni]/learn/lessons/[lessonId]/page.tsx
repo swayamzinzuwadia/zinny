@@ -35,7 +35,7 @@ async function classSince(actor: Actor, batchId: string, from: string, today: st
 export default async function LessonPage({ params }: { params: Promise<{ uni: string; lessonId: string }> }) {
   const { uni, lessonId } = await params;
   const { actor, university } = await spaceContext(uni);
-  sendParentsHome(actor, uni);
+  await sendParentsHome(actor, uni);
   let data;
   try {
     data = await lessonForLearner(actor, lessonId);

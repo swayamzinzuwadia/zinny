@@ -21,7 +21,7 @@ const HANDS_IN: Record<string, string> = { text: "A written answer", files: "Fil
 export default async function LearnerAssignmentPage({ params }: { params: Promise<{ uni: string; id: string }> }) {
   const { uni, id } = await params;
   const { actor } = await spaceContext(uni);
-  sendParentsHome(actor, uni);
+  await sendParentsHome(actor, uni);
   const a = await orNotFound(myAssignment(actor, id));
   const tz = a.timezone;
   const now = new Date();

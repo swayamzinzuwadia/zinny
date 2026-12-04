@@ -11,6 +11,7 @@ import { appUrl } from "@/server/auth/config";
 import { joinPhone } from "@/server/auth/phone";
 import { clientInfo } from "@/server/auth/session";
 import { spaceContext } from "@/server/context";
+import { hrefs } from "@/server/site/context";
 import { completeFirstVisit, todayIn } from "@/server/core";
 import { ValidationError } from "@/server/errors";
 import { welcomeFor } from "@/modules/connect/first-visit";
@@ -21,7 +22,8 @@ import { recordFirstVisitConsents } from "@/modules/privacy/services/consents";
 async function ctx(data: FormData) {
   const uni = str(data, "uni");
   const { actor, university } = await spaceContext(uni);
-  return { actor, university, uni, path: `/${uni}/learn` };
+  // `path` is the route (what revalidatePath takes); `home` is the learner home as this address serves it.
+  return { actor, university, uni, path: `/${uni}/learn`, home: (await hrefs(uni)).app("/learn") };
 }
 
 /** Sends the code: to the number the institute's website gave, or to one the student types. */
@@ -61,7 +63,7 @@ export async function confirmCodeAction(_: ActionState, data: FormData): Promise
 
 /** Accepts how the details are used, starts the guardian's part for a student under 18, and lets the student in. */
 export async function acceptAction(_: ActionState, data: FormData): Promise<ActionState> {
-  const { actor, university, path } = await ctx(data);
+  const { actor, university, path, home } = await ctx(data);
   const state = await attempt(async () => {
     if (str(data, "accept") !== "yes") throw new ValidationError("Tick the box to say you have read how your details are used.");
     const { ip } = await clientInfo();
@@ -76,6 +78,6 @@ export async function acceptAction(_: ActionState, data: FormData): Promise<Acti
     revalidatePath(path, "layout");
     return "You are in.";
   });
-  if (state?.ok) redirect(path);
+  if (state?.ok) redirect(home);
   return state;
 }

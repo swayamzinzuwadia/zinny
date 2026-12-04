@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
+import { useAppPath } from "./app-base";
 import { useSidebarRail } from "./collapsible-sidebar";
 import { useNavPath } from "./nav-progress";
 import { cx } from "./ui";
@@ -25,7 +26,7 @@ export function activeHref(path: string, base: string, hrefs: string[]): string 
 }
 
 export function SidebarNav({ base, sections, label }: { base: string; sections: SidebarSection[]; label: string }) {
-  const path = useNavPath();
+  const path = useAppPath(useNavPath());
   const current = activeHref(
     path,
     base,

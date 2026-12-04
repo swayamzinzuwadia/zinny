@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useAppPath } from "@/components/app-base";
 import { useNavPath } from "@/components/nav-progress";
 import { cx } from "@/components/ui";
 import type { TrailParent } from "@/components/page-trail";
@@ -71,7 +72,7 @@ export const LEARN_PARENTS: TrailParent[] = [
 ];
 
 function useActive(base: string) {
-  const path = useNavPath();
+  const path = useAppPath(useNavPath());
   return (href: string) => (href === base ? path === base : path === href || path.startsWith(href + "/"));
 }
 

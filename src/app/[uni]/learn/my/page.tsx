@@ -17,7 +17,7 @@ export default async function MyLearning({ params }: { params: Promise<{ uni: st
   const { uni } = await params;
   const { actor, university } = await spaceContext(uni);
   const here = await hrefs(uni);
-  sendParentsHome(actor, uni);
+  await sendParentsHome(actor, uni);
   if (!hasRole(actor, ["student", "alumni"])) redirect((await buyerShop(university)).library);
   const all = await myLearning(actor);
   const learning = all.filter((l) => l.status === "active");

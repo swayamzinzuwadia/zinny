@@ -10,6 +10,7 @@ import { redirect } from "next/navigation";
 import type { ActionState } from "@/components/forms";
 import { attempt, rupeesToPaise, str } from "@/server/action";
 import { spaceContext } from "@/server/context";
+import { hrefs } from "@/server/site/context";
 import { ValidationError } from "@/server/errors";
 import { formatTime } from "@/server/lib/dates";
 import { addSessionOverride } from "@/server/services/batches";
@@ -33,8 +34,8 @@ function refresh(uni: string, batchId?: string) {
  * A cancelled or moved class leaves today's list, taking its form's message with it, so the
  * answer goes back to the dashboard in the address and Today's classes shows it.
  */
-function classDone(uni: string, message: string): never {
-  redirect(`/${uni}/admin?classDone=${encodeURIComponent(message)}`);
+async function classDone(uni: string, message: string): Promise<never> {
+  redirect((await hrefs(uni)).app(`/admin?classDone=${encodeURIComponent(message)}`));
 }
 
 const fmt = (d: string) => new Intl.DateTimeFormat("en-IN", { timeZone: "UTC", weekday: "short", day: "numeric", month: "short" }).format(new Date(`${d}T00:00:00Z`));
@@ -49,7 +50,7 @@ export async function cancelClassAction(_: ActionState, data: FormData): Promise
     refresh(uni, batchId);
     const times = str(data, "times");
     const label = str(data, "label") || "The batch";
-    classDone(
+    await classDone(
       uni,
       times
         ? `${label}: today's classes at ${times} are cancelled. Their students were told.`
@@ -77,7 +78,7 @@ export async function moveClassAction(_: ActionState, data: FormData): Promise<A
     const times = str(data, "times");
     const label = str(data, "label") || "The batch";
     const to = `${fmt(newDate)} at ${formatTime(str(data, "startTime"))}`;
-    classDone(
+    await classDone(
       uni,
       times
         ? `${label}: today's classes at ${times} moved to ${to}, as one class. Their students were told.`
@@ -175,7 +176,7 @@ export async function decideJoinInlineAction(_: ActionState, data: FormData): Pr
     refresh(uni);
     const who = str(data, "name") || "The student";
     // The request leaves "Needs you" with its form, so the answer comes back in the address.
-    redirect(`/${uni}/admin?done=${encodeURIComponent(accept ? `${who} is in. They've been told.` : `Declined. ${who} has been told by email.`)}`);
+    redirect((await hrefs(uni)).app(`/admin?done=${encodeURIComponent(accept ? `${who} is in. They've been told.` : `Declined. ${who} has been told by email.`)}`));
   });
 }
 

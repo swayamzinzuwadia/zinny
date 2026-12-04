@@ -26,7 +26,7 @@ export default async function CourseHub({ params, searchParams }: { params: Prom
   const search = await searchParams;
   const { actor, university } = await spaceContext(uni);
   const here = await hrefs(uni);
-  sendParentsHome(actor, uni);
+  await sendParentsHome(actor, uni);
   const e = await myEnrolment(actor, enrolmentId).catch((err) => {
     if (err instanceof NotFoundError) notFound();
     throw err;

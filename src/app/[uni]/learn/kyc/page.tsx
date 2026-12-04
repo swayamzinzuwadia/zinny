@@ -14,7 +14,7 @@ export const metadata = { title: "Your KYC" };
 export default async function KycPage({ params }: { params: Promise<{ uni: string }> }) {
   const { uni } = await params;
   const { actor, university } = await spaceContext(uni);
-  sendParentsHome(actor, uni);
+  await sendParentsHome(actor, uni);
   if (actor.viewedBy || !can(actor, "self.profile", { universityId: university.id, ownerUserId: actor.userId })) notFound();
   const status = await kycStatus(actor);
   const notice = `I agree that ${university.name} may keep my PAN and the last 4 digits of my Aadhaar to verify who I am and to issue invoices and certificates in my name. My PAN is stored encrypted and shown only masked.`;

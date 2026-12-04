@@ -13,7 +13,7 @@ export const metadata = { title: "Notification settings" };
 export default async function LearnerNotificationSettings({ params }: { params: Promise<{ uni: string }> }) {
   const { uni } = await params;
   const { actor, university } = await spaceContext(uni);
-  sendParentsHome(actor, uni);
+  await sendParentsHome(actor, uni);
   if (!can(actor, "self.profile", { universityId: university.id, ownerUserId: actor.userId })) notFound();
   const [prefs, paid] = await Promise.all([getPreferences(actor, actor.userId), hasInvoices(actor)]);
   // Learner kinds only, in the learner's own words; payment ones only for someone who has paid here.

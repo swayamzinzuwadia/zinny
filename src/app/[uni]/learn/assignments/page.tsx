@@ -14,7 +14,7 @@ export const metadata = { title: "Assignments" };
 export default async function MyAssignmentsPage({ params }: { params: Promise<{ uni: string }> }) {
   const { uni } = await params;
   const { actor, university } = await spaceContext(uni);
-  sendParentsHome(actor, uni);
+  await sendParentsHome(actor, uni);
   const own = { universityId: university.id, ownerUserId: actor.userId };
   if (!can(actor, "self.submit_assignment", own)) {
     return <Empty title="Assignments are for current students">Your children&apos;s assignments aren&apos;t shown here.</Empty>;

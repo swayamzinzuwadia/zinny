@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { hasRole, type Actor } from "@/server/authz/engine";
 import { marketplaceVisible } from "@/server/context";
-import { siteContext } from "@/server/site/context";
+import { hrefs, siteContext } from "@/server/site/context";
 import { platformOrigin } from "@/server/site/links";
 import type { LearnView } from "./nav";
 import { ZINNY_SHOP, type ShopLinks } from "./shop";
@@ -21,8 +21,8 @@ export function learnView(actor: Actor, isParent: boolean): LearnView {
  * A parent (with no student role of their own) only has the home page with their child's
  * week. Every other learner page sends them back there instead of failing.
  */
-export function sendParentsHome(actor: Actor, uni: string) {
-  if (hasRole(actor, ["parent"]) && !hasRole(actor, ["student", "alumni"])) redirect(`/${uni}/learn`);
+export async function sendParentsHome(actor: Actor, uni: string): Promise<void> {
+  if (hasRole(actor, ["parent"]) && !hasRole(actor, ["student", "alumni"])) redirect((await hrefs(uni)).app("/learn"));
 }
 
 /**

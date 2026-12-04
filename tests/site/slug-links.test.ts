@@ -12,7 +12,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 const BASELINE: Record<string, number> = {
-  "/${uni}/": 367,
+  "/${uni}/": 357,
   "/${slug}/": 7,
   "/site/${": 50,
 };

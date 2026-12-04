@@ -25,7 +25,7 @@ function given(i: ReviewItem) {
 export default async function ResultPage({ params }: { params: Promise<{ uni: string; attemptId: string }> }) {
   const { uni, attemptId } = await params;
   const { actor } = await spaceContext(uni);
-  sendParentsHome(actor, uni);
+  await sendParentsHome(actor, uni);
   const [r, timezone] = await Promise.all([
     attemptResult(actor, attemptId).catch((e) => {
       if (e instanceof NotFoundError) notFound();

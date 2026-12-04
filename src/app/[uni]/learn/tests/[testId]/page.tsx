@@ -16,7 +16,7 @@ export const metadata = { title: "Test" };
 export default async function LearnerTest({ params }: { params: Promise<{ uni: string; testId: string }> }) {
   const { uni, testId } = await params;
   const { actor } = await spaceContext(uni);
-  sendParentsHome(actor, uni);
+  await sendParentsHome(actor, uni);
   const { test: t, row, series, timezone } = await myTest(actor, testId).catch((e) => {
     if (e instanceof NotFoundError) notFound();
     throw e;

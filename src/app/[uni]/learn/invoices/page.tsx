@@ -16,7 +16,7 @@ const downloadClass =
 export default async function InvoicesPage({ params }: { params: Promise<{ uni: string }> }) {
   const { uni } = await params;
   const { actor, university } = await spaceContext(uni);
-  sendParentsHome(actor, uni);
+  await sendParentsHome(actor, uni);
   if (!can(actor, "self.view_invoices", { universityId: university.id, ownerUserId: actor.userId })) {
     return (
       <>

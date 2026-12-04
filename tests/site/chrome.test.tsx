@@ -9,7 +9,9 @@
  *  - marketplaceVisible: false for a white-label institute; its own people get no marketplace
  *    links, buyers keep theirs (on Zinny's address).
  *  - A slug rename forgets the institute's addresses and expires its website under both slugs.
- *  - The root not-found shows nothing of Zinny's on an institute's address.
+ *  - The app's not-found shows nothing of Zinny's on an institute's own address; the root one
+ *    stays Zinny's and reads nothing of the request (it is in every page's tree).
+ *  - Redirects built by the layouts and the core actions use the address's own paths.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { isValidElement, type ReactElement } from "react";
@@ -18,7 +20,7 @@ import { closeDb } from "@/db/client";
 import { loadActor } from "@/server/actor";
 import type { Actor } from "@/server/authz/engine";
 import { createSession, sessionCookieName } from "@/server/auth/session";
-import { updateUniversity } from "@/server/core";
+import { ensureStudentRecordTx, markStudentLeft, systemActorFor, updateUniversity, withTenant } from "@/server/core";
 import { SITE_HEADERS } from "@/server/site/hosts";
 import { hrefsFor } from "@/server/site/context";
 import { platformOrigin, siteAddressTag } from "@/server/site/links";
@@ -27,6 +29,7 @@ import { websiteTag } from "@/server/site/revalidate";
 import { clearSiteCache } from "@/server/site/resolve";
 import { siteTag } from "@/modules/website-builder/cached";
 import { NoAccessHere } from "@/modules/identity/components/no-access";
+import { LeftNotice } from "@/app/[uni]/learn/left-notice";
 import { LibraryHomeCard } from "@/modules/marketplace/components/library";
 import { learnSections } from "@/app/[uni]/learn/nav";
 import { ZINNY_SHOP } from "@/app/[uni]/learn/shop";
@@ -59,7 +62,13 @@ const { marketplaceVisible, universityById } = await import("@/server/context");
 const { buyerShop, marketplaceFor } = await import("@/app/[uni]/learn/view");
 const { default: LearnLayout } = await import("@/app/[uni]/learn/layout");
 const { default: AdminLayout } = await import("@/app/[uni]/admin/layout");
+const { default: ProfileLayout } = await import("@/app/[uni]/profile/layout");
+const { LearnBottomBar, LearnTabs } = await import("@/app/[uni]/learn/nav");
+const { AccountMenu } = await import("@/app/[uni]/learn/account-menu");
+const { AppBaseProvider } = await import("@/components/app-base");
 const { default: RootNotFound } = await import("@/app/not-found");
+const { default: AppNotFound } = await import("@/app/[uni]/not-found");
+const { sendParentsHome } = await import("@/app/[uni]/learn/view");
 
 const client = { ip: "10.47.0.1", userAgent: "Mozilla/5.0 (X11; Linux x86_64) Firefox/140.0" };
 
@@ -102,6 +111,26 @@ async function layoutOutcome(run: () => Promise<unknown>): Promise<ReactElement 
 }
 
 const params = (uni: string) => Promise.resolve({ uni });
+
+/** Every element of this type in a layout's returned tree (not rendered: the props as given). */
+function elementsOf<P>(node: unknown, type: unknown): ReactElement<P>[] {
+  if (Array.isArray(node)) return node.flatMap((n) => elementsOf<P>(n, type));
+  if (!isValidElement(node)) return [];
+  const el = node as ReactElement<{ children?: unknown }>;
+  return [...(el.type === type ? [el as unknown as ReactElement<P>] : []), ...elementsOf<P>(el.props.children, type)];
+}
+
+type TabProps = Parameters<typeof learnSections>;
+/** Every link the learner chrome in this tree renders: the tabs, the tab bar and the account menu. */
+function learnerHrefs(tree: ReactElement): string[] {
+  const tabs = [...elementsOf<Record<string, unknown>>(tree, LearnTabs), ...elementsOf<Record<string, unknown>>(tree, LearnBottomBar)].flatMap((el) => {
+    const p = el.props;
+    const { primary, more } = learnSections(...([p.base, p.view, p.canShop, p.buyerLive, p.shop] as TabProps));
+    return [...primary, ...more].map((i) => i.href);
+  });
+  const menu = elementsOf<{ links: { href: string }[] }>(tree, AccountMenu).flatMap((el) => el.props.links.map((l) => l.href));
+  return [...tabs, ...menu];
+}
 const shown = (o: ReactElement | string) => (typeof o === "string" ? o : o.type);
 
 describe("links in the chrome", () => {
@@ -149,6 +178,22 @@ describe("the learn and admin layouts, for someone with no role here", () => {
     expect(await layoutOutcome(() => AdminLayout({ children: null, params: params(other.slug) }))).toBe(`/${other.slug}/learn`);
   });
 
+  it("send a student marked as left from the admin panel to the learner app, which tells them", async () => {
+    const s = await nobody();
+    const admin = await makeUser("Wl Admin");
+    await grant(admin.id, "institute_admin", { universityId: s.wl.uni.id });
+    const leaver = await makeUser("Wl Leaver");
+    await grant(leaver.id, "student", { universityId: s.wl.uni.id });
+    const sys = systemActorFor(s.wl.uni.id);
+    const { student } = await withTenant(sys, (tx) => ensureStudentRecordTx(tx, sys, leaver.id, { source: "staff" }));
+    await markStudentLeft(await loadActor(admin.id, s.wl.uni.id), student.id);
+    atAddress(s.wl.uni.id, s.wl.address.hostname);
+    await signIn(leaver.id);
+    expect(await layoutOutcome(() => AdminLayout({ children: null, params: params(s.wl.uni.slug) }))).toBe("/learn");
+    // The learner app shows the left notice and never sends them back to the admin panel.
+    expect(shown(await layoutOutcome(() => LearnLayout({ children: null, params: params(s.wl.uni.slug) })))).toBe(LeftNotice);
+  });
+
   it("send a learner from the admin panel to the learner app at the short path", async () => {
     const s = await nobody();
     const learner = await makeUser("Wl Student");
@@ -156,6 +201,31 @@ describe("the learn and admin layouts, for someone with no role here", () => {
     atAddress(s.wl.uni.id, s.wl.address.hostname);
     await signIn(learner.id);
     expect(await layoutOutcome(() => AdminLayout({ children: null, params: params(s.wl.uni.slug) }))).toBe("/learn");
+  });
+});
+
+describe("the app's root for the error and not-found pages", () => {
+  it("is the short paths' root on the institute's own address and the slug path on Zinny's", async () => {
+    const wl = await makeWhiteLabel(team);
+    const shared = await makeUniversity("Lakeside College");
+    const admin = await makeUser("Base Admin");
+    await grant(admin.id, "institute_admin", { universityId: wl.uni.id });
+    await grant(admin.id, "institute_admin", { universityId: shared.id });
+    await signIn(admin.id);
+    const base = async (layout: typeof AdminLayout, slug: string) => {
+      const tree = await layoutOutcome(() => layout({ children: null, params: params(slug) }));
+      if (typeof tree === "string") throw new Error(`The layout redirected to ${tree}.`);
+      expect(tree.type).toBe(AppBaseProvider);
+      return (tree.props as { base: string }).base;
+    };
+    expect(await base(AdminLayout, shared.slug)).toBe(`/${shared.slug}`);
+    atAddress(wl.uni.id, wl.address.hostname);
+    expect(await base(AdminLayout, wl.uni.slug)).toBe("");
+    const student = await makeUser("Base Student");
+    await grant(student.id, "student", { universityId: wl.uni.id });
+    await signIn(student.id);
+    expect(await base(LearnLayout, wl.uni.slug)).toBe("");
+    expect(await base(ProfileLayout, wl.uni.slug)).toBe("");
   });
 });
 
@@ -197,6 +267,33 @@ describe("the marketplace inside an institute's portal", () => {
     ]);
   });
 
+  it("leaves it out of what the learn and profile layouts render for a white-label institute's student", async () => {
+    const wl = await makeWhiteLabel(team);
+    const student = await makeUser("Wl Nav Student");
+    await grant(student.id, "student", { universityId: wl.uni.id });
+    atAddress(wl.uni.id, wl.address.hostname);
+    await signIn(student.id);
+    for (const layout of [LearnLayout, ProfileLayout]) {
+      const tree = await layoutOutcome(() => layout({ children: null, params: params(wl.uni.slug) }));
+      if (typeof tree === "string") throw new Error(`The layout redirected to ${tree}.`);
+      const hrefs = learnerHrefs(tree);
+      expect(hrefs).toContain("/learn/timetable");
+      for (const href of hrefs) expect(href).not.toContain("marketplace");
+    }
+  });
+
+  it("keeps it in what the learn and profile layouts render for a shared institute's student", async () => {
+    const shared = await makeUniversity("Lakeside College");
+    const student = await makeUser("Shared Nav Student");
+    await grant(student.id, "student", { universityId: shared.id });
+    await signIn(student.id);
+    for (const layout of [LearnLayout, ProfileLayout]) {
+      const tree = await layoutOutcome(() => layout({ children: null, params: params(shared.slug) }));
+      if (typeof tree === "string") throw new Error(`The layout redirected to ${tree}.`);
+      expect(learnerHrefs(tree)).toEqual(expect.arrayContaining([`/${shared.slug}/learn/timetable`, "/marketplace/library", "/marketplace"]));
+    }
+  });
+
   it("keeps it for people who only bought there: on Zinny's address, from either address", async () => {
     const wl = await makeWhiteLabel(team);
     expect(await buyerShop(wl.uni)).toEqual(ZINNY_SHOP);
@@ -232,20 +329,33 @@ describe("a slug rename", () => {
   });
 });
 
-describe("the root not-found page", () => {
-  it("shows nothing of Zinny's on an institute's own address", async () => {
+describe("the not-found pages", () => {
+  it("show nothing of Zinny's inside an institute's app on its own address", async () => {
     const wl = await makeWhiteLabel(team, "Sunrise Academy");
     atAddress(wl.uni.id, wl.address.hostname);
-    const page = renderToStaticMarkup(await RootNotFound());
-    expect(page).toContain("Sunrise Academy");
+    const page = renderToStaticMarkup(await AppNotFound());
+    expect(page).toContain("This page isn&#x27;t here");
     expect(page).toContain('href="/"');
     expect(page).not.toMatch(/zinny/i);
     expect(page).not.toContain("/marketplace");
   });
 
-  it("is today's page on Zinny's address", async () => {
-    const page = renderToStaticMarkup(await RootNotFound());
-    expect(page).toContain("Zinny home");
-    expect(page).toContain('href="/marketplace"');
+  it("are today's page on Zinny's address, inside an institute's app and at the root", async () => {
+    const today = renderToStaticMarkup(RootNotFound());
+    expect(today).toContain("Zinny home");
+    expect(today).toContain('href="/marketplace"');
+    expect(renderToStaticMarkup(await AppNotFound())).toBe(today);
+  });
+});
+
+describe("redirects to the learner home", () => {
+  it("send a parent to the short path on the institute's address and the slug path on Zinny's", async () => {
+    const wl = await makeWhiteLabel(team);
+    const parent = await makeUser("Wl Parent");
+    await grant(parent.id, "parent", { universityId: wl.uni.id });
+    const actor = await loadActor(parent.id, wl.uni.id);
+    expect(await layoutOutcome(() => sendParentsHome(actor, wl.uni.slug).then(() => null))).toBe(`/${wl.uni.slug}/learn`);
+    atAddress(wl.uni.id, wl.address.hostname);
+    expect(await layoutOutcome(() => sendParentsHome(actor, wl.uni.slug).then(() => null))).toBe("/learn");
   });
 });

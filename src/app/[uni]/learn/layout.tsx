@@ -12,7 +12,8 @@ import { welcomeFor } from "@/modules/connect/first-visit";
 import { hasLiveSeat, marketplaceAccess } from "@/modules/marketplace/service";
 import { hasInvoices } from "@/modules/payments/invoices";
 import { stopViewAsAction } from "@/modules/zinny-team-panel/actions";
-import { AccountMenu, type AccountLink } from "./account-menu";
+import { AccountMenu } from "./account-menu";
+import { learnAccountLinks, learnTabProps } from "./chrome";
 import { LeftNotice } from "./left-notice";
 import { LEARN_PARENTS, LearnBottomBar, LearnTabs } from "./nav";
 import { marketplaceFor, learnView } from "./view";
@@ -69,40 +70,15 @@ export default async function LearnLayout({ children, params }: { children: Reac
     // A buyer with a seat in a live batch also gets the timetable, where their classes and join links are.
     buyerOnly ? hasLiveSeat(actor.userId, university.id) : false,
   ]);
-  const canShop = shopper && shop !== null;
   const base = here.app("/learn");
+  const tabs = learnTabProps({ base, view, shop, shopper, buyerLive });
+  const links = learnAccountLinks(tabs, { invoices, isAdminUser, profile: here.app("/profile"), admin: here.app("/admin") });
 
   async function logout() {
     "use server";
     await signOut();
     redirect("/login");
   }
-
-  // On phones the tab bar holds four sections, so the rest live in this menu; wider screens show them as tabs.
-  const links: AccountLink[] = [
-    ...(view === "student"
-      ? [
-          // Same order as the tabs on wider screens.
-          { href: `${base}/assignments`, label: "Assignments", phoneOnly: true },
-          { href: `${base}/tests`, label: "Tests", phoneOnly: true },
-          { href: `${base}/polls`, label: "Polls", phoneOnly: true },
-          { href: `${base}/leaderboard`, label: "Leaderboard", phoneOnly: true },
-          { href: `${base}/certificates`, label: "Certificates", phoneOnly: true },
-          ...(canShop && shop
-            ? [
-                { href: shop.library, label: "My library", phoneOnly: true },
-                { href: shop.browse, label: "Marketplace", phoneOnly: true },
-              ]
-            : []),
-        ]
-      : []),
-    // Institute courses are free for their students, so most learners never have an invoice.
-    ...(invoices ? [{ href: `${base}/invoices`, label: "Invoices" }] : []),
-    // A parent gets no notifications of their own to set up yet.
-    ...(view === "parent" ? [] : [{ href: `${base}/settings/notifications`, label: "Notification settings" }]),
-    { href: here.app("/profile"), label: "Your profile" },
-    ...(isAdminUser ? [{ href: here.app("/admin"), label: "Admin panel" }] : []),
-  ];
 
   return (
     <AppBaseProvider base={here.base}>
@@ -128,7 +104,7 @@ export default async function LearnLayout({ children, params }: { children: Reac
           </div>
           {/* The sections get a row of their own: next to the logo, nine tabs don't fit a laptop screen. */}
           <div className="mx-auto hidden max-w-6xl px-4 pb-2.5 sm:block sm:px-6">
-            <LearnTabs base={base} view={view} canShop={canShop} buyerLive={buyerLive} shop={shop ?? undefined} />
+            <LearnTabs {...tabs} />
           </div>
         </header>
         <div className="mx-auto max-w-6xl px-4 pt-6 sm:px-6 sm:pt-8">
@@ -139,7 +115,7 @@ export default async function LearnLayout({ children, params }: { children: Reac
           )}
           <main>{children}</main>
         </div>
-        <LearnBottomBar base={base} view={view} canShop={canShop} buyerLive={buyerLive} shop={shop ?? undefined} />
+        <LearnBottomBar {...tabs} />
       </div>
     </AppBaseProvider>
   );
