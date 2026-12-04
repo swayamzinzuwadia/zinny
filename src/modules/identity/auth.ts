@@ -16,7 +16,7 @@ import bcrypt from "bcryptjs";
 import { systemDb, type Tx } from "@/db/client";
 import { departments, roleAssignments, sessions, universities, users, type RoleName } from "@/db/schema";
 import type { DomainEvent } from "@/contracts/events";
-import { audit, ownerClaimedLogin, sendEmail, sendSms, systemActorFor, universityLite, withTenant } from "@/server/core";
+import { PLATFORM_SITE, audit, hrefsFor, ownerClaimedLogin, sendEmail, sendSms, systemActorFor, universityLite, withTenant, type SiteContext } from "@/server/core";
 import { ForbiddenError, NotFoundError, ValidationError } from "@/server/errors";
 import { auditEverywhere, personActor } from "@/server/auth/audit";
 import { AUTH, LIMITS, appUrl, demoEnabled, humanDuration } from "@/server/auth/config";
@@ -58,10 +58,23 @@ export function slugFromNext(next: string | null | undefined): string | null {
 export async function loginUniversity(slug: string | null | undefined): Promise<LoginUniversity | null> {
   const s = (slug ?? "").toLowerCase();
   if (!s || ROUTES.has(s) || !/^[a-z0-9-]{2,40}$/.test(s)) return null;
+  return loginUniversityWhere(eq(universities.slug, s));
+}
+
+/**
+ * The institute whose own address this is, for the sign-in screens there; null on Zinny's
+ * address. There, ?uni= and the remembered institute (UNI_COOKIE) don't count: the address
+ * decides.
+ */
+export async function instituteHere(site: SiteContext): Promise<LoginUniversity | null> {
+  return site.kind === "institute" ? loginUniversityWhere(eq(universities.id, site.universityId)) : null;
+}
+
+async function loginUniversityWhere(where: ReturnType<typeof eq>): Promise<LoginUniversity | null> {
   const [u] = await systemDb()
     .select({ id: universities.id, slug: universities.slug, name: universities.name, status: universities.status })
     .from(universities)
-    .where(eq(universities.slug, s));
+    .where(where);
   if (!u) return null;
   const [settings] = await withTenant(systemActorFor(u.id), (tx) =>
     tx.select({ phoneSignIn: idnSettings.phoneSignIn, selfSignup: idnSettings.selfSignup }).from(idnSettings).where(eq(idnSettings.universityId, u.id)),
@@ -84,24 +97,47 @@ export async function phoneSignInEnabled(universityId: string): Promise<boolean>
 
 /**
  * A path on this site to go to after signing in, or null. Refuses "//host" and "/\host"
- * (browsers treat both as another site) and anything that isn't a path.
+ * (browsers treat both as another site) and anything that isn't a path. On an institute's own
+ * address the short paths (/learn, /admin, /profile, the website's pages) are real pages and
+ * are kept; on Zinny's address a single segment is an institute's slug, which has no page.
  */
-export function safeNext(next: string | null | undefined): string | null {
+export function safeNext(next: string | null | undefined, site: SiteContext = PLATFORM_SITE): string | null {
   if (!next || !next.startsWith("/") || next.startsWith("//") || next.startsWith("/\\")) return null;
   if (/[\u0000-\u001f]/.test(next) || next.length > 500) return null;
+  if (/^\/(login|reset|invite)(\/|$|\?)/.test(next)) return "/";
+  if (site.kind === "institute") return next;
   // "/demo" alone has no page: the space picker at "/" sends people to the right app.
   const path = next.split(/[?#]/)[0];
   if (/^\/[a-z0-9-]+\/?$/i.test(path) && path !== "/marketplace") return "/";
-  if (/^\/(login|reset|invite)(\/|$|\?)/.test(next)) return "/";
   return next;
+}
+
+/**
+ * Where someone lands in the institute whose own address this is: its admin panel or learner
+ * app, by their roles there (a marketplace purchase alone isn't a place here). Null when they
+ * hold no role there.
+ */
+export async function homeHere(userId: string, universityId: string): Promise<string | null> {
+  const space = (await homeSpacesFor(userId)).find((s) => s.id === universityId);
+  if (!space) return null;
+  return space.roles.some((r) => ADMIN_PANEL.has(r as RoleName)) ? "/admin" : "/learn";
 }
 
 /**
  * Where to go after signing in: `next` when it's a real page; otherwise straight to the
  * person's app when they belong to one institute (or to the one `next` names), so the
  * browser doesn't bounce through the space picker. Zinny team members go to the picker.
+ *
+ * On an institute's own address: `next`, else that institute's app, and never another
+ * institute's. Someone with no role there goes to /login, which tells them this account has
+ * no access here.
  */
-export async function landingAfterSignIn(userId: string, next: string | null | undefined): Promise<string> {
+export async function landingAfterSignIn(userId: string, next: string | null | undefined, site: SiteContext = PLATFORM_SITE): Promise<string> {
+  if (site.kind === "institute") {
+    const safe = safeNext(next, site);
+    if (safe && safe !== "/") return safe;
+    return (await homeHere(userId, site.universityId)) ?? "/login";
+  }
   const safe = safeNext(next) ?? "/";
   if (safe !== "/") return safe;
   if (await activePlatformRole(userId, new Date())) return "/";
@@ -118,15 +154,45 @@ export async function landingAfterSignIn(userId: string, next: string | null | u
 
 /**
  * Where to go after signing in with a phone code at one institute. The session only counts
- * there (server/auth/session.ts), so `next` is used only when it is inside that institute.
+ * there (server/auth/session.ts), so `next` is used only when it is inside that institute:
+ * on Zinny's address a path under its slug, on its own address any path (the address is all
+ * that institute). The landing is a short path on its own address.
  */
-export async function landingAfterPhoneSignIn(userId: string, universityId: string, next: string | null | undefined): Promise<{ slug: string; landing: string }> {
+export async function landingAfterPhoneSignIn(
+  userId: string,
+  universityId: string,
+  next: string | null | undefined,
+  site: SiteContext = PLATFORM_SITE,
+): Promise<{ slug: string; landing: string }> {
   const [u] = await systemDb().select({ slug: universities.slug }).from(universities).where(eq(universities.id, universityId));
   if (!u) return { slug: "", landing: "/login" };
-  const safe = safeNext(next);
-  if (safe && slugFromNext(safe) === u.slug) return { slug: u.slug, landing: safe };
+  const here = site.kind === "institute";
+  if (here && site.universityId !== universityId) return { slug: u.slug, landing: "/login" };
+  const safe = safeNext(next, site);
+  if (safe && (here ? safe !== "/" : slugFromNext(safe) === u.slug)) return { slug: u.slug, landing: safe };
   const space = (await spacesFor(userId)).find((s) => s.id === universityId);
-  return { slug: u.slug, landing: `/${u.slug}/${space?.roles.some((r) => ADMIN_PANEL.has(r as RoleName)) ? "admin" : "learn"}` };
+  const area = space?.roles.some((r) => ADMIN_PANEL.has(r as RoleName)) ? "admin" : "learn";
+  return { slug: u.slug, landing: here ? `/${area}` : `/${u.slug}/${area}` };
+}
+
+/**
+ * A slug path of an institute ("/<slug>/learn") as this address serves it: the short path on
+ * the institute's own address, unchanged on Zinny's.
+ */
+export async function pathHere(path: string, site: SiteContext): Promise<string> {
+  if (site.kind === "platform") return path;
+  const [u] = await systemDb().select({ slug: universities.slug }).from(universities).where(eq(universities.id, site.universityId));
+  return u ? hrefsFor(site, u.slug).fromLegacy(path) : path;
+}
+
+/**
+ * The phone sign-in in progress (PHONE_COOKIE's value) if it may be continued at this address:
+ * on an institute's own address, only one started at that institute. Null otherwise.
+ */
+export function phoneRefHere(ref: string | null | undefined, site: SiteContext): string | null {
+  if (!ref) return null;
+  if (site.kind === "platform") return ref;
+  return phoneRefUniversity(ref) === site.universityId ? ref : null;
 }
 
 /* ───────────────────────────── Student sign-up ───────────────────────────── */
@@ -205,9 +271,12 @@ export async function signUpStudent(input: SignUpInput & { slug: string; departm
   return signUpAndJoin(input, await joinTargetBySlug(university), input.departmentId ?? null);
 }
 
-/** A student account made with an institute's joining code, for /signup?code=<code>. */
-export async function signUpWithCode(input: SignUpInput & { code: string; departmentId?: string | null }): Promise<SignUpResult> {
-  const target = await findInstituteByTypedCode(input.code, { ip: input.ip, userId: null }, input.now);
+/**
+ * A student account made with an institute's joining code, for /signup?code=<code>. On an
+ * institute's own address (`only`), another institute's code is refused like a wrong one.
+ */
+export async function signUpWithCode(input: SignUpInput & { code: string; departmentId?: string | null; only?: string | null }): Promise<SignUpResult> {
+  const target = await findInstituteByTypedCode(input.code, { ip: input.ip, userId: null }, input.now, input.only ?? null);
   if (!target) throw new ValidationError("We can't find an institute with that code. Check it with your institute and try again.", "unknown_code");
   return signUpAndJoin(input, target, input.departmentId ?? null);
 }
@@ -499,9 +568,21 @@ async function activeRoleInTenant(tx: Tx, userId: string, now: Date) {
   return !!r;
 }
 
-/** What /invite/[token] shows. Never changes anything. */
-export async function inspectInvite(token: string, now = new Date()): Promise<InviteLink> {
+/**
+ * An invitation token as this address may use it: on an institute's own address only that
+ * institute's invitations exist (another's, or the Zinny team's, is simply not valid there,
+ * and nothing says whose it is).
+ */
+function inviteTokenHere(token: string, site: SiteContext) {
   const parsed = parseInviteToken(token);
+  if (!parsed) return null;
+  if (site.kind === "institute" && parsed.universityId !== site.universityId) return null;
+  return parsed;
+}
+
+/** What /invite/[token] shows. Never changes anything. */
+export async function inspectInvite(token: string, now = new Date(), site: SiteContext = PLATFORM_SITE): Promise<InviteLink> {
+  const parsed = inviteTokenHere(token, site);
   if (!parsed) return { state: "invalid" };
   if (!parsed.universityId) return inspectTeamInvite(token, now);
 
@@ -590,9 +671,15 @@ const INVITE_ERRORS: Record<Exclude<InviteLink["state"], "valid">, [string, stri
  * Accepts an invitation: sets the person's first password and marks the link used.
  * Returns where to send them; the caller starts the session.
  */
-export async function acceptInvite(input: { token: string; password: string; confirm: string; now?: Date }): Promise<{ userId: string; landing: string }> {
+export async function acceptInvite(input: {
+  token: string;
+  password: string;
+  confirm: string;
+  now?: Date;
+  site?: SiteContext;
+}): Promise<{ userId: string; landing: string }> {
   const now = input.now ?? new Date();
-  const parsed = parseInviteToken(input.token);
+  const parsed = inviteTokenHere(input.token, input.site ?? PLATFORM_SITE);
   const fail = (state: Exclude<InviteLink["state"], "valid">) => new ValidationError(...INVITE_ERRORS[state]);
   if (!parsed) throw fail("invalid");
   if (!parsed.universityId) return acceptTeamInvite(input.token, input, now);

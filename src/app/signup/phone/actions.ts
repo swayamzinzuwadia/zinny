@@ -7,6 +7,7 @@ import { attempt, str } from "@/server/action";
 import { clientInfo, currentUserId } from "@/server/auth/session";
 import { joinPhone } from "@/server/auth/phone";
 import { universityBySlug } from "@/server/context";
+import { siteContext } from "@/server/site/context";
 import { NotFoundError } from "@/server/errors";
 import { safeNext } from "@/modules/identity/auth";
 import { cancelPhoneChange, resendPhoneChange, signUpPhoneActor, startPhoneChange, verifyPhoneChange } from "@/modules/identity/profile";
@@ -16,9 +17,11 @@ const PATH = "/signup/phone";
 async function ctx(data: FormData) {
   const userId = await currentUserId();
   if (!userId) redirect("/login");
+  const site = await siteContext();
   const university = await universityBySlug(str(data, "uni"));
-  if (!university) throw new NotFoundError("Institute");
-  return { userId, actor: await signUpPhoneActor(userId, university.id), next: safeNext(str(data, "next")) ?? "/" };
+  // On an institute's own address only that institute is here.
+  if (!university || (site.kind === "institute" && university.id !== site.universityId)) throw new NotFoundError("Institute");
+  return { userId, actor: await signUpPhoneActor(userId, university.id), next: safeNext(str(data, "next"), site) ?? "/" };
 }
 
 export async function startSignUpPhoneAction(_: ActionState, data: FormData): Promise<ActionState> {

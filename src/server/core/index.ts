@@ -122,6 +122,10 @@ export { ZINNY_DEFAULTS, customRoleChoices, deleteRole, listRoles, parseRoleChoi
 export { assertPlatform, canPlatform } from "../authz/engine";
 // White label, stage 1C: an institute's mode and its own web address (Zinny team only).
 export { setUniversityModeTx, ensureFallbackAddressTx } from "../services/site-addresses";
+// Which address a request came to, and links that fit it: root-relative for this request
+// (hrefs), absolute for anything read elsewhere (links, originFor).
+export { siteContext, hrefs, hrefsFor, PLATFORM_SITE, type SiteContext, type Hrefs } from "../site/context";
+export { links, originFor, platformOrigin, type Links } from "../site/links";
 // Web addresses no institute can take (top-level pages, and the short paths on its own address).
 export { RESERVED_SLUGS } from "../site/paths";
 export type { UniversityMode } from "@/db/schema";

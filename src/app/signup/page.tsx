@@ -3,7 +3,8 @@ import { redirect } from "next/navigation";
 import { Notice } from "@/components/ui";
 import { clientInfo, currentUserId } from "@/server/auth/session";
 import { guardFailure, guardLockedUntil, joinCodeGuard, joinCodeLockedMessage } from "@/server/security/limits";
-import { loginUniversity } from "@/modules/identity/auth";
+import { siteContext } from "@/server/site/context";
+import { instituteHere, loginUniversity } from "@/modules/identity/auth";
 import { findInstituteByCode } from "@/modules/identity/joining";
 import { AuthShell } from "@/modules/identity/components/auth-shell";
 import { InstituteCodeForm } from "@/modules/identity/components/auth-forms";
@@ -25,21 +26,27 @@ export const metadata = { title: "Create your account", referrer: "strict-origin
  *    away or with a join request, as the institute chooses.
  *  - ?uni= is the institute's own website linking here; it works like a code.
  * Staff and parents are still added by the institute.
+ *
+ * On an institute's own address there is only that institute: sign-up makes a student account
+ * there, ?uni= doesn't count, and a code works only if it is that institute's.
  */
 export default async function SignUpPage({ searchParams }: { searchParams: Promise<{ uni?: string; code?: string; join?: string; as?: string }> }) {
   const sp = await searchParams;
   if (await currentUserId()) redirect("/");
 
+  const site = await siteContext();
+  const here = await instituteHere(site);
+  const own = site.kind === "institute";
   const code = (sp.code ?? "").trim();
-  const slug = (sp.uni ?? "").trim();
+  const slug = own ? (here?.slug ?? "") : (sp.uni ?? "").trim();
   // A matching code shows the institute's name and lets anyone sign up as its student, so wrong
   // codes from one network count towards a lock-out (src/server/security/limits.ts).
   const guard = joinCodeGuard({ ip: (await clientInfo()).ip });
   let locked = code ? await guardLockedUntil(guard) : null;
-  const byCode = code && !locked ? await findInstituteByCode(code) : null;
+  const byCode = code && !locked ? await findInstituteByCode(code, here?.id ?? null) : null;
   if (code && !locked && !byCode) locked = await guardFailure(guard);
-  const bySlug = !code && slug ? await loginUniversity(slug) : null;
-  const signInHref = bySlug ? `/login?uni=${bySlug.slug}` : byCode ? `/login?uni=${byCode.slug}` : "/login";
+  const bySlug = !code && slug ? (own ? here : await loginUniversity(slug)) : null;
+  const signInHref = own ? "/login" : bySlug ? `/login?uni=${bySlug.slug}` : byCode ? `/login?uni=${byCode.slug}` : "/login";
   const signIn = (
     <p className="mt-6 text-[14px] text-muted">
       Already have an account?{" "}
@@ -83,9 +90,11 @@ export default async function SignUpPage({ searchParams }: { searchParams: Promi
               Joining <span className="font-medium text-ink">{byCode.name}</span>.{" "}
               {byCode.joinMode === "approval" ? "They accept each new student; you can use the marketplace while you wait." : "You'll join straight away."}
             </span>
-            <Link href="/signup?join=1" className="text-[14px] text-brand hover:underline">
-              Not your institute?
-            </Link>
+            {!own && (
+              <Link href="/signup?join=1" className="text-[14px] text-brand hover:underline">
+                Not your institute?
+              </Link>
+            )}
           </span>
         }
       >
@@ -106,12 +115,14 @@ export default async function SignUpPage({ searchParams }: { searchParams: Promi
         )}
         <InstituteCodeForm code={code || slug} notFound={!!(code || slug) && !locked} />
         {signIn}
-        <p className="mt-2 text-[14px] text-muted">
-          Not with an institute?{" "}
-          <Link href="/signup?as=student" className="text-brand hover:underline">
-            Create a free account
-          </Link>
-        </p>
+        {!own && (
+          <p className="mt-2 text-[14px] text-muted">
+            Not with an institute?{" "}
+            <Link href="/signup?as=student" className="text-brand hover:underline">
+              Create a free account
+            </Link>
+          </p>
+        )}
       </AuthShell>
     );
   }
@@ -132,9 +143,11 @@ export default async function SignUpPage({ searchParams }: { searchParams: Promi
           <span>
             Joining <span className="font-medium text-ink">{bySlug.name}</span>.
           </span>
-          <Link href="/signup?join=1" className="text-[14px] text-brand hover:underline">
-            Not your institute?
-          </Link>
+          {!own && (
+            <Link href="/signup?join=1" className="text-[14px] text-brand hover:underline">
+              Not your institute?
+            </Link>
+          )}
         </span>
       }
     >

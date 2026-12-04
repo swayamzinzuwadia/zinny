@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { buttonClass, cx } from "@/components/ui";
 import { currentUserId } from "@/server/auth/session";
+import { siteContext } from "@/server/site/context";
 import { inspectInvite } from "@/modules/identity/auth";
 import { formatWhen } from "@/modules/identity/emails";
 import { AuthShell } from "@/modules/identity/components/auth-shell";
@@ -20,7 +21,9 @@ const SIGN_IN = (email?: string) => (
 
 export default async function InvitePage({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
-  const invite = await inspectInvite(token);
+  // On an institute's own address only its invitations exist: another's is "not valid" here.
+  const site = await siteContext();
+  const invite = await inspectInvite(token, new Date(), site);
 
   if (invite.state !== "valid") {
     const institute = "institute" in invite ? invite.institute : "your institute";
@@ -31,7 +34,7 @@ export default async function InvitePage({ params }: { params: Promise<{ token: 
       replaced: ["A newer invitation was sent", `${institute} sent you a newer invitation, so this link no longer works. Use the link in the latest email.`, SIGN_IN()],
       no_access: ["This invitation can't be used", `You no longer have a role at ${institute}. Contact them if you think that's a mistake.`, SIGN_IN()],
       accepted: ["You've already joined", "You've used this invitation and set your password. Sign in with your email and password.", SIGN_IN(email)],
-      has_password: ["You already have a password", "Your Zinny account already has a password. Sign in with it, or reset it if you've forgotten it.", SIGN_IN(email)],
+      has_password: ["You already have a password", `Your ${site.kind === "institute" ? "" : "Zinny "}account already has a password. Sign in with it, or reset it if you've forgotten it.`, SIGN_IN(email)],
       invalid: ["This invitation link isn't valid", "Check you opened the whole link from the email. If it still doesn't work, ask your institute for a new invitation.", SIGN_IN()],
     };
     const [title, body, cta] = copy[invite.state];

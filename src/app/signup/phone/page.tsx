@@ -3,6 +3,7 @@ import { notFound, redirect } from "next/navigation";
 import { Notice } from "@/components/ui";
 import { currentUserId } from "@/server/auth/session";
 import { universityBySlug } from "@/server/context";
+import { siteContext } from "@/server/site/context";
 import { ForbiddenError } from "@/server/errors";
 import { safeNext } from "@/modules/identity/auth";
 import { signUpPhoneActor, signUpPhoneStatus } from "@/modules/identity/profile";
@@ -26,9 +27,11 @@ export default async function SignUpPhonePage({ searchParams }: { searchParams: 
   const sp = await searchParams;
   const userId = await currentUserId();
   if (!userId) redirect("/login");
-  const next = safeNext(sp.next) ?? "/";
+  const site = await siteContext();
+  const next = safeNext(sp.next, site) ?? "/";
   const university = sp.uni ? await universityBySlug(sp.uni) : null;
-  if (!university) notFound();
+  // On an institute's own address only that institute is here.
+  if (!university || (site.kind === "institute" && university.id !== site.universityId)) notFound();
 
   let actor;
   try {

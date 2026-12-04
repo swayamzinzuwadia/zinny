@@ -4,6 +4,7 @@ import { ActionForm, SubmitButton } from "@/components/forms";
 import { Badge, Field, Input, Notice, Select, ActionLink } from "@/components/ui";
 import { clientInfo, currentUserId } from "@/server/auth/session";
 import { guardFailure, guardLockedUntil, joinCodeGuard, joinCodeLockedMessage } from "@/server/security/limits";
+import { siteContext } from "@/server/site/context";
 import { findInstituteByCode, myJoinRequests } from "@/modules/identity/joining";
 import { AuthShell } from "@/modules/identity/components/auth-shell";
 import { InstituteCodeForm } from "@/modules/identity/components/auth-forms";
@@ -20,17 +21,20 @@ const STATUS: Record<string, { label: string; tone: "gold" | "brand" | "neutral"
 
 /**
  * For someone who already has a Zinny account (a marketplace learner, or a student of another
- * institute): enter a joining code, pick a department, and join or send a request.
+ * institute): enter a joining code, pick a department, and join or send a request. On an
+ * institute's own address only that institute's code works, and only its requests show.
  */
 export default async function JoinPage({ searchParams }: { searchParams: Promise<{ code?: string; sent?: string }> }) {
   const userId = await currentUserId();
   if (!userId) redirect("/login?next=/join");
   const sp = await searchParams;
+  const site = await siteContext();
+  const only = site.kind === "institute" ? site.universityId : null;
   const code = (sp.code ?? "").trim();
   // A matching code shows the institute's name, so wrong codes count towards a lock-out.
   const guard = joinCodeGuard({ ip: (await clientInfo()).ip, userId });
   let locked = code ? await guardLockedUntil(guard) : null;
-  const [target, requests] = await Promise.all([code && !locked ? findInstituteByCode(code) : null, myJoinRequests(userId)]);
+  const [target, requests] = await Promise.all([code && !locked ? findInstituteByCode(code, only) : null, myJoinRequests(userId, only)]);
   if (code && !locked && !target) locked = await guardFailure(guard);
 
   const history = requests.length > 0 && (
@@ -42,7 +46,7 @@ export default async function JoinPage({ searchParams }: { searchParams: Promise
             <span className="font-medium">{r.institute}</span>
             <Badge tone={STATUS[r.status]?.tone ?? "neutral"}>{STATUS[r.status]?.label ?? r.status}</Badge>
             {r.status === "approved" && (
-              <ActionLink href={`/${r.slug}/learn`} className="ml-auto">
+              <ActionLink href={only ? "/learn" : `/${r.slug}/learn`} className="ml-auto">
                 Open
               </ActionLink>
             )}
@@ -60,7 +64,7 @@ export default async function JoinPage({ searchParams }: { searchParams: Promise
       </ul>
     </div>
   );
-  const back = (
+  const back = !only && (
     <p className="mt-6 text-[14px] text-muted">
       <ActionLink href="/marketplace" icon="back">
         Back to the marketplace
@@ -109,7 +113,13 @@ export default async function JoinPage({ searchParams }: { searchParams: Promise
   return (
     <AuthShell
       title={sp.sent ? "Request sent" : "Join an institute"}
-      subtitle={sp.sent ? "The institute will accept or decline it. Until then, the marketplace is yours to use." : "Enter the joining code your institute gave you."}
+      subtitle={
+        sp.sent
+          ? only
+            ? "The institute will accept or decline it. We'll let you know when they answer."
+            : "The institute will accept or decline it. Until then, the marketplace is yours to use."
+          : "Enter the joining code your institute gave you."
+      }
     >
       {locked && (
         <div className="mb-4" role="alert">

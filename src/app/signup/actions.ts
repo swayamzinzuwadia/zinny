@@ -10,6 +10,7 @@ import { signUpAction } from "../login/actions";
 import { appUrl } from "@/server/auth/config";
 import { clientInfo } from "@/server/auth/session";
 import { universityBySlug } from "@/server/context";
+import { siteContext } from "@/server/site/context";
 import { loadActor, todayIn } from "@/server/core";
 import { AppError } from "@/server/errors";
 import { str } from "@/server/action";
@@ -48,7 +49,10 @@ export async function studentSignUpAction(prev: AuthState, data: FormData): Prom
         const { ip } = await clientInfo();
         const code = str(data, "code");
         const slug = str(data, "uni");
-        const institute = code ? await findInstituteByCode(code) : slug ? await universityBySlug(slug) : null;
+        // On an institute's own address the account joined that institute, whatever the form said.
+        const site = await siteContext();
+        const institute =
+          site.kind === "institute" ? { id: site.universityId } : code ? await findInstituteByCode(code) : slug ? await universityBySlug(slug) : null;
         const actor = await loadActor(userId, null);
         await recordSignupConsents(actor, { source: "student_signup", consents: { marketing: str(data, "consent_marketing") === "yes" }, ip, instituteId: institute?.id ?? null });
         if (guardian) await startGuardianConsent(actor, guardian, { ip, linkBase: appUrl() });

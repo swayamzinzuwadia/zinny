@@ -10,10 +10,14 @@
 import "server-only";
 import { cache } from "react";
 import { headers } from "next/headers";
+import { workAsyncStorage } from "next/dist/server/app-render/work-async-storage.external";
 import { SITE_HEADERS } from "./hosts";
-import { platformPath, type SitePurpose } from "./paths";
+import { legacyToShort, platformPath, type SitePurpose } from "./paths";
 
 export type SiteContext = { kind: "platform" } | { kind: "institute"; universityId: string; host: string; purpose: SitePurpose };
+
+/** Zinny's own address. */
+export const PLATFORM_SITE: SiteContext = { kind: "platform" };
 
 type HeaderBag = { get(name: string): string | null };
 
@@ -31,8 +35,29 @@ export function siteContextFrom(h: HeaderBag): SiteContext {
   return { kind: "institute", universityId, host, purpose };
 }
 
-/** Where this request is: Zinny's own address or an institute's (once per request). */
-export const siteContext = cache(async (): Promise<SiteContext> => siteContextFrom(await headers()));
+/**
+ * Where this request is: Zinny's own address or an institute's (once per request). Outside any
+ * request (a job, a script) there is no address, so it is Zinny's own; inside one, any error
+ * reading the headers is Next's to handle (a static render, a cached scope).
+ */
+export const siteContext = cache(async (): Promise<SiteContext> => {
+  let h: HeaderBag;
+  try {
+    h = await headers();
+  } catch (e) {
+    if (insideRequest()) throw e;
+    return PLATFORM_SITE;
+  }
+  return siteContextFrom(h);
+});
+
+function insideRequest(): boolean {
+  try {
+    return workAsyncStorage.getStore() !== undefined;
+  } catch {
+    return false;
+  }
+}
 
 export type Hrefs = {
   /** The app's root for this institute on this address: "" on its own address, "/<slug>" on Zinny's. */
@@ -41,6 +66,11 @@ export type Hrefs = {
   app(path: string): string;
   /** A path on the website ("/courses/x"), as this address serves it. */
   site(path: string): string;
+  /**
+   * An old slug path of this institute ("/<slug>/learn/x", "/site/<slug>/courses/1") as this
+   * address serves it; any other path unchanged.
+   */
+  fromLegacy(path: string): string;
 };
 
 /**
@@ -52,14 +82,35 @@ export function hrefsFor(ctx: SiteContext, slug: string): Hrefs {
   const shortApp = ctx.kind === "institute" && ctx.purpose !== "site";
   const shortSite = ctx.kind === "institute" && ctx.purpose !== "app";
   const at = (p: string) => (p.startsWith("/") ? p : `/${p}`);
+  const app = (path: string) => (shortApp ? at(path) : platformPath(slug, "app", at(path)));
+  const site = (path: string) => (shortSite ? at(path) : platformPath(slug, "site", at(path)));
   return {
     base: shortApp ? "" : `/${slug}`,
-    app: (path) => (shortApp ? at(path) : platformPath(slug, "app", at(path))),
-    site: (path) => (shortSite ? at(path) : platformPath(slug, "site", at(path))),
+    app,
+    site,
+    fromLegacy: (path) => {
+      const q = path.search(/[?#]/);
+      const [p, rest] = q < 0 ? [path, ""] : [path.slice(0, q), path.slice(q)];
+      const legacy = legacyToShort(slug, p);
+      return legacy ? `${legacy.area === "app" ? app(legacy.short) : site(legacy.short)}${rest}` : path;
+    },
   };
 }
 
 /** hrefsFor this request's address. */
 export async function hrefs(slug: string): Promise<Hrefs> {
   return hrefsFor(await siteContext(), slug);
+}
+
+/**
+ * Where an institute's bare app address (SpaceHome, src/app/[uni]/page.tsx) sends someone:
+ * into the admin panel or the learner app. With no role there, Zinny's address shows the space
+ * picker ("/"); on the institute's own address "/" may be this very page, so null: the page
+ * says this account has no access here.
+ */
+export function spaceHomeTarget(ctx: SiteContext, slug: string, who: { isAdminUser: boolean; isLearner: boolean }): string | null {
+  const here = hrefsFor(ctx, slug);
+  if (who.isAdminUser) return here.app("/admin");
+  if (who.isLearner) return here.app("/learn");
+  return ctx.kind === "platform" ? "/" : null;
 }

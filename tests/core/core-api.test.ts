@@ -75,6 +75,13 @@ const CONTRACT_EXPORTS = [
       // White label (1C), part 1: an institute's mode and its fallback web address.
       "setUniversityModeTx",
       "ensureFallbackAddressTx",
+      // White label (1C), part 1: which address a request came to, and links that fit it.
+      "siteContext",
+      "hrefs",
+      "hrefsFor",
+      "links",
+      "originFor",
+      "platformOrigin",
 ];
 
 describe("contracts section 8: the core API facade", () => {

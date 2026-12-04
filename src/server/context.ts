@@ -11,23 +11,33 @@ import { isChangeRequest, readViewAs } from "./auth/view-as";
 import { ADMIN_PANEL_ROLES } from "./authz/roles";
 import { can, isActive, type Actor } from "./authz/engine";
 import { ForbiddenError } from "./errors";
+import { hrefsFor, siteContext, type SiteContext } from "./site/context";
+import { addressFor, linksFrom } from "./site/links";
+import { legacyToShort } from "./site/paths";
+import { siteAddressesFor } from "./site/resolve";
 import { workAsyncStorage } from "next/dist/server/app-render/work-async-storage.external";
+import { workUnitAsyncStorage } from "next/dist/server/app-render/work-unit-async-storage.external";
+
+const liteColumns = {
+  id: universities.id,
+  slug: universities.slug,
+  name: universities.name,
+  branding: universities.branding,
+  timezone: universities.timezone,
+  legalName: universities.legalName,
+  gstin: universities.gstin,
+  gstEnabled: universities.gstEnabled,
+};
 
 /** The university for a URL slug, shaped as UniversityLite (what slot components receive). */
 export const universityBySlug = cache(async (slug: string): Promise<UniversityLite | null> => {
-  const [u] = await systemDb()
-    .select({
-      id: universities.id,
-      slug: universities.slug,
-      name: universities.name,
-      branding: universities.branding,
-      timezone: universities.timezone,
-      legalName: universities.legalName,
-      gstin: universities.gstin,
-      gstEnabled: universities.gstEnabled,
-    })
-    .from(universities)
-    .where(eq(universities.slug, slug));
+  const [u] = await systemDb().select(liteColumns).from(universities).where(eq(universities.slug, slug));
+  return u ?? null;
+});
+
+/** The same by id (an institute's own address names it by id: src/server/site/context.ts). */
+export const universityById = cache(async (id: string): Promise<UniversityLite | null> => {
+  const [u] = await systemDb().select(liteColumns).from(universities).where(eq(universities.id, id));
   return u ?? null;
 });
 
@@ -35,6 +45,15 @@ export const universityBySlug = cache(async (slug: string): Promise<UniversityLi
 export const universityStatus = cache(async (universityId: string): Promise<string | null> => {
   const [u] = await systemDb().select({ status: universities.status }).from(universities).where(eq(universities.id, universityId));
   return u?.status ?? null;
+});
+
+/**
+ * An institute's mode: "white_label" institutes have web addresses of their own. Read apart
+ * from universityBySlug, so UniversityLite (what other modules receive) stays as it is.
+ */
+export const universityMode = cache(async (universityId: string): Promise<string | null> => {
+  const [u] = await systemDb().select({ mode: universities.mode }).from(universities).where(eq(universities.id, universityId));
+  return u?.mode ?? null;
 });
 
 /** The pages a frozen university's admins can still open: choosing and paying for a plan, and their documents. */
@@ -53,17 +72,64 @@ function currentRoute(): string | null {
 }
 
 /**
+ * The path and query this request asked for (like "/demo/learn/x?tab=y"), or null when Next
+ * doesn't say (outside a request). On an institute's own address it may be the short path or
+ * the slug path the proxy rewrote it to; hrefs().fromLegacy makes either the short one.
+ */
+function requestedPath(): string | null {
+  try {
+    const store = workUnitAsyncStorage.getStore();
+    if (store?.type !== "request") return null;
+    const query = new URLSearchParams(store.url.search);
+    query.delete("_rsc");
+    const q = query.toString();
+    return `${store.url.pathname}${q ? `?${q}` : ""}`;
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Where a frozen university sends someone, or null to let them in. Nothing is deleted while
  * it is frozen: people who run the institute (settings.manage) go to choose a plan, and can
  * open only those pages; everyone else sees "temporarily unavailable". The Zinny team gets in
  * (support mode, viewing as someone, signed in as someone). When the route is unknown the
- * admin is let in rather than sent round in a loop.
+ * admin is let in rather than sent round in a loop. On the institute's own address
+ * (`ownAddress`) the paths are its short ones, and /frozen finds the institute by the address.
  */
-export function frozenRedirect(o: { slug: string; route: string | null; canChoosePlan: boolean; zinnyTeam: boolean }): string | null {
+export function frozenRedirect(o: { slug: string; route: string | null; canChoosePlan: boolean; zinnyTeam: boolean; ownAddress?: boolean }): string | null {
   if (o.zinnyTeam) return null;
-  if (!o.canChoosePlan) return `/frozen?uni=${encodeURIComponent(o.slug)}`;
+  if (!o.canChoosePlan) return o.ownAddress ? "/frozen" : `/frozen?uni=${encodeURIComponent(o.slug)}`;
   if (o.route === null || o.route === CHOOSE_PLAN_ROUTE || o.route.startsWith(`${CHOOSE_PLAN_ROUTE}/`)) return null;
-  return `/${o.slug}/admin/choose-plan`;
+  return o.ownAddress ? "/admin/choose-plan" : `/${o.slug}/admin/choose-plan`;
+}
+
+/**
+ * Where sign-in sends someone back to: on Zinny's address the institute's slug, as always; on
+ * the institute's own address the page they asked for, as a short path.
+ */
+export function signInRedirect(site: SiteContext, slug: string, path: string | null): string {
+  if (site.kind === "platform") return `/login?next=/${slug}`;
+  const next = path ? hrefsFor(site, slug).fromLegacy(path) : "/";
+  return next === "/" || !next.startsWith("/") || next.startsWith("//") ? "/login" : `/login?${new URLSearchParams({ next })}`;
+}
+
+/**
+ * On Zinny's address, where a white-label institute's people go instead: the same page on the
+ * institute's own app address (signing in there first if they have no session on it yet;
+ * cookies are per address). Null for a shared institute, or one with no live app address.
+ * A page that isn't in the app (the website's draft preview) sends them to sign in there.
+ */
+export async function ownAddressRedirect(university: { id: string; slug: string }, path: string | null): Promise<string | null> {
+  if ((await universityMode(university.id)) !== "white_label") return null;
+  const addresses = await siteAddressesFor(university.id);
+  if (!addressFor(addresses, "app")) return null;
+  const to = linksFrom(university, addresses);
+  const at = path ? path.search(/[?#]/) : -1;
+  const pathname = path === null ? "" : at < 0 ? path : path.slice(0, at);
+  const query = path !== null && at >= 0 && path[at] === "?" ? path.slice(at) : "";
+  const legacy = pathname ? legacyToShort(university.slug, pathname) : null;
+  return legacy?.area === "app" && legacy.short !== "/" ? to.app(`${legacy.short}${query}`) : to.shared("/login");
 }
 
 /** The person a Super Admin is viewing as at this university, as an actor. Checked on every request. */
@@ -77,15 +143,25 @@ async function viewedLearner(signedIn: Actor, universityId: string): Promise<Act
   return person && { ...person, supportSessionId: null, viewedBy: { userId: signedIn.userId, name: signedIn.name } };
 }
 
-/** Signed-in person working inside one university. Redirects to sign-in if needed. */
+/**
+ * Signed-in person working inside one university. Redirects to sign-in if needed.
+ *
+ * The web address counts too (src/server/site/context.ts). On an institute's own address only
+ * that institute is here: any other slug is not found, signed in or not, and the redirects
+ * use the address's short paths. On Zinny's address a white-label institute's people are sent
+ * to its own address, except the Zinny team (support mode, viewing as someone, signed in as
+ * someone) and people who only bought its courses on the marketplace.
+ */
 export const spaceContext = cache(async (slug: string) => {
   // An address that isn't an institute is "not found" even when signed out, rather than a sign-in page.
   const university = await universityBySlug(slug);
   if (!university) notFound();
+  const site = await siteContext();
+  if (site.kind === "institute" && site.universityId !== university.id) notFound();
   // A phone-code session counts only in the institute it was made at: anywhere else this
   // person signs in again (with their password, or a code at this institute).
   const session = await currentSession();
-  if (!session || (session.scopeUniversityId && session.scopeUniversityId !== university.id)) redirect(`/login?next=/${slug}`);
+  if (!session || (session.scopeUniversityId && session.scopeUniversityId !== university.id)) redirect(signInRedirect(site, slug, requestedPath()));
   const userId = session.userId;
   const signedIn = await loadActor(userId, university.id);
   const viewed = await viewedLearner(signedIn, university.id);
@@ -95,13 +171,25 @@ export const spaceContext = cache(async (slug: string) => {
   // A suspended university is closed to its own people; the Zinny team still gets in through
   // support mode, by viewing as a learner, or signed in as one of its people.
   const zinnyTeam = !!signedIn.supportSessionId || !!viewed || !!signedIn.impersonatedBy;
+  const now = new Date();
+  if (site.kind === "platform" && !zinnyTeam) {
+    const roles = signedIn.assignments.filter((a) => isActive(a, now) && a.universityId === university.id).map((a) => a.role);
+    const marketplaceBuyer = roles.length > 0 && roles.every((r) => r === "individual_learner");
+    const elsewhere = marketplaceBuyer ? null : await ownAddressRedirect(university, requestedPath());
+    if (elsewhere) redirect(elsewhere);
+  }
   const status = await universityStatus(university.id);
-  if (!zinnyTeam && status === "suspended") redirect(`/suspended?uni=${encodeURIComponent(slug)}`);
+  if (!zinnyTeam && status === "suspended") redirect(site.kind === "institute" ? "/suspended" : `/suspended?uni=${encodeURIComponent(slug)}`);
   if (status === "frozen") {
-    const to = frozenRedirect({ slug, route: currentRoute(), canChoosePlan: can(signedIn, "settings.manage", { universityId: university.id }), zinnyTeam });
+    const to = frozenRedirect({
+      slug,
+      route: currentRoute(),
+      canChoosePlan: can(signedIn, "settings.manage", { universityId: university.id }),
+      zinnyTeam,
+      ownAddress: site.kind === "institute",
+    });
     if (to) redirect(to);
   }
-  const now = new Date();
   const active = actor.assignments.filter((a) => isActive(a, now) && a.universityId === university.id);
   return {
     actor,
