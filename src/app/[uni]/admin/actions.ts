@@ -8,7 +8,8 @@ import type { RoleName } from "@/db/schema";
 import { attempt, num, rupeesToPaise, str } from "@/server/action";
 import { spaceContext } from "@/server/context";
 import { AppError, ValidationError } from "@/server/errors";
-import { addSessionOverride, assignFaculty, removeFaculty, setSeatLimit, updateBatch } from "@/server/services/batches";
+import { formatDate } from "@/server/lib/dates";
+import { addSessionOverride, assignFaculty, cancelMovedClass, ChangeGoneError, removeFaculty, removeSessionChange, setSeatLimit, updateBatch } from "@/server/services/batches";
 import { updateCourse } from "@/server/services/courses";
 import { createBatchWithTeachers, createCourseQuickly, type QuickSection } from "@/server/services/quick-course";
 import { canSeeSetup, setupHiddenCookie } from "@/server/services/setup";
@@ -237,6 +238,55 @@ export async function overrideAction(_: ActionState, data: FormData): Promise<Ac
     });
     revalidatePath(`/${uni}/admin/products/batches/${batchId}`);
     return "Done. Students in this batch were notified.";
+  });
+}
+
+/**
+ * A change taken back, or one gone in the meantime, leaves the list and takes its form (and its
+ * message) with it, so that answer goes to the top of the batch page. Any other refusal stays
+ * by the button, with the page as it was.
+ */
+async function changeAction(uni: string, batchId: string, run: () => Promise<string>): Promise<ActionState> {
+  let done = "";
+  let gone = false;
+  const res = await attempt(async () => {
+    try {
+      done = await run();
+    } catch (e) {
+      if (e instanceof ChangeGoneError) gone = true;
+      throw e;
+    }
+  });
+  if (done || gone) {
+    revalidatePath(`/${uni}/admin/products/batches/${batchId}`);
+    redirect(`/${uni}/admin/products/batches/${encodeURIComponent(batchId)}?${done ? `done=${encodeURIComponent(done)}` : "changed=1"}`);
+  }
+  return res;
+}
+
+const dayOf = (d: string) => formatDate(d, { weekday: true });
+
+/** Takes back a cancel, a move or an extra class. Students are told. */
+export async function removeOverrideAction(_: ActionState, data: FormData): Promise<ActionState> {
+  const { uni, actor } = await ctx(data);
+  const batchId = str(data, "batchId");
+  return changeAction(uni, batchId, async () => {
+    const c = await removeSessionChange(actor, batchId, str(data, "changeId"));
+    return c.kind === "extra"
+      ? `The extra class on ${dayOf(c.date)} is off. Students in this batch were told.`
+      : c.usualCount > 1
+        ? `The classes on ${dayOf(c.date)} are back on as usual. Students in this batch were told.`
+        : `The class on ${dayOf(c.date)} is back on as usual. Students in this batch were told.`;
+  });
+}
+
+/** Calls off a class that was moved, until it has ended. Students are told. */
+export async function cancelMovedAction(_: ActionState, data: FormData): Promise<ActionState> {
+  const { uni, actor } = await ctx(data);
+  const batchId = str(data, "batchId");
+  return changeAction(uni, batchId, async () => {
+    const c = await cancelMovedClass(actor, batchId, str(data, "changeId"));
+    return `The class moved to ${dayOf(c.newDate!)} is cancelled. Students in this batch were told.`;
   });
 }
 

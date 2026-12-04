@@ -48,7 +48,13 @@ export function TodayPanel({
         <ul className="divide-y divide-line">
           {classes.map((s) => {
             const target = { universityId: actor.universityId!, departmentIds: [s.departmentId], batchIds: [s.batchId] };
-            const canEdit = can(actor, "batch.update", target) && s.kind === "regular" && s.state !== "ended";
+            // A cancel or move takes all of the batch's usual classes that day, and a class that has
+            // ended stays as it is (the service refuses it too), so none of them may be over.
+            const dayClasses = classes.filter((c) => c.batchId === s.batchId && c.kind === "regular");
+            const canEdit = can(actor, "batch.update", target) && s.kind === "regular" && dayClasses.every((c) => c.state !== "ended");
+            const several = dayClasses.length > 1;
+            const times = dayClasses.map((c) => formatTime(c.startTime)).join(" and ");
+            const both = dayClasses.length === 2 ? "both" : "all";
             const locked = !!s.live?.lockedAt;
             const markable = s.canMark && s.state !== "upcoming" && !locked;
             const fresh = markable && s.entries.every((e) => !e.status);
@@ -61,6 +67,7 @@ export function TodayPanel({
                 <input type="hidden" name="date" value={s.date} />
                 <input type="hidden" name="start" value={s.startTime} />
                 <input type="hidden" name="label" value={`${s.courseTitle}, ${s.batchName}`} />
+                {several && <input type="hidden" name="times" value={times} />}
               </>
             );
             return (
@@ -122,20 +129,27 @@ export function TodayPanel({
                   )}
                   {s.canMark && s.state === "upcoming" && <span className="text-[13px] text-muted">Attendance opens at {clockIn(s.window.opensAt, tz)}</span>}
                   {canEdit && (
-                    <ActionForm action={cancelAction} resetOnSuccess={false} confirm={`Cancel ${s.courseTitle}, ${s.batchName} at ${formatTime(s.startTime)} today? Its students are told straight away.`}>
+                    <ActionForm action={cancelAction} resetOnSuccess={false} confirm={
+                        several
+                          ? `Cancel ${both} of today's classes of ${s.courseTitle}, ${s.batchName} (${times})? A cancel takes the whole day. Its students are told straight away.`
+                          : `Cancel ${s.courseTitle}, ${s.batchName} at ${formatTime(s.startTime)} today? Its students are told straight away.`
+                      }>
                       {hidden}
                       <SubmitButton size="sm" variant="quiet" pendingText="Cancelling…">
-                        Cancel class
+                        {several ? `Cancel ${both} classes` : "Cancel class"}
                       </SubmitButton>
                     </ActionForm>
                   )}
                   {canEdit && (
                     <details className="group w-full sm:w-auto">
                       <summary className={cx(buttonClass("quiet", "sm"), "cursor-pointer list-none")}>
-                        <ButtonLabel>Move class</ButtonLabel>
+                        <ButtonLabel>{several ? `Move ${both} classes` : "Move class"}</ButtonLabel>
                       </summary>
                       <ActionForm action={moveAction} resetOnSuccess={false} className="mt-3 grid grid-cols-1 gap-3 rounded-xl bg-canvas p-4 sm:grid-cols-3">
                         {hidden}
+                        {several && (
+                          <p className="text-[13px] text-muted sm:col-span-3">Today&apos;s classes at {times} move together, as one class at the new time.</p>
+                        )}
                         <Field label="New day">
                           <Input type="date" name="newDate" defaultValue={addDays(today, 1)} min={today} required />
                         </Field>
@@ -152,7 +166,7 @@ export function TodayPanel({
                         </div>
                         <div className="sm:col-span-3">
                           <SubmitButton size="sm" pendingText="Moving…">
-                            Move class and tell students
+                            {several ? `Move ${both} classes and tell students` : "Move class and tell students"}
                           </SubmitButton>
                         </div>
                       </ActionForm>

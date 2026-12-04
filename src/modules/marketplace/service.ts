@@ -18,7 +18,7 @@ import { contentCourseProgress } from "@/modules/content-progress/schema";
 import { recordedOutline, type RecordedOutline } from "@/modules/content-progress/recorded";
 import { spacesFor } from "@/server/auth/session";
 import { audit, cancelHold, ensureStudentRecordTx, gstFor, holdRecordedSeat, loadActor, systemActorFor, todayIn, withTenant } from "@/server/core";
-import { expandSessions, findClashes, holdMarketplaceSeat, type Clash, type ScheduledBatch, type Slot } from "@/server/core";
+import { expandSessions, findClashes, holdMarketplaceSeat, latestOverrides, type Clash, type ScheduledBatch, type Slot } from "@/server/core";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "@/server/errors";
 import { clashSentence } from "@/server/lib/clashes";
 import { daysBetween, minutesNowIn, toMinutes } from "@/server/lib/dates";
@@ -150,7 +150,7 @@ async function batchFacts(batchIds: string[]): Promise<Map<string, BatchFacts>> 
       .innerJoin(universities, eq(universities.id, batches.universityId))
       .where(inArray(batches.id, ids)),
     db.select().from(batchSlots).where(inArray(batchSlots.batchId, ids)).orderBy(asc(batchSlots.weekday), asc(batchSlots.startTime)),
-    db.select().from(sessionOverrides).where(inArray(sessionOverrides.batchId, ids)),
+    db.select().from(sessionOverrides).where(inArray(sessionOverrides.batchId, ids)).then(latestOverrides),
     db
       .select({ batchId: roleAssignments.batchId, name: users.name, endsAt: roleAssignments.endsAt })
       .from(roleAssignments)
@@ -698,7 +698,7 @@ async function schedulesAcross(batchIds: string[]): Promise<Map<string, ClashSou
       .innerJoin(universities, eq(universities.id, batches.universityId))
       .where(and(inArray(batches.id, ids), eq(batches.recorded, false))),
     db.select().from(batchSlots).where(inArray(batchSlots.batchId, ids)).orderBy(asc(batchSlots.weekday), asc(batchSlots.startTime)),
-    db.select().from(sessionOverrides).where(inArray(sessionOverrides.batchId, ids)),
+    db.select().from(sessionOverrides).where(inArray(sessionOverrides.batchId, ids)).then(latestOverrides),
   ]);
   for (const { batch: b, courseTitle, timezone, institute } of rows) {
     out.set(b.id, {

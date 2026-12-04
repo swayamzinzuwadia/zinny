@@ -299,6 +299,19 @@ Any new service that touches account-wide data (`users` columns, `sessions`, row
 weeklyClashes(clashes) → Clash[]                        // the clashes that count: weekly timings. A class moved or added on one
                                                         // date (`clash.date` set) is shown as a note and never blocks
 findClashes(candidate, existing, { from? })             // pass today as `from` to ignore weekly overlap that lies wholly in the past
+latestOverrides(rows) → rows                            // the session_overrides rows that count: per batch and date the latest cancel or
+                                                        // move (a later one replaces it; older data may hold several), plus every extra
+                                                        // class. Apply it to any direct read of session_overrides; scheduledBatches does
+usualClasses(batch, date) → Slot[]                      // the date's weekly classes; a cancel or move takes all of them
+// src/server/services/batches.ts (class changes, all need batch.update)
+addSessionOverride(actor, batchId, { date, kind, ... }) // a cancel or move replaces the date's earlier one; on a date with no usual class
+                                                        // it changes the class moved there (by its original date), or is refused.
+                                                        // A class can be cancelled or moved until it has ended (a teacher who doesn't
+                                                        // turn up); a moved or extra class must be ahead (classAhead, classNotOver,
+                                                        // in the institute's time zone)
+listSessionChanges / removeSessionChange / cancelMovedClass
+                                                        // the standing changes, each with takeBack and cancelMoved: a change is taken
+                                                        // back, or a moved class called off, until the classes it touches have ended
 // src/server/services/enrolment.ts
 firmClashesTx(tx, userId, batchId, courseId) → Clash[]  // the weekly clashes a seat in this batch would make; use it in any new way in.
                                                         // It locks the student's seats until the transaction ends, so call it in the

@@ -26,6 +26,74 @@ export type Override = {
   note: string | null;
 };
 
+/**
+ * The changes to batches' classes that count, from the stored rows: for each batch and date
+ * only the latest cancel or move (a later change to a class replaces an earlier one; rows
+ * written before that rule may hold several), and every extra class. Sorted by batch, date
+ * and when the change was made, so nothing depends on the order the database returns.
+ */
+export function latestOverrides<T extends { id: string; batchId: string; date: string; kind: string; createdAt: Date }>(rows: readonly T[]): T[] {
+  const sorted = [...rows].sort(
+    (a, b) => a.batchId.localeCompare(b.batchId) || a.date.localeCompare(b.date) || a.createdAt.getTime() - b.createdAt.getTime() || a.id.localeCompare(b.id),
+  );
+  const latest = new Map<string, T>();
+  for (const o of sorted) if (o.kind !== "extra") latest.set(`${o.batchId}|${o.date}`, o);
+  return sorted.filter((o) => o.kind === "extra" || latest.get(`${o.batchId}|${o.date}`) === o);
+}
+
+/**
+ * A batch's usual (weekly) classes on a date, earliest first: none outside its dates or on a
+ * weekday it doesn't meet. A cancel or move of a date takes all of them.
+ */
+export function usualClasses(b: { startDate: string; endDate: string; slots: Slot[] }, date: string): Slot[] {
+  if (date < b.startDate || date > b.endDate) return [];
+  const wd = isoWeekday(date);
+  return b.slots.filter((s) => s.weekday === wd).sort((x, y) => x.startTime.localeCompare(y.startTime));
+}
+
+/** Whether a class on `date` starting at `start` is still ahead (hasn't started), at `today` and `minutesNow` in the institute's time zone. */
+export function classAhead(date: string, start: string, today: string, minutesNow: number): boolean {
+  return date > today || (date === today && toMinutes(start) > minutesNow);
+}
+
+/**
+ * Whether a class on `date` from `start` to `end` hasn't ended yet (it is ahead or under way).
+ * A class ending at or before its start runs past midnight, as live classes reads it.
+ */
+export function classNotOver(date: string, start: string, end: string, today: string, minutesNow: number): boolean {
+  const endDate = toMinutes(end) <= toMinutes(start) ? addDays(date, 1) : date;
+  return endDate > today || (endDate === today && toMinutes(end) > minutesNow);
+}
+
+/** Whether none of these classes on `date` has ended (false with no classes). */
+export function noneOver(date: string, classes: { startTime: string; endTime: string }[], today: string, minutesNow: number): boolean {
+  return classes.length > 0 && classes.every((c) => classNotOver(date, c.startTime, c.endTime, today, minutesNow));
+}
+
+/**
+ * What can still be done with a standing change, at `today` and `minutesNow` (minutes since
+ * midnight) in the institute's time zone. A class can be taken off the timetable, or a
+ * cancelled one brought back, until it has ended (a teacher who doesn't turn up); after that
+ * it stays as it is, since its register may be taken and the plan's day numbers would shift.
+ * - takeBack: a cancel or move is undone (the date's usual classes come back, so there must be
+ *   some, none of them over) or an extra class is taken off, before the classes it touches end.
+ * - cancelMoved: a moved class can be called off until it has ended, even once its original
+ *   date is past.
+ */
+export function changeOptions(
+  change: Pick<Override, "date" | "kind" | "newDate" | "startTime" | "endTime">,
+  usual: Slot[],
+  today: string,
+  minutesNow: number,
+): { takeBack: boolean; cancelMoved: boolean } {
+  const notOver = (date: string) => classNotOver(date, change.startTime ?? "00:00", change.endTime ?? "00:00", today, minutesNow);
+  const usualBack = noneOver(change.date, usual, today, minutesNow);
+  if (change.kind === "cancelled") return { takeBack: usualBack, cancelMoved: false };
+  if (change.kind === "extra") return { takeBack: notOver(change.date), cancelMoved: false };
+  const movedOn = !!change.newDate && notOver(change.newDate);
+  return { takeBack: usualBack && movedOn, cancelMoved: movedOn };
+}
+
 export type ScheduledBatch = {
   batchId: string;
   batchName: string;

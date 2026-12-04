@@ -47,7 +47,7 @@ export type { EnsureStudentInput, StudentDetails, StudentFilter, StudentPatch } 
 
 // Calendar
 export { scheduledBatches } from "../services/batches";
-export { expandSessions, findClashes } from "../services/schedule";
+export { expandSessions, findClashes, latestOverrides, usualClasses } from "../services/schedule";
 export type { Clash, ScheduledBatch, Session, Slot, Override } from "../services/schedule";
 export { studentTimetable } from "../services/timetable";
 
