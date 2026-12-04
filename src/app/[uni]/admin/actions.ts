@@ -120,7 +120,9 @@ export async function quickCourseAction(_: QuickCourseState, data: FormData): Pr
 export async function dismissSetupAction(_: ActionState, data: FormData): Promise<ActionState> {
   const { uni, actor } = await ctx(data);
   if (!canSeeSetup(actor)) return { error: "Only institute admins see the setup checklist.", at: Date.now() };
-  (await cookies()).set(setupHiddenCookie(actor.universityId!), "1", { path: `/${uni}`, maxAge: 60 * 60 * 24 * 365, httpOnly: true, sameSite: "lax" });
+  // The admin panel's own path on this address: /<slug>/admin on Zinny's, /admin on the institute's.
+  const path = (await hrefs(uni)).app("/admin");
+  (await cookies()).set(setupHiddenCookie(actor.universityId!), "1", { path, maxAge: 60 * 60 * 24 * 365, httpOnly: true, sameSite: "lax" });
   revalidatePath(`/${uni}/admin`);
   return { ok: "Checklist hidden.", at: Date.now() };
 }
