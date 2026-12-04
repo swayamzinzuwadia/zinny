@@ -6,12 +6,15 @@ import { redirect } from "next/navigation";
 import type { ActionState } from "@/components/forms";
 import { attempt, rupeesToPaise, str } from "@/server/action";
 import { currentUserId } from "@/server/auth/session";
-import { spaceContext } from "@/server/context";
+import { platformContext, spaceContext } from "@/server/context";
+import type { SellerReview, SellerState } from "@/server/core";
 import { ValidationError } from "@/server/errors";
+import { hrefs } from "@/server/site/context";
 import { inr } from "@/modules/payments/money";
 import { startBundle } from "@/modules/payments/bundles";
 import { createBatchListing, createCode, createCombo, createListing, removeBatchListing, setCodeStatus, setListingStatus, updateListing } from "./listings";
 import { addToCart, cartCount, removeFromCart } from "./cart";
+import { applyToSell, decideSeller, updateApplication, withdrawApplication, type ApplicationInput } from "./seller";
 import { quoteCode, startPurchase } from "./service";
 
 /** Everywhere a listing shows: the admin pages, the course editor, the catalogue and the institute's website. */
@@ -188,4 +191,100 @@ export async function removeFromCartAction(_: ActionState, data: FormData): Prom
     revalidatePath("/marketplace", "layout");
     return "Taken out of your cart.";
   });
+}
+
+/* ───────────────────────────── Selling: the institute applies, Zinny decides (admin redesign, part 1) ───────────────────────────── */
+
+const applicationOf = (data: FormData): ApplicationInput => ({
+  storefrontName: str(data, "storefrontName"),
+  about: str(data, "about"),
+  sells: str(data, "sells"),
+  subjects: str(data, "subjects"),
+  contactName: str(data, "contactName"),
+  contactPhone: str(data, "contactPhone"),
+  contactEmail: str(data, "contactEmail"),
+  agreed: data.get("agreed") === "on",
+});
+
+/** Everywhere a seller state shows: the institute's marketplace area, its dashboard and Zinny's panel. */
+function refreshSeller(uni: string) {
+  refresh(uni);
+  revalidatePath("/[uni]/admin", "layout");
+  revalidatePath("/platform", "layout");
+}
+
+/** After a change, back to Seller status, which says what happened. */
+async function toSellerStatus(uni: string, done: string): Promise<never> {
+  redirect((await hrefs(uni)).app(`/admin/marketplace/seller?done=${done}`));
+}
+
+/** "Send application" (and "Apply again"). */
+export async function applyToSellAction(_: ActionState, data: FormData): Promise<ActionState> {
+  const uni = str(data, "uni");
+  let sent = false;
+  const res = await attempt(async () => {
+    const { actor } = await spaceContext(uni);
+    await applyToSell(actor, applicationOf(data));
+    refreshSeller(uni);
+    sent = true;
+  });
+  if (sent) await toSellerStatus(uni, "sent");
+  return res;
+}
+
+/** "Save changes" on the application while Zinny is reviewing it. */
+export async function updateApplicationAction(_: ActionState, data: FormData): Promise<ActionState> {
+  const uni = str(data, "uni");
+  let saved = false;
+  const res = await attempt(async () => {
+    const { actor } = await spaceContext(uni);
+    await updateApplication(actor, applicationOf(data));
+    refreshSeller(uni);
+    saved = true;
+  });
+  if (saved) await toSellerStatus(uni, "saved");
+  return res;
+}
+
+/** "Withdraw application". */
+export async function withdrawApplicationAction(_: ActionState, data: FormData): Promise<ActionState> {
+  const uni = str(data, "uni");
+  let gone = false;
+  const res = await attempt(async () => {
+    const { actor } = await spaceContext(uni);
+    await withdrawApplication(actor);
+    refreshSeller(uni);
+    gone = true;
+  });
+  if (gone) await toSellerStatus(uni, "withdrawn");
+  return res;
+}
+
+/**
+ * Zinny's decision on one institute: Approve seller, Decline application, Pause selling, Resume
+ * selling, End selling or Turn on selling. Each form says where it moves the institute (`to`);
+ * the service works out the move from where the institute stands. Tick boxes carry a marker
+ * field, so an unticked box is told apart from one the form doesn't have.
+ */
+export async function decideSellerAction(_: ActionState, data: FormData): Promise<ActionState> {
+  const universityId = str(data, "universityId");
+  let move: string | null = null;
+  const res = await attempt(async () => {
+    const actor = await platformContext();
+    const review = str(data, "review");
+    const change = await decideSeller(actor, universityId, {
+      to: str(data, "to") as SellerState,
+      from: (str(data, "from") || undefined) as SellerState | undefined,
+      note: str(data, "note") || null,
+      review: review ? (review as SellerReview) : undefined,
+      liveAllowed: data.has("hasLiveAllowed") ? data.get("liveAllowed") === "on" : undefined,
+      mayReapply: data.has("hasMayReapply") ? data.get("mayReapply") === "on" : undefined,
+      confirm: str(data, "confirm") || null,
+    });
+    revalidatePath("/platform", "layout");
+    revalidatePath("/marketplace", "layout");
+    move = change.move;
+  });
+  if (move) redirect(`/platform/marketplace/sellers/${universityId}?done=${move}`);
+  return res;
 }

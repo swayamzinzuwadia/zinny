@@ -203,7 +203,9 @@ describe("the role switches", () => {
     const finance = platformRoleSummaries().find((r) => r.key === "finance_admin")!;
     const out = page([finance], abilityOptions(true));
     const labels = switches(out).map((s) => s.label);
-    expect(labels).toHaveLength(PLATFORM_ABILITIES.filter((a) => !a.hidden).length);
+    // Locked abilities aren't offered: deciding who sells stays with the Super Admin (admin redesign, part 1).
+    expect(labels).toHaveLength(PLATFORM_ABILITIES.filter((a) => !a.hidden && !a.locked).length);
+    expect(out).not.toContain("Decide who sells on the marketplace");
     expect(labels).toContain("Manage licences");
     // Partners left the team panel.
     expect(out).not.toContain("Manage sponsors and partners");

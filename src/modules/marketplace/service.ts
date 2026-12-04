@@ -131,6 +131,19 @@ const OFFERED = sql`(mkt_listings.kind <> 'batch' or exists (
   where b.id = mkt_listings.batch_id and b.status = 'open' and not b.recorded and not b.approval_required
     and bc.status <> 'archived' and b.end_date >= ${todayAt} and (mkt_listings.late_join or b.start_date > ${todayAt})))`;
 
+/**
+ * Only institutes Zinny lets sell are on the marketplace (admin redesign, part 1): their seller
+ * state is "approved", and a seat in a live batch also needs live seats allowed. This one
+ * condition in liveListings keeps every other seller off every shelf: home, recorded, live,
+ * storefronts, the listing page, buy now, code quotes, the cart, the landing page and the
+ * institute's own website. Checkouts already started still complete (core confirmPayment), and
+ * buyers keep what they bought (myLibrary, hasLiveSeat), so neither checks it.
+ */
+const SELLING = sql`exists (select 1 from seller_access sa where sa.university_id = mkt_listings.university_id
+  and sa.state = 'approved' and (mkt_listings.kind <> 'batch' or sa.live_allowed))`;
+/** The same for an institute's storefront and directory entry. */
+const SELLS = sql`exists (select 1 from seller_access sa where sa.university_id = ${universities.id} and sa.state = 'approved')`;
+
 /** Dates, timings, classes, faculty and free seats of these batches, by batch id. Reads only. */
 async function batchFacts(batchIds: string[]): Promise<Map<string, BatchFacts>> {
   const ids = [...new Set(batchIds)];
@@ -216,7 +229,7 @@ async function liveListings(filter?: SQL): Promise<CatalogItem[]> {
     .from(mktListings)
     .innerJoin(universities, eq(universities.id, mktListings.universityId))
     .innerJoin(courses, eq(courses.id, mktListings.courseId))
-    .where(and(eq(mktListings.status, "live"), eq(universities.status, "active"), OFFERED, filter))
+    .where(and(eq(mktListings.status, "live"), eq(universities.status, "active"), SELLING, OFFERED, filter))
     .orderBy(desc(mktListings.createdAt));
   const facts = await batchFacts(rows.filter((r) => r.listing.kind === "batch").map((r) => r.listing.batchId));
   const lateJoin = new Map(rows.map((r) => [r.listing.id, r.listing.lateJoin]));
@@ -361,8 +374,9 @@ export type DirectoryInstitute = {
 const brandColorOf = (branding: { primaryColor?: string } | null) => (branding?.primaryColor && /^#[0-9a-f]{6}$/i.test(branding.primaryColor) ? branding.primaryColor : null);
 
 /**
- * Every active institute on Zinny, the ones with something on sale first (most first), then by
- * name. `q` searches the name. Suspended institutes never appear.
+ * Every active institute Zinny lets sell, the ones with something on sale first (most first),
+ * then by name. `q` searches the name. Suspended institutes, and institutes that aren't
+ * Selling, never appear.
  */
 export async function marketplaceDirectory(filter: { q?: string } = {}): Promise<DirectoryInstitute[]> {
   const q = filter.q?.trim().slice(0, 80);
@@ -371,7 +385,7 @@ export async function marketplaceDirectory(filter: { q?: string } = {}): Promise
     systemDb()
       .select({ id: universities.id, name: universities.name, slug: universities.slug, branding: universities.branding })
       .from(universities)
-      .where(and(eq(universities.status, "active"), like ? ilike(universities.name, like) : undefined)),
+      .where(and(eq(universities.status, "active"), SELLS, like ? ilike(universities.name, like) : undefined)),
     liveListings(like ? ilike(universities.name, like) : undefined),
   ]);
   return unis
@@ -399,13 +413,13 @@ export async function marketplaceInstitutes() {
   return (await marketplaceDirectory()).filter((i) => i.listings > 0);
 }
 
-/** An active institute, by slug. Null for one that is suspended or doesn't exist. */
+/** An active institute Zinny lets sell, by slug. Null for one that is suspended, isn't Selling or doesn't exist. */
 export async function marketplaceInstitute(slug: string) {
   if (!/^[a-z0-9-]{1,64}$/.test(slug)) return null;
   const [row] = await systemDb()
     .select({ id: universities.id, name: universities.name, slug: universities.slug, timezone: universities.timezone, branding: universities.branding })
     .from(universities)
-    .where(and(eq(universities.slug, slug), eq(universities.status, "active")));
+    .where(and(eq(universities.slug, slug), eq(universities.status, "active"), SELLS));
   if (!row) return null;
   const { branding, ...institute } = row;
   return { ...institute, brandColor: brandColorOf(branding) };

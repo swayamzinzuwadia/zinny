@@ -16,6 +16,8 @@ export const PLATFORM_ACTIONS = [
   "platform.content_review",
   "platform.finance",
   "platform.view_analytics",
+  // Who sells on the marketplace (admin redesign, part 1): Super Admin only for now.
+  "platform.marketplace",
 ] as const satisfies readonly Action[];
 
 export type PlatformAction = (typeof PLATFORM_ACTIONS)[number];
@@ -62,6 +64,8 @@ const can = (action: PlatformAction) => (actor: Actor) => canPlatform(actor, act
 const SECTIONS: Section[] = [
   { key: "overview", label: "Overview", entries: [{ label: "Home", href: "", allowed: isZinnyTeam }] },
   { key: "universities", label: "Institutes", entries: [{ label: "Institutes", href: "/institutes", allowed: can("platform.manage_universities") }] },
+  // Who may sell on the marketplace (the marketplace module's pages, admin redesign part 1).
+  { key: "marketplace", label: "Marketplace", entries: [{ label: "Sellers", href: "/marketplace/sellers", allowed: can("platform.marketplace") }] },
   // What Zinny sells, to whom, and how it gets paid: one place for plans, licences and invoices.
   {
     key: "billing",

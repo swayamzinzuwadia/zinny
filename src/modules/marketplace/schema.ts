@@ -184,3 +184,48 @@ export const mktCartItems = pgTable(
   },
   (t) => [primaryKey({ columns: [t.userId, t.listingId] })],
 );
+
+/* ───────────────────────────── Selling: the application (admin redesign, part 1) ───────────────────────────── */
+
+/** What the institute will sell: recordings, seats in live batches, or both. */
+export type SellsWhat = "recorded" | "live" | "both";
+/** "submitted" while Zinny decides; then "approved" or "declined", or "withdrawn" by the institute. */
+export type SellerApplicationStatus = "submitted" | "withdrawn" | "approved" | "declined";
+
+/**
+ * An institute's application to sell on the marketplace: its storefront name, what it will
+ * sell and who Zinny can contact. The latest row holds its current answers; older ones stay for
+ * the history. At most one waits for Zinny at a time. Zinny's decision itself is core's
+ * (seller_access), and the history of decisions is the institute's audit log.
+ */
+export const mktSellerApplications = pgTable(
+  "mkt_seller_applications",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    universityId: uuid("university_id")
+      .notNull()
+      .references(() => universities.id, { onDelete: "cascade" }),
+    submittedBy: uuid("submitted_by").references(() => users.id, { onDelete: "set null" }),
+    submittedAt: timestamp("submitted_at", { withTimezone: true }).notNull().defaultNow(),
+    storefrontName: text("storefront_name").notNull(),
+    about: text("about").notNull(),
+    sells: text("sells").$type<SellsWhat>().notNull(),
+    subjects: text("subjects").array().notNull().default(sql`'{}'::text[]`),
+    contactName: text("contact_name").notNull(),
+    contactPhone: text("contact_phone").notNull(),
+    contactEmail: text("contact_email").notNull(),
+    /** The version of the Zinny seller terms the institute agreed to. */
+    termsVersion: text("terms_version").notNull(),
+    status: text("status").$type<SellerApplicationStatus>().notNull().default("submitted"),
+    /** When the answers last changed (Edit application). */
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    check("mkt_seller_app_storefront", sql`char_length(${t.storefrontName}) between 3 and 60`),
+    check("mkt_seller_app_about", sql`char_length(${t.about}) between 120 and 600`),
+    check("mkt_seller_app_sells", sql`${t.sells} in ('recorded', 'live', 'both')`),
+    check("mkt_seller_app_status", sql`${t.status} in ('submitted', 'withdrawn', 'approved', 'declined')`),
+    index("mkt_seller_apps_uni_idx").on(t.universityId, t.submittedAt),
+    uniqueIndex("mkt_seller_apps_one_waiting").on(t.universityId).where(sql`${t.status} = 'submitted'`),
+  ],
+);

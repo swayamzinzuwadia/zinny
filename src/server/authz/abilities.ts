@@ -105,6 +105,21 @@ export const INSTITUTE_ABILITIES: readonly Ability[] = [
 
   { key: "website.manage", section: "website", label: "Edit the public website", actions: ["website.manage"], reach: "institute", row: "Public website", cols: ED },
 
+  // Selling on Zinny's marketplace (admin redesign, part 1). A HOD's reach is their department's
+  // courses; applying to sell needs "Sell on the marketplace" across the whole institute.
+  { key: "marketplace.view", section: "marketplace", label: "See marketplace sales", actions: ["marketplace.view"], reach: "department", readOnly: true, row: "Marketplace", cols: V },
+  {
+    key: "marketplace.manage",
+    section: "marketplace",
+    label: "Sell on the marketplace",
+    actions: ["marketplace.manage"],
+    reach: "department",
+    needs: ["marketplace.view"],
+    hod: "Sell their department's courses on the marketplace",
+    row: "Marketplace",
+    cols: ED,
+  },
+
   { key: "marketing.manage", section: "marketing", label: "Run marketing", actions: ["marketing.manage"], reach: "department", row: "Marketing", cols: ED, hidden: true },
 
   { key: "community.view", section: "community", label: "View the community", actions: ["community.view"], reach: "batch", readOnly: true, row: "Community", cols: V, hidden: true },
@@ -125,6 +140,7 @@ export const PLATFORM_SECTIONS = [
   { key: "partners", label: "Partners" },
   { key: "billing", label: "Billing" },
   { key: "analytics", label: "Analytics" },
+  { key: "marketplace", label: "Marketplace" },
 ] as const;
 
 export const PLATFORM_ABILITIES: readonly Ability[] = [
@@ -148,6 +164,8 @@ export const PLATFORM_ABILITIES: readonly Ability[] = [
     cols: E,
   },
   { key: "platform.analytics", section: "analytics", label: "View analytics", actions: ["platform.view_analytics"], reach: "institute", readOnly: true, row: "Analytics", cols: V },
+  // Only the Super Admin decides who sells for now: part of that role, never switched on for another.
+  { key: "platform.marketplace", section: "marketplace", label: "Decide who sells on the marketplace", actions: ["platform.marketplace"], reach: "institute", locked: true, row: "Marketplace sellers", cols: E },
 ];
 
 /**

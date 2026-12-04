@@ -31,7 +31,8 @@ import { createBatchListing } from "@/modules/marketplace/listings";
 import { addToCart, cartView, checkoutCart, removeFromCart } from "@/modules/marketplace/cart";
 import { mktCartItems } from "@/modules/marketplace/schema";
 import { liveClashes, startPurchase } from "@/modules/marketplace/service";
-import { WEEKDAYS, person, setupCourse, slots, uniqueCode } from "../fixtures";
+// Every institute here sells on the marketplace: Zinny approved it (admin redesign, part 1).
+import { WEEKDAYS, person, setupSellingCourse as setupCourse, slots, uniqueCode } from "../fixtures";
 
 afterAll(() => closeDb());
 

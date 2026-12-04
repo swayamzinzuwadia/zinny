@@ -6,11 +6,13 @@ import { inr } from "@/modules/payments/money";
 import { createListingAction, setListingStatusAction } from "../actions";
 import { courseMarketplace, listableBatches, type BatchListingInfo } from "../listings";
 import type { ListingStatus } from "../schema";
+import { sellerGate } from "../gate";
 import { BatchStateBadge, ListBatchForm, ListingFieldsInputs, STATE_NOTE, batchLine, seatsSoldLine } from "./admin";
+import { LockedButton, PAUSED_REASON, SellingLocked } from "./seller";
 
 type Listed = { id: string; title: string; status: ListingStatus; pricePaise: number; compareAtPaise: number | null; buyers: number; batch?: BatchListingInfo | null };
 
-function ListedRow({ uni, l }: { uni: string; l: Listed }) {
+function ListedRow({ uni, l, paused = false }: { uni: string; l: Listed; paused?: boolean }) {
   const note = l.batch ? STATE_NOTE[l.batch.state] : undefined;
   return (
     <div className="py-3">
@@ -32,15 +34,27 @@ function ListedRow({ uni, l }: { uni: string; l: Listed }) {
           </div>
         </div>
         <div className="flex items-center gap-2">
-          {l.batch ? <BatchStateBadge state={l.batch.state} /> : <Badge tone={l.status === "live" ? "brand" : "neutral"}>{l.status === "live" ? "On sale" : "Paused"}</Badge>}
-          <ActionForm action={setListingStatusAction} resetOnSuccess={false}>
-            <input type="hidden" name="uni" value={uni} />
-            <input type="hidden" name="listingId" value={l.id} />
-            <input type="hidden" name="status" value={l.status === "live" ? "paused" : "live"} />
-            <SubmitButton variant="ghost" size="sm" pendingText="Saving…">
-              {l.status === "live" ? "Pause" : l.batch ? "Relist" : "Put back on sale"}
-            </SubmitButton>
-          </ActionForm>
+          {paused && l.status === "live" ? (
+            <Badge>Off sale</Badge>
+          ) : l.batch ? (
+            <BatchStateBadge state={l.batch.state} />
+          ) : (
+            <Badge tone={l.status === "live" ? "brand" : "neutral"}>{l.status === "live" ? "On sale" : "Paused"}</Badge>
+          )}
+          {paused && l.status !== "live" ? (
+            <LockedButton reason={PAUSED_REASON} variant="ghost" size="sm">
+              {l.batch ? "Relist" : "Put back on sale"}
+            </LockedButton>
+          ) : (
+            <ActionForm action={setListingStatusAction} resetOnSuccess={false}>
+              <input type="hidden" name="uni" value={uni} />
+              <input type="hidden" name="listingId" value={l.id} />
+              <input type="hidden" name="status" value={l.status === "live" ? "paused" : "live"} />
+              <SubmitButton variant="ghost" size="sm" pendingText="Saving…" icon={l.status === "live" ? "hide" : "resend"}>
+                {l.status === "live" ? "Pause" : l.batch ? "Relist" : "Put back on sale"}
+              </SubmitButton>
+            </ActionForm>
+          )}
           <ActionLink href={`/${uni}/admin/marketplace/${l.id}`} icon="edit">
             {l.batch ? "Edit or remove" : "Edit price"}
           </ActionLink>
@@ -52,7 +66,11 @@ function ListedRow({ uni, l }: { uni: string; l: Listed }) {
 }
 
 /** Course editor → Marketplace (adminCourseTabs.marketplace): sell this course's recordings, single lectures from it, or seats in its live batches, to anyone on Zinny. */
-export async function MarketplaceCourseTab({ uni, actor, course }: CourseTabProps) {
+export async function MarketplaceCourseTab({ uni, actor, course, href }: CourseTabProps) {
+  // Selling needs Zinny's approval first (admin redesign, part 1): until then the tab says so, and where to apply.
+  const gate = await sellerGate(actor, actor.universityId!);
+  if (gate.locked) return <SellingLocked sellerHref={href("/admin/marketplace/seller")} state={gate.locked} note={gate.access.note} canApply={gate.canApply} />;
+  const paused = gate.paused;
   const [m, batches] = await Promise.all([courseMarketplace(actor, course.id), listableBatches(actor, course.id)]);
   const admin = `/${uni}/admin/marketplace`;
 
@@ -63,13 +81,19 @@ export async function MarketplaceCourseTab({ uni, actor, course }: CourseTabProp
         {m.batches.length > 0 && (
           <div className="mb-5 divide-y divide-line border-b border-line">
             {m.batches.map((l) => (
-              <ListedRow key={l.id} uni={uni} l={l} />
+              <ListedRow key={l.id} uni={uni} l={l} paused={paused} />
             ))}
           </div>
         )}
         <div className="max-w-2xl">
           <h4 className="mb-3 text-[15px] font-medium">List a live batch</h4>
-          <ListBatchForm uni={uni} batches={batches} showCourse={false} />
+          {paused ? (
+            <LockedButton reason={PAUSED_REASON} variant="secondary">
+              List this batch
+            </LockedButton>
+          ) : (
+            <ListBatchForm uni={uni} batches={batches} showCourse={false} liveAllowed={gate.access.liveAllowed} />
+          )}
         </div>
       </Card>
 
@@ -88,7 +112,11 @@ export async function MarketplaceCourseTab({ uni, actor, course }: CourseTabProp
           <Card>
             <CardTitle hint="Every recorded lesson in it">The whole course, recorded</CardTitle>
             {m.whole ? (
-              <ListedRow uni={uni} l={m.whole} />
+              <ListedRow uni={uni} l={m.whole} paused={paused} />
+            ) : paused ? (
+              <LockedButton reason={PAUSED_REASON} variant="secondary">
+                Publish on the marketplace
+              </LockedButton>
             ) : (
               <ActionForm action={createListingAction} className="space-y-4">
                 <input type="hidden" name="uni" value={uni} />
@@ -105,11 +133,15 @@ export async function MarketplaceCourseTab({ uni, actor, course }: CourseTabProp
             {m.lectures.length > 0 && (
               <div className="mb-4 divide-y divide-line">
                 {m.lectures.map((l) => (
-                  <ListedRow key={l.id} uni={uni} l={l} />
+                  <ListedRow key={l.id} uni={uni} l={l} paused={paused} />
                 ))}
               </div>
             )}
-            {m.unlistedLectures.length > 0 ? (
+            {m.unlistedLectures.length > 0 && paused ? (
+              <LockedButton reason={PAUSED_REASON} variant="secondary">
+                Publish the lecture
+              </LockedButton>
+            ) : m.unlistedLectures.length > 0 ? (
               <ActionForm action={createListingAction} className="space-y-4">
                 <input type="hidden" name="uni" value={uni} />
                 <Field label="Lecture to sell" hint="Buyers get this one video lesson and nothing else.">

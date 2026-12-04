@@ -97,10 +97,24 @@ export function seatsSoldLine(buyers: number, b: Pick<BatchListingInfo, "seatsTa
  * "List a live batch": choose one of the batches that can be sold, set its marketplace price
  * and say whether people may join late. Batches that can't be listed are shown with the reason.
  */
-export function ListBatchForm({ uni, batches, showCourse = true }: { uni: string; batches: ListableBatch[]; showCourse?: boolean }) {
+export function ListBatchForm({
+  uni,
+  batches,
+  showCourse = true,
+  liveAllowed = true,
+}: {
+  uni: string;
+  batches: ListableBatch[];
+  showCourse?: boolean;
+  /** Off when Zinny hasn't allowed this institute to sell seats in live batches. */
+  liveAllowed?: boolean;
+}) {
   const ready = batches.filter((b) => !b.problem);
   const blocked = batches.filter((b) => b.problem);
   const name = (b: ListableBatch) => (showCourse ? `${b.courseTitle}: ${b.name}` : b.name);
+  if (!liveAllowed) {
+    return <p className="text-[14px] text-muted">Zinny hasn&apos;t allowed seats in live batches for your institute. You can still list recordings.</p>;
+  }
   return (
     <div className="space-y-5">
       {ready.length > 0 ? (

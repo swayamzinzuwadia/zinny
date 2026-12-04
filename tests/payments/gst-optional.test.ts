@@ -21,7 +21,8 @@ import { invoiceDownload, invoiceEmail, invoiceHasGst, myInvoices } from "@/modu
 import { invoiceAmounts } from "@/modules/payments/money";
 import { orderDetail, salesOverview } from "@/modules/payments/sales";
 import { getInvoiceSettings, updateGstSetting } from "@/modules/payments/settings";
-import { setupCourse, uniqueCode } from "../fixtures";
+// Every institute here sells on the marketplace: Zinny approved it (admin redesign, part 1).
+import { setupSellingCourse as setupCourse, uniqueCode } from "../fixtures";
 import { invoiceOf, orderRow, paidCourse, startCheckout } from "./helpers";
 
 afterAll(closeDb);

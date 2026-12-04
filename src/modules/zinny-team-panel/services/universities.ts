@@ -4,7 +4,7 @@
  * (`createUniversity`, `updateUniversity`).
  */
 import { and, asc, count, eq, inArray, isNull, or, sql } from "drizzle-orm";
-import { courses, departments, enrolments, universities, users } from "@/db/schema";
+import { courses, departments, enrolments, sellerAccess, universities, users, type SellerState } from "@/db/schema";
 import { RESERVED_SLUGS, assertCan, assertPlatform, canPlatform, createUniversity, updateUniversity, withTenant, type Actor } from "@/server/core";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "@/server/errors";
 import { platAlerts, platContentFlags, platLicences } from "../schema";
@@ -51,13 +51,15 @@ export type UniversityListRow = {
   endDate: string | null;
   daysLeft: number | null;
   openAlerts: number;
+  /** Whether it sells on the marketplace (core seller_access; no row is "off"). */
+  sellerState: SellerState;
 };
 
 /** Every university with its status, people, plan and renewal date. */
 export async function listUniversities(actor: Actor, today = todayIST()): Promise<UniversityListRow[]> {
   assertPlatform(actor, "platform.manage_universities");
   const conn = db();
-  const [unis, usage, lics, alerts, names] = await Promise.all([
+  const [unis, usage, lics, alerts, names, sellers] = await Promise.all([
     conn
       .select({ id: universities.id, name: universities.name, slug: universities.slug, status: universities.status, createdAt: universities.createdAt, trialEndsAt: universities.trialEndsAt })
       .from(universities)
@@ -70,9 +72,11 @@ export async function listUniversities(actor: Actor, today = todayIST()): Promis
       .where(isNull(platAlerts.resolvedAt))
       .groupBy(platAlerts.universityId),
     planNames(conn),
+    conn.select({ universityId: sellerAccess.universityId, state: sellerAccess.state }).from(sellerAccess),
   ]);
   const licOf = new Map(lics.map((l) => [l.universityId, l]));
   const alertsOf = new Map(alerts.map((a) => [a.universityId, a.n]));
+  const sellerOf = new Map(sellers.map((x) => [x.universityId, x.state]));
   return unis.map((u) => {
     const l = licOf.get(u.id);
     const use = usage.get(u.id) ?? emptyUsage();
@@ -86,8 +90,35 @@ export async function listUniversities(actor: Actor, today = todayIST()): Promis
       endDate: l?.endDate ?? null,
       daysLeft: l ? daysBetween(today, l.endDate) : null,
       openAlerts: alertsOf.get(u.id) ?? 0,
+      sellerState: sellerOf.get(u.id) ?? "off",
     };
   });
+}
+
+/** How many institutes wait for Zinny to decide on their application to sell (the Home row). */
+export async function sellerApplicationsToReview(actor: Actor): Promise<number> {
+  assertPlatform(actor, "platform.marketplace");
+  const [row] = await db()
+    .select({ n: count() })
+    .from(sellerAccess)
+    .innerJoin(universities, eq(universities.id, sellerAccess.universityId))
+    .where(eq(sellerAccess.state, "applied"));
+  return row?.n ?? 0;
+}
+
+/** One institute's seller state, for the Marketplace card on its page (core seller_access). */
+export async function sellerStateOf(actor: Actor, universityId: string) {
+  assertPlatform(actor, "platform.manage_universities");
+  const [row] = await db().select().from(sellerAccess).where(eq(sellerAccess.universityId, universityId));
+  const [by] = row?.changedBy ? await db().select({ name: users.name }).from(users).where(eq(users.id, row.changedBy)) : [];
+  return {
+    state: (row?.state ?? "off") as SellerState,
+    note: row?.note ?? null,
+    review: row?.review ?? "first",
+    liveAllowed: row?.liveAllowed ?? true,
+    changedAt: row?.changedAt ?? null,
+    changedBy: by?.name ?? null,
+  };
 }
 
 /** One university: its basics, people, licence, activity and open content flags. */

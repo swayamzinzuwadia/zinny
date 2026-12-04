@@ -1,0 +1,238 @@
+import { ActionForm, SubmitButton } from "@/components/forms";
+import { ActionLink, ButtonLink, Card, Empty, PageHeader, Stat } from "@/components/ui";
+import { spaceContext } from "@/server/context";
+import { hrefs } from "@/server/site/context";
+import { ForbiddenError } from "@/server/errors";
+import { todayIn } from "@/server/lib/dates";
+import { withdrawApplicationAction } from "@/modules/marketplace/actions";
+import {
+  ApplicationAnswers,
+  ApplicationForm,
+  ContactZinny,
+  ReadinessList,
+  SellerBadge,
+  SellerHeader,
+  SellerHistory,
+  dayText,
+} from "@/modules/marketplace/components/seller";
+import { OpenInPlace, Toast } from "@/modules/marketplace/components/seller-motion";
+import { contactZinnyHref, sellerTermsUrl } from "@/modules/marketplace/config";
+import { salesSummary } from "@/modules/marketplace/listings";
+import { sellerStatus } from "@/modules/marketplace/seller";
+
+export const metadata = { title: "Seller status" };
+
+/** What just happened, after a change brought the person back here. */
+const DONE: Record<string, string> = {
+  sent: "Application sent. Zinny will review it.",
+  saved: "Application saved. Zinny sees your new answers.",
+  withdrawn: "Application withdrawn. You can apply again any time.",
+};
+
+/** Whole rupees, as on the dashboard. */
+const rupees = (paise: number) => `₹${Math.round(paise / 100).toLocaleString("en-IN")}`;
+
+/**
+ * Marketplace › Seller status, the area's home (admin redesign, part 1): whether the institute
+ * may sell on the Zinny marketplace, in each of its five states, with the one thing to do next.
+ */
+export default async function SellerStatusPage({ params, searchParams }: { params: Promise<{ uni: string }>; searchParams: Promise<{ done?: string }> }) {
+  const { uni } = await params;
+  const { done } = await searchParams;
+  const { actor, university } = await spaceContext(uni);
+  const status = await sellerStatus(actor).catch((e) => {
+    if (e instanceof ForbiddenError) return null;
+    throw e;
+  });
+  if (!status) {
+    return (
+      <>
+        <PageHeader title="Seller status" />
+        <Empty title="You don't have access to the marketplace">Only people who sell or see sales on the marketplace can open it. Ask your Institute Admin.</Empty>
+      </>
+    );
+  }
+
+  const { access, application, readiness, history, canApply, ended } = status;
+  const tz = university.timezone;
+  const contact = contactZinnyHref(university.name);
+  const terms = sellerTermsUrl();
+  const here = await hrefs(uni);
+  const base = here.app("/admin");
+  const toast = done && DONE[done] ? <Toast message={DONE[done]} /> : null;
+  // Fill a new application in from the last one, or from the person applying.
+  const prefill = application ?? { contactName: actor.name, contactEmail: actor.email };
+  const fix = { courses: `${base}/products/courses`, profile: here.app("/profile"), contact };
+  const historyCard = <SellerHistory entries={history} timezone={tz} />;
+
+  if (access.state === "off") {
+    return (
+      <>
+        <SellerHeader eyebrow="Seller status" title="Sell on the Zinny marketplace" badge={<SellerBadge state="off" />}>
+          Learners across Zinny can buy your recorded courses, single lectures, combos and seats in your live batches. Zinny reviews each institute before it can sell.
+        </SellerHeader>
+        <div className="max-w-3xl space-y-6">
+          <Card>
+            <h2 className="mb-4 text-[16px] font-medium">Before you apply</h2>
+            <ReadinessList readiness={readiness} fix={canApply ? fix : undefined} />
+          </Card>
+          {canApply ? (
+            <OpenInPlace
+              label="Apply to sell"
+              icon="send"
+              panel={<ApplicationForm uni={uni} mode="apply" initial={prefill} termsUrl={terms} institute={university.name} />}
+            />
+          ) : (
+            <p className="text-[14px] text-muted">Only an Institute Admin can apply to sell. Ask yours when you&apos;re ready.</p>
+          )}
+          {historyCard}
+        </div>
+        {toast}
+      </>
+    );
+  }
+
+  if (access.state === "applied") {
+    const answers = (
+      <Card className="mt-6">
+        <h2 className="mb-4 text-[16px] font-medium">Your answers</h2>
+        {application ? <ApplicationAnswers app={application} /> : <p className="text-[14px] text-muted">Zinny has no answers from you yet. Edit your application to add them.</p>}
+      </Card>
+    );
+    return (
+      <>
+        <SellerHeader
+          eyebrow="Seller status"
+          title="Your application is with Zinny"
+          badge={<SellerBadge state="applied" />}
+          meta={application ? `Sent ${dayText(application.submittedAt, tz)} by ${application.submittedByName ?? "your institute"}` : undefined}
+        >
+          You&apos;ll get an email and a note here when Zinny decides. You can change your answers until then.
+        </SellerHeader>
+        <div className="max-w-3xl space-y-6">
+          {canApply ? (
+            <OpenInPlace
+              label="Edit application"
+              icon="edit"
+              variant="secondary"
+              actions={
+                <ActionForm action={withdrawApplicationAction} resetOnSuccess={false} confirm="Withdraw your application? Zinny stops reviewing it, and you can apply again any time.">
+                  <input type="hidden" name="uni" value={uni} />
+                  <SubmitButton variant="secondary" pendingText="Withdrawing…">
+                    Withdraw application
+                  </SubmitButton>
+                </ActionForm>
+              }
+              panel={<ApplicationForm uni={uni} mode="edit" initial={prefill} termsUrl={terms} institute={university.name} />}
+            >
+              {answers}
+            </OpenInPlace>
+          ) : (
+            answers
+          )}
+          {historyCard}
+        </div>
+        {toast}
+      </>
+    );
+  }
+
+  if (access.state === "declined") {
+    return (
+      <>
+        <SellerHeader
+          eyebrow="Seller status"
+          title={ended ? "Zinny ended your selling" : "Zinny didn't approve your application"}
+          badge={<SellerBadge state="declined" />}
+          meta={access.changedAt ? `${ended ? "Ended" : "Decided"} ${dayText(access.changedAt, tz)}` : undefined}
+        />
+        <div className="max-w-3xl space-y-6">
+          {access.note && (
+            <div className="rounded-2xl border border-line bg-surface px-5 py-4">
+              <div className="text-[13px] text-muted">Zinny&apos;s reason</div>
+              <p className="mt-1 whitespace-pre-line text-[15px] leading-relaxed text-ink">{access.note}</p>
+            </div>
+          )}
+          {!access.mayReapply ? (
+            <div className="space-y-3">
+              <p className="text-[14px] text-muted">Zinny didn&apos;t allow applying again. Write to Zinny to talk about it.</p>
+              <ContactZinny href={contact} variant="primary" />
+            </div>
+          ) : canApply ? (
+            <OpenInPlace
+              label="Apply again"
+              icon="send"
+              panel={<ApplicationForm uni={uni} mode="again" initial={prefill} termsUrl={terms} institute={university.name} />}
+            />
+          ) : (
+            <p className="text-[14px] text-muted">An Institute Admin can apply again.</p>
+          )}
+          {historyCard}
+        </div>
+        {toast}
+      </>
+    );
+  }
+
+  // Selling, or paused by Zinny (the banner above says so): what is there today.
+  const paused = access.state === "paused";
+  const s = await salesSummary(actor, todayIn(tz));
+  const since = dayText(access.changedAt ?? new Date(), tz, { year: true });
+  return (
+    <>
+      <SellerHeader eyebrow="Seller status" title={paused ? `Paused since ${since}` : `Selling since ${since}`} badge={<SellerBadge state={access.state} />}>
+        {paused ? (
+          "Your listings stay off the marketplace until Zinny resumes your selling. You can still edit listings and codes, and orders and refunds still work."
+        ) : (
+          <>
+            Your listings go on sale straight away.
+            {!access.liveAllowed && " Zinny hasn't allowed seats in live batches yet, so you can list recordings."}
+          </>
+        )}
+      </SellerHeader>
+      <div className="mb-6 flex flex-wrap gap-2">
+        <ButtonLink href={`${base}/marketplace`} icon="forward">
+          Open listings
+        </ButtonLink>
+        {!paused && (
+          <ButtonLink href={`/marketplace/institutes/${uni}`} variant="secondary" icon="view">
+            See it as buyers do
+          </ButtonLink>
+        )}
+      </div>
+      <section aria-label="Your marketplace in numbers" className="mb-6">
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <Stat label={paused ? "Listings, off sale" : "On sale"} value={s.live} hint={s.paused ? `${s.paused} paused by you` : "Listings"} />
+          <Stat label="Buyers" value={s.buyers} hint="People with access now" />
+          <Stat label="Sales this month" value={rupees(s.earnedThisMonthPaise)} hint="Before GST" />
+          <Stat label="Sales to date" value={rupees(s.earnedPaise)} hint="Before GST" />
+        </div>
+        <p className="mt-2 text-[13px] text-muted">From payments the gateway confirmed. Your full sales overview comes in a later update.</p>
+      </section>
+      <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+        <Card className="p-0!">
+          <h2 className="px-5 pt-4 text-[16px] font-medium">Your marketplace pages</h2>
+          <ul className="mt-2 divide-y divide-line">
+            {[
+              { href: `${base}/marketplace`, label: "Listings", hint: "What's on sale, at what price, and how many bought it." },
+              { href: `${base}/marketplace/combos`, label: "Combos", hint: "Several courses together at one price." },
+              { href: `${base}/marketplace/codes`, label: "Discount codes", hint: "Codes buyers type before they pay." },
+            ].map((p) => (
+              <li key={p.href} className="flex items-center gap-4 px-5 py-3">
+                <div className="min-w-0 flex-1">
+                  <div className="text-[14px] font-medium">{p.label}</div>
+                  <div className="text-[13px] text-muted">{p.hint}</div>
+                </div>
+                <ActionLink href={p.href} icon="forward">
+                  Open
+                </ActionLink>
+              </li>
+            ))}
+          </ul>
+        </Card>
+        {historyCard}
+      </div>
+      {toast}
+    </>
+  );
+}

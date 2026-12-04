@@ -150,6 +150,30 @@ const PATHS = {
       <path d="M10.5 11 13.5 8l-3-3M13.5 8H6.2" />
     </>
   ),
+  pause: (
+    <>
+      <circle cx="8" cy="8" r="6" />
+      <path d="M6.6 5.8v4.4M9.4 5.8v4.4" />
+    </>
+  ),
+  stop: (
+    <>
+      <circle cx="8" cy="8" r="6" />
+      <rect x="5.9" y="5.9" width="4.2" height="4.2" rx="0.6" />
+    </>
+  ),
+  power: (
+    <>
+      <path d="M8 2.2v5.3" />
+      <path d="M4.6 4.4a5.3 5.3 0 1 0 6.8 0" />
+    </>
+  ),
+  mail: (
+    <>
+      <rect x="2.2" y="3.6" width="11.6" height="8.8" rx="1.3" />
+      <path d="m2.6 4.4 5.4 4.2 5.4-4.2" />
+    </>
+  ),
 } satisfies Record<string, ReactNode>;
 
 export type ActionIconName = keyof typeof PATHS;
@@ -200,6 +224,15 @@ const BY_VERB: [RegExp, ActionIconName][] = [
   [/^(sign out|log out)\b/i, "signOut"],
   [/^(enter support|support mode)\b/i, "support"],
   [/^(hide)\b/i, "hide"],
+  // Selling on the marketplace (admin redesign, part 1).
+  [/^(apply to sell|apply again)\b/i, "send"],
+  [/^(withdraw)\b/i, "restore"],
+  [/^(pause)\b/i, "pause"],
+  [/^(resume)\b/i, "play"],
+  [/^(end selling)\b/i, "stop"],
+  [/^(turn on)\b/i, "power"],
+  [/^(contact)\b/i, "mail"],
+  [/^(review)\b/i, "view"],
 ];
 
 export function iconFor(label: ReactNode): ActionIconName | null {

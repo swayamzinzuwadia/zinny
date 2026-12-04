@@ -3,22 +3,39 @@ import { notFound } from "next/navigation";
 import { ActionForm, SubmitButton } from "@/components/forms";
 import { Card, CardTitle, Notice, PageHeader, Stat, ActionLink } from "@/components/ui";
 import { spaceContext } from "@/server/context";
+import { hrefs } from "@/server/site/context";
 import { NotFoundError } from "@/server/errors";
 import { removeListingAction, setListingStatusAction, updateListingAction } from "@/modules/marketplace/actions";
 import { BatchStateBadge, LateJoinInput, ListingFieldsInputs, STATE_NOTE, batchLine } from "@/modules/marketplace/components/admin";
+import { LockedButton, PAUSED_REASON, SellingLocked } from "@/modules/marketplace/components/seller";
+import { sellerGate } from "@/modules/marketplace/gate";
 import { getListing } from "@/modules/marketplace/listings";
+import { can } from "@/server/core";
 
 export const metadata = { title: "Edit listing" };
 
 export default async function EditListing({ params }: { params: Promise<{ uni: string; id: string }> }) {
   const { uni, id } = await params;
-  const { actor } = await spaceContext(uni);
+  const { actor, university } = await spaceContext(uni);
+  // Until Zinny lets the institute sell, the page is there but locked, saying why (admin redesign, part 1).
+  const gate = await sellerGate(actor, university.id);
+  if (gate.locked) {
+    return (
+      <>
+        <PageHeader title="Listing" />
+        <SellingLocked sellerHref={(await hrefs(uni)).app("/admin/marketplace/seller")} state={gate.locked} note={gate.access.note} canApply={gate.canApply} />
+      </>
+    );
+  }
   const listing = await getListing(actor, id).catch((e) => {
     if (e instanceof NotFoundError) notFound();
     throw e;
   });
   const batch = listing.batch;
-  const offered = batch ? batch.state === "on_sale" || batch.state === "full" : listing.status === "live";
+  // Paused by Zinny: nothing is on sale, whatever the listing says.
+  const offered = !gate.paused && (batch ? batch.state === "on_sale" || batch.state === "full" : listing.status === "live");
+  // People who only see marketplace sales read the listing; selling it needs "Sell on the marketplace" on its course.
+  const sells = gate.canSell && can(actor, "marketplace.manage", { universityId: university.id, departmentIds: [listing.departmentId] });
 
   return (
     <>
@@ -46,31 +63,39 @@ export default async function EditListing({ params }: { params: Promise<{ uni: s
           <Notice tone="gold">{STATE_NOTE[batch.state]}</Notice>
         </div>
       )}
+      {sells && (
       <Card className="max-w-xl">
         <ActionForm action={updateListingAction} className="space-y-4" resetOnSuccess={false}>
           <input type="hidden" name="uni" value={uni} />
           <input type="hidden" name="listingId" value={listing.id} />
           <ListingFieldsInputs title={listing.title} description={listing.description} pricePaise={listing.pricePaise} compareAtPaise={listing.compareAtPaise} />
           {batch && <LateJoinInput checked={listing.lateJoin} />}
-          <SubmitButton>Save listing</SubmitButton>
+          <SubmitButton icon="check">Save listing</SubmitButton>
         </ActionForm>
       </Card>
+      )}
 
-      {batch && (
+      {sells && batch && (
         <Card className="mt-6 max-w-xl">
           <CardTitle>Take it off the marketplace</CardTitle>
           <p className="text-[14px] text-muted">
             Pause it to stop new sales for now; relist it whenever you like. Remove it to take it off for good: buyers keep their seats, and the batch can be listed again later as a new listing.
           </p>
           <div className="mt-4 flex flex-wrap items-start gap-3">
-            <ActionForm action={setListingStatusAction} resetOnSuccess={false}>
-              <input type="hidden" name="uni" value={uni} />
-              <input type="hidden" name="listingId" value={listing.id} />
-              <input type="hidden" name="status" value={listing.status === "live" ? "paused" : "live"} />
-              <SubmitButton variant="secondary" pendingText="Saving…" icon={listing.status === "live" ? "hide" : "resend"}>
-                {listing.status === "live" ? "Pause listing" : "Relist on the marketplace"}
-              </SubmitButton>
-            </ActionForm>
+            {gate.paused && listing.status !== "live" ? (
+              <LockedButton reason={PAUSED_REASON} variant="secondary">
+                Relist on the marketplace
+              </LockedButton>
+            ) : (
+              <ActionForm action={setListingStatusAction} resetOnSuccess={false}>
+                <input type="hidden" name="uni" value={uni} />
+                <input type="hidden" name="listingId" value={listing.id} />
+                <input type="hidden" name="status" value={listing.status === "live" ? "paused" : "live"} />
+                <SubmitButton variant="secondary" pendingText="Saving…" icon={listing.status === "live" ? "hide" : "resend"}>
+                  {listing.status === "live" ? "Pause listing" : "Relist on the marketplace"}
+                </SubmitButton>
+              </ActionForm>
+            )}
             <ActionForm action={removeListingAction} resetOnSuccess={false} confirm="Remove this batch from the marketplace? People who bought a seat keep it.">
               <input type="hidden" name="uni" value={uni} />
               <input type="hidden" name="listingId" value={listing.id} />

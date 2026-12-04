@@ -4,10 +4,12 @@
  * whole institute (settings.manage), on the admin dashboard, until everything is done.
  */
 import { sql } from "drizzle-orm";
-import { assertCan, can, type Actor } from "../authz/engine";
+import type { SellerState } from "@/db/schema";
+import { assertCan, can, reach, type Actor } from "../authz/engine";
 import { modules } from "../registry";
 import { withTenant } from "../tenant";
 import { loadCourse } from "./courses";
+import { marketplaceAccessOf } from "./marketplace-access";
 
 export type SetupKey = "course" | "batch" | "teacher" | "publish" | "students" | "website" | "marketplace";
 export type SetupItem = { key: SetupKey; label: string; hint: string; done: boolean; href: string; action: string };
@@ -45,6 +47,7 @@ export async function setupChecklist(actor: Actor, uni: string): Promise<SetupCh
   const installed = new Set(modules().map((m) => m.id));
   const hasWebsite = installed.has("website-builder");
   const hasMarketplace = installed.has("marketplace");
+  const seller = hasMarketplace ? (await marketplaceAccessOf(actor.universityId!)).state : "off";
 
   const facts = await withTenant(actor, async (tx) => {
     const rows = await tx.execute<Facts>(sql`
@@ -131,21 +134,37 @@ export async function setupChecklist(actor: Actor, uni: string): Promise<SetupCh
           },
         ]
       : []),
-    ...(hasMarketplace
-      ? [
-          {
-            key: "marketplace" as const,
-            label: "List on the marketplace",
-            hint: "Sell seats in a live batch, or a course's recordings, to learners across Zinny.",
-            done: facts.listed,
-            href: `${base}/marketplace`,
-            action: "Open marketplace",
-          },
-        ]
-      : []),
+    ...(hasMarketplace ? [marketplaceItem(base, seller, facts.listed)] : []),
   ];
   const done = items.filter((i) => i.done).length;
   return { items, done, total: items.length, next: items.find((i) => !i.done)?.key ?? null };
+}
+
+/**
+ * The marketplace step (admin redesign, part 1): "Apply to sell" until Zinny lets the institute
+ * sell, then "List on the marketplace". Paused sellers were approved, so listing still counts.
+ */
+function marketplaceItem(base: string, state: SellerState, listed: boolean): SetupItem {
+  const seller = `${base}/marketplace/seller`;
+  const apply = { key: "marketplace" as const, label: "Apply to sell on the marketplace", done: false, href: seller };
+  switch (state) {
+    case "approved":
+    case "paused":
+      return {
+        key: "marketplace",
+        label: "List on the marketplace",
+        hint: "Sell seats in a live batch, or a course's recordings, to learners across Zinny.",
+        done: listed,
+        href: `${base}/marketplace`,
+        action: "Open marketplace",
+      };
+    case "applied":
+      return { ...apply, hint: "Zinny is reviewing your application. You'll get an email when it decides.", action: "See your application" };
+    case "declined":
+      return { ...apply, hint: "Zinny didn't approve your application. See why, and what you can do next.", action: "See why" };
+    default:
+      return { ...apply, hint: "Learners across Zinny can buy your courses once Zinny approves your institute.", action: "Apply to sell" };
+  }
 }
 
 export type NextStep = { key: "lessons" | "students" | "share" | "marketplace"; label: string; hint: string; href: string };
@@ -177,12 +196,21 @@ export async function courseNextSteps(actor: Actor, uni: string, courseId: strin
   if (opts.canInvite && !facts.students) steps.push({ key: "students", label: "Invite students", hint: "Add them by email or import a list.", href: `${base}/users/students` });
   if (opts.canInvite && !facts.enrolled)
     steps.push({ key: "share", label: "Share your joining code", hint: "Students join the institute with it, then enrol in this course.", href: base });
-  if (!facts.listed)
+  // Selling needs Zinny's approval first: before it, the step is applying, for whoever may apply.
+  const seller = hasMarketplace ? (await marketplaceAccessOf(actor.universityId!)).state : "off";
+  if (hasMarketplace && !facts.listed && seller === "approved")
     steps.push({
       key: "marketplace",
       label: "Sell the recordings on the marketplace",
       hint: facts.lessons ? "List this course for learners across Zinny." : "Once it has a video lesson, list it for learners across Zinny.",
       href: `${course}?tab=marketplace`,
+    });
+  if (hasMarketplace && seller === "off" && reach(actor, "marketplace.manage", actor.universityId!).all)
+    steps.push({
+      key: "marketplace",
+      label: "Apply to sell on the marketplace",
+      hint: "Learners across Zinny can buy your courses once Zinny approves your institute.",
+      href: `${base}/marketplace/seller`,
     });
   return steps;
 }

@@ -51,6 +51,10 @@ export const ACTIONS = [
   "audit.view",
   "privacy.manage", // personal data requests, consents and retention (DPDP Act); the privacy module
   "connection.manage", // the website connection: make, list and revoke API keys (Institute Admin only)
+  // Selling on Zinny's marketplace (admin redesign, part 1). Applying and withdrawing need
+  // marketplace.manage across the whole institute, which means the Institute Admin.
+  "marketplace.view", // listings, numbers, buyers and orders
+  "marketplace.manage", // list, price, pause, remove, discount codes, the application
   // Learner app — only ever on yourself
   "catalog.browse",
   "self.enrol",
@@ -104,6 +108,8 @@ export const ACTIONS = [
   "platform.view_analytics",
   // seats: seat pack prices and sizes, and a licence's user caps set by hand
   "platform.seat_pricing",
+  // who may sell on the marketplace: approve, decline, pause, resume and end sellers (Super Admin only for now)
+  "platform.marketplace",
 ] as const;
 
 export type Action = (typeof ACTIONS)[number];
@@ -157,6 +163,7 @@ export const ROLE_GRANTS: Record<RoleName, readonly Action[]> = {
     "platform.finance",
     "platform.view_analytics",
     "platform.seat_pricing",
+    "platform.marketplace",
   ],
   support_agent: ["platform.support_mode", "platform.view_analytics"],
   account_manager: ["platform.manage_universities", "platform.licences", "platform.view_analytics"],
@@ -180,9 +187,10 @@ export const ROLE_GRANTS: Record<RoleName, readonly Action[]> = {
     "assignment.view",
     "content.view_progress",
     "cert.view",
+    "marketplace.view",
     ...PROFILE,
   ],
-  accounts_fees: ["university.view", "finance.view", "finance.manage", "finance.refund", ...PROFILE],
+  accounts_fees: ["university.view", "finance.view", "finance.manage", "finance.refund", "marketplace.view", ...PROFILE],
 
   // ── Teaching
   hod: [
@@ -210,6 +218,9 @@ export const ROLE_GRANTS: Record<RoleName, readonly Action[]> = {
     "community.view",
     "community.manage",
     "insights.view",
+    // Their department's courses on the marketplace: listing, prices, codes and the numbers.
+    "marketplace.view",
+    "marketplace.manage",
     ...TEACHING_MODULE_ACTIONS,
     "enrolment.complete",
     "cert.manage",

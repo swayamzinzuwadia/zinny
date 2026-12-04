@@ -2,8 +2,11 @@ import { ActionForm, SubmitButton } from "@/components/forms";
 import { Badge, Card, CardTitle, Empty, Field, Input, PageHeader, Select, Table, Td } from "@/components/ui";
 import { reach } from "@/server/core";
 import { spaceContext } from "@/server/context";
+import { hrefs } from "@/server/site/context";
 import { formatINR } from "@/server/services/finance";
 import { createCodeAction, setCodeStatusAction } from "@/modules/marketplace/actions";
+import { SellingLocked } from "@/modules/marketplace/components/seller";
+import { sellerGate } from "@/modules/marketplace/gate";
 import { listCodes, listListings } from "@/modules/marketplace/listings";
 
 export const metadata = { title: "Discount codes" };
@@ -21,18 +24,30 @@ function when(startsOn: string | null, endsOn: string | null) {
 export default async function Codes({ params }: { params: Promise<{ uni: string }> }) {
   const { uni } = await params;
   const { actor, university } = await spaceContext(uni);
+  const subtitle = "Codes buyers type on a listing before they pay. They come off the price before GST, and the price never drops below ₹1.";
+  // Until Zinny lets the institute sell, the page is there but locked, saying why (admin redesign, part 1).
+  // While paused, codes still work: the institute can fix its deals.
+  const gate = await sellerGate(actor, university.id);
+  if (gate.locked) {
+    return (
+      <>
+        <PageHeader title="Discount codes" subtitle={subtitle} />
+        <SellingLocked sellerHref={(await hrefs(uni)).app("/admin/marketplace/seller")} state={gate.locked} note={gate.access.note} canApply={gate.canApply} />
+      </>
+    );
+  }
   const [codes, listings] = await Promise.all([listCodes(actor), listListings(actor)]);
-  const everything = reach(actor, "course.update", university.id).all;
+  const everything = reach(actor, "marketplace.manage", university.id).all;
 
   return (
     <>
-      <PageHeader title="Discount codes" subtitle="Codes buyers type on a listing before they pay. They come off the price before GST, and the price never drops below ₹1." />
+      <PageHeader title="Discount codes" subtitle={subtitle} />
       <div className="grid gap-6 grid-cols-1 xl:grid-cols-[minmax(0,1fr)_380px]">
         <div>
           {codes.length === 0 ? (
-            <Empty title="No discount codes yet">Make one on the right, then share it with the people you want to reach.</Empty>
+            <Empty title="No discount codes yet">{gate.canSell ? "Make one on the right, then share it with the people you want to reach." : "Codes your institute runs show here."}</Empty>
           ) : (
-            <Table head={["Code", "Takes off", "Works on", "When", "Used", ""]}>
+            <Table head={gate.canSell ? ["Code", "Takes off", "Works on", "When", "Used", ""] : ["Code", "Takes off", "Works on", "When", "Used"]}>
               {codes.map((c) => (
                 <tr key={c.id} className="hover:bg-canvas/60">
                   <Td>
@@ -50,23 +65,25 @@ export default async function Codes({ params }: { params: Promise<{ uni: string 
                     {c.uses}
                     {c.maxUses !== null && ` of ${c.maxUses}`}
                   </Td>
+                  {gate.canSell && (
                   <Td>
-                    <ActionForm action={setCodeStatusAction} resetOnSuccess={false}>
-                      <input type="hidden" name="uni" value={uni} />
-                      <input type="hidden" name="codeId" value={c.id} />
-                      <input type="hidden" name="status" value={c.status === "active" ? "paused" : "active"} />
-                      <SubmitButton variant="ghost" size="sm" pendingText="Saving…" icon={c.status === "active" ? "hide" : "resend"}>
-                        {c.status === "active" ? "Pause" : "Switch back on"}
-                      </SubmitButton>
-                    </ActionForm>
-                  </Td>
+                      <ActionForm action={setCodeStatusAction} resetOnSuccess={false}>
+                        <input type="hidden" name="uni" value={uni} />
+                        <input type="hidden" name="codeId" value={c.id} />
+                        <input type="hidden" name="status" value={c.status === "active" ? "paused" : "active"} />
+                        <SubmitButton variant="ghost" size="sm" pendingText="Saving…" icon={c.status === "active" ? "hide" : "resend"}>
+                          {c.status === "active" ? "Pause" : "Switch back on"}
+                        </SubmitButton>
+                      </ActionForm>
+                    </Td>
+                  )}
                 </tr>
               ))}
             </Table>
           )}
         </div>
 
-        {(everything || listings.length > 0) && (
+        {gate.canSell && (everything || listings.length > 0) && (
           <Card>
             <CardTitle>Make a code</CardTitle>
             <ActionForm action={createCodeAction} className="space-y-4">

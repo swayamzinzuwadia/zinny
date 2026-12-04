@@ -35,7 +35,8 @@ import { browseMarketplace, listingDetail, marketplaceAccess, marketplaceInstitu
 import { todayIn } from "@/server/core";
 import { createCourse } from "@/server/services/courses";
 import { payRefunds } from "@/modules/payments/schema";
-import { grant, makeDepartment, person, setupCourse, uniqueCode } from "../fixtures";
+// Every institute here sells on the marketplace: Zinny approved it (admin redesign, part 1).
+import { grant, makeDepartment, person, setupSellingCourse as setupCourse, uniqueCode } from "../fixtures";
 import { expectTenantIsolated } from "../helpers/isolation";
 
 afterAll(() => closeDb());

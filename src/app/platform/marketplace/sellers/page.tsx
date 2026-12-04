@@ -1,0 +1,231 @@
+import Link from "next/link";
+import { Suspense, type ReactNode } from "react";
+import { ActionLink, Empty, PageHeader, cx } from "@/components/ui";
+import { canPlatform, type SellerState } from "@/server/core";
+import { platformContext } from "@/server/context";
+import { SellerBadge, dayText } from "@/modules/marketplace/components/seller";
+import { SellerMorph, SellerRowMotion } from "@/modules/marketplace/components/seller-motion";
+import { SellerSearch } from "@/modules/marketplace/components/seller-search";
+import { SELLS_LABEL, sellerQueue, type SellerRow } from "@/modules/marketplace/seller";
+
+export const metadata = { title: "Sellers" };
+
+/** The Zinny team works in India's time. */
+const TZ = "Asia/Kolkata";
+
+const FILTERS: { key: SellerState | ""; label: string }[] = [
+  { key: "", label: "All" },
+  { key: "applied", label: "To review" },
+  { key: "approved", label: "Selling" },
+  { key: "paused", label: "Paused" },
+  { key: "declined", label: "Not approved" },
+  { key: "off", label: "Not selling" },
+];
+
+/** One grid for the header and every row, so the columns line up. Since and sales appear from 1024 px. */
+const GRID = "grid items-center gap-x-4 px-5 grid-cols-[minmax(0,1fr)_128px_96px] lg:grid-cols-[minmax(0,1.6fr)_136px_112px_120px_150px_96px]";
+const WIDE = "hidden lg:block";
+
+const rupees = (paise: number) => `₹${Math.round(paise / 100).toLocaleString("en-IN")}`;
+
+function href(state: string, q: string) {
+  const p = new URLSearchParams();
+  if (state) p.set("state", state);
+  if (q) p.set("q", q);
+  const s = p.toString();
+  return `/platform/marketplace/sellers${s ? `?${s}` : ""}`;
+}
+
+/**
+ * Marketplace › Sellers (admin redesign, part 1): the applications to review first, the oldest
+ * first, then every institute's seller state, filtered by state and searched by name.
+ */
+export default async function SellersPage({ searchParams }: { searchParams: Promise<{ state?: string; q?: string }> }) {
+  const actor = await platformContext();
+  if (!canPlatform(actor, "platform.marketplace")) {
+    return (
+      <>
+        <PageHeader title="Sellers" />
+        <Empty title="Only a Super Admin decides who sells">Sellers on the marketplace are approved, paused and ended by a Super Admin.</Empty>
+      </>
+    );
+  }
+  const sp = await searchParams;
+  const state = FILTERS.some((f) => f.key === sp.state) ? (sp.state as SellerState) : "";
+  const q = (sp.q ?? "").trim().slice(0, 80);
+  const term = q.toLowerCase();
+  const { rows, counts } = await sellerQueue(actor);
+  const toReview = rows.filter((r) => r.state === "applied");
+  const shown = rows.filter((r) => (!state || r.state === state) && (!term || r.name.toLowerCase().includes(term) || r.slug.includes(term)));
+
+  return (
+    <>
+      <PageHeader title="Sellers" subtitle="Who may sell on the Zinny marketplace. Applications to review come first, the oldest first." />
+
+      <section aria-labelledby="to-review" className="mb-10">
+        <div className="mb-3 flex items-baseline gap-2">
+          <h2 id="to-review" className="text-[18px] font-semibold">
+            To review
+          </h2>
+          <span className="tabular text-[13px] text-muted">{toReview.length}</span>
+        </div>
+        {toReview.length === 0 ? (
+          <p className="rounded-2xl border border-dashed border-line px-5 py-5 text-[14px] text-muted">No applications to review. New ones show here first.</p>
+        ) : (
+          <ul className="space-y-3">
+            {toReview.map((r) => (
+              <SellerRowMotion key={r.id} id={`review-${r.id}`}>
+                <li>
+                  <SellerMorph id={r.id}>
+                    <div className="relative flex flex-wrap items-center gap-x-6 gap-y-2 rounded-2xl border border-line bg-surface px-5 py-4 [transition-property:border-color,box-shadow] duration-150 hover:border-brand/40 hover:shadow-[0_4px_12px_-4px_rgb(20_38_31/0.12)] focus-within:border-brand/40">
+                      <span aria-hidden className="h-2 w-2 shrink-0 rounded-full bg-gold" />
+                      <div className="min-w-0 flex-1 basis-56">
+                        <Link
+                          href={`/platform/marketplace/sellers/${r.id}`}
+                          className="block truncate text-[15px] font-medium text-ink after:absolute after:inset-0 after:rounded-2xl after:content-[''] hover:text-brand focus-visible:outline-none"
+                        >
+                          {r.name}
+                        </Link>
+                        <div className="truncate text-[13px] text-muted">
+                          zinny.app/{r.slug}
+                          {r.trial && " · Trial"}
+                        </div>
+                      </div>
+                      {r.application && (
+                        <div className="min-w-0 basis-64 text-[13px]">
+                          <div className="truncate text-ink">{r.application.storefrontName}</div>
+                          <div className="text-muted">{SELLS_LABEL[r.application.sells]}</div>
+                        </div>
+                      )}
+                      {/* Kept together, and to the right when the row wraps on a tablet. */}
+                      <div className="ml-auto flex items-center gap-4">
+                        <div className="tabular whitespace-nowrap text-[13px] text-muted">
+                          Applied {r.application ? dayText(r.application.submittedAt, TZ) : "without answers"}
+                        </div>
+                        <SellerBadge state="applied" forZinny />
+                        <ActionLink href={`/platform/marketplace/sellers/${r.id}`} className="relative z-10">
+                          Review
+                        </ActionLink>
+                      </div>
+                    </div>
+                  </SellerMorph>
+                </li>
+              </SellerRowMotion>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <section aria-labelledby="every">
+        <h2 id="every" className="mb-3 text-[18px] font-semibold">
+          Every institute
+        </h2>
+        <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-3">
+          <Suspense fallback={<div className="h-10 w-full rounded-xl border border-line bg-surface sm:w-[288px]" />}>
+            <SellerSearch initial={q} />
+          </Suspense>
+          <nav className="flex flex-wrap gap-1" aria-label="Filter by seller state">
+            {FILTERS.map((f) => (
+              <Chip key={f.key || "all"} href={href(f.key, q)} on={state === f.key} count={f.key ? counts[f.key] : rows.length} gold={f.key === "applied"}>
+                {f.label}
+              </Chip>
+            ))}
+          </nav>
+        </div>
+        <div className="mb-2 flex items-center justify-between gap-3 text-[13px] text-muted" aria-live="polite">
+          <span className="tabular">{shown.length === rows.length ? `${rows.length} institutes` : `${shown.length} of ${rows.length} institutes`}</span>
+          {(state || q) && (
+            <ActionLink href="/platform/marketplace/sellers" icon="restore">
+              Clear search and filters
+            </ActionLink>
+          )}
+        </div>
+        {shown.length === 0 ? (
+          <Empty title="No institutes match">Nothing fits{q ? ` “${q}”` : " this filter"}. Check the spelling, or clear the filters.</Empty>
+        ) : (
+          <div role="table" aria-label="Seller state of every institute" className="rounded-2xl border border-line bg-surface">
+            <div role="rowgroup" className="border-b border-line">
+              <div role="row" className={cx(GRID, "py-3 text-[13px] text-muted")}>
+                <div role="columnheader">Institute</div>
+                <div role="columnheader">Seller state</div>
+                <div role="columnheader" className={WIDE}>
+                  Since
+                </div>
+                <div role="columnheader" className={cx(WIDE, "text-right")}>
+                  Listings live
+                </div>
+                <div role="columnheader" className={cx(WIDE, "text-right")}>
+                  Sales, 30 days
+                </div>
+                <div role="columnheader" className="sr-only">
+                  Open
+                </div>
+              </div>
+            </div>
+            <div role="rowgroup" className="divide-y divide-line">
+              {shown.map((r) => (
+                <SellerRowMotion key={r.id} id={r.id}>
+                  <div>{r.state === "applied" ? <Row r={r} /> : <SellerMorph id={r.id}>{<Row r={r} />}</SellerMorph>}</div>
+                </SellerRowMotion>
+              ))}
+            </div>
+          </div>
+        )}
+      </section>
+    </>
+  );
+}
+
+function Row({ r }: { r: SellerRow }) {
+  return (
+    <div role="row" className={cx(GRID, "relative py-3.5 [transition-property:background-color] duration-150 hover:bg-canvas/60 focus-within:bg-canvas/60")}>
+      <div role="cell" className="min-w-0">
+        <Link
+          href={`/platform/marketplace/sellers/${r.id}`}
+          className="block truncate text-[14px] font-medium text-ink after:absolute after:inset-0 after:content-[''] hover:text-brand focus-visible:outline-none"
+        >
+          {r.name}
+        </Link>
+        <div className="truncate text-[13px] text-muted">
+          zinny.app/{r.slug}
+          {r.status !== "active" ? ` · ${r.status === "suspended" ? "Suspended" : "Frozen"}` : r.trial ? " · Trial" : ""}
+        </div>
+      </div>
+      <div role="cell">
+        <SellerBadge state={r.state} forZinny />
+      </div>
+      <div role="cell" className={cx(WIDE, "tabular text-[13px] text-muted")}>
+        {r.changedAt ? dayText(r.changedAt, TZ) : "Never applied"}
+      </div>
+      <div role="cell" className={cx(WIDE, "tabular text-right text-[14px]")}>
+        {r.listings}
+        {r.listings > 0 && r.state !== "approved" && <span className="block text-[12px] text-muted">off sale</span>}
+      </div>
+      <div role="cell" className={cx(WIDE, "tabular text-right text-[14px]")}>
+        {r.sales30Paise ? rupees(r.sales30Paise) : <span className="text-muted">None</span>}
+      </div>
+      <div role="cell" className="relative z-10 flex justify-end">
+        <ActionLink href={`/platform/marketplace/sellers/${r.id}`} icon="forward">
+          Open
+        </ActionLink>
+      </div>
+    </div>
+  );
+}
+
+function Chip({ href, on, count, gold, children }: { href: string; on: boolean; count: number; gold?: boolean; children: ReactNode }) {
+  return (
+    <Link
+      href={href}
+      scroll={false}
+      aria-current={on ? "true" : undefined}
+      className={cx(
+        "inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 py-1.5 text-[13.5px] [transition-property:background-color,color,border-color] duration-150",
+        on ? "bg-brand font-medium text-canvas" : "border border-line bg-surface text-muted hover:border-faint hover:text-ink",
+      )}
+    >
+      {children}
+      <span className={cx("tabular", on ? "text-gold" : gold && count > 0 ? "font-medium text-gold-strong" : "text-faint")}>{count}</span>
+    </Link>
+  );
+}

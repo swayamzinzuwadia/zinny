@@ -2,10 +2,19 @@ import Link from "next/link";
 import { Card, CardTitle, ActionLink } from "@/components/ui";
 import type { DashboardCardProps, DashboardLine } from "@/contracts/module";
 import { inr } from "@/modules/payments/money";
+import { marketplaceAccessOf } from "@/server/core";
 import { salesSummary } from "../listings";
+
+/** Marketplace sales show while the institute sells, or is paused and still earning from past sales (admin redesign, part 1). */
+async function earning(universityId: string | null) {
+  if (!universityId) return false;
+  const { state } = await marketplaceAccessOf(universityId);
+  return state === "approved" || state === "paused";
+}
 
 /** Compact: the "This month" line on the dashboard, in whole rupees before GST. */
 export async function marketplaceMonthLines({ uni, actor, today }: DashboardCardProps): Promise<DashboardLine[]> {
+  if (!(await earning(actor.universityId))) return [];
   const s = await salesSummary(actor, today);
   const listed = s.live + s.paused > 0;
   const rupees = (paise: number) => `₹${Math.round(paise / 100).toLocaleString("en-IN")}`;
@@ -23,6 +32,7 @@ export async function marketplaceMonthLines({ uni, actor, today }: DashboardCard
 
 /** Admin dashboard → Marketplace (dashboardCards.marketplace-sales), for the listings this person manages. */
 export async function MarketplaceDashboardCard({ uni, actor, today }: DashboardCardProps) {
+  if (!(await earning(actor.universityId))) return null;
   const s = await salesSummary(actor, today);
   const base = `/${uni}/admin/marketplace`;
   const listed = s.live + s.paused > 0;

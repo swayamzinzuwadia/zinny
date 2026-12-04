@@ -111,6 +111,12 @@ export const tenantDomainPurpose = pgEnum("tenant_domain_purpose", ["app", "site
 /** "fallback": `<slug>.<SITE_FALLBACK_DOMAIN>`, made with the institute; "custom": its own domain. */
 export const tenantDomainKind = pgEnum("tenant_domain_kind", ["fallback", "custom"]);
 export const tenantDomainStatus = pgEnum("tenant_domain_status", ["pending", "verifying", "active", "redirect", "failed", "removed"]);
+/**
+ * Whether an institute sells on Zinny's marketplace (admin redesign, part 1): never applied or
+ * withdrew ("off"), waiting for Zinny ("applied"), selling ("approved"), paused by Zinny
+ * ("paused"), or not approved or ended by Zinny ("declined").
+ */
+export const sellerState = pgEnum("seller_state", ["off", "applied", "approved", "paused", "declined"]);
 
 /* ─────────────────────────── Platform ─────────────────────────── */
 
@@ -647,6 +653,35 @@ export const feeConcessionTypes = pgTable(
   ],
 );
 
+/* ─────────────────────── Selling on the marketplace (admin redesign, part 1) ─────────────────────── */
+
+/**
+ * Zinny's decision on whether an institute may sell on the marketplace. No row means "off"
+ * (never applied). The app role may only read its own institute's row (policies.sql): applying,
+ * withdrawing and Zinny's decisions go through the core API on the owner connection
+ * (src/server/services/marketplace-access.ts), and the history is in audit_log
+ * ("marketplace.access").
+ */
+export const sellerAccess = pgTable("seller_access", {
+  universityId: uuid("university_id")
+    .primaryKey()
+    .references(() => universities.id, { onDelete: "cascade" }),
+  state: sellerState("state").notNull().default("off"),
+  /** Zinny's reason or note, shown to the institute. */
+  note: text("note"),
+  /** Which new listings Zinny reviews before they go on sale: the first, every one, or none. */
+  review: text("review").notNull().default("first"),
+  /** May sell seats in live batches (recordings need no extra switch). */
+  liveAllowed: boolean("live_allowed").notNull().default(true),
+  /** After "Not approved": whether the institute may apply again. */
+  mayReapply: boolean("may_reapply").notNull().default(true),
+  changedAt: timestamp("changed_at", { withTimezone: true }),
+  changedBy: uuid("changed_by").references(() => users.id, { onDelete: "set null" }),
+}, (t) => [
+  check("seller_access_review", sql`${t.review} in ('first', 'every', 'none')`),
+  index("seller_access_state_idx").on(t.state),
+]);
+
 /* ─────────────────────── Logs and notifications ─────────────────────── */
 
 /** Append-only. The app's database role can insert and read, never update or delete. */
@@ -822,3 +857,4 @@ export type TenantDomainPurpose = (typeof tenantDomainPurpose.enumValues)[number
 export type StudentSource = (typeof studentSource.enumValues)[number];
 export type StudentStatus = (typeof studentStatus.enumValues)[number];
 export type ScopeType = (typeof scopeType.enumValues)[number];
+export type SellerState = (typeof sellerState.enumValues)[number];

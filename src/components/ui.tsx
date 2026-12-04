@@ -64,11 +64,13 @@ export function CardTitle({ children, hint }: { children: ReactNode; hint?: Reac
   );
 }
 
-type Tone = "neutral" | "brand" | "gold" | "warn" | "danger";
+/** Brand: good or active. Gold: now, or you must act. Info: waiting on someone else. Danger: wrong or blocked. Neutral: plain facts. */
+type Tone = "neutral" | "brand" | "gold" | "info" | "warn" | "danger";
 const TONES: Record<Tone, string> = {
   neutral: "bg-canvas text-muted ring-1 ring-line",
   brand: "bg-brand-soft text-brand-strong",
   gold: "bg-gold-soft text-gold-strong",
+  info: "bg-info-soft text-info",
   warn: "bg-warn-soft text-warn",
   danger: "bg-danger-soft text-danger",
 };

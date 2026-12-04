@@ -7,7 +7,7 @@ import { describeLateFees, describeLimits, describeReminders } from "@/component
 import { platformContext } from "@/server/context";
 import { NotFoundError } from "@/server/errors";
 import { setStatusAction, updateBasicsAction } from "@/modules/zinny-team-panel/actions";
-import { Fact, NoAccess, PlanBadge, RenewalText, StatusBadge, UsageMeter } from "@/modules/zinny-team-panel/components/bits";
+import { Fact, NoAccess, PlanBadge, RenewalText, SellerStateBadge, StatusBadge, UsageMeter } from "@/modules/zinny-team-panel/components/bits";
 import { DataPage, Morph } from "@/modules/zinny-team-panel/components/data-motion";
 import { instituteMorphName } from "@/modules/zinny-team-panel/components/institute-names";
 import { OpenInstitute } from "@/modules/zinny-team-panel/components/open-institute";
@@ -15,11 +15,11 @@ import { PersonActions } from "@/modules/zinny-team-panel/components/person-acti
 import { canSeeContentFlags, isSuperAdmin } from "@/modules/zinny-team-panel/lib/access";
 import { dataRowHref } from "@/modules/zinny-team-panel/lib/data-links";
 import { COMMON_TIMEZONES, FLAG_LABEL, GST_STATES, MODULE_LABEL, STATE_NAME } from "@/modules/zinny-team-panel/lib/constants";
-import { formatCount, formatDate, formatINR, timeAgo } from "@/modules/zinny-team-panel/lib/format";
+import { formatCount, formatDate, formatINR, timeAgo, todayIST } from "@/modules/zinny-team-panel/lib/format";
 import { invoicesForUniversity } from "@/modules/zinny-team-panel/services/billing";
 import { activeSessions } from "@/modules/zinny-team-panel/services/support";
 import { institutePeople } from "@/modules/zinny-team-panel/services/people";
-import { getUniversity } from "@/modules/zinny-team-panel/services/universities";
+import { getUniversity, sellerStateOf } from "@/modules/zinny-team-panel/services/universities";
 import { ROLE_LABELS } from "@/server/authz/roles";
 
 export const metadata = { title: "Institute" };
@@ -39,14 +39,16 @@ export default async function UniversityPage({ params, searchParams }: { params:
     finance: canPlatform(actor, "platform.finance"),
     support: canPlatform(actor, "platform.support_mode"),
     flags: canSeeContentFlags(actor),
+    marketplace: canPlatform(actor, "platform.marketplace"),
   };
   const suspended = u.status === "suspended";
   const superAdmin = isSuperAdmin(actor);
-  const [invoices, people, supportSessions, fees] = await Promise.all([
+  const [invoices, people, supportSessions, fees, seller] = await Promise.all([
     can.finance ? invoicesForUniversity(actor, u.id) : Promise.resolve([]),
     superAdmin ? institutePeople(actor, u.id) : Promise.resolve(null),
     can.support ? activeSessions(actor) : Promise.resolve([]),
     can.finance ? getInstituteFeeRules(actor, u.id) : Promise.resolve(null),
+    sellerStateOf(actor, u.id),
   ]);
   const inside = can.support && supportSessions.some((s) => s.staffUserId === actor.userId && s.universityId === u.id);
 
@@ -321,6 +323,37 @@ export default async function UniversityPage({ params, searchParams }: { params:
               </>
             ) : (
               <p className="text-[14px] text-muted">No licence yet, so usage and renewals aren&apos;t tracked.</p>
+            )}
+          </Card>
+
+          {/* Who sells on the marketplace (admin redesign, part 1): decided on the seller's page. */}
+          <Card>
+            <CardTitle
+              hint={
+                can.marketplace ? (
+                  <ActionLink href={`/platform/marketplace/sellers/${u.id}`} icon="forward">
+                    {seller.state === "applied" ? "Review application" : "Open seller"}
+                  </ActionLink>
+                ) : undefined
+              }
+            >
+              Marketplace
+            </CardTitle>
+            <div className="flex flex-wrap items-center gap-2">
+              <SellerStateBadge state={seller.state} />
+              {seller.changedAt && (
+                <span className="text-[13px] text-muted">
+                  since {formatDate(todayIST(seller.changedAt))}
+                  {seller.changedBy && `, by ${seller.changedBy}`}
+                </span>
+              )}
+            </div>
+            {seller.note && <p className="mt-3 text-[13px] text-muted">{seller.note}</p>}
+            {(seller.state === "approved" || seller.state === "paused") && (
+              <dl className="mt-4 grid grid-cols-2 gap-4 border-t border-line pt-4">
+                <Fact label="New listings">{seller.review === "every" ? "Zinny reviews every one" : seller.review === "none" ? "No review" : "Zinny reviews the first"}</Fact>
+                <Fact label="Live seats">{seller.liveAllowed ? "Allowed" : "Not allowed"}</Fact>
+              </dl>
             )}
           </Card>
 

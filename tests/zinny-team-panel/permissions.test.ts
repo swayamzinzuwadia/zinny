@@ -96,7 +96,9 @@ describe("each section allows its roles and refuses everyone else", () => {
 describe("the sidebar shows only the sections a person's roles allow", () => {
   const keys = (a: Actor) => navFor(a).map((s) => s.key);
   it("per role", () => {
-    expect(keys(sa)).toEqual(["overview", "universities", "billing", "people", "support", "content", "privacy", "analytics", "data", "team"]);
+    // Marketplace (admin redesign, part 1): who sells is the Super Admin's decision for now.
+    expect(keys(sa)).toEqual(["overview", "universities", "marketplace", "billing", "people", "support", "content", "privacy", "analytics", "data", "team"]);
+    expect(navFor(sa).find((s) => s.key === "marketplace")!.items).toEqual([{ label: "Sellers", href: "/marketplace/sellers" }]);
     expect(keys(sup)).toEqual(["overview", "support", "analytics"]);
     expect(keys(qa)).toEqual(["overview", "content"]);
     // Plans, licences and invoices live together under "Plans and billing".

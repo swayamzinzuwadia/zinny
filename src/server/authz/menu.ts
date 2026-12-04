@@ -61,8 +61,10 @@ export const MENU: MenuSection[] = [
   {
     key: "marketplace",
     label: "Marketplace",
-    hint: "Sell recordings to anyone on Zinny",
+    hint: "Sell to anyone on Zinny, once Zinny approves",
     items: [
+      // The area's home: where the institute applies, and what Zinny decided.
+      { label: "Seller status", href: "/marketplace/seller" },
       { label: "Listings", href: "/marketplace" },
       { label: "Combos", href: "/marketplace/combos" },
       { label: "Discount codes", href: "/marketplace/codes" },
@@ -140,6 +142,7 @@ export const SECTION_ACCESS: Partial<Record<RoleName, Partial<Record<SectionKey,
   institute_admin: {
     dashboard: "full",
     products: "full",
+    marketplace: "full",
     users: "full",
     leaderboards: "full",
     finance: "full",
@@ -149,11 +152,12 @@ export const SECTION_ACCESS: Partial<Record<RoleName, Partial<Record<SectionKey,
     insights: "full",
     settings: "full",
   },
-  board_owner: { dashboard: "view", products: "view", users: "view", finance: "view", insights: "view" },
-  accounts_fees: { dashboard: "view", finance: "full" },
+  board_owner: { dashboard: "view", products: "view", marketplace: "view", users: "view", finance: "view", insights: "view" },
+  accounts_fees: { dashboard: "view", marketplace: "view", finance: "full" },
   hod: {
     dashboard: "dept",
     products: "dept",
+    marketplace: "dept",
     users: "dept",
     leaderboards: "dept",
     marketing: "dept",
@@ -185,9 +189,15 @@ export function menuFor(actor: Actor, universityId: string, now = new Date()) {
       if (!cur || RANK[access] > RANK[cur]) best.set(section, access);
     }
   }
-  // Selling on the marketplace is editing courses, so whoever edits courses (all of them, or their department's) gets the section.
-  const products = best.get("products");
-  if (products === "full" || products === "dept") best.set("marketplace", products);
+  // The marketplace opens for whoever may see its sales or sell (admin redesign, part 1), worked
+  // out from those two actions rather than from course editing: full when selling across the
+  // institute, view when only looking, a department's when either reaches one department.
+  best.delete("marketplace");
+  const sells = reach(actor, "marketplace.manage", universityId, now);
+  const sees = reach(actor, "marketplace.view", universityId, now);
+  if (sells.all) best.set("marketplace", "full");
+  else if (sells.departmentIds.size > 0 || sees.departmentIds.size > 0) best.set("marketplace", "dept");
+  else if (sees.all) best.set("marketplace", "view");
   const reaches = (action: Parameters<typeof reach>[1]) => {
     const r = reach(actor, action, universityId, now);
     return r.all || r.departmentIds.size > 0 || r.batchIds.size > 0;

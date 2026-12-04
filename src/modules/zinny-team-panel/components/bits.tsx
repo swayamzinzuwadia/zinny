@@ -25,6 +25,15 @@ export function StatusBadge({ status }: { status: string }) {
   return status === "active" ? <Badge tone="brand">Active</Badge> : status === "suspended" ? <Badge tone="danger">Suspended</Badge> : <Badge>{status}</Badge>;
 }
 
+/** Seller states on the marketplace (core seller_access), in the status words; "To review" is gold for the Zinny team. */
+export const SELLER_LABEL = { applied: "To review", approved: "Selling", paused: "Paused by Zinny", declined: "Not approved", off: "Not selling" } as const;
+
+/** An institute's seller state: brand while it sells, red when Zinny stopped it, gold when Zinny must decide. */
+export function SellerStateBadge({ state }: { state: keyof typeof SELLER_LABEL }) {
+  const tone = state === "approved" ? "brand" : state === "applied" ? "gold" : state === "paused" || state === "declined" ? "danger" : "neutral";
+  return <Badge tone={tone}>{SELLER_LABEL[state]}</Badge>;
+}
+
 /** A licence's plan by name (plans are data: see services/plans.ts). No name means no licence. */
 export function PlanBadge({ name }: { name: string | null }) {
   if (!name) return <Badge tone="warn">No licence</Badge>;

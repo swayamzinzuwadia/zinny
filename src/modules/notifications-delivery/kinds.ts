@@ -255,6 +255,16 @@ export const MODULE_KINDS: KindDefinition[] = [
   moduleKind("payments.fee_reminder", "Fee reminder", "An invoice the institute raised is unpaid past its due date. Sent when staff press Send reminders.", "learners", LEARNERS, "Open my invoices", "/learn/invoices"),
   moduleKind("batch.announcement", "Batch announcement", "Faculty, a HOD or an admin sent a message to everyone in a batch.", "learners", ["student"], "Open Zinny", "/learn"),
   moduleKind("finance.refund_failed", "Refund failed", "Razorpay couldn't process a refund. Goes to Accounts and the Institute Admin.", "staff", ["accounts_fees", "institute_admin"], "Open Sales", "/admin/finance/sales"),
+  // Admin redesign, part 1: Zinny decides who sells on the marketplace, and tells the institute.
+  moduleKind(
+    "marketplace.access_changed",
+    "Marketplace seller status",
+    "Zinny approved or declined the institute's application to sell on the marketplace, or paused, resumed, ended or turned on its selling. Goes to the Institute Admin.",
+    "staff",
+    ["institute_admin"],
+    "Open seller status",
+    "/admin/marketplace/seller",
+  ),
   // Zinny's own payment reminders for the institute's licence. Zinny emails them directly
   // (sendEmail) when it sends them, so the in-app notification isn't emailed a second time.
   {
