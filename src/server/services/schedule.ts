@@ -64,21 +64,6 @@ export type Session = {
   clashesWith?: SessionClash[];
 };
 
-/**
- * The changes that stand, from a batch's changes listed oldest first. The latest change to a
- * class date wins: of the cancels and moves of one date, only the last counts (a cancel then a
- * move is a move; two moves are the second). Extra classes are independent of each other and
- * of cancels and moves, so every one stays. Order is kept. `addSessionOverride` already keeps
- * one cancel or move per date; this makes older data, and any reader, give the same answer.
- */
-export function currentOverrides<T extends Pick<Override, "date" | "kind">>(overrides: readonly T[]): T[] {
-  const last = new Map<string, number>();
-  overrides.forEach((o, i) => {
-    if (o.kind !== "extra") last.set(o.date, i);
-  });
-  return overrides.filter((o, i) => o.kind === "extra" || last.get(o.date) === i);
-}
-
 /** All sessions of the given batches between `from` and `to` (inclusive), sorted by time. */
 export function expandSessions(batches: ScheduledBatch[], from: string, to: string): Session[] {
   const out: Session[] = [];
@@ -91,7 +76,7 @@ export function expandSessions(batches: ScheduledBatch[], from: string, to: stri
       faculty: b.faculty ?? [],
       joinUrl: b.joinUrl ?? null,
     };
-    const overrides = currentOverrides(b.overrides ?? []);
+    const overrides = b.overrides ?? [];
     const removedDates = new Set(overrides.filter((o) => o.kind !== "extra").map((o) => o.date));
 
     const start = maxDate(from, b.startDate);
@@ -139,7 +124,7 @@ export const MAX_ONE_OFF_CLASHES = 6;
 
 /** A batch's one-off classes (moved here or extra), wherever they fall. */
 function oneOffSessions(b: ScheduledBatch): Session[] {
-  const dated = currentOverrides(b.overrides ?? []).filter((o) => (o.kind === "rescheduled" && o.newDate) || o.kind === "extra");
+  const dated = (b.overrides ?? []).filter((o) => (o.kind === "rescheduled" && o.newDate) || o.kind === "extra");
   if (dated.length === 0) return [];
   const dates = dated.map((o) => (o.kind === "rescheduled" ? o.newDate! : o.date)).sort();
   return expandSessions([{ ...b, slots: [] }], dates[0], dates[dates.length - 1]).filter((s) => s.kind !== "regular");
@@ -412,7 +397,7 @@ function dayList(days: number[]): string {
 export function batchSessions(batch: ScheduledBatch): Session[] {
   let from = batch.startDate;
   let to = batch.endDate;
-  for (const o of currentOverrides(batch.overrides ?? [])) {
+  for (const o of batch.overrides ?? []) {
     const d = o.kind === "rescheduled" ? o.newDate : o.kind === "extra" ? o.date : null;
     if (!d || !o.startTime || !o.endTime) continue;
     from = minDate(from, d);
@@ -508,11 +493,10 @@ export function batchTimetable(batch: ScheduledBatch, sections: PlanSection[], p
     return { dayNumber: i + 1, date, weekday: isoWeekday(date), entries: paired.entries, planned: planned.length > 0, shared: planned.length > 1 };
   });
 
-  // Dates that lost their class (and aren't class days through an extra class). The change that
-  // stands for each date says whether it was cancelled or moved, and where to.
+  // Dates that lost their class (and aren't class days through an extra class).
   const offDays: OffDay[] = [];
   const slotDays = new Set(batch.slots.map((s) => s.weekday));
-  for (const o of currentOverrides(batch.overrides ?? [])) {
+  for (const o of batch.overrides ?? []) {
     if (o.kind === "extra" || byDate.has(o.date) || offDays.some((d) => d.date === o.date)) continue;
     if (o.date < batch.startDate || o.date > batch.endDate || !slotDays.has(isoWeekday(o.date))) continue;
     offDays.push({

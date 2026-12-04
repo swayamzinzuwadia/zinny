@@ -150,8 +150,7 @@ async function batchFacts(batchIds: string[]): Promise<Map<string, BatchFacts>> 
       .innerJoin(universities, eq(universities.id, batches.universityId))
       .where(inArray(batches.id, ids)),
     db.select().from(batchSlots).where(inArray(batchSlots.batchId, ids)).orderBy(asc(batchSlots.weekday), asc(batchSlots.startTime)),
-    // Oldest first: expandSessions keeps the latest change to a class date (currentOverrides).
-    db.select().from(sessionOverrides).where(inArray(sessionOverrides.batchId, ids)).orderBy(asc(sessionOverrides.createdAt), asc(sessionOverrides.id)),
+    db.select().from(sessionOverrides).where(inArray(sessionOverrides.batchId, ids)),
     db
       .select({ batchId: roleAssignments.batchId, name: users.name, endsAt: roleAssignments.endsAt })
       .from(roleAssignments)
@@ -699,8 +698,7 @@ async function schedulesAcross(batchIds: string[]): Promise<Map<string, ClashSou
       .innerJoin(universities, eq(universities.id, batches.universityId))
       .where(and(inArray(batches.id, ids), eq(batches.recorded, false))),
     db.select().from(batchSlots).where(inArray(batchSlots.batchId, ids)).orderBy(asc(batchSlots.weekday), asc(batchSlots.startTime)),
-    // Oldest first: expandSessions keeps the latest change to a class date (currentOverrides).
-    db.select().from(sessionOverrides).where(inArray(sessionOverrides.batchId, ids)).orderBy(asc(sessionOverrides.createdAt), asc(sessionOverrides.id)),
+    db.select().from(sessionOverrides).where(inArray(sessionOverrides.batchId, ids)),
   ]);
   for (const { batch: b, courseTitle, timezone, institute } of rows) {
     out.set(b.id, {
