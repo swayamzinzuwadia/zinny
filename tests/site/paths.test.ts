@@ -15,8 +15,10 @@ import {
   SHARED_APP_SEGMENTS,
   SHARED_PUBLIC_SEGMENTS,
   SITE_SEGMENTS,
+  isInstitutePage,
   legacyToShort,
   mapInstituteRequest,
+  refusedOnPlatform,
   platformPath,
   type SitePurpose,
 } from "@/server/site/paths";
@@ -205,5 +207,34 @@ describe("the same table, the other way round (links)", () => {
       expect(legacyToShort(slug, platformPath(slug, "site", p))).toEqual({ area: "site", short: p });
       expect(map("both", platformPath(slug, "site", p))).toEqual(redirect(p));
     }
+  });
+});
+
+describe("refusedOnPlatform", () => {
+  it("refuses the institute's own paused page on Zinny's address, however it is spelled", () => {
+    for (const p of ["/suspended/institute", "/suspended/institute/", "/suspended//institute", "/suspended/%69nstitute", "/Suspended/Institute"]) expect(refusedOnPlatform(p), p).toBe(true);
+  });
+
+  it("leaves every other path alone, Zinny's own /suspended included", () => {
+    for (const p of ["/suspended", "/suspended/", "/suspended/institutes", "/suspended/institute/x", "/demo/suspended/institute", "/", "/login", "/%E0%A4"]) expect(refusedOnPlatform(p), p).toBe(false);
+  });
+});
+
+describe("isInstitutePage", () => {
+  const site = { slug, purpose: "both" as const };
+
+  it("is true for the institute's app and website, short or by its old slug path, with a query", () => {
+    for (const p of ["/learn", "/admin/users?tab=staff", "/profile", "/courses/1", "/blog/hello", "/", `/${slug}/learn/x`, `/site/${slug}/courses/1`]) expect(isInstitutePage(site, p), p).toBe(true);
+  });
+
+  it("is false for shared pages, Zinny's pages, other institutes and anything not there", () => {
+    for (const p of ["/join", "/privacy/my", "/privacy/my?x=1", "/login", "/signup", "/reset/t", "/verify/A", "/frozen", "/suspended", "/marketplace", "/platform", "/other/learn", "/nope"]) {
+      expect(isInstitutePage(site, p), p).toBe(false);
+    }
+  });
+
+  it("follows the address's purpose", () => {
+    expect(isInstitutePage({ slug, purpose: "site" }, "/learn")).toBe(false);
+    expect(isInstitutePage({ slug, purpose: "app" }, "/courses/1")).toBe(false);
   });
 });

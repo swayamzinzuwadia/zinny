@@ -88,7 +88,11 @@ export default async function SignUpPage({ searchParams }: { searchParams: Promi
           <span className="flex flex-wrap items-baseline gap-x-2">
             <span>
               Joining <span className="font-medium text-ink">{byCode.name}</span>.{" "}
-              {byCode.joinMode === "approval" ? "They accept each new student; you can use the marketplace while you wait." : "You'll join straight away."}
+              {byCode.joinMode === "approval"
+                ? own
+                  ? "They accept each new student. We'll let you know when they answer."
+                  : "They accept each new student; you can use the marketplace while you wait."
+                : "You'll join straight away."}
             </span>
             {!own && (
               <Link href="/signup?join=1" className="text-[14px] text-brand hover:underline">

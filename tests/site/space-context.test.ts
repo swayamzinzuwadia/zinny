@@ -219,6 +219,32 @@ describe("a white-label institute on Zinny's address", () => {
     expect(await ownAddressRedirect(s.wl, `/${s.wl.slug}//evil.example/x`)).toBe(`${origin}/evil.example/x`);
   });
 
+  it("sends people of a suspended one straight to its paused page there, which needs no sign-in", async () => {
+    const s = await scene();
+    const origin = await originFor(s.wl.id, "app");
+    await systemDb().update(universities).set({ status: "suspended" }).where(eq(universities.id, s.wl.id));
+    await signIn(s.learner.id);
+    expect(await asRequestFor(`/${s.wl.slug}/learn`, () => outcome(() => spaceContext(s.wl.slug)))).toBe(`${origin}/suspended`);
+    await signIn(s.admin.id);
+    expect(await asRequestFor(`/${s.wl.slug}/admin`, () => outcome(() => spaceContext(s.wl.slug)))).toBe(`${origin}/suspended`);
+    // The Zinny team still gets in, and a marketplace buyer stays on Zinny's address, as before.
+    await signIn(team.userId, { zinny_view_as: `${s.wl.id}:${s.learner.id}` });
+    expect(await outcome(() => spaceContext(s.wl.slug))).toBe("in");
+    await signIn(s.buyer.id);
+    expect(await outcome(() => spaceContext(s.wl.slug))).toBe(`/suspended?uni=${encodeURIComponent(s.wl.slug)}`);
+  });
+
+  it("sends a frozen one's students straight to its paused page there, and its admins to choose a plan there", async () => {
+    const s = await scene();
+    const origin = await originFor(s.wl.id, "app");
+    await systemDb().update(universities).set({ status: "frozen" }).where(eq(universities.id, s.wl.id));
+    await signIn(s.learner.id);
+    expect(await asRequestFor(`/${s.wl.slug}/learn`, () => outcome(() => spaceContext(s.wl.slug)))).toBe(`${origin}/frozen`);
+    // The admin signs in on the address, then chooses a plan in its app.
+    await signIn(s.admin.id);
+    expect(await asRequestFor(`/${s.wl.slug}/admin/choose-plan`, () => outcome(() => spaceContext(s.wl.slug)))).toBe(`${origin}/admin/choose-plan`);
+  });
+
   it("keeps the Zinny team on Zinny's address through support mode", async () => {
     const s = await scene();
     const agent = await makeUser("Support Sam");

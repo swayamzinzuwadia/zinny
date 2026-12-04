@@ -119,13 +119,20 @@ export function signInRedirect(site: SiteContext, slug: string, path: string | n
  * institute's own app address (signing in there first if they have no session on it yet;
  * cookies are per address). Null for a shared institute, or one with no live app address.
  * A page that isn't in the app (the website's draft preview) sends them to sign in there.
- * `mode` is the institute's, when the caller has already read it.
+ * `mode` is the institute's, when the caller has already read it. `closed` is a shared page
+ * ("/suspended", "/frozen") to send them to instead, when the institute is paused.
  */
-export async function ownAddressRedirect(university: { id: string; slug: string }, path: string | null, mode?: string | null): Promise<string | null> {
+export async function ownAddressRedirect(
+  university: { id: string; slug: string },
+  path: string | null,
+  mode?: string | null,
+  closed?: "/suspended" | "/frozen" | null,
+): Promise<string | null> {
   if ((mode === undefined ? await universityMode(university.id) : mode) !== "white_label") return null;
   const addresses = await siteAddressesFor(university.id);
   if (!addressFor(addresses, "app")) return null;
   const to = linksFrom(university, addresses);
+  if (closed) return to.shared(closed);
   const at = path ? path.search(/[?#]/) : -1;
   const pathname = path === null ? "" : at < 0 ? path : path.slice(0, at);
   const query = path !== null && at >= 0 && path[at] === "?" ? path.slice(at) : "";
@@ -175,22 +182,21 @@ export const spaceContext = cache(async (slug: string) => {
   const now = new Date();
   // Status and mode come from one read of the institute's row.
   const state = await universityState(university.id);
+  const status = state?.status ?? null;
+  const canChoosePlan = can(signedIn, "settings.manage", { universityId: university.id });
   if (site.kind === "platform" && !zinnyTeam) {
     const roles = signedIn.assignments.filter((a) => isActive(a, now) && a.universityId === university.id).map((a) => a.role);
     const marketplaceBuyer = roles.length > 0 && roles.every((r) => r === "individual_learner");
-    const elsewhere = marketplaceBuyer ? null : await ownAddressRedirect(university, requestedPath(), state?.mode ?? null);
+    // A paused institute's own page needs no session, so its people go straight to it on the
+    // institute's address rather than signing in there first only to be told it is paused.
+    // A frozen institute's admins go to its app, where they will choose a plan.
+    const closed = status === "suspended" ? "/suspended" : status === "frozen" && !canChoosePlan ? "/frozen" : null;
+    const elsewhere = marketplaceBuyer ? null : await ownAddressRedirect(university, requestedPath(), state?.mode ?? null, closed);
     if (elsewhere) redirect(elsewhere);
   }
-  const status = state?.status ?? null;
   if (!zinnyTeam && status === "suspended") redirect(site.kind === "institute" ? "/suspended" : `/suspended?uni=${encodeURIComponent(slug)}`);
   if (status === "frozen") {
-    const to = frozenRedirect({
-      slug,
-      route: currentRoute(),
-      canChoosePlan: can(signedIn, "settings.manage", { universityId: university.id }),
-      zinnyTeam,
-      ownAddress: site.kind === "institute",
-    });
+    const to = frozenRedirect({ slug, route: currentRoute(), canChoosePlan, zinnyTeam, ownAddress: site.kind === "institute" });
     if (to) redirect(to);
   }
   const active = actor.assignments.filter((a) => isActive(a, now) && a.universityId === university.id);

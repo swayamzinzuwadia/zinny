@@ -82,6 +82,8 @@ const CONTRACT_EXPORTS = [
       "links",
       "originFor",
       "platformOrigin",
+      // Whether a path on an institute's address is one of its own app or website pages.
+      "isInstitutePage",
 ];
 
 describe("contracts section 8: the core API facade", () => {

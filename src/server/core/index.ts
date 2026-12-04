@@ -127,7 +127,7 @@ export { setUniversityModeTx, ensureFallbackAddressTx } from "../services/site-a
 export { siteContext, hrefs, hrefsFor, PLATFORM_SITE, type SiteContext, type Hrefs } from "../site/context";
 export { links, originFor, platformOrigin, type Links } from "../site/links";
 // Web addresses no institute can take (top-level pages, and the short paths on its own address).
-export { RESERVED_SLUGS } from "../site/paths";
+export { RESERVED_SLUGS, isInstitutePage } from "../site/paths";
 export type { UniversityMode } from "@/db/schema";
 
 // Shapes returned by the functions above

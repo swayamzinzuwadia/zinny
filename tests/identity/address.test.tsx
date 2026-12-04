@@ -66,6 +66,7 @@ const { default: InvitePage } = await import("@/app/invite/[token]/page");
 const { joinAction } = await import("@/app/join/actions");
 const { default: JoinPage } = await import("@/app/join/page");
 const { default: SignUpPage } = await import("@/app/signup/page");
+const { OnboardingShell } = await import("@/modules/onboarding/components/shell");
 const { default: FrozenPage } = await import("@/app/frozen/page");
 const { default: SuspendedPage } = await import("@/app/suspended/page");
 const { default: SuspendedHerePage } = await import("@/app/suspended/institute/page");
@@ -186,8 +187,13 @@ describe("where signing in lands on an institute's own address", () => {
   it("a password sign-in with next=/learn lands on /learn", async () => {
     const s = await scene();
     atAddress(s.site);
-    const to = await outcome(() => passwordSignInAction(null, form({ email: s.learner.email, password: PW, next: "/learn" })));
+    // The admin would otherwise land on /admin, so this is next at work.
+    expect(await landingAfterSignIn(s.admin.id, null, s.site)).toBe("/admin");
+    const to = await outcome(() => passwordSignInAction(null, form({ email: s.admin.email, password: PW, next: "/learn" })));
     expect(to).toBe("/learn");
+    // And a deeper page for the learner, whose own landing is /learn.
+    browser.jar = cookieJar();
+    expect(await outcome(() => passwordSignInAction(null, form({ email: s.learner.email, password: PW, next: "/learn/courses?tab=done" })))).toBe("/learn/courses?tab=done");
     // The address is the institute: no institute is remembered on this device.
     expect(browser.jar!.values.has(UNI_COOKIE)).toBe(false);
     // Zinny's address keeps its slug paths.
@@ -202,6 +208,15 @@ describe("where signing in lands on an institute's own address", () => {
     expect(await landingAfterPhoneSignIn(s.admin.id, s.wl.id, "/admin/users", s.site)).toEqual({ slug: s.wl.slug, landing: "/admin/users" });
     // Deny: a code from another institute doesn't land at this address.
     expect((await landingAfterPhoneSignIn(s.outsider.id, s.other.uni.id, null, s.site)).landing).toBe("/login");
+    // Its website, and an old slug link of its own, are its pages too.
+    expect((await landingAfterPhoneSignIn(s.learner.id, s.wl.id, "/courses", s.site)).landing).toBe("/courses");
+    expect((await landingAfterPhoneSignIn(s.learner.id, s.wl.id, `/${s.wl.slug}/learn/timetable`, s.site)).landing).toBe(`/${s.wl.slug}/learn/timetable`);
+    // Deny: a shared page, where a phone session doesn't count, would only send them back to
+    // sign in again, so they land in the app instead. So does a page that isn't there.
+    for (const next of ["/join", "/privacy/my", "/privacy/my?tab=data", "/signup", "/verify/ABC", "/marketplace", `/${s.other.uni.slug}/learn`]) {
+      expect((await landingAfterPhoneSignIn(s.learner.id, s.wl.id, next, s.site)).landing, next).toBe("/learn");
+      expect((await landingAfterPhoneSignIn(s.admin.id, s.wl.id, next, s.site)).landing, next).toBe("/admin");
+    }
     // Zinny's address, as before.
     expect((await landingAfterPhoneSignIn(s.learner.id, s.wl.id, null)).landing).toBe(`/${s.wl.slug}/learn`);
   });
@@ -238,6 +253,19 @@ describe("the sign-in page on an institute's own address", () => {
     const zinny = await html(await LoginPage({ searchParams: Promise.resolve({ uni: s.other.uni.slug }) }));
     expect(zinny).toContain("Lakeside College");
     expect(zinny).toContain("Not your institute?");
+  });
+
+  it("ignores the remembered institute there, even with no ?uni= and no next", async () => {
+    const s = await scene();
+    browser.jar = cookieJar({ [UNI_COOKIE]: s.other.uni.slug });
+    // Allow: on Zinny's address the remembered institute decides, as before.
+    expect(await html(await LoginPage({ searchParams: Promise.resolve({}) }))).toContain("Lakeside College");
+    // Deny: at Sunrise's address it counts for nothing.
+    atAddress(s.site);
+    const page = await html(await LoginPage({ searchParams: Promise.resolve({}) }));
+    expect(page).toContain("Sunrise Academy");
+    expect(page).not.toContain("Lakeside College");
+    expect(page).not.toContain(s.other.uni.slug);
   });
 
   it("doesn't continue a phone sign-in started at another institute", async () => {
@@ -410,6 +438,41 @@ describe("joining codes on an institute's own address", () => {
     const zinny = await html(await SignUpPage({ searchParams: Promise.resolve({ code: theirs }) }));
     expect(zinny).toContain("Lakeside College");
     expect(zinny).toContain("Not your institute?");
+  });
+
+  it("the sign-up page at the address is that institute's, whatever ?uni= says", async () => {
+    const s = await scene();
+    const ours = (await getJoinSettings(s.adminActor)).code;
+    const text = async (sp: Record<string, string>) => (await html(await SignUpPage({ searchParams: Promise.resolve(sp) }))).replace(/<[^>]+>/g, "");
+    atAddress(s.site);
+
+    // With nothing in the address: a student account at Sunrise, not Zinny's two choices.
+    expect(((await SignUpPage({ searchParams: Promise.resolve({}) })) as { type: unknown }).type).not.toBe(OnboardingShell);
+    const bare = await text({});
+    expect(bare).toContain("Joining Sunrise Academy");
+    expect(bare).not.toContain("Sign up as institute");
+    expect(bare).not.toContain("Sign up as student");
+    expect(bare).not.toContain("Not your institute?");
+    // Deny: ?uni= naming another institute counts for nothing.
+    const other = await text({ uni: s.other.uni.slug });
+    expect(other).toContain("Joining Sunrise Academy");
+    expect(other).not.toContain("Lakeside College");
+    expect(other).not.toContain("Not your institute?");
+    // Its own code: no other institute to choose, and no marketplace to wait in.
+    const coded = await text({ code: ours });
+    expect(coded).toContain("Joining Sunrise Academy");
+    expect(coded).toContain("They accept each new student. We'll let you know when they answer.");
+    expect(coded).not.toContain("use the marketplace while you wait");
+    expect(coded).not.toContain("Not your institute?");
+
+    // Zinny's address: ?uni= decides, as before.
+    browser.site = null;
+    const zinny = await text({ uni: s.other.uni.slug });
+    expect(zinny).toContain("Joining Lakeside College");
+    expect(zinny).toContain("Not your institute?");
+    // Bare /signup is Zinny's two choices there, as before (rendered by the onboarding shell).
+    expect(((await SignUpPage({ searchParams: Promise.resolve({}) })) as { type: unknown }).type).toBe(OnboardingShell);
+    expect(await text({ code: ours })).toContain("you can use the marketplace while you wait");
   });
 
   it("a sign-up there joins that institute, whatever ?uni= the form carries", async () => {

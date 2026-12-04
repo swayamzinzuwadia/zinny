@@ -13,7 +13,8 @@
  *     503: an institute's address never falls through to Zinny's site.
  *  4. On an institute's address the path is mapped (src/server/site/paths.ts): short paths are
  *     rewritten onto the existing /[uni]/… and /site/[uni]/… pages, old slug links get a 308,
- *     and Zinny's pages and other institutes show the institute's not-found page.
+ *     and Zinny's pages and other institutes show the institute's not-found page. On Zinny's
+ *     own address, the institute's own paused page (/suspended/institute) is not found.
  *  5. On the path that will be served (after the rewrite):
  *     - writes from another site are refused (src/server/security/origin.ts);
  *     - public searches are rate limited per network (Zinny's address only);
@@ -35,7 +36,7 @@ import { isProductionServer, productionSecretProblems } from "@/server/security/
 import { checkWriteOrigin, requestHost } from "@/server/security/origin";
 import { slidingWindow } from "@/server/security/rate-limit";
 import { SITE_HEADERS, hostKind, isUnderFallbackDomain, normaliseHost } from "@/server/site/hosts";
-import { mapInstituteRequest } from "@/server/site/paths";
+import { PLATFORM_NOT_FOUND, mapInstituteRequest, refusedOnPlatform } from "@/server/site/paths";
 import { resolveHost, type HostResolution, type InstituteAddress } from "@/server/site/resolve";
 
 const g = globalThis as unknown as { __zinnySecurity?: { searches: ReturnType<typeof slidingWindow>; warned: boolean; lookupFailedAt: number } };
@@ -138,6 +139,9 @@ export async function proxy(req: NextRequest) {
     headers.set(SITE_HEADERS.university, institute.universityId);
     headers.set(SITE_HEADERS.host, institute.hostname);
     headers.set(SITE_HEADERS.purpose, institute.purpose);
+  } else if (refusedOnPlatform(pathname)) {
+    // The institute's own paused page: not a page on Zinny's address.
+    servedPath = PLATFORM_NOT_FOUND;
   }
 
   const write = checkWriteOrigin(req.method, servedPath, req.headers);

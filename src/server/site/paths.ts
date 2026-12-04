@@ -59,6 +59,24 @@ export const SHARED_APP_SEGMENTS: ReadonlySet<string> = new Set(["login", "signu
  */
 export const SUSPENDED_HERE = "/suspended/institute";
 
+/**
+ * On Zinny's own address the institute's paused page is not found, as it was before it
+ * existed: the proxy serves this path instead, which matches no page, so Next answers with its
+ * own not-found page (404). The page stays prerendered for the rewrite above.
+ */
+export const PLATFORM_NOT_FOUND = `${SUSPENDED_HERE}/${MISSING_SEGMENT}`;
+
+/** Whether Zinny's own address refuses this path (a page only an institute's address serves). */
+export function refusedOnPlatform(pathname: string): boolean {
+  let path = pathname;
+  try {
+    path = decodeURIComponent(pathname);
+  } catch {
+    // Not valid percent-encoding: judged as sent.
+  }
+  return /^\/+suspended\/+institute\/*$/i.test(path);
+}
+
 /** Zinny's own pages, never shown on an institute's address. */
 export const REFUSED_SEGMENTS: ReadonlySet<string> = new Set(["platform", "marketplace", "book-a-demo"]);
 
@@ -158,4 +176,16 @@ export function mapInstituteRequest(site: { slug: string; purpose: SitePurpose }
 
   // Another institute's slug, /site/<other>, or any path the app doesn't have.
   return notFound(slug);
+}
+
+/**
+ * Whether a path on an institute's address (with or without its query) is one of that
+ * institute's own app or website pages, as a short path or its old slug path. The shared pages
+ * (/join, /privacy/my, /reset…) and anything not found there are not.
+ */
+export function isInstitutePage(site: { slug: string; purpose: SitePurpose }, path: string): boolean {
+  const pathname = path.split(/[?#]/)[0];
+  const m = mapInstituteRequest(site, "GET", pathname);
+  if (m.kind === "redirect") return true;
+  return m.kind === "rewrite" && legacyToShort(site.slug, m.pathname) !== null;
 }

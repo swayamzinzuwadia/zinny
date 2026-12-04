@@ -16,7 +16,7 @@ import bcrypt from "bcryptjs";
 import { systemDb, type Tx } from "@/db/client";
 import { departments, roleAssignments, sessions, universities, users, type RoleName } from "@/db/schema";
 import type { DomainEvent } from "@/contracts/events";
-import { PLATFORM_SITE, audit, hrefsFor, ownerClaimedLogin, sendEmail, sendSms, systemActorFor, universityLite, withTenant, type SiteContext } from "@/server/core";
+import { PLATFORM_SITE, audit, hrefsFor, isInstitutePage, ownerClaimedLogin, sendEmail, sendSms, systemActorFor, universityLite, withTenant, type SiteContext } from "@/server/core";
 import { ForbiddenError, NotFoundError, ValidationError } from "@/server/errors";
 import { auditEverywhere, personActor } from "@/server/auth/audit";
 import { AUTH, LIMITS, appUrl, demoEnabled, humanDuration } from "@/server/auth/config";
@@ -155,8 +155,9 @@ export async function landingAfterSignIn(userId: string, next: string | null | u
 /**
  * Where to go after signing in with a phone code at one institute. The session only counts
  * there (server/auth/session.ts), so `next` is used only when it is inside that institute:
- * on Zinny's address a path under its slug, on its own address any path (the address is all
- * that institute). The landing is a short path on its own address.
+ * on Zinny's address a path under its slug, on its own address one of its app or website
+ * pages (not a shared page such as /join or /privacy/my, which needs a full session and would
+ * send them back to sign in again). The landing is a short path on its own address.
  */
 export async function landingAfterPhoneSignIn(
   userId: string,
@@ -169,7 +170,7 @@ export async function landingAfterPhoneSignIn(
   const here = site.kind === "institute";
   if (here && site.universityId !== universityId) return { slug: u.slug, landing: "/login" };
   const safe = safeNext(next, site);
-  if (safe && (here ? safe !== "/" : slugFromNext(safe) === u.slug)) return { slug: u.slug, landing: safe };
+  if (safe && (here ? safe !== "/" && isInstitutePage({ slug: u.slug, purpose: site.purpose }, safe) : slugFromNext(safe) === u.slug)) return { slug: u.slug, landing: safe };
   const space = (await spacesFor(userId)).find((s) => s.id === universityId);
   const area = space?.roles.some((r) => ADMIN_PANEL.has(r as RoleName)) ? "admin" : "learn";
   return { slug: u.slug, landing: here ? `/${area}` : `/${u.slug}/${area}` };

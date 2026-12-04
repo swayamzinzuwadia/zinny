@@ -176,6 +176,27 @@ describe("an institute's address", () => {
   });
 });
 
+describe("the institute's own paused page", () => {
+  it("is served for /suspended on an institute's address", async () => {
+    const res = await proxy(req(host, "/suspended"));
+    expect(rewrittenTo(res)).toBe("/suspended/institute");
+    expect(res.headers.get("content-security-policy")).not.toContain("'nonce-");
+  });
+
+  it("is not found on Zinny's own address, as before it existed, while Zinny's /suspended is unchanged", async () => {
+    for (const p of ["/suspended/institute", "/suspended/institute/", "/suspended/%69nstitute", "/suspended//institute"]) {
+      const res = await proxy(req(PLATFORM, p));
+      // Served from a path that matches no page, so Next answers with its not-found page.
+      expect(rewrittenTo(res), p).toMatch(/^\/suspended\/institute\/missing\/?$/);
+      // The policy is the one an unmatched path always had.
+      expect(res.headers.get("content-security-policy"), p).toContain("'nonce-");
+    }
+    const zinny = await proxy(req(PLATFORM, "/suspended?uni=demo"));
+    expect(zinny.headers.get("x-middleware-next")).toBe("1");
+    expect(rewrittenTo(zinny)).toBeNull();
+  });
+});
+
 describe("redirect rows", () => {
   it("send the visitor to the stored address they point at, with the path and query", async () => {
     const www = `www.${host}`;
