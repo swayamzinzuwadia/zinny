@@ -104,7 +104,7 @@ async function signIn(browser, { label, email, team }) {
   });
 
   const flows = [
-    { label: "Institute Admin", lands: /^\/demo\/admin/, pages: ["/demo/admin", "/demo/admin/arrivals", "/demo/admin/settings/website", "/demo/admin/users/students", "/demo/admin/finance/sales"], images: ["/demo/admin/website/sections/gallery", "/demo/admin/products/certificates/templates/955b8b0a-d53a-4ddd-b394-01d7d4a4d8a2"] },
+    { label: "Institute Admin", lands: /^\/demo\/admin/, pages: ["/demo/admin", "/demo/admin/arrivals", "/demo/admin/settings", "/demo/admin/settings/seats", "/demo/admin/settings/website", "/demo/admin/users/students", "/demo/admin/users/roles", "/demo/admin/users/import", "/demo/admin/finance/sales"], images: ["/demo/admin/website/sections/gallery", "/demo/admin/products/certificates/templates/955b8b0a-d53a-4ddd-b394-01d7d4a4d8a2"] },
     { label: "Student (PRD example week)", lands: /^\/demo\/learn/, pages: ["/demo/learn", "/demo/learn/timetable"], files: ["/demo/learn/lessons/d9b3ca39-8f87-439f-9614-27d1f50da2dd/file"] },
     { label: "Marketplace learner", lands: /^\/marketplace/, pages: ["/marketplace/library"] },
     { label: "Parent of Riya", lands: /^\/demo\/learn/, pages: [] },
