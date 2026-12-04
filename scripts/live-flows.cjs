@@ -33,8 +33,25 @@ async function open(page, path, { expectText } = {}) {
   return `${status} ${new URL(page.url()).pathname}`;
 }
 
+/** Fetches every same-origin image on the page directly (lazy images may not have loaded yet). */
 async function brokenImages(page) {
-  return page.$$eval("img", (imgs) => imgs.filter((i) => i.complete && i.naturalWidth === 0 && i.src.startsWith(location.origin)).map((i) => i.src));
+  const srcs = await page.$$eval("img", (imgs) => [...new Set(imgs.map((i) => i.currentSrc || i.src).filter((s) => s.startsWith(location.origin)))]);
+  const bad = [];
+  for (const src of srcs.slice(0, 40)) {
+    const res = await page.request.get(src);
+    if (res.status() >= 400 || !/^image\//.test(res.headers()["content-type"] || "")) bad.push(`${new URL(src).pathname} ${res.status()}`);
+  }
+  return bad;
+}
+
+/** Fetches a file link the way a signed-in browser would, following redirects. */
+async function fetchFile(page, path) {
+  const res = await page.request.get(`${BASE}${path}`, { maxRedirects: 5 });
+  const type = res.headers()["content-type"] || "";
+  const len = (await res.body()).length;
+  if (res.status() >= 400) throw new Error(`${path} answered ${res.status()}`);
+  if (/text\/html/.test(type)) throw new Error(`${path} sent a page, not a file`);
+  return `${res.status()} ${type} ${len} bytes`;
 }
 
 async function signIn(browser, { label, email, team }) {
@@ -87,8 +104,8 @@ async function signIn(browser, { label, email, team }) {
   });
 
   const flows = [
-    { label: "Institute Admin", lands: /^\/demo\/admin/, pages: ["/demo/admin", "/demo/admin/arrivals", "/demo/admin/settings/website", "/demo/admin/users/students", "/demo/admin/finance/sales"] },
-    { label: "Student (PRD example week)", lands: /^\/demo\/learn/, pages: ["/demo/learn", "/demo/learn/timetable"] },
+    { label: "Institute Admin", lands: /^\/demo\/admin/, pages: ["/demo/admin", "/demo/admin/arrivals", "/demo/admin/settings/website", "/demo/admin/users/students", "/demo/admin/finance/sales"], images: ["/demo/admin/website/sections/gallery", "/demo/admin/products/certificates/templates/955b8b0a-d53a-4ddd-b394-01d7d4a4d8a2"] },
+    { label: "Student (PRD example week)", lands: /^\/demo\/learn/, pages: ["/demo/learn", "/demo/learn/timetable"], files: ["/demo/learn/lessons/d9b3ca39-8f87-439f-9614-27d1f50da2dd/file"] },
     { label: "Marketplace learner", lands: /^\/marketplace/, pages: ["/marketplace/library"] },
     { label: "Parent of Riya", lands: /^\/demo\/learn/, pages: [] },
     { label: "Super Admin", email: "zara@zinny.demo", team: true, lands: /^\/platform/, pages: ["/platform"] },
@@ -105,6 +122,17 @@ async function signIn(browser, { label, email, team }) {
     });
     if (!session) continue;
     for (const p of f.pages) await check(`${f.label}: ${p}`, () => open(session.page, p));
+    for (const p of f.files || []) await check(`${f.label}: file ${p}`, () => fetchFile(session.page, p));
+    if (f.images) {
+      for (const p of f.images) {
+        await check(`${f.label}: images on ${p}`, async () => {
+          const r = await open(session.page, p);
+          const broken = await brokenImages(session.page);
+          if (broken.length) throw new Error(`broken: ${broken.slice(0, 3).join(", ")}`);
+          return r;
+        });
+      }
+    }
     await session.context.close();
   }
   await browser.close();
