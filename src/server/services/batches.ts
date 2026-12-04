@@ -24,7 +24,7 @@ import { clearFacultyFromSectionsTx } from "./batch-plan";
 import { loadCourse } from "./courses";
 import { hodsOf, notify } from "./notifications";
 import { clashSentence } from "../lib/clashes";
-import { describeSlots, findClashes, validateSlots, weeklyClashes, type Clash, type ScheduledBatch, type Slot } from "./schedule";
+import { currentOverrides, describeSlots, findClashes, validateSlots, weeklyClashes, type Clash, type ScheduledBatch, type Slot } from "./schedule";
 
 const TEACHING_ROLES = ["hod", "permanent_faculty", "visiting_faculty"] as const;
 
@@ -68,7 +68,13 @@ export async function scheduledBatches(tx: Tx, batchIds: string[]): Promise<(Sch
   // In week order: clashes, timetables and timing labels walk the slots in this order, and a
   // table without ORDER BY comes back in whatever order its rows sit on disk.
   const slots = await tx.select().from(batchSlots).where(inArray(batchSlots.batchId, batchIds)).orderBy(asc(batchSlots.weekday), asc(batchSlots.startTime));
-  const overrides = await tx.select().from(sessionOverrides).where(inArray(sessionOverrides.batchId, batchIds));
+  // Oldest first, so the latest change to a class date is the one that stands (currentOverrides),
+  // even for older data that still has several changes to one date.
+  const overrides = await tx
+    .select()
+    .from(sessionOverrides)
+    .where(inArray(sessionOverrides.batchId, batchIds))
+    .orderBy(asc(sessionOverrides.createdAt), asc(sessionOverrides.id));
   const now = new Date();
   const faculty = await tx
     .select({ batchId: roleAssignments.batchId, name: users.name, endsAt: roleAssignments.endsAt })
@@ -90,9 +96,14 @@ export async function scheduledBatches(tx: Tx, batchIds: string[]): Promise<(Sch
     departmentId: batch.departmentId,
     joinUrl: batch.meetingUrl,
     slots: slots.filter((s) => s.batchId === batch.id).map((s) => ({ weekday: s.weekday, startTime: s.startTime, endTime: s.endTime })),
-    overrides: overrides
-      .filter((o) => o.batchId === batch.id)
-      .map((o) => ({ date: o.date, kind: o.kind, newDate: o.newDate, startTime: o.startTime, endTime: o.endTime, note: o.note })),
+    overrides: currentOverrides(overrides.filter((o) => o.batchId === batch.id)).map((o) => ({
+      date: o.date,
+      kind: o.kind,
+      newDate: o.newDate,
+      startTime: o.startTime,
+      endTime: o.endTime,
+      note: o.note,
+    })),
     faculty: faculty.filter((f) => f.batchId === batch.id && (!f.endsAt || f.endsAt > now)).map((f) => f.name),
   }));
 }
@@ -441,7 +452,25 @@ export async function setSeatLimit(actor: Actor, batchId: string, seatLimit: num
   });
 }
 
-/** Cancel one class, move it, or add an extra one (holidays, make-up classes). */
+/** "This replaces the earlier move to Sat, 9 Nov." — for the students told about the new change. */
+function replacedSentence(replaced: { kind: string; newDate: string | null }[]): string | null {
+  const last = replaced[replaced.length - 1];
+  if (!last) return null;
+  return last.kind === "rescheduled" && last.newDate
+    ? `This replaces the earlier move to ${formatDate(last.newDate, { weekday: true })}.`
+    : "This replaces the earlier cancellation.";
+}
+
+/**
+ * Cancel one class, move it, or add an extra one (holidays, make-up classes).
+ *
+ * The latest change to a class date wins: a cancel or a move of the batch's class on a date
+ * replaces any earlier cancel or move of that same date (cancel then move is a move; moving
+ * twice keeps the second), so every timetable gives one answer. The replaced change is
+ * deleted, and the audit entry and the students' notice say what it replaced. Extra classes
+ * are independent: several on one date are fine, and an extra class never replaces a cancel
+ * or a move, nor is it replaced by one.
+ */
 export async function addSessionOverride(
   actor: Actor,
   batchId: string,
@@ -452,6 +481,16 @@ export async function addSessionOverride(
   return withTenant(actor, async (tx) => {
     const { batch, target } = await loadBatch(tx, uni(actor), batchId);
     assertCan(actor, "batch.update", target);
+    // One change to a batch's calendar at a time: two at the same moment can't both keep theirs.
+    await tx.select({ id: batches.id }).from(batches).where(eq(batches.id, batchId)).for("update");
+    const replaced =
+      input.kind === "extra"
+        ? []
+        : await tx
+            .delete(sessionOverrides)
+            .where(and(eq(sessionOverrides.batchId, batchId), eq(sessionOverrides.date, input.date), inArray(sessionOverrides.kind, ["cancelled", "rescheduled"])))
+            .returning();
+    replaced.sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime() || a.id.localeCompare(b.id));
     const [o] = await tx
       .insert(sessionOverrides)
       .values({
@@ -473,8 +512,16 @@ export async function addSessionOverride(
         : input.kind === "rescheduled"
           ? `${course.title}: class on ${formatDate(input.date, { weekday: true })} moved to ${formatDate(input.newDate!, { weekday: true })}`
           : `${course.title}: extra class on ${formatDate(input.date, { weekday: true })}`;
-    await notify(tx, uni(actor), await studentsIn(tx, batchId), { kind: "timetable.changed", title, body: input.note ?? "", data: { batchId } });
-    await audit(tx, actor, "batch.override", "batch", batchId, input as Record<string, unknown>);
+    const replacing = replacedSentence(replaced);
+    const note = input.note?.trim() ?? "";
+    const body = !replacing ? (input.note ?? "") : note ? `${/[.!?]$/.test(note) ? note : `${note}.`} ${replacing}` : replacing;
+    await notify(tx, uni(actor), await studentsIn(tx, batchId), { kind: "timetable.changed", title, body, data: { batchId } });
+    await audit(tx, actor, "batch.override", "batch", batchId, {
+      ...input,
+      ...(replaced.length > 0 && {
+        replaced: replaced.map((r) => ({ id: r.id, kind: r.kind, date: r.date, newDate: r.newDate, startTime: r.startTime, endTime: r.endTime, note: r.note })),
+      }),
+    });
     return o;
   });
 }
