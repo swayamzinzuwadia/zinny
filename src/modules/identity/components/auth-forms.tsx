@@ -8,10 +8,11 @@
 import Link from "next/link";
 import { useActionState, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { useFormStatus } from "react-dom";
-import { Select, buttonClass, cx, inputClass } from "@/components/ui";
+import { ButtonLabel, Select, buttonClass, cx, inputClass } from "@/components/ui";
+import { DemoNote } from "./demo-note";
 import { PhoneField } from "./phone-field";
 
-export type AuthState = { ok?: string; error?: string; code?: string; email?: string; name?: string; at?: number } | null;
+export type AuthState = { ok?: string; error?: string; code?: string; email?: string; name?: string; demoLink?: string; at?: number } | null;
 type Action = (prev: AuthState, data: FormData) => Promise<AuthState>;
 
 /* ───────────────────────────── Pieces ───────────────────────────── */
@@ -480,11 +481,28 @@ export function PhoneChooseForm({ action, uni, next, accounts }: { action: Actio
 
 /* ───────────────────────────── Reset and invite ───────────────────────────── */
 
-export function ResetRequestForm({ action, defaultEmail }: { action: Action; defaultEmail?: string }) {
+export function ResetRequestForm({ action, defaultEmail, demo = false }: { action: Action; defaultEmail?: string; demo?: boolean }) {
   const [state, formAction] = useActionState(action, null);
   if (state?.code === "sent") {
     return (
       <div className="space-y-5" role="status" aria-live="polite">
+        {demo && (
+          <DemoNote>
+            {state.demoLink ? (
+              <>
+                <p>This demo site doesn&apos;t send emails, so here is the link we would have sent.</p>
+                <Link href={state.demoLink} className={cx(buttonClass("primary"), "mt-3 h-10 w-full text-[14px]")}>
+                  <ButtonLabel icon="forward">Choose a new password</ButtonLabel>
+                </Link>
+              </>
+            ) : (
+              <>
+                This demo site doesn&apos;t send emails. No link was made for that address: there&apos;s no account for it, or it already asked for
+                several links this hour. Demo accounts all use the password zinny123.
+              </>
+            )}
+          </DemoNote>
+        )}
         <div className="rounded-[22px] border border-line bg-surface p-5">
           <p className="font-medium">Check your email</p>
           <p className="mt-1.5 text-[15px] text-muted">

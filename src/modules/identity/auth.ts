@@ -31,6 +31,7 @@ import { passwordChangedEmail, resetEmail, signInCodeSms } from "./emails";
 import { ADMIN_PANEL, landingFor, roleTitle } from "./labels";
 import { findInstituteByTypedCode, joinTx, type JoinResult, type JoinTarget } from "./joining";
 import { idnInvites, idnOtpChallenges, idnSettings, idnTokens } from "./schema";
+import { demoCodesShown } from "./cookies";
 
 const normEmail = (e: string) => e.trim().toLowerCase();
 const emailLike = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -326,7 +327,7 @@ export async function demoSignIn(email: string): Promise<string> {
 
 /* ───────────────────────────── Password reset ───────────────────────────── */
 
-export type ResetRequest = { status: "sent" } | { status: "network_limited"; retryAt: Date };
+export type ResetRequest = { status: "sent"; demoLink?: string } | { status: "network_limited"; retryAt: Date };
 
 /**
  * Starts a password reset. The answer is the same whether or not the account exists:
@@ -340,18 +341,24 @@ export async function requestPasswordReset(input: { email: string; ip: string | 
   if (!emailLike.test(email)) throw new ValidationError("Enter the email address you sign in with, like name@institute.edu.");
   const byIp = await consume(throttleKey("reset-ip", input.ip ?? "unknown"), LIMITS.resetPerIp, now);
   if (!byIp.ok) return { status: "network_limited", retryAt: byIp.retryAt };
-  (input.defer ?? deferAfterResponse)(() => issueResetLink(email, now));
+  // A demo site has no email provider: the link is made now and shown on screen instead.
+  // Never for a Zinny team account (as with one-click demo sign-in): its link only goes by email.
+  if (demoCodesShown()) {
+    const url = await issueResetLink(email, now, { skipTeam: true });
+    return url ? { status: "sent", demoLink: url } : { status: "sent" };
+  }
+  (input.defer ?? deferAfterResponse)(async () => void (await issueResetLink(email, now)));
   return { status: "sent" };
 }
 
-async function issueResetLink(email: string, now: Date) {
+async function issueResetLink(email: string, now: Date, opts: { skipTeam?: boolean } = {}): Promise<string | null> {
   const perEmail = await consume(throttleKey("reset-email", email), LIMITS.resetPerEmail, now);
-  if (!perEmail.ok) return;
+  if (!perEmail.ok) return null;
   const [user] = await systemDb()
     .select({ id: users.id, name: users.name, email: users.email })
     .from(users)
     .where(sql`lower(${users.email}) = ${email}`);
-  if (!user) return;
+  if (!user) return null;
   const token = randomToken();
   await systemDb().insert(idnTokens).values({
     purpose: "reset",
@@ -362,6 +369,9 @@ async function issueResetLink(email: string, now: Date) {
   });
   const mail = resetEmail({ name: user.name, url: `${appUrl()}/reset/${token}`, validMinutes: AUTH.reset.validMs / 60_000 });
   await sendEmail({ to: user.email, ...mail, kind: "security.reset" });
+  if (opts.skipTeam && (await activePlatformRole(user.id, now))) return null;
+  // Relative, so the demo note's link stays on the site it is shown on.
+  return `/reset/${token}`;
 }
 
 export type ResetLink =
@@ -755,7 +765,8 @@ async function assertSendAllowed(e164: string, ip: string | null, now: Date) {
   if (!byIp.ok) throw new ValidationError(`Too many codes were asked for from your network. Try again in ${humanDuration(byIp.retryAt.getTime() - now.getTime())}.`, "rate_limited");
 }
 
-export type PhoneStart = { ref: string; masked: string; resendAt: Date; expiresAt: Date };
+/** `demoCode` is set only on a demo deployment (demoCodesShown), for a number that has an account. */
+export type PhoneStart = { ref: string; masked: string; resendAt: Date; expiresAt: Date; demoCode?: string };
 
 /**
  * Sends a 6-digit code to a mobile number. A challenge is created whether or not the
@@ -799,6 +810,7 @@ export async function startPhoneSignIn(input: { universityId: string; phone: str
     masked: maskPhone(e164),
     resendAt: new Date(now.getTime() + AUTH.otp.resendAfterMs),
     expiresAt,
+    ...(matches.length > 0 && demoCodesShown() ? { demoCode: code } : {}),
   };
 }
 
@@ -921,7 +933,12 @@ export async function choosePhoneAccount(input: { ref: string | null | undefined
 }
 
 /** A new code for the same sign-in, at most every AUTH.otp.resendAfterMs. */
-export async function resendPhoneCode(input: { ref: string | null | undefined; ip: string | null; now?: Date; defer?: Defer }): Promise<{ resendAt: Date; expiresAt: Date }> {
+export async function resendPhoneCode(input: {
+  ref: string | null | undefined;
+  ip: string | null;
+  now?: Date;
+  defer?: Defer;
+}): Promise<{ resendAt: Date; expiresAt: Date; demoCode?: string }> {
   const now = input.now ?? new Date();
   const r = parseRef(input.ref);
   const restart = () => new ValidationError("This sign-in has timed out. Enter your mobile number again to get a new code.", "restart");
@@ -956,7 +973,7 @@ export async function resendPhoneCode(input: { ref: string | null | undefined; i
       await sendSms({ to: step.phone, text: signInCodeSms({ code, institute, validMinutes: AUTH.otp.validMs / 60_000 }), kind: "security.otp", universityId: r.universityId });
     });
   }
-  return { resendAt: new Date(now.getTime() + AUTH.otp.resendAfterMs), expiresAt };
+  return { resendAt: new Date(now.getTime() + AUTH.otp.resendAfterMs), expiresAt, ...(matches.length > 0 && demoCodesShown() ? { demoCode: code } : {}) };
 }
 
 /** The phone cookie's lifetime: the whole sign-in, resends included. */
