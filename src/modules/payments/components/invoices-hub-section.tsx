@@ -24,8 +24,8 @@ export async function InvoicesHubSection({ uni, actor }: HubSectionProps) {
         {latest.map((i) => (
           <li key={i.id} className="flex items-center justify-between gap-3 py-3 first:pt-0 last:pb-0">
             <div className="min-w-0">
-              <div className="truncate text-[15px] font-medium">{i.course}</div>
-              <div className="text-[13px] text-muted">
+              <div className="truncate text-body font-medium">{i.course}</div>
+              <div className="text-meta text-muted">
                 {invoiceDate(i.issuedOn)} · {inr(i.totalPaise)}
               </div>
             </div>

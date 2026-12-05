@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Badge, Empty, Field, Input, PageHeader, Select, Td, buttonClass, cx } from "@/components/ui";
+import { Badge, DateField, Empty, Field, PageHeader, Select, Td, buttonClass, cx } from "@/components/ui";
 import { canPlatform } from "@/server/core";
 import { platformContext } from "@/server/context";
 import { BackLink, FilterProblems, NoAccess, PanelTable } from "@/modules/zinny-team-panel/components/bits";
@@ -48,7 +48,7 @@ export default async function ActivityLogPage({ searchParams }: { searchParams: 
 
       <FilterProblems problems={problems} />
 
-      <form className="mb-6 grid items-end gap-3 rounded-[22px] border border-line bg-surface p-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-[repeat(4,minmax(0,1fr))_150px_150px_auto]">
+      <form className="mb-6 grid items-end gap-3 rounded-card border border-line bg-surface p-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-[repeat(4,minmax(0,1fr))_150px_150px_auto]">
         <Field label="Show">
           <Select name="scope" defaultValue={filters.scope}>
             <option value="support">Support sessions</option>
@@ -86,10 +86,10 @@ export default async function ActivityLogPage({ searchParams }: { searchParams: 
           </Select>
         </Field>
         <Field label="From">
-          <Input name="from" type="date" defaultValue={filters.from ?? ""} />
+          <DateField name="from" defaultValue={filters.from ?? ""} />
         </Field>
         <Field label="To">
-          <Input name="to" type="date" defaultValue={filters.to ?? ""} />
+          <DateField name="to" defaultValue={filters.to ?? ""} />
         </Field>
         <div className="flex gap-2 sm:col-span-2 lg:col-span-3 2xl:col-span-1">
           <button className={cx(buttonClass("primary"), "whitespace-nowrap")}>Apply filters</button>
@@ -119,25 +119,25 @@ export default async function ActivityLogPage({ searchParams }: { searchParams: 
                   </div>
                   {impersonatorIn(e.data) && (
                     <div className="mt-1 whitespace-nowrap">
-                      <Badge tone="gold">Signed in as them</Badge>
+                      <Badge>Signed in as them</Badge>
                     </div>
                   )}
                   {e.supportSessionId && (
                     <div className="mt-1 whitespace-nowrap">
-                      <Badge tone="gold">In support mode</Badge>
+                      <Badge>In support mode</Badge>
                     </div>
                   )}
                 </Td>
-                <Td>{e.universityName ?? <span className="text-faint">Not at an institute</span>}</Td>
+                <Td>{e.universityName ?? <span className="text-muted">Not at an institute</span>}</Td>
                 <Td>{actionLabel(e.action)}</Td>
-                <Td className="min-w-[200px] max-w-[340px] text-[13px] text-muted">
+                <Td className="min-w-[200px] max-w-[340px] text-meta text-muted">
                   {e.sessionReason && <div className="text-ink/80">Reason: {e.sessionReason}</div>}
                   <div className="break-words">{describeDetails(e.data, { action: e.action, skipReason: e.sessionReason })}</div>
                 </Td>
               </tr>
             ))}
           </PanelTable>
-          <div className="mt-4 flex flex-wrap items-center justify-between gap-3 text-[14px]">
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-3 text-body">
             <span className="text-muted">
               {log.page > 1 || log.hasMore ? `Page ${log.page}${filtered ? " of the filtered log" : ""}. ` : ""}
               Downloads include up to {EXPORT_LIMIT.toLocaleString("en-IN")} rows.

@@ -59,7 +59,7 @@ export default async function BillingSettingsPage() {
                 label="Keep a licence's discount when it renews"
                 hint="Off: renewals are invoiced at the plan's full price."
               />
-              <p className="text-[13px] text-muted">A renewal is priced at the plan&apos;s price on the day it renews. A licence on an archived plan isn&apos;t renewed; it gets a warning to pick a plan instead.</p>
+              <p className="text-meta text-muted">A renewal is priced at the plan&apos;s price on the day it renews. A licence on an archived plan isn&apos;t renewed; it gets a warning to pick a plan instead.</p>
             </Section>
 
             <Section title="Payment reminders">
@@ -78,12 +78,12 @@ export default async function BillingSettingsPage() {
                   <Input name="maxOverdueReminders" inputMode="numeric" defaultValue={s.maxOverdueReminders} />
                 </Field>
               </div>
-              <p className="text-[13px] text-muted">Each reminder is sent once and shows in the invoice&apos;s history. Changing an invoice&apos;s due date starts its reminders again.</p>
+              <p className="text-meta text-muted">Each reminder is sent once and shows in the invoice&apos;s history. Changing an invoice&apos;s due date starts its reminders again.</p>
             </Section>
 
             <div className="flex flex-wrap items-center gap-4 border-t border-line pt-5">
               <SubmitButton pendingText="Saving…">Save billing settings</SubmitButton>
-              <span className="text-[13px] text-muted">{s.updatedAt ? `Last changed ${formatDateTime(s.updatedAt)}` : "Using Zinny's defaults"}</span>
+              <span className="text-meta text-muted">{s.updatedAt ? `Last changed ${formatDateTime(s.updatedAt)}` : "Using Zinny's defaults"}</span>
             </div>
           </ActionForm>
         </Card>
@@ -93,14 +93,14 @@ export default async function BillingSettingsPage() {
         {packs && (
           <Card id="seat-packs" className="min-w-0 scroll-mt-24">
             <CardTitle hint={packs.updatedAt ? `Last changed ${formatDateTime(packs.updatedAt)}` : "Zinny's defaults"}>Seat packs</CardTitle>
-            <p className="mb-4 text-[14px] text-muted">
+            <p className="mb-4 text-body text-muted">
               Institutes add users mid-term in packs. A pack bought part-way through a term pays for the days left, to the rupee, plus GST. Packs renew with the licence at the price then. A plan can set its own.
             </p>
             <PackTermsForm action={saveSeatPackSettingsAction} values={packs} canEdit={editPacks} submitLabel="Save seat packs" />
             {ownPacks.length > 0 && (
               <div className="mt-5 border-t border-line pt-4">
-                <h3 className="text-[13px] font-medium">Plans with their own packs</h3>
-                <ul className="mt-2 space-y-1.5 text-[13px]">
+                <h3 className="text-meta font-medium">Plans with their own packs</h3>
+                <ul className="mt-2 space-y-1.5 text-meta">
                   {ownPacks.map((p) => (
                     <li key={p.id} className="flex flex-wrap items-baseline justify-between gap-2">
                       <Link href={`/platform/plans/${p.id}`} className="font-medium text-ink hover:text-brand">
@@ -121,7 +121,7 @@ export default async function BillingSettingsPage() {
         {superAdmin && (
           <Card className="min-w-0">
             <CardTitle>Run billing now</CardTitle>
-            <p className="text-[14px] text-muted">
+            <p className="text-body text-muted">
               Does what the daily run does, for every institute, straight away: renews licences that are due and sends the reminders due today. Nothing is renewed or sent twice.
             </p>
             <ActionForm action={runBillingNowAction} className="mt-4">
@@ -140,7 +140,7 @@ export default async function BillingSettingsPage() {
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section className="space-y-4">
-      <h2 className="text-[16px] font-medium">{title}</h2>
+      <h2 className="text-lead font-medium">{title}</h2>
       {children}
     </section>
   );
@@ -148,11 +148,11 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 
 function Check({ name, checked, label, hint }: { name: string; checked: boolean; label: string; hint?: string }) {
   return (
-    <label className="flex items-start gap-2.5 text-[14px]">
-      <input type="checkbox" name={name} defaultChecked={checked} className="mt-1 h-4 w-4 accent-[#0b5e4c]" />
+    <label className="flex items-start gap-2.5 text-body">
+      <input type="checkbox" name={name} defaultChecked={checked} className="mt-1 h-4 w-4 accent-brand" />
       <span>
         <span className="font-medium">{label}</span>
-        {hint && <span className="block text-[13px] text-muted">{hint}</span>}
+        {hint && <span className="block text-meta text-muted">{hint}</span>}
       </span>
     </label>
   );

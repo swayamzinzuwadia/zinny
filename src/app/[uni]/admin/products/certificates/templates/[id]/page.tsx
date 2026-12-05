@@ -86,21 +86,21 @@ export default async function TemplatePage({ params }: { params: Promise<{ uni: 
           <Card>
             <CardTitle hint="PNG or JPEG, up to 500 KB">Signatures</CardTitle>
             {t.signatories.length === 0 ? (
-              <p className="text-[14px] text-muted">Add a signatory above and save the template, then upload their signature here.</p>
+              <p className="text-body text-muted">Add a signatory above and save the template, then upload their signature here.</p>
             ) : (
               <div className="space-y-5">
                 {t.signatories.map((s, i) => (
                   <div key={i} className="space-y-3 border-b border-line pb-5 last:border-0 last:pb-0">
-                    <div className="flex items-center justify-between gap-3 text-[14px]">
+                    <div className="flex items-center justify-between gap-3 text-body">
                       <div className="min-w-0">
                         <div className="truncate font-medium">{s.name}</div>
-                        {s.title && <div className="truncate text-[13px] text-muted">{s.title}</div>}
+                        {s.title && <div className="truncate text-meta text-muted">{s.title}</div>}
                       </div>
                       {signatureUrls[i] ? (
                         // eslint-disable-next-line @next/next/no-img-element
                         <img src={signatureUrls[i]!} alt={`Signature of ${s.name}`} className="h-12 w-auto max-w-[160px] rounded-lg bg-white object-contain ring-1 ring-line" />
                       ) : (
-                        <Badge tone="gold">No signature</Badge>
+                        <Badge tone="warn">No signature</Badge>
                       )}
                     </div>
                     <ActionForm action={uploadSignatureAction} className="space-y-2">
@@ -112,7 +112,7 @@ export default async function TemplatePage({ params }: { params: Promise<{ uni: 
                         accept="image/png,image/jpeg"
                         required
                         aria-label={`Signature image for ${s.name}`}
-                        className="block w-full text-[13px] text-muted file:mr-3 file:rounded-full file:border file:border-line file:bg-surface file:px-3 file:py-1.5 file:text-[13px]"
+                        className="block w-full text-meta text-muted file:mr-3 file:rounded-full file:border file:border-line file:bg-surface file:px-3 file:py-1.5 file:text-meta"
                       />
                       <SubmitButton size="sm" variant="secondary" pendingText="Uploading…">
                         {signatureUrls[i] ? "Replace signature" : "Upload signature"}
@@ -129,14 +129,14 @@ export default async function TemplatePage({ params }: { params: Promise<{ uni: 
                     )}
                   </div>
                 ))}
-                <p className="text-[12px] text-muted">A signature on a white or transparent background, cropped close, prints best.</p>
+                <p className="text-caption text-muted">A signature on a white or transparent background, cropped close, prints best.</p>
               </div>
             )}
           </Card>
 
           <Card className="h-fit">
             <CardTitle>Template settings</CardTitle>
-            <div className="space-y-4 text-[14px]">
+            <div className="space-y-4 text-body">
               {t.isDefault ? (
                 <p className="text-muted">This is the default template. Courses without a template of their own use it.</p>
               ) : (

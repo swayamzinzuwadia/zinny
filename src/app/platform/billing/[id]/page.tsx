@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ActionForm, SubmitButton } from "@/components/forms";
-import { Badge, Card, CardTitle, Field, Input, PageHeader, buttonClass } from "@/components/ui";
+import { Badge, Card, CardTitle, DateField, Field, Input, PageHeader, buttonClass } from "@/components/ui";
 import { canPlatform } from "@/server/core";
 import { platformContext } from "@/server/context";
 import { NotFoundError } from "@/server/errors";
@@ -83,14 +83,14 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
         <div className="min-w-0 space-y-6">
           <Card>
             <div className="grid gap-6 sm:grid-cols-2">
-              <div className="text-[14px]">
-                <div className="text-[12.5px] text-muted">From</div>
+              <div className="text-body">
+                <div className="text-meta text-muted">From</div>
                 <div className="font-medium">{i.sellerName}</div>
                 <div className="text-muted">GSTIN {i.sellerGstin ?? "not set"}</div>
                 <div className="text-muted">{STATE_NAME[i.sellerStateCode] ?? i.sellerStateCode}</div>
               </div>
-              <div className="text-[14px]">
-                <div className="text-[12.5px] text-muted">To</div>
+              <div className="text-body">
+                <div className="text-meta text-muted">To</div>
                 <div className="font-medium">{i.buyerName}</div>
                 <div className="text-muted">GSTIN {i.buyerGstin ?? "not registered"}</div>
                 <div className="text-muted">{i.buyerAddress ?? STATE_NAME[i.buyerStateCode] ?? i.buyerStateCode}</div>
@@ -104,12 +104,12 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
               </Fact>
               <Fact label="SAC">{LICENCE_SAC}</Fact>
             </dl>
-            <table className="mt-6 w-full text-[14px]">
+            <table className="mt-6 w-full text-body">
               <tbody className="divide-y divide-line">
                 <tr>
                   <td className="py-2">
                     {i.description}
-                    <div className="text-[12.5px] text-muted">List price</div>
+                    <div className="text-meta text-muted">List price</div>
                   </td>
                   <td className="tabular py-2 text-right align-top">{formatINR(i.listPricePaise)}</td>
                 </tr>
@@ -117,7 +117,7 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
                   <tr>
                     <td className="py-2 text-muted">
                       Discount
-                      {i.discountNote && <div className="text-[12.5px]">{i.discountNote}</div>}
+                      {i.discountNote && <div className="text-meta">{i.discountNote}</div>}
                     </td>
                     <td className="tabular py-2 text-right align-top">− {formatINR(i.discountPaise)}</td>
                   </tr>
@@ -151,15 +151,15 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
                 </tr>
               </tbody>
             </table>
-            <p className="mt-4 text-[13px] text-muted">Issued {i.createdByName ? `by ${i.createdByName}` : "by Zinny, automatically"}.</p>
+            <p className="mt-4 text-meta text-muted">Issued {i.createdByName ? `by ${i.createdByName}` : "by Zinny, automatically"}.</p>
           </Card>
 
           <Card>
             <CardTitle hint="From the activity log">History</CardTitle>
             {history.length === 0 ? (
-              <p className="text-[14px] text-muted">Nothing logged for this invoice.</p>
+              <p className="text-body text-muted">Nothing logged for this invoice.</p>
             ) : (
-              <ol className="space-y-3 text-[14px]">
+              <ol className="space-y-3 text-body">
                 {history.map((e) => (
                   <li key={e.id} className="flex gap-3">
                     <span className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${e.action === "plat.invoice.reminder" ? "bg-line" : "bg-brand"}`} aria-hidden />
@@ -172,7 +172,7 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
                         </span>
                       </div>
                       {eventLines(e).map((line) => (
-                        <div key={line} className="break-words text-[13px] text-muted">
+                        <div key={line} className="break-words text-meta text-muted">
                           {line}
                         </div>
                       ))}
@@ -192,7 +192,7 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
                 <ActionForm action={markPaidAction} className="space-y-3">
                   <input type="hidden" name="invoiceId" value={i.id} />
                   <Field label="Money arrived on">
-                    <Input name="paidOn" type="date" defaultValue={todayIST()} max={todayIST()} required />
+                    <DateField name="paidOn" defaultValue={todayIST()} max={todayIST()} required />
                   </Field>
                   <Field label="Payment reference" hint="UTR, cheque or transaction number">
                     <Input name="reference" required minLength={3} maxLength={120} />
@@ -203,7 +203,7 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
             ) : (
               <>
                 <CardTitle>Payment</CardTitle>
-                <p className="text-[14px]">
+                <p className="text-body">
                   Paid on {formatDate(i.paidOn)}, reference <span className="font-mono">{i.paymentReference}</span>.
                 </p>
                 <ActionForm action={markUnpaidAction} className="mt-4 space-y-3 border-t border-line pt-4" confirm="Mark this invoice unpaid again?">
@@ -237,7 +237,7 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
                 }}
               />
             ) : (
-              <p className="text-[14px] text-muted">A paid invoice is locked. If the amount or dates are wrong, mark it unpaid first, revise it, then record the payment again.</p>
+              <p className="text-body text-muted">A paid invoice is locked. If the amount or dates are wrong, mark it unpaid first, revise it, then record the payment again.</p>
             )}
           </Card>
         </div>

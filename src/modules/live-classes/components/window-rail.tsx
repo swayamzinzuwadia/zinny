@@ -45,7 +45,7 @@ export function WindowRail({ window: w, tz, now, tone = "light" }: { window: Ses
           />
         )}
       </div>
-      <div className="mt-2 flex text-[12px] leading-tight" aria-hidden>
+      <div className="mt-2 flex text-caption leading-tight" aria-hidden>
         <div style={{ width: `${EARLY}%` }} className="pr-1">
           <div className={time}>{clockIn(w.opensAt, tz)}</div>
           <div className={label}>Join opens</div>

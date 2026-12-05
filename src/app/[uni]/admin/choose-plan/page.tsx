@@ -56,13 +56,13 @@ export default async function ChoosePlanPage({ params, searchParams }: { params:
 
       {frozen && (
         <div className="mb-6">
-          <Notice tone="gold">Your institute is paused. Students and staff see a &quot;temporarily unavailable&quot; page until you choose a plan.</Notice>
+          <Notice tone="warn">Your institute is paused. Students and staff see a &quot;temporarily unavailable&quot; page until you choose a plan.</Notice>
         </div>
       )}
 
       {!view.panOnFile && (
         <div className="mb-6">
-          <Notice tone="gold">
+          <Notice tone="warn">
             {pan?.status === "rejected" ? "The Zinny team couldn't accept your PAN card. " : "We need your institute's PAN card before you choose a plan. "}
             Upload it on the <a href={`/${uni}/admin/choose-plan/documents`} className="font-medium underline underline-offset-4">documents page</a>.
           </Notice>
@@ -70,11 +70,11 @@ export default async function ChoosePlanPage({ params, searchParams }: { params:
       )}
 
       {view.payment === "test" && !trial.hasPlan && (
-        <p className="mb-4 text-[13px] text-muted">Test mode: payments here go through the test gateway and no money moves.</p>
+        <p className="mb-4 text-meta text-muted">Test mode: payments here go through the test gateway and no money moves.</p>
       )}
 
       {view.plans.length === 0 ? (
-        <Card className="p-6 text-[14px] text-muted">There are no plans on sale right now. Write to the Zinny team and we&apos;ll set one up for you.</Card>
+        <Card className="p-6 text-body text-muted">There are no plans on sale right now. Write to the Zinny team and we&apos;ll set one up for you.</Card>
       ) : (
         <ul className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
           {view.plans.map((p) => {
@@ -83,18 +83,18 @@ export default async function ChoosePlanPage({ params, searchParams }: { params:
               <li key={p.key}>
                 <Card className={cx("flex h-full flex-col p-6", current && "ring-2 ring-brand")}>
                   <div className="flex items-start justify-between gap-3">
-                    <h2 className="text-[20px] font-semibold">{p.name}</h2>
+                    <h2 className="text-heading font-semibold">{p.name}</h2>
                     {current && <Badge tone="brand">Your plan</Badge>}
                   </div>
-                  {p.description && <p className="mt-1.5 text-[14px] text-muted">{p.description}</p>}
+                  {p.description && <p className="mt-1.5 text-body text-muted">{p.description}</p>}
                   <div className="mt-5">
-                    <span className="tabular text-[30px] font-semibold">{formatINR(p.basePaise)}</span>
-                    <span className="text-[14px] text-muted"> for {months(p.billingMonths)}</span>
+                    <span className="tabular text-display font-semibold">{formatINR(p.basePaise)}</span>
+                    <span className="text-body text-muted"> for {months(p.billingMonths)}</span>
                   </div>
-                  <p className="tabular mt-1 text-[13px] text-muted">
+                  <p className="tabular mt-1 text-meta text-muted">
                     {formatINR(p.totalPaise)} with {p.gstRateBp / 100}% GST ({formatINR(p.gstPaise)})
                   </p>
-                  <ul className="mt-5 flex-1 space-y-1.5 text-[14px]">
+                  <ul className="mt-5 flex-1 space-y-1.5 text-body">
                     <li>Up to {count(p.studentCap)} students</li>
                     <li>Up to {count(p.staffCap)} staff</li>
                     <li>{p.modules.length} feature packs included</li>
@@ -106,7 +106,7 @@ export default async function ChoosePlanPage({ params, searchParams }: { params:
                       {view.panOnFile && view.payment === "test" ? (
                         <SubmitButton icon="money" pendingText="Paying…">{`Pay ${formatINR(p.totalPaise)} and start`}</SubmitButton>
                       ) : (
-                        <button type="button" disabled className="inline-flex h-10 items-center rounded-full bg-brand px-5 text-[14px] font-medium text-canvas opacity-50">
+                        <button type="button" disabled className="inline-flex h-10 items-center rounded-full bg-brand px-5 text-body font-medium text-canvas opacity-50">
                           {view.panOnFile ? "Online payment isn't on yet" : "Upload your PAN card first"}
                         </button>
                       )}
@@ -120,10 +120,10 @@ export default async function ChoosePlanPage({ params, searchParams }: { params:
       )}
 
       {view.payment === "unavailable" && !trial.hasPlan && (
-        <p className="mt-6 text-[14px] text-muted">Online payment for plans isn&apos;t switched on yet. Write to the Zinny team and we&apos;ll send you a payment link.</p>
+        <p className="mt-6 text-body text-muted">Online payment for plans isn&apos;t switched on yet. Write to the Zinny team and we&apos;ll send you a payment link.</p>
       )}
       {trial.trialEndsAt && !trial.hasPlan && !frozen && (
-        <p className="mt-6 text-[13px] text-muted">Your trial ends on {formatDate(trial.trialEndsAt)}. If you don&apos;t choose a plan by then, your institute pauses; nothing is deleted.</p>
+        <p className="mt-6 text-meta text-muted">Your trial ends on {formatDate(trial.trialEndsAt)}. If you don&apos;t choose a plan by then, your institute pauses; nothing is deleted.</p>
       )}
     </>
   );

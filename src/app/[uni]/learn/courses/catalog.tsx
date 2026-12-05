@@ -51,7 +51,7 @@ export function CourseCatalog({ courses }: { courses: CatalogCourse[] }) {
                 aria-pressed={on}
                 onClick={() => setDept(d)}
                 className={cx(
-                  "shrink-0 rounded-full px-4 py-2 text-[13px] whitespace-nowrap [transition-property:background-color,color,box-shadow] duration-150",
+                  "shrink-0 rounded-full px-4 py-2 text-meta whitespace-nowrap [transition-property:background-color,color,box-shadow] duration-150",
                   on ? "bg-brand-deep text-canvas" : "bg-surface text-muted ring-1 ring-line hover:text-ink hover:ring-faint",
                 )}
               >
@@ -71,13 +71,13 @@ export function CourseCatalog({ courses }: { courses: CatalogCourse[] }) {
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search courses"
-            className="h-10 w-full rounded-full border border-line bg-surface pr-4 pl-10 text-[14px] outline-none placeholder:text-faint focus:border-brand"
+            className="h-10 w-full rounded-full border border-line bg-surface pr-4 pl-10 text-body outline-none placeholder:text-muted focus:border-brand"
           />
         </label>
       </div>
 
       {shown.length === 0 ? (
-        <div className="mt-8 rounded-[var(--radius-board)] border border-dashed border-line px-6 py-14 text-center">
+        <div className="mt-8 rounded-board border border-dashed border-line px-6 py-14 text-center">
           <p className="font-medium">No courses match</p>
           <button type="button"
             onClick={() => {
@@ -115,7 +115,7 @@ function CourseCard({ course: c }: { course: CatalogCourse }) {
           className="absolute inset-0 opacity-[0.12]"
           style={{ backgroundImage: `linear-gradient(to bottom, ${cover.line} 1px, transparent 1px)`, backgroundSize: "100% 22px" }}
         />
-        <span className={cx("relative self-start rounded-full px-2.5 py-1 text-[12px]", cover.chip)}>{c.department}</span>
+        <span className={cx("relative self-start rounded-full px-2.5 py-1 text-caption", cover.chip)}>{c.department}</span>
         <span aria-hidden className={cx("relative inline-flex size-9 items-center justify-center rounded-full", cover.icon)}>
           <svg viewBox="0 0 20 20" className="size-[18px]" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
             <path d="M4 4.5A1.5 1.5 0 0 1 5.5 3H16v12H5.5A1.5 1.5 0 0 0 4 16.5zM4 16.5A1.5 1.5 0 0 0 5.5 18H16v-3" />
@@ -123,9 +123,9 @@ function CourseCard({ course: c }: { course: CatalogCourse }) {
         </span>
       </div>
       <div className="flex flex-1 flex-col p-5">
-        <h2 className="text-[18px] leading-snug font-medium group-hover:text-brand">{c.title}</h2>
-        {c.description && <p className="mt-1.5 line-clamp-2 text-[14px] leading-relaxed text-muted">{c.description}</p>}
-        <div className="mt-auto flex items-center justify-between gap-3 pt-5 text-[13px]">
+        <h2 className="text-heading leading-snug font-medium group-hover:text-brand">{c.title}</h2>
+        {c.description && <p className="mt-1.5 line-clamp-2 text-body leading-relaxed text-muted">{c.description}</p>}
+        <div className="mt-auto flex items-center justify-between gap-3 pt-5 text-meta">
           <span className="text-muted">
             {c.openBatches} batch{c.openBatches === 1 ? "" : "es"} open
           </span>
@@ -136,14 +136,14 @@ function CourseCard({ course: c }: { course: CatalogCourse }) {
             <span
               className={cx(
                 "rounded-full px-2.5 py-1 font-medium tabular",
-                full ? "bg-canvas text-faint" : few ? "bg-gold-soft text-gold-strong" : "bg-brand-soft text-brand",
+                full ? "bg-canvas text-muted" : few ? "bg-warn-soft text-warn" : "bg-brand-soft text-brand",
               )}
             >
               {full ? "Full" : `${c.seatsLeft} seat${c.seatsLeft === 1 ? "" : "s"} left`}
             </span>
           )}
         </div>
-        <span className="mt-4 flex items-center gap-1.5 border-t border-line pt-4 text-[14px] font-medium text-brand">
+        <span className="mt-4 flex items-center gap-1.5 border-t border-line pt-4 text-body font-medium text-brand">
           {c.enrolled ? "Go to your course" : "See batches and timings"}
           <svg aria-hidden viewBox="0 0 16 16" className="size-4 [transition-property:transform] duration-200 group-hover:translate-x-1" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
             <path d="M6 3.5 10.5 8 6 12.5" />

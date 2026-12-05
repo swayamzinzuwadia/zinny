@@ -23,8 +23,8 @@ export function AddStudentForm({ uni, batchId, students, full }: { uni: string; 
     // Adding the last student fills the batch: still say they were added.
     return (
       <div className="space-y-3">
-        {state?.ok && <p className="rounded-xl bg-brand-soft px-3 py-2 text-sm text-brand-strong">{state.ok}</p>}
-        <p className="text-sm text-muted">The batch is full. Add seats under Seats to add more students.</p>
+        {state?.ok && <p className="rounded-xl bg-brand-soft px-3 py-2 text-body text-brand-strong">{state.ok}</p>}
+        <p className="text-body text-muted">The batch is full. Add seats under Seats to add more students.</p>
       </div>
     );
   }
@@ -34,7 +34,7 @@ export function AddStudentForm({ uni, batchId, students, full }: { uni: string; 
       <input type="hidden" name="uni" value={uni} />
       <input type="hidden" name="batchId" value={batchId} />
       <label className="block">
-        <span className="mb-1.5 block text-[13px] font-medium">Student&apos;s email</span>
+        <span className="mb-1.5 block text-meta font-medium">Student&apos;s email</span>
         <Input
           name="email"
           type="email"
@@ -56,8 +56,8 @@ export function AddStudentForm({ uni, batchId, students, full }: { uni: string; 
       <SubmitButton variant="secondary" pendingText="Adding…">
         Add to batch
       </SubmitButton>
-      {state?.error && <p className="rounded-xl bg-danger-soft px-3 py-2 text-sm text-danger">{state.error}</p>}
-      {state?.ok && <p className="rounded-xl bg-brand-soft px-3 py-2 text-sm text-brand-strong">{state.ok}</p>}
+      {state?.error && <p className="rounded-xl bg-danger-soft px-3 py-2 text-body text-danger">{state.error}</p>}
+      {state?.ok && <p className="rounded-xl bg-brand-soft px-3 py-2 text-body text-brand-strong">{state.ok}</p>}
     </form>
   );
 }

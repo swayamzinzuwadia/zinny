@@ -90,8 +90,8 @@ export default async function ProfilePage({ params }: { params: Promise<{ uni: s
           <Avatar name={profile.name} size={72} />
         )}
         <div className="min-w-0">
-          <h1 className="text-[28px] font-semibold leading-tight">{profile.name}</h1>
-          <p className="truncate text-[15px] text-muted">{roles.join(", ") || "Member"} at {university.name}</p>
+          <h1 className="text-title font-semibold leading-tight">{profile.name}</h1>
+          <p className="truncate text-body text-muted">{roles.join(", ") || "Member"} at {university.name}</p>
           {departments.length > 0 && (
             <div className="mt-2 flex flex-wrap gap-1.5">
               {departments.map((d) => (
@@ -118,16 +118,16 @@ export default async function ProfilePage({ params }: { params: Promise<{ uni: s
           </ActionForm>
 
           <div className="border-t border-line pt-5">
-            <div className="mb-1.5 text-[13px] font-medium">Email</div>
-            <div className="break-all text-[15px]">{profile.email}</div>
-            <p className="mt-1 text-[12px] text-muted">You sign in with this. To change it, ask your institute&apos;s admin.</p>
+            <div className="mb-1.5 text-meta font-medium">Email</div>
+            <div className="break-all text-body">{profile.email}</div>
+            <p className="mt-1 text-caption text-muted">You sign in with this. To change it, ask your institute&apos;s admin.</p>
           </div>
 
           {(studies || departments.length > 0) && (
             <div className="border-t border-line pt-5">
-              <div className="mb-1.5 text-[13px] font-medium">{departments.length === 1 ? "Department" : "Departments"}</div>
-              <div className="text-[15px]">{departments.length > 0 ? departments.map((d) => d.name).join(", ") : "Not set yet"}</div>
-              <p className="mt-1 text-[12px] text-muted">
+              <div className="mb-1.5 text-meta font-medium">{departments.length === 1 ? "Department" : "Departments"}</div>
+              <div className="text-body">{departments.length > 0 ? departments.map((d) => d.name).join(", ") : "Not set yet"}</div>
+              <p className="mt-1 text-caption text-muted">
                 {studies
                   ? "You see and join the courses of these departments. Your institute sets them; ask an admin or your HOD to change them."
                   : "Set by your institute's admin."}
@@ -136,7 +136,7 @@ export default async function ProfilePage({ params }: { params: Promise<{ uni: s
           )}
 
           <div className="border-t border-line pt-5">
-            <div className="mb-2 text-[13px] font-medium">Mobile number</div>
+            <div className="mb-2 text-meta font-medium">Mobile number</div>
             <PhoneChange
               uni={uni}
               current={profile.phone ? formatPhone(profile.phone) : null}
@@ -159,7 +159,7 @@ export default async function ProfilePage({ params }: { params: Promise<{ uni: s
           </div>
 
           <div className="border-t border-line pt-5">
-            <div className="mb-2 text-[13px] font-medium">Photo</div>
+            <div className="mb-2 text-meta font-medium">Photo</div>
             <PhotoForm uni={uni} upload={uploadPhotoAction} remove={removePhotoAction} hasPhoto={!!profile.photoUrl} />
           </div>
         </div>
@@ -174,11 +174,11 @@ export default async function ProfilePage({ params }: { params: Promise<{ uni: s
             <PasswordField name="current" label="Current password" autoComplete="current-password" />
             <PasswordField name="password" label="New password" autoComplete="new-password" hint="At least 8 characters. A short sentence works well." />
             <PasswordField name="confirm" label="Type the new password again" autoComplete="new-password" />
-            <p className="text-[13px] text-muted">Changing your password signs you out on every other device.</p>
+            <p className="text-meta text-muted">Changing your password signs you out on every other device.</p>
             <SubmitButton pendingText="Changing password…">Change password</SubmitButton>
           </ActionForm>
         ) : (
-          <Notice tone="gold">
+          <Notice tone="info">
             You haven&apos;t set a password yet, so you sign in with a code to your phone.{" "}
             <Link href={actor.limitedSession ? "/reset" : `/reset?email=${encodeURIComponent(profile.email)}`} className="font-medium underline underline-offset-2">
               Set a password by email
@@ -197,9 +197,9 @@ export default async function ProfilePage({ params }: { params: Promise<{ uni: s
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="font-medium">{describeDevice(s.userAgent)}</span>
-                    {mine && <Badge tone="gold">This device</Badge>}
+                    {mine && <Badge>This device</Badge>}
                   </div>
-                  <div className="mt-0.5 text-[13px] text-muted">
+                  <div className="mt-0.5 text-meta text-muted">
                     <span className={cx(mine && "text-ink")}>{mine ? "Active now" : ago(s.lastSeenAt, now)}</span>
                     {" · "}
                     {METHOD_LABEL[s.method] ?? "Password"}, {when(s.createdAt)}
@@ -221,7 +221,7 @@ export default async function ProfilePage({ params }: { params: Promise<{ uni: s
           })}
         </ul>
         <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-line pt-5">
-          <p className="max-w-md text-[13px] text-muted">
+          <p className="max-w-md text-meta text-muted">
             {others.length > 0
               ? "Don't recognise a device? Sign it out, then change your password."
               : "You're only signed in here."}

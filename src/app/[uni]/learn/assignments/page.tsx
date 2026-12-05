@@ -26,8 +26,8 @@ export default async function MyAssignmentsPage({ params }: { params: Promise<{ 
   return (
     <>
       <div className="mb-5 flex flex-wrap items-baseline justify-between gap-2">
-        <h1 className="text-[26px] font-semibold tracking-tight">Assignments</h1>
-        <Link href={pollsBase(uni)} className="inline-block py-1 text-[14px] font-medium text-brand">
+        <h1 className="text-title font-semibold tracking-tight">Assignments</h1>
+        <Link href={pollsBase(uni)} className="inline-block py-1 text-body font-medium text-brand">
           Polls{toVote ? ` (${toVote} to vote in)` : ""}
         </Link>
       </div>
@@ -37,8 +37,8 @@ export default async function MyAssignmentsPage({ params }: { params: Promise<{ 
         <div className="space-y-7">
           {groups.map((g) => (
             <section key={g.key}>
-              <h2 className="mb-2.5 text-[17px] font-medium">
-                {g.title} <span className="text-[14px] font-normal text-faint">{g.items.length}</span>
+              <h2 className="mb-2.5 text-lead font-medium">
+                {g.title} <span className="text-body font-normal text-muted">{g.items.length}</span>
               </h2>
               <div className="space-y-2.5">
                 {g.items.map((a) => (

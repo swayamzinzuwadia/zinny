@@ -26,8 +26,9 @@ const day = (d: Date | string) =>
   new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Kolkata" }).format(typeof d === "string" ? new Date(`${d}T00:00:00+05:30`) : d);
 
 const STATUS = {
-  open: { tone: "gold", label: "Waiting" },
-  in_progress: { tone: "gold", label: "Being handled" },
+  // Waiting on the institute: info (section 6.3).
+  open: { tone: "info", label: "Waiting" },
+  in_progress: { tone: "info", label: "Being handled" },
   completed: { tone: "brand", label: "Done" },
   refused: { tone: "danger", label: "Refused" },
 } as const;
@@ -46,8 +47,8 @@ export function MyPrivacy(p: MyPrivacyProps) {
   return (
     <div className="space-y-5">
       <div>
-        <h1 className="text-[26px] leading-tight font-semibold tracking-[-0.01em] sm:text-[30px]">Your privacy</h1>
-        <p className="mt-1.5 text-[15px] text-muted">
+        <h1 className="text-title leading-tight font-semibold tracking-[-0.01em] sm:text-display">Your privacy</h1>
+        <p className="mt-1.5 text-body text-muted">
           What {p.fiduciaryName} holds about you, what you&apos;ve agreed to, and how to change it. Read the{" "}
           <Link href="/privacy" className="text-brand underline underline-offset-2">
             privacy notice
@@ -57,12 +58,12 @@ export function MyPrivacy(p: MyPrivacyProps) {
       </div>
 
       {blocked && p.minor.minor && (
-        <Card id="guardian" className="scroll-mt-6 border-gold/60 p-5">
+        <Card id="guardian" className="scroll-mt-6 border-info/30 p-5">
           <div className="flex items-start gap-3">
-            <span aria-hidden className="dp-pulse mt-2 size-2 shrink-0 rounded-full bg-gold" />
+            <span aria-hidden className="dp-pulse mt-2 size-2 shrink-0 rounded-full bg-info" />
             <div className="min-w-0 flex-1">
               <p className="font-medium">Waiting for your parent or guardian</p>
-              <p className="mt-1 text-[14px] text-muted">
+              <p className="mt-1 text-body text-muted">
                 We sent {p.minor.guardianName} a link at {p.minor.contact} on {day(p.minor.sentAt)}. Until they confirm, news, analytics and anything that tracks how you learn stay
                 off. {p.minor.expiresAt < new Date() ? "The link has expired." : `The link works until ${day(p.minor.expiresAt)}.`}
               </p>
@@ -87,17 +88,17 @@ export function MyPrivacy(p: MyPrivacyProps) {
                     <span className="font-medium">{PURPOSE_LABEL[purpose]}</span>
                     {c ? <Badge tone="brand">On since {day(c.grantedAt)}</Badge> : <Badge>Off</Badge>}
                   </div>
-                  <p className="mt-1 text-[13px] text-muted">{PURPOSE_LINE[purpose]}</p>
-                  {c && <p className="mt-0.5 text-[12px] text-faint">Notice version {c.noticeVersion}</p>}
+                  <p className="mt-1 text-meta text-muted">{PURPOSE_LINE[purpose]}</p>
+                  {c && <p className="mt-0.5 text-caption text-muted">Notice version {c.noticeVersion}</p>}
                 </div>
                 <div className="shrink-0">
                   {essential ? (
-                    <span className="text-[12px] text-muted">{c ? "Needed for your account" : ""}</span>
+                    <span className="text-caption text-muted">{c ? "Needed for your account" : ""}</span>
                   ) : c ? (
                     <OneTap action={p.actions.withdraw} name="consentId" value={c.id} label="Withdraw" icon="close" />
                   ) : OPTIONAL_PURPOSES.includes(purpose) ? (
                     blocked ? (
-                      <span className="text-[12px] text-muted">Needs your guardian first</span>
+                      <span className="text-caption text-muted">Needs your guardian first</span>
                     ) : (
                       <OneTap action={p.actions.grant} name="purpose" value={purpose} label="Switch on" icon="check" />
                     )
@@ -108,12 +109,12 @@ export function MyPrivacy(p: MyPrivacyProps) {
           })}
         </ul>
         {withdrawn.length > 0 && (
-          <p className="mt-2 text-[13px] text-muted">
+          <p className="mt-2 text-meta text-muted">
             Withdrawn: {withdrawn.map((c) => `${PURPOSE_LABEL[c.purpose]} on ${day(c.withdrawnAt!)}`).join("; ")}. Withdrawing doesn&apos;t undo what was done before.
           </p>
         )}
         {zinnyLive.length > 0 && (
-          <p className="mt-3 text-[13px] text-muted">
+          <p className="mt-3 text-meta text-muted">
             Your Zinny account itself (used across institutes and the marketplace) has its own consents.{" "}
             <Link href="/privacy/my" className="text-brand underline underline-offset-2">
               See them
@@ -125,7 +126,7 @@ export function MyPrivacy(p: MyPrivacyProps) {
 
       <Card className="p-5 sm:p-6">
         <CardTitle>Your data</CardTitle>
-        <p className="text-[14px] text-muted">
+        <p className="text-body text-muted">
           A file with your profile, {p.scope === "institute" ? "roles, " : ""}enrolments, orders and invoices, KYC status (PAN masked), consents and requests. It downloads straight away.
         </p>
         <div className="mt-3 flex flex-wrap gap-2">
@@ -157,13 +158,13 @@ export function MyPrivacy(p: MyPrivacyProps) {
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="font-medium">{REQUEST_LABEL[r.kind]}</span>
                     <Badge tone={STATUS[r.status].tone}>{STATUS[r.status].label}</Badge>
-                    <span className="text-[12px] text-muted">
+                    <span className="text-caption text-muted">
                       Sent {day(r.createdAt)}
                       {open ? ` · answer due ${day(r.dueOn)}${left < 0 ? " (late)" : ""}` : r.closedAt ? ` · closed ${day(r.closedAt)}` : ""}
                     </span>
                   </div>
-                  {r.details && <p className="mt-1 text-[13px] text-muted">{r.details}</p>}
-                  {r.response && <p className="mt-1.5 rounded-xl bg-canvas px-3 py-2 text-[13px]">{r.response}</p>}
+                  {r.details && <p className="mt-1 text-meta text-muted">{r.details}</p>}
+                  {r.response && <p className="mt-1.5 rounded-xl bg-canvas px-3 py-2 text-meta">{r.response}</p>}
                 </li>
               );
             })}
@@ -174,7 +175,7 @@ export function MyPrivacy(p: MyPrivacyProps) {
       {!p.minor.minor && (
         <Card className="p-5 sm:p-6">
           <CardTitle>Under 18?</CardTitle>
-          <p className="mb-3 text-[14px] text-muted">Learners under 18 need a parent or guardian&apos;s consent. Tell us if that&apos;s you, and we&apos;ll ask them.</p>
+          <p className="mb-3 text-body text-muted">Learners under 18 need a parent or guardian&apos;s consent. Tell us if that&apos;s you, and we&apos;ll ask them.</p>
           <Disclosure label="Tell us your age" icon="edit" size="sm">
             <div className="rounded-2xl border border-line bg-canvas p-4">
               <AgeForm action={p.actions.age} />

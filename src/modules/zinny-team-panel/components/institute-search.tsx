@@ -48,14 +48,14 @@ export function InstituteSearch({ variant = "page", className }: { variant?: "pa
       renderItem={(h, q) => (
         <div className="flex items-center justify-between gap-3">
           <div className="min-w-0">
-            <div className="truncate text-[14px] text-ink">
+            <div className="truncate text-body text-ink">
               <Highlight parts={highlightParts(h.name, q)} />
             </div>
-            <div className="truncate text-[12.5px] text-muted">
+            <div className="truncate text-meta text-muted">
               zinny.app/<Highlight parts={highlightParts(h.slug, q)} />
             </div>
           </div>
-          <div className="flex shrink-0 flex-col items-end gap-0.5 text-[12px] text-muted">
+          <div className="flex shrink-0 flex-col items-end gap-0.5 text-caption text-muted">
             <span>{h.planName ?? "No licence"}</span>
             <span className={h.status === "suspended" ? "text-danger" : undefined}>{STATUS[h.status] ?? h.status}</span>
           </div>

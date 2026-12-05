@@ -36,7 +36,7 @@ export async function QuestionsTab({ uni, actor, testId, search, base }: { uni: 
             <ol className="space-y-3">
               {data.picked.map((q, i) => (
                 <li key={q.id} className="flex gap-3 rounded-2xl border border-line p-4">
-                  <span className="tabular w-6 shrink-0 pt-0.5 text-[13px] text-muted">{i + 1}.</span>
+                  <span className="tabular w-6 shrink-0 pt-0.5 text-meta text-muted">{i + 1}.</span>
                   <div className="min-w-0 flex-1">
                     <QuestionPreview q={q} />
                   </div>
@@ -52,7 +52,7 @@ export async function QuestionsTab({ uni, actor, testId, search, base }: { uni: 
                           Move down
                         </InlineAction>
                       )}
-                      <InlineAction action={removeQuestionAction} fields={{ ...fields, questionId: q.id }} variant="danger">
+                      <InlineAction action={removeQuestionAction} fields={{ ...fields, questionId: q.id }}>
                         Remove
                       </InlineAction>
                     </div>
@@ -61,15 +61,15 @@ export async function QuestionsTab({ uni, actor, testId, search, base }: { uni: 
               ))}
               {data.rules.map((r) => (
                 <li key={r.id} className="flex items-start gap-3 rounded-2xl border border-dashed border-brand/40 bg-brand-soft/40 p-4">
-                  <span className="pt-0.5 text-[13px] text-brand-strong">Draw</span>
-                  <div className="min-w-0 flex-1 text-[14px]">
+                  <span className="pt-0.5 text-meta text-brand-strong">Draw</span>
+                  <div className="min-w-0 flex-1 text-body">
                     <div className="font-medium">{describeRule(r, poolName(r.poolDepartmentId))}</div>
-                    <div className={cx("text-[13px]", r.available < r.count ? "text-danger" : "text-muted")}>
+                    <div className={cx("text-meta", r.available < r.count ? "text-danger" : "text-muted")}>
                       {r.available} in the pool match. Each student gets a different random set.
                     </div>
                   </div>
                   {data.canManage && (
-                    <InlineAction action={removeDrawRuleAction} fields={{ ...fields, ruleId: r.id }} variant="danger">
+                    <InlineAction action={removeDrawRuleAction} fields={{ ...fields, ruleId: r.id }}>
                       Remove
                     </InlineAction>
                   )}
@@ -82,7 +82,7 @@ export async function QuestionsTab({ uni, actor, testId, search, base }: { uni: 
         {data.canManage && pool && (
           <Card>
             <CardTitle>Add a draw rule</CardTitle>
-            <p className="mb-4 text-[13px] text-muted">For example, 8 random medium questions tagged SQL. Questions you picked above are never drawn twice.</p>
+            <p className="mb-4 text-meta text-muted">For example, 8 random medium questions tagged SQL. Questions you picked above are never drawn twice.</p>
             <ActionForm action={addDrawRuleAction} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
               <input type="hidden" name="uni" value={uni} />
               <input type="hidden" name="testId" value={testId} />
@@ -191,7 +191,7 @@ export async function QuestionsTab({ uni, actor, testId, search, base }: { uni: 
                       <input type="checkbox" name="questionId" value={q.id} disabled={pickedIds.has(q.id)} className="mt-1 accent-brand" />
                       <div className="min-w-0 flex-1">
                         <QuestionPreview q={q} compact />
-                        {pickedIds.has(q.id) && <span className="text-[12px] text-muted">Already in this test</span>}
+                        {pickedIds.has(q.id) && <span className="text-caption text-muted">Already in this test</span>}
                       </div>
                     </label>
                   </li>
@@ -200,7 +200,7 @@ export async function QuestionsTab({ uni, actor, testId, search, base }: { uni: 
               <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
                 <SubmitButton>Add ticked questions</SubmitButton>
                 {pool.pages > 1 && (
-                  <span className="flex items-center gap-3 text-[13px] text-muted">
+                  <span className="flex items-center gap-3 text-meta text-muted">
                     {pool.page > 1 && <Link href={qs({ page: pool.page - 1 })}>Previous</Link>}
                     Page {pool.page} of {pool.pages}
                     {pool.page < pool.pages && <Link href={qs({ page: pool.page + 1 })}>Next</Link>}

@@ -80,7 +80,8 @@ describe("what payments registers", () => {
     const out = await html(await RefundsDueCard(props));
     expect(out).toContain("Refunds that failed");
     expect(out).toContain("Open sales");
-    expect(out).toContain("border-gold");
+    // Failed refunds are wrong or blocked: danger, never gold (section 6.3).
+    expect(out).toContain("border-danger");
     // The HOD gets nothing even if the card were rendered for them.
     expect(await RefundsDueCard({ ...props, actor: c.hod })).toBeNull();
   });

@@ -17,8 +17,8 @@ const STATUS = {
 function Due({ dueOn, today }: { dueOn: string; today: string }) {
   const left = daysLeft(dueOn, today);
   if (left < 0) return <Badge tone="danger">{-left} {-left === 1 ? "day" : "days"} late</Badge>;
-  if (left <= 3) return <Badge tone="gold">Due {left === 0 ? "today" : `in ${left} ${left === 1 ? "day" : "days"}`}</Badge>;
-  return <span className="text-[12px] text-muted">Due {day(dueOn)}</span>;
+  if (left <= 3) return <Badge tone="warn">Due {left === 0 ? "today" : `in ${left} ${left === 1 ? "day" : "days"}`}</Badge>;
+  return <span className="text-caption text-muted">Due {day(dueOn)}</span>;
 }
 
 /**
@@ -53,7 +53,7 @@ export function RequestQueue({
                     <p className="font-medium">
                       {REQUEST_LABEL[r.kind]} <span className="font-normal text-muted">from {r.person?.name ?? "someone"}</span>
                     </p>
-                    <p className="text-[13px] text-muted">
+                    <p className="text-meta text-muted">
                       {r.person?.email}
                       {showInstitute && <> · {r.institute ?? "Zinny (marketplace or sign-up)"}</>}
                       {" · "}sent {day(r.createdAt)}
@@ -62,24 +62,24 @@ export function RequestQueue({
                 </div>
                 <div className="flex shrink-0 flex-wrap items-center gap-2">
                   <Badge tone={STATUS[r.status].tone}>{STATUS[r.status].label}</Badge>
-                  {open ? <Due dueOn={r.dueOn} today={today} /> : r.closedAt && <span className="text-[12px] text-muted">Closed {day(r.closedAt)}</span>}
+                  {open ? <Due dueOn={r.dueOn} today={today} /> : r.closedAt && <span className="text-caption text-muted">Closed {day(r.closedAt)}</span>}
                 </div>
               </div>
-              {r.details && <p className="mt-3 text-[14px]">{r.details}</p>}
+              {r.details && <p className="mt-3 text-body">{r.details}</p>}
               {r.kind === "nomination" && r.data.nomineeName && (
-                <p className="mt-2 rounded-xl bg-canvas px-3 py-2 text-[13px]">
+                <p className="mt-2 rounded-xl bg-canvas px-3 py-2 text-meta">
                   Nominee: <span className="font-medium">{r.data.nomineeName}</span>
                   {r.data.nomineeRelation && <> ({r.data.nomineeRelation})</>}, {r.data.nomineeContact}
                 </p>
               )}
-              {r.response && <p className="mt-2 rounded-xl bg-brand-soft/50 px-3 py-2 text-[13px]">{r.response}</p>}
+              {r.response && <p className="mt-2 rounded-xl bg-brand-soft/50 px-3 py-2 text-meta">{r.response}</p>}
               {open && canDecide(r) && (
                 <div className="mt-3">
                   <Disclosure label="Answer request" icon="send" size="sm" variant="secondary">
                     <ActionForm action={decide} className="space-y-3 rounded-2xl border border-line bg-canvas p-4">
                       <input type="hidden" name="requestId" value={r.id} />
-                      <fieldset className="flex flex-wrap gap-2 text-[14px]">
-                        <legend className="mb-1.5 text-[13px] font-medium">Outcome</legend>
+                      <fieldset className="flex flex-wrap gap-2 text-body">
+                        <legend className="mb-1.5 text-meta font-medium">Outcome</legend>
                         {[
                           { v: "in_progress", t: "Working on it" },
                           { v: "completed", t: r.kind === "erasure" ? "Erase now" : "Done" },
@@ -92,12 +92,12 @@ export function RequestQueue({
                         ))}
                       </fieldset>
                       {r.kind === "erasure" && (
-                        <p className="text-[13px] text-muted">
+                        <p className="text-meta text-muted">
                           Erasing removes their name, email, mobile and password (unless they still belong to another institute), deletes their KYC, withdraws their consents and ends
                           their roles here. Invoices and the consent log stay, as the law requires; the reply says so.
                         </p>
                       )}
-                      <label className="block text-[13px] font-medium">
+                      <label className="block text-meta font-medium">
                         Reply to {r.person?.name.split(" ")[0] ?? "them"}
                         <Textarea name="response" rows={2} className="mt-1.5" placeholder={r.kind === "erasure" ? "Optional: we add what was erased and what was kept." : "What you did, or why you can't."} />
                       </label>
@@ -108,7 +108,7 @@ export function RequestQueue({
                   </Disclosure>
                 </div>
               )}
-              {open && !canDecide(r) && <p className="mt-3 text-[13px] text-muted">The institute answers this one from its own privacy settings.</p>}
+              {open && !canDecide(r) && <p className="mt-3 text-meta text-muted">The institute answers this one from its own privacy settings.</p>}
             </Card>
           </li>
         );

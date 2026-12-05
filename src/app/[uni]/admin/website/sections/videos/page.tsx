@@ -25,7 +25,7 @@ function VideoFields({ uni, row }: { uni: string; row?: Row }) {
         <Input name="title" defaultValue={row?.title} required maxLength={120} placeholder="A day on campus" />
       </Field>
       <Field label="Description" hint="Optional. One sentence.">
-        <Textarea name="description" defaultValue={row?.description} maxLength={400} rows={2} className="min-h-0 text-[14px]" />
+        <Textarea name="description" defaultValue={row?.description} maxLength={400} rows={2} className="min-h-0 text-body" />
       </Field>
     </>
   );
@@ -55,7 +55,7 @@ export default async function VideosPage({ params }: { params: Promise<{ uni: st
           ) : (
             <ul className="space-y-3">
               {rows.map((v, i) => (
-                <li key={v.id} className={cx("rounded-[22px] border bg-surface", v.visible ? "border-line" : "border-dashed border-line bg-canvas/50")}>
+                <li key={v.id} className={cx("rounded-card border bg-surface", v.visible ? "border-line" : "border-dashed border-line bg-canvas/50")}>
                   <div className="flex flex-wrap items-start gap-4 px-5 py-4">
                     <a href={youtubeWatch(v.youtubeId)} target="_blank" rel="noreferrer" className="shrink-0" aria-label={`Watch ${v.title} on YouTube`}>
                       {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -66,7 +66,7 @@ export default async function VideosPage({ params }: { params: Promise<{ uni: st
                         <span className="font-medium">{v.title}</span>
                         <VisibilityBadge visible={v.visible} />
                       </div>
-                      {v.description && <p className="mt-1 line-clamp-2 text-[14px] text-muted">{v.description}</p>}
+                      {v.description && <p className="mt-1 line-clamp-2 text-body text-muted">{v.description}</p>}
                     </div>
                     <ItemControls uni={uni} collection="videos" id={v.id} visible={v.visible} name={`the video “${v.title}”`} first={i === 0} last={i === rows.length - 1} />
                   </div>

@@ -21,8 +21,8 @@ export default async function LearnerCertificates({ params }: { params: Promise<
 
   return (
     <>
-      <h1 className="mb-1 text-[26px] font-semibold tracking-tight">Certificates</h1>
-      <p className="mb-6 text-[14px] text-muted">Download your certificates, or share a link anyone can use to check they&apos;re genuine.</p>
+      <h1 className="mb-1 text-title font-semibold tracking-tight">Certificates</h1>
+      <p className="mb-6 text-body text-muted">Download your certificates, or share a link anyone can use to check they&apos;re genuine.</p>
       {!mine ? (
         <Empty title="Certificates are for students and alumni">Sign in with your student account to see yours.</Empty>
       ) : (
@@ -44,15 +44,15 @@ function CertificateList({ uni, rows, svgs }: { uni: string; rows: Awaited<Retur
         <CertificateCard key={c.id} uni={uni} c={c} svg={svgs[i]} />
       ))}
       {earlier.length > 0 && (
-        <section className="rounded-[22px] border border-line bg-surface p-4 text-[14px]">
+        <section className="rounded-card border border-line bg-surface p-4 text-body">
           <h2 className="mb-1 font-medium">Earlier certificates</h2>
-          <p className="mb-2 text-[13px] text-muted">Replaced by a renewal or a corrected certificate.</p>
+          <p className="mb-2 text-meta text-muted">Replaced by a renewal or a corrected certificate.</p>
           <ul className="divide-y divide-line">
             {earlier.map((r) => (
               <li key={r.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
                 <span className="min-w-0">
                   <span className="block truncate">{r.courseTitle}</span>
-                  <span className="font-mono text-[12px] text-muted">
+                  <span className="font-mono text-caption text-muted">
                     {r.displayCode}, issued {shortDate(r.issuedOn)}
                   </span>
                 </span>

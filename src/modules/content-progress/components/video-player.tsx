@@ -161,7 +161,7 @@ export function VideoPlayer({
 
   return (
     <div>
-      <div className="relative aspect-video w-full overflow-hidden rounded-[18px] bg-brand-deep sm:rounded-[22px]">
+      <div className="relative aspect-video w-full overflow-hidden rounded-card bg-brand-deep sm:rounded-card">
         {video.source === "upload" ? (
           <FileVideo src={video.src} title={title} start={initial.completed ? 0 : initial.position} tracker={tracker.current} duration={duration} position={position} onPause={() => void report()} />
         ) : video.source === "youtube" ? (
@@ -172,11 +172,11 @@ export function VideoPlayer({
       </div>
       <div className="mt-3 flex flex-wrap items-center gap-3">
         {completed ? (
-          <span className="inline-flex items-center gap-2 rounded-full bg-brand-soft px-3 py-1 text-[13px] font-medium text-brand-strong">Lesson complete</span>
+          <span className="inline-flex items-center gap-2 rounded-full bg-brand-soft px-3 py-1 text-meta font-medium text-brand-strong">Lesson complete</span>
         ) : (
           <div className="flex min-w-0 flex-1 items-center gap-3">
             <ProgressBar percent={percent} className="max-w-56 flex-1" label={`${percent}% watched`} />
-            <span className="text-[13px] text-muted">{percent}% watched. Completes at 90%.</span>
+            <span className="text-meta text-muted">{percent}% watched. Completes at 90%.</span>
           </div>
         )}
         {completed && nextHref && (
@@ -238,7 +238,7 @@ function FileVideo({ src, title, start, tracker, duration, position, onPause }: 
   }, [tracker, duration, position, start, onPause]);
   if (failed) {
     return (
-      <div className="flex h-full items-center justify-center p-6 text-center text-[14px] text-canvas/80">
+      <div className="flex h-full items-center justify-center p-6 text-center text-body text-canvas/80">
         The video couldn&apos;t load. Refresh the page to try again.
       </div>
     );

@@ -74,10 +74,10 @@ export function DayAgenda({
                     : "border-line bg-surface/70 hover:border-faint hover:bg-surface",
               )}
             >
-              <div className={cx("text-[12px]", selected ? "text-canvas/75" : dayIsToday ? "font-medium text-gold-strong" : "text-muted")}>
+              <div className={cx("text-caption", selected ? "text-canvas/75" : dayIsToday ? "font-medium text-gold-strong" : "text-muted")}>
                 {weekdayLabel(isoWeekday(d))}
               </div>
-              <div className="tabular text-[18px] font-medium leading-tight">{Number(d.slice(8))}</div>
+              <div className="tabular text-heading font-medium leading-tight">{Number(d.slice(8))}</div>
               <div className="mt-1 flex h-1.5 justify-center gap-1">
                 {count.slice(0, 4).map((s, i) => (
                   <span key={i} className={cx("h-1.5 w-1.5 rounded-full", selected ? "bg-canvas" : dotFor[s.courseId] ?? "bg-brand")} />
@@ -91,8 +91,8 @@ export function DayAgenda({
       {isToday && items.length === 0 ? null : (
         <Card id="day-panel" role="tabpanel" aria-label={title} className="p-5">
           <div className="mb-1 flex items-baseline justify-between gap-3">
-            <h2 className="text-[16px] font-medium">{title}</h2>
-            <div className="flex items-baseline gap-4 text-[13px]">
+            <h2 className="text-lead font-medium">{title}</h2>
+            <div className="flex items-baseline gap-4 text-meta">
               {!isToday && (
                 <button type="button" onClick={() => setPicked(today)} className={actionClass()}>
                   <ButtonLabel icon="back">Back to today</ButtonLabel>
@@ -104,7 +104,7 @@ export function DayAgenda({
             </div>
           </div>
           {items.length === 0 ? (
-            <p className="py-2 text-[14px] text-muted">{empty}</p>
+            <p className="py-2 text-body text-muted">{empty}</p>
           ) : (
             <ul className="-mb-3 divide-y divide-line">
               {items.map((s, i) => {
@@ -117,8 +117,8 @@ export function DayAgenda({
                       className={cx("mt-[7px] h-2 w-2 shrink-0 rounded-full", now ? "now-dot bg-gold" : dotFor[s.courseId] ?? "bg-brand")}
                     />
                     <div className="min-w-0">
-                      <div className="text-[14px] font-medium">{s.courseTitle}</div>
-                      <div className="tabular text-[13px] text-muted">
+                      <div className="text-body font-medium">{s.courseTitle}</div>
+                      <div className="tabular text-meta text-muted">
                         {formatTime(s.startTime)}–{formatTime(s.endTime)}
                         {now && <span className="ml-2 font-medium text-gold-strong">Now</span>}
                         {s.kind === "extra" && " · Extra class"}
@@ -128,13 +128,13 @@ export function DayAgenda({
                         {teachers(s).length > 0 && `, with ${teachers(s).join(" and ")}`}
                       </div>
                       {s.section && (
-                        <div className="text-[13px]">
+                        <div className="text-meta">
                           {s.section}
                           {s.topic && <span className="text-muted">: {s.topic}</span>}
                         </div>
                       )}
                       {s.clashesWith && (
-                        <div className="mt-0.5 text-[13px] font-medium text-gold-strong">
+                        <div className="mt-0.5 text-meta font-medium text-warn">
                           Clashes with {[...new Set(s.clashesWith.map((c) => c.courseTitle))].join(" and ")}
                         </div>
                       )}

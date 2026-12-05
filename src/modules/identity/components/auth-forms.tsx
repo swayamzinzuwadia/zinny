@@ -145,11 +145,15 @@ function TextField({
   );
 }
 
-/** An error, or a calmer notice for states that aren't the person's mistake (a lock, an expired code). */
-export function Alert({ tone, title, children }: { tone: "danger" | "gold" | "brand"; title?: string; children: ReactNode }) {
+/**
+ * An error, or a calmer notice in warn for states that aren't the person's mistake (a lock, an
+ * expired code). `gold` is the old name for warn, kept so nothing outside breaks; never gold.
+ */
+export function Alert({ tone, title, children }: { tone: "danger" | "warn" | "gold" | "brand"; title?: string; children: ReactNode }) {
   const tones = {
     danger: "bg-danger-soft text-danger",
-    gold: "bg-gold-soft text-gold-strong",
+    warn: "bg-warn-soft text-warn",
+    gold: "bg-warn-soft text-warn",
     brand: "bg-brand-soft text-brand-strong",
   };
   return (
@@ -197,7 +201,7 @@ export function PasswordSignInForm({ action, next, defaultEmail, resetHref }: { 
         }
       />
       {state?.error && state.code === "locked" && (
-        <Alert tone="gold" title="This account is paused for now">
+        <Alert tone="warn" title="This account is paused for now">
           <p>{state.error}</p>
           <Link href={resetWithEmail} className="mt-2 inline-block font-medium text-brand-strong underline underline-offset-2">
             Reset your password
@@ -205,7 +209,7 @@ export function PasswordSignInForm({ action, next, defaultEmail, resetHref }: { 
         </Alert>
       )}
       {state?.error && state.code === "network_locked" && (
-        <Alert tone="gold" title="Too many attempts">
+        <Alert tone="warn" title="Too many attempts">
           {state.error}
         </Alert>
       )}
@@ -221,7 +225,7 @@ export function DemoButton({ label, group }: { label: string; group: string }) {
   return (
     <button disabled={pending} className="flex w-full items-center justify-between gap-3 rounded-xl px-3 py-2 text-left text-[14px] hover:bg-canvas disabled:bg-canvas">
       <span>{pending ? "Signing in…" : label}</span>
-      <span className="text-[12px] text-faint">{group}</span>
+      <span className="text-[12px] text-muted">{group}</span>
     </button>
   );
 }
@@ -285,7 +289,7 @@ export function SignUpForm({
         </div>
       )}
       {state?.error && state.code === "email_taken" && (
-        <Alert tone="gold" title="You may already have an account">
+        <Alert tone="warn" title="You may already have an account">
           <p>{state.error}</p>
           <Link href={signInHref} className="mt-2 inline-block font-medium text-brand-strong underline underline-offset-2">
             Sign in
@@ -293,7 +297,7 @@ export function SignUpForm({
         </Alert>
       )}
       {state?.error && state.code === "network_limited" && (
-        <Alert tone="gold" title="Too many new accounts">
+        <Alert tone="warn" title="Too many new accounts">
           {state.error}
         </Alert>
       )}
@@ -323,7 +327,7 @@ export function PhoneNumberForm({ action, uni, next }: { action: Action; uni: st
       <input type="hidden" name="uni" value={uni} />
       <input type="hidden" name="next" value={next} />
       <PhoneField label="Mobile number" tall autoFocus hint="The number your institute has for you. We'll text you a 6-digit code." />
-      {state?.error && <Alert tone={state.code === "locked" || state.code === "rate_limited" ? "gold" : "danger"}>{state.error}</Alert>}
+      {state?.error && <Alert tone={state.code === "locked" || state.code === "rate_limited" ? "warn" : "danger"}>{state.error}</Alert>}
       <Submit pendingText="Sending code…">Send code</Submit>
     </form>
   );
@@ -384,7 +388,7 @@ export function PhoneCodeForm({
             <label htmlFor={id} className="text-[13px] font-medium">
               Code
             </label>
-            <span className={cx("tabular text-[12px]", expired ? "text-gold-strong" : "text-muted")} aria-live="polite">
+            <span className={cx("tabular text-[12px]", expired ? "text-warn" : "text-muted")} aria-live="polite">
               {expired ? "Code expired" : `Expires in ${mmss(expiresIn)}`}
             </span>
           </div>
@@ -410,13 +414,13 @@ export function PhoneCodeForm({
         </div>
         {state?.error && (
           <Alert
-            tone={state.code === "wrong_code" || state.code === "invalid_code" ? "danger" : "gold"}
+            tone={state.code === "wrong_code" || state.code === "invalid_code" ? "danger" : "warn"}
             title={state.code === "wrong_code" ? "Wrong code" : state.code === "locked" ? "Phone sign-in is paused" : terminal ? "Ask for a new code" : undefined}
           >
             {state.error}
           </Alert>
         )}
-        {expired && !state?.error && <Alert tone="gold" title="This code has expired">Ask for a new code below.</Alert>}
+        {expired && !state?.error && <Alert tone="warn" title="This code has expired">Ask for a new code below.</Alert>}
         {!restartNeeded && <Submit pendingText="Checking code…">Sign in</Submit>}
       </form>
 
@@ -439,7 +443,7 @@ export function PhoneCodeForm({
         </form>
       </div>
       {resent?.ok && <Alert tone="brand">{resent.ok}</Alert>}
-      {resent?.error && <Alert tone="gold">{resent.error}</Alert>}
+      {resent?.error && <Alert tone="warn">{resent.error}</Alert>}
     </div>
   );
 }
@@ -503,7 +507,7 @@ export function ResetRequestForm({ action, defaultEmail, demo = false }: { actio
             )}
           </DemoNote>
         )}
-        <div className="rounded-[22px] border border-line bg-surface p-5">
+        <div className="rounded-card border border-line bg-surface p-5">
           <p className="font-medium">Check your email</p>
           <p className="mt-1.5 text-[15px] text-muted">
             If there&apos;s a Zinny account for <span className="font-medium text-ink">{state.email}</span>, we&apos;ve sent it a link to choose a new
@@ -533,7 +537,7 @@ export function ResetRequestForm({ action, defaultEmail, demo = false }: { actio
         defaultValue={state?.email ?? defaultEmail}
         autoFocus
       />
-      {state?.error && <Alert tone={state.code === "rate_limited" ? "gold" : "danger"}>{state.error}</Alert>}
+      {state?.error && <Alert tone={state.code === "rate_limited" ? "warn" : "danger"}>{state.error}</Alert>}
       <Submit pendingText="Sending link…">Send reset link</Submit>
       <p className="pt-2 text-[14px] text-muted">
         Remembered it?{" "}
@@ -568,7 +572,7 @@ export function NewPasswordForm({
   if (state?.code && LINK_ERRORS.has(state.code)) {
     return (
       <div className="space-y-4">
-        <Alert tone="gold">{state.error}</Alert>
+        <Alert tone="warn">{state.error}</Alert>
         {linkHelp}
       </div>
     );

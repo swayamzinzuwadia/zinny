@@ -1,4 +1,6 @@
 import { ActionForm, SubmitButton } from "@/components/forms";
+import { formatDate as formatDay } from "@/components/format";
+import { statusTone, type Tone } from "@/components/status";
 import { ActionAnchor, Badge, ButtonLabel, Card, Empty, Input, PageHeader, Textarea } from "@/components/ui";
 import { canPlatform } from "@/server/core";
 import { platformContext } from "@/server/context";
@@ -23,6 +25,15 @@ function trialText(r: SignupRow) {
   if (r.status === "frozen") return `Trial ended ${formatDate(r.trialEndsAt, { year: false })}`;
   if (r.daysLeft !== null && r.daysLeft <= 0) return "Trial ends today";
   return `Trial ends ${formatDate(r.trialEndsAt, { year: false })} (${r.daysLeft} ${r.daysLeft === 1 ? "day" : "days"} left)`;
+}
+
+/** The institute's state in the words and tones of statusTone(): frozen, suspended, or active. */
+const instituteState = (r: SignupRow) => (r.status === "frozen" || r.status === "suspended" ? r.status : "active");
+
+/** A trial is info (section 6.3); one that has ended, or ends within a day, needs attention soon. */
+function trialTone(r: SignupRow): Tone {
+  if (r.paidPlan) return "neutral";
+  return r.status === "frozen" || (r.daysLeft !== null && r.daysLeft <= 1) ? "warn" : "info";
 }
 
 /**
@@ -51,25 +62,23 @@ export default async function SignupsPage() {
                 <div className="flex flex-wrap items-start justify-between gap-4">
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
-                      <h2 className="text-[18px] font-semibold">{r.name}</h2>
-                      <Badge tone={r.status === "frozen" ? "danger" : r.status === "suspended" ? "warn" : "brand"}>
-                        {r.status === "frozen" ? "Frozen" : r.status === "suspended" ? "Suspended" : "Active"}
-                      </Badge>
-                      <Badge tone={r.status === "frozen" || (r.daysLeft !== null && r.daysLeft <= 1 && !r.paidPlan) ? "gold" : "neutral"}>{trialText(r)}</Badge>
+                      <h2 className="text-heading font-semibold">{r.name}</h2>
+                      <Badge tone={statusTone("institute", instituteState(r)).tone}>{statusTone("institute", instituteState(r)).label}</Badge>
+                      <Badge tone={trialTone(r)}>{trialText(r)}</Badge>
                     </div>
-                    <p className="mt-1 text-[13px] text-muted">
+                    <p className="mt-1 text-meta text-muted">
                       {r.legalName ?? r.name} · {INSTITUTE_TYPE_LABEL[r.signup.instituteType] ?? r.signup.instituteType} · {r.signup.city}, {STATE_NAME[r.stateCode] ?? r.stateCode} · /{r.slug}
                     </p>
-                    <p className="mt-1 text-[13px] text-muted">
+                    <p className="mt-1 text-meta text-muted">
                       {r.signup.contactName} · {r.signup.contactEmail} · {r.signup.contactPhone} · {r.gstEnabled ? `GST ${r.gstin}` : "No GST"} · signed up{" "}
-                      {r.signup.createdAt.toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "Asia/Kolkata" })}
+                      {formatDay(r.signup.createdAt, { year: "auto" })}
                     </p>
                   </div>
                   {r.trialEndsAt && !r.paidPlan && r.status !== "suspended" && (
                     <ActionForm action={extendTrialAction} className="flex items-end gap-2">
                       <input type="hidden" name="universityId" value={r.universityId} />
                       <label className="block">
-                        <span className="mb-1 block text-[12px] text-muted">Days</span>
+                        <span className="mb-1 block text-caption text-muted">Days</span>
                         <Input name="days" type="number" min={1} max={60} defaultValue={3} className="w-20" />
                       </label>
                       <SubmitButton variant="secondary" size="sm" icon="resend">
@@ -81,7 +90,7 @@ export default async function SignupsPage() {
 
                 <div className="mt-5 border-t border-line pt-4">
                   {r.documents.length === 0 ? (
-                    <p className="text-[14px] text-muted">No documents uploaded yet.</p>
+                    <p className="text-body text-muted">No documents uploaded yet.</p>
                   ) : (
                     <ul className="divide-y divide-line">
                       {r.documents.map((d) => {
@@ -90,13 +99,13 @@ export default async function SignupsPage() {
                           <li key={d.id} className="grid gap-3 py-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
                             <div className="min-w-0">
                               <div className="flex flex-wrap items-center gap-2">
-                                <span className="text-[14px] font-medium">{DOCUMENT_LABEL[d.kind]}</span>
+                                <span className="text-body font-medium">{DOCUMENT_LABEL[d.kind]}</span>
                                 <Badge tone={st.tone}>{st.label}</Badge>
                               </div>
-                              <div className="mt-0.5 truncate text-[13px] text-muted" title={d.fileName}>
+                              <div className="mt-0.5 truncate text-meta text-muted" title={d.fileName}>
                                 {d.fileName} · {formatBytes(d.sizeBytes)}
                               </div>
-                              {d.reviewerNote && <p className="mt-1 text-[13px] text-muted">Note: {d.reviewerNote}</p>}
+                              {d.reviewerNote && <p className="mt-1 text-meta text-muted">Note: {d.reviewerNote}</p>}
                               <ActionAnchor href={`/platform/signups/${r.universityId}/documents/${d.id}`} target="_blank" rel="noopener" className="-ml-2.5 mt-1">
                                 Open file
                               </ActionAnchor>
@@ -106,10 +115,10 @@ export default async function SignupsPage() {
                               <input type="hidden" name="documentId" value={d.id} />
                               <Textarea name="note" rows={2} maxLength={500} placeholder="Note for the institute. Needed to reject: say what to upload instead." className="min-h-16" />
                               <div className="mt-2 flex flex-wrap gap-2">
-                                <button type="submit" name="decision" value="approved" className="inline-flex h-8 items-center gap-1.5 rounded-full bg-brand px-3.5 text-[13px] font-medium text-canvas hover:bg-brand-strong">
+                                <button type="submit" name="decision" value="approved" className="inline-flex h-8 items-center gap-1.5 rounded-full bg-brand px-3.5 text-meta font-medium text-canvas hover:bg-brand-strong">
                                   <ButtonLabel>Approve</ButtonLabel>
                                 </button>
-                                <button type="submit" name="decision" value="rejected" className="inline-flex h-8 items-center gap-1.5 rounded-full border border-line bg-surface px-3.5 text-[13px] font-medium text-danger hover:bg-danger-soft">
+                                <button type="submit" name="decision" value="rejected" className="inline-flex h-8 items-center gap-1.5 rounded-full border border-line bg-surface px-3.5 text-meta font-medium text-danger hover:bg-danger-soft">
                                   <ButtonLabel>Reject</ButtonLabel>
                                 </button>
                               </div>

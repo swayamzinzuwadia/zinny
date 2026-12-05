@@ -73,7 +73,7 @@ export default async function ContentReviewPage({ searchParams }: { searchParams
                 <Link href={`/platform/content/${r.courseId}`} className="font-medium text-ink hover:text-brand">
                   {r.title}
                 </Link>
-                <div className="text-[12.5px] text-muted">{r.departmentName}</div>
+                <div className="text-meta text-muted">{r.departmentName}</div>
               </Td>
               <Td>{r.universityName}</Td>
               <Td className={cx(WIDE_ONLY, "tabular")}>{formatCount(r.batches)}</Td>
@@ -83,7 +83,7 @@ export default async function ContentReviewPage({ searchParams }: { searchParams
                 {tab === "cleared" && r.reviewedAt ? (
                   <>
                     {timeAgo(r.reviewedAt)}
-                    {r.reviewedByName && <div className="text-[12.5px]">by {r.reviewedByName}</div>}
+                    {r.reviewedByName && <div className="text-meta">by {r.reviewedByName}</div>}
                   </>
                 ) : (
                   timeAgo(r.createdAt)
@@ -97,7 +97,7 @@ export default async function ContentReviewPage({ searchParams }: { searchParams
                     </Badge>
                   )}
                   {r.status !== "published" && <Badge>{r.status === "archived" ? "Archived" : "Draft"}</Badge>}
-                  <Link href={`/platform/content/${r.courseId}`} className="text-[13px] font-medium text-brand hover:underline">
+                  <Link href={`/platform/content/${r.courseId}`} className="text-meta font-medium text-brand hover:underline">
                     {canReview && tab === "to-review" ? "Review" : "Open"}
                   </Link>
                 </div>

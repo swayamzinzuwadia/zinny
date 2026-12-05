@@ -177,21 +177,21 @@ export function LicenceFields({
             Renew for another {months === 12 ? "year" : `${months} month${months === 1 ? "" : "s"}`}
           </button>
         )}
-        <label className="flex items-start gap-2.5 text-[14px]">
+        <label className="flex items-start gap-2.5 text-body">
           <input type="hidden" name="autoRenewShown" value="1" />
-          <input type="checkbox" name="autoRenew" checked={autoRenew} onChange={(e) => setAutoRenew(e.target.checked)} className="mt-1 h-4 w-4 accent-[#0b5e4c]" />
+          <input type="checkbox" name="autoRenew" checked={autoRenew} onChange={(e) => setAutoRenew(e.target.checked)} className="mt-1 h-4 w-4 accent-brand" />
           <span>
             <span className="font-medium">Renew automatically</span>
-            <span className="block text-[13px] text-muted">
+            <span className="block text-meta text-muted">
               {charge.renewalLeadDays ?? 15} days before it ends, Zinny renews it for another {months === 12 ? "year" : `${months} month${months === 1 ? "" : "s"}`} at the plan&apos;s price then and invoices the institute.
             </span>
           </span>
         </label>
         <div>
-          <span className="mb-1.5 block text-[13px] font-medium">Modules switched on</span>
+          <span className="mb-1.5 block text-meta font-medium">Modules switched on</span>
           <div className="grid gap-1.5 sm:grid-cols-2">
             {LICENSABLE_MODULES.map((m) => (
-              <label key={m.id} className="flex items-center gap-2 rounded-xl px-2 py-1 text-[14px] hover:bg-canvas">
+              <label key={m.id} className="flex items-center gap-2 rounded-xl px-2 py-1 text-body hover:bg-canvas">
                 <input
                   type="checkbox"
                   name="modules"
@@ -201,7 +201,7 @@ export function LicenceFields({
                     setModules((list) => (e.target.checked ? [...list, m.id] : list.filter((id) => id !== m.id)));
                     touch("modules");
                   }}
-                  className="h-4 w-4 accent-[#0b5e4c]"
+                  className="h-4 w-4 accent-brand"
                 />
                 {m.label}
               </label>
@@ -212,8 +212,8 @@ export function LicenceFields({
 
       <div className="border-t border-line pt-5">
         <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
-          <span className="text-[16px] font-medium">Charge</span>
-          <span className="text-[12.5px] text-muted">The plan sets the price. Change it only for what was agreed.</span>
+          <span className="text-lead font-medium">Charge</span>
+          <span className="text-meta text-muted">The plan sets the price. Change it only for what was agreed.</span>
         </div>
         <div className="grid grid-cols-2 gap-3">
           <Field label="List price before GST (₹)">
@@ -240,7 +240,7 @@ export function LicenceFields({
           </div>
         )}
 
-        <dl className="mt-4 space-y-1.5 border-t border-line pt-3 text-[14px]" aria-live="polite">
+        <dl className="mt-4 space-y-1.5 border-t border-line pt-3 text-body" aria-live="polite">
           {sum ? (
             <>
               <Row label="List price" value={formatINR(sum.listPricePaise)} />
@@ -280,7 +280,7 @@ export function LicenceFields({
           </Field>
         </div>
 
-        <label className="mt-4 flex items-start gap-2.5 text-[14px]">
+        <label className="mt-4 flex items-start gap-2.5 text-body">
           <input
             type="checkbox"
             name="noInvoice"
@@ -289,14 +289,14 @@ export function LicenceFields({
               setNoInvoice(e.target.checked);
               touch("noInvoice");
             }}
-            className="mt-1 h-4 w-4 accent-[#0b5e4c]"
+            className="mt-1 h-4 w-4 accent-brand"
           />
           <span>
             <span className="font-medium">Don&apos;t create an invoice</span>
-            <span className="block text-[13px] text-muted">For free pilots, corrections, and changes that aren&apos;t billed. The price is still saved on the licence.</span>
+            <span className="block text-meta text-muted">For free pilots, corrections, and changes that aren&apos;t billed. The price is still saved on the licence.</span>
           </span>
         </label>
-        <p className={cx("mt-4 border-t border-line pt-3 text-[14px]", willInvoice ? "font-medium text-ink" : "text-muted")} aria-live="polite">
+        <p className={cx("mt-4 border-t border-line pt-3 text-body", willInvoice ? "font-medium text-ink" : "text-muted")} aria-live="polite">
           {willInvoice
             ? `An invoice for ${formatINR(sum!.totalPaise)} will be issued${isDate(invoiceDate) ? ` on ${formatDate(invoiceDate)}` : ""}${isDate(dueDate) ? `, due ${formatDate(dueDate)}` : ""}.`
             : free && !noInvoice

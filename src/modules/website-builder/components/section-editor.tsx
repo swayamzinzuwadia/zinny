@@ -48,7 +48,7 @@ export function SectionEditor({ uni, section }: { uni: string; section: PageSect
         )}
       </div>
       <Field label={section.type === "hero" ? "Text under the heading" : "Introduction"} hint="Optional. One or two sentences.">
-        <Textarea name="intro" defaultValue={section.intro} rows={2} maxLength={LIMITS.intro} className="min-h-0 text-[14px]" />
+        <Textarea name="intro" defaultValue={section.intro} rows={2} maxLength={LIMITS.intro} className="min-h-0 text-body" />
       </Field>
 
       {section.type === "hero" && (
@@ -62,8 +62,8 @@ export function SectionEditor({ uni, section }: { uni: string; section: PageSect
             hint="Leave empty to use the cover image from the institute profile."
             initial={section.imageMediaId ? { id: section.imageMediaId, src: mediaPath(uni, section.imageMediaId) } : null}
           />
-          <label className="flex items-center gap-2 text-[14px]">
-            <input type="checkbox" name="showNextBatch" defaultChecked={section.showNextBatch} className="h-4 w-4 accent-[#0b5e4c]" />
+          <label className="flex items-center gap-2 text-body">
+            <input type="checkbox" name="showNextBatch" defaultChecked={section.showNextBatch} className="h-4 w-4 accent-brand" />
             Show when the next batch starts
           </label>
         </>
@@ -72,11 +72,11 @@ export function SectionEditor({ uni, section }: { uni: string; section: PageSect
       {section.type === "about" && (
         <>
           <Field label="Text" hint="Leave empty to use the About text from the institute profile.">
-            <Textarea name="body" defaultValue={section.body} rows={6} maxLength={LIMITS.body} className="text-[14px]" />
+            <Textarea name="body" defaultValue={section.body} rows={6} maxLength={LIMITS.body} className="text-body" />
           </Field>
           <fieldset>
-            <legend className="mb-1.5 text-[13px] font-medium">Highlights</legend>
-            <p className="mb-2 text-[12px] text-muted">Up to four short facts, like “1998” and “Founded”, or “92%” and “Placed within six months”.</p>
+            <legend className="mb-1.5 text-meta font-medium">Highlights</legend>
+            <p className="mb-2 text-caption text-muted">Up to four short facts, like “1998” and “Founded”, or “92%” and “Placed within six months”.</p>
             <div className="space-y-2">
               {[0, 1, 2, 3].map((i) => (
                 <div key={i} className="grid grid-cols-[120px_1fr] gap-2">
@@ -90,15 +90,15 @@ export function SectionEditor({ uni, section }: { uni: string; section: PageSect
       )}
 
       {section.type === "reviews" && (
-        <label className="flex items-center gap-2 text-[14px]">
-          <input type="checkbox" name="allowSubmissions" defaultChecked={section.allowSubmissions} className="h-4 w-4 accent-[#0b5e4c]" />
+        <label className="flex items-center gap-2 text-body">
+          <input type="checkbox" name="allowSubmissions" defaultChecked={section.allowSubmissions} className="h-4 w-4 accent-brand" />
           Let visitors write a review (you approve each one first)
         </label>
       )}
 
       <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
         {href ? (
-          <Link href={href} className="text-[13px] text-brand underline underline-offset-2">
+          <Link href={href} className="text-meta text-brand underline underline-offset-2">
             {link![1]}
           </Link>
         ) : (

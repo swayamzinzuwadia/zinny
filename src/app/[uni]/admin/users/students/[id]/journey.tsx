@@ -56,8 +56,8 @@ export function Journey({ steps, source, today }: { steps: JourneyStep[]; source
               )}
             />
             <span className="block sm:mt-4 sm:pr-3">
-              <span className={cx("block text-[15px] font-medium", open ? "text-canvas/60" : "text-canvas")}>{w.title}</span>
-              {w.line && <span className="block text-[13.5px] text-canvas/65">{w.line}</span>}
+              <span className={cx("block text-body font-medium", open ? "text-canvas/60" : "text-canvas")}>{w.title}</span>
+              {w.line && <span className="block text-meta text-canvas/65">{w.line}</span>}
               <span className="sr-only">{step.state === "done" ? "Done" : step.state === "now" ? "Where they are now" : step.state === "skipped" ? "Did not happen" : "Still to come"}</span>
             </span>
           </li>

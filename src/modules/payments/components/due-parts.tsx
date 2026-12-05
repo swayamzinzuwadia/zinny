@@ -1,25 +1,28 @@
 import { ActionForm, SubmitButton, type FormAction } from "@/components/forms";
-import { ActionLink, Badge, Field, Input, Notice, Select } from "@/components/ui";
+import { formatDate } from "@/components/format";
+import { statusTone } from "@/components/status";
+import { ActionLink, Badge, DateField, Field, Input, Notice, Select } from "@/components/ui";
 import type { DueRow } from "../fee-dues";
 import { MODE_LABEL } from "../manual-invoices";
 import { inr } from "../money";
 import { PAYMENT_MODES } from "../schema";
 
-export const shortDate = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+/** "5 Jan 2027", as format.ts writes a date. */
+export const shortDate = (d: string) => formatDate(d);
 
-/** Where a due stands, as a badge: gold when it needs attention (overdue). */
+/** Where a due stands, as a badge, in statusTone()'s fee tones: overdue is danger. */
 export function DueBadge({ due }: { due: DueRow }) {
-  if (due.status === "paid") return <Badge tone="brand">Paid</Badge>;
+  if (due.status === "paid") return <Badge tone={statusTone("fee", "paid").tone}>{statusTone("fee", "paid").label}</Badge>;
   if (due.status === "waived") return <Badge>Waived</Badge>;
-  if (due.overdue) return <Badge tone="gold">Overdue</Badge>;
-  return <Badge>Open</Badge>;
+  if (due.overdue) return <Badge tone={statusTone("fee", "overdue").tone}>{statusTone("fee", "overdue").label}</Badge>;
+  return <Badge tone={statusTone("fee", "unpaid").tone}>Open</Badge>;
 }
 
 /** "Instalment 2 of 3 · ₹3,540 · due 5 Jan 2027", with what came off and what was added. */
 export function DueLine({ due }: { due: DueRow }) {
   const extra = [due.concessionPaise > 0 ? `${inr(due.concessionPaise)} off` : "", due.lateFeePaise > 0 ? `${inr(due.lateFeePaise)} late fee` : ""].filter(Boolean).join(", ");
   return (
-    <span className="text-[13px] text-muted">
+    <span className="text-meta text-muted">
       Instalment {due.position} of {due.ofCount} · <span className="tabular text-ink">{inr(due.payablePaise)}</span>
       {due.gstRateBp > 0 ? " with GST" : ""}
       {extra ? ` (${extra})` : ""} ·{" "}
@@ -52,7 +55,7 @@ export function DueActions({
       <ActionForm action={pay} resetOnSuccess={false} className="space-y-3">
         <input type="hidden" name="dueId" value={due.id} />
         <input type="hidden" name="back" value={back} />
-        <h3 className="text-[14px] font-medium">Record a payment of {inr(due.payablePaise)}</h3>
+        <h3 className="text-body font-medium">Record a payment of {inr(due.payablePaise)}</h3>
         <div className="grid gap-3 sm:grid-cols-3">
           <Field label="Paid by">
             <Select name="mode" defaultValue="cash">
@@ -67,7 +70,7 @@ export function DueActions({
             <Input name="reference" maxLength={80} />
           </Field>
           <Field label="Paid on">
-            <Input type="date" name="paidOn" defaultValue={today} max={today} />
+            <DateField name="paidOn" defaultValue={today} max={today} />
           </Field>
         </div>
         <SubmitButton size="sm" pendingText="Recording…">
@@ -97,7 +100,7 @@ export function DueActions({
           </ActionForm>
         )}
         {due.lastRemindedOn === today ? (
-          <p className="text-[13px] text-muted">Reminded today. The next reminder can go tomorrow.</p>
+          <p className="text-meta text-muted">Reminded today. The next reminder can go tomorrow.</p>
         ) : (
           <ActionForm action={remind}>
             <input type="hidden" name="dueId" value={due.id} />
@@ -132,7 +135,7 @@ export function PaidDueActions({ uni, due, undo, back }: { uni: string; due: Due
           </SubmitButton>
         </ActionForm>
       ) : (
-        <p className="text-[13px] text-muted">An order paid this instalment. Refund the order in Finance, Sales if it needs undoing.</p>
+        <p className="text-meta text-muted">An order paid this instalment. Refund the order in Finance, Sales if it needs undoing.</p>
       )}
     </div>
   );

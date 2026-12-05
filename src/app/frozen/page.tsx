@@ -20,8 +20,8 @@ export default async function Frozen({ searchParams }: { searchParams: Promise<{
   return (
     <OnboardingShell signIn={false}>
       <div className="mx-auto max-w-lg pt-6 sm:pt-12">
-        <span className="inline-flex items-center gap-2 rounded-full bg-gold-soft px-3 py-1 text-[13px] font-medium text-gold-strong">
-          <span className="now-dot h-2 w-2 rounded-full bg-gold" aria-hidden />
+        <span className="inline-flex items-center gap-2 rounded-full bg-warn-soft px-3 py-1 text-[13px] font-medium text-warn">
+          <span className="h-2 w-2 rounded-full bg-warn" aria-hidden />
           Temporarily unavailable
         </span>
         <h1 className="mt-5 text-[clamp(2rem,6vw,2.8rem)] leading-[1.08] font-medium tracking-[-0.02em]">{name} is paused for now</h1>

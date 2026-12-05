@@ -27,16 +27,16 @@ export default async function ProfileLayout({ children, params }: { children: Re
   const tabProps = learnTabProps({ base, view, shop, shopper });
   return (
     <AppBaseProvider base={here.base}>
-      <div className={tabs ? "min-h-dvh pb-28 sm:pb-16" : "min-h-dvh pb-16"}>
+      <div className={tabs ? "min-h-dvh pb-28 text-body sm:pb-16" : "min-h-dvh pb-16 text-body"}>
         <div className="mx-auto max-w-4xl px-4 sm:px-6">
           <header className="flex items-center justify-between gap-3 py-5">
             <Link href={isAdminUser ? here.app("/admin") : isLearner ? base : "/"} className="flex min-w-0 items-center gap-3">
               <span className="shrink-0">
                 <Logo height={28} />
               </span>
-              <span className="min-w-0 truncate border-l border-line pl-3 text-[13px] text-muted">{university.name}</span>
+              <span className="min-w-0 truncate border-l border-line pl-3 text-meta text-muted">{university.name}</span>
             </Link>
-            <nav className="flex shrink-0 items-center gap-4 text-[14px]">
+            <nav className="flex shrink-0 items-center gap-4 text-body">
               {isAdminUser && (
                 <Link href={here.app("/admin")} className="text-brand hover:underline">
                   Admin panel

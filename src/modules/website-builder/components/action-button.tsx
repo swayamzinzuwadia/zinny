@@ -44,7 +44,7 @@ export function ActionButton({
         <ButtonLabel>{children}</ButtonLabel>
       </button>
       {state?.error && (
-        <span role="alert" className="mt-1 max-w-56 text-[12px] leading-snug text-danger">
+        <span role="alert" className="mt-1 max-w-56 text-caption leading-snug text-danger">
           {state.error}
         </span>
       )}

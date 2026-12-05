@@ -34,7 +34,7 @@ export default async function GuardianConsentPage({ params }: { params: Promise<
         {link.learnerName} has signed up on Zinny and says they are under 18. India&apos;s data protection law needs a parent or guardian&apos;s consent before we process their data.
       </p>
 
-      <div className="mt-6 rounded-[22px] border border-line bg-surface p-5">
+      <div className="mt-6 rounded-card border border-line bg-surface p-5">
         <h2 className="text-[1.35rem] font-medium">What we process, and why</h2>
         <ul className="mt-3 space-y-2.5 text-[14px]">
           {DATA_ITEMS.slice(0, 7).map((d) => (

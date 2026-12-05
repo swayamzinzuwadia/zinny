@@ -16,7 +16,7 @@ export default async function VerifyHome({ searchParams }: { searchParams: Promi
     <>
       <h1 className="text-[28px] font-semibold leading-tight tracking-tight">Check a certificate</h1>
       <p className="mt-2 text-[15px] text-muted">Enter the code printed on the certificate, or scan its QR code with your phone&apos;s camera.</p>
-      <form method="get" action="/verify" className="mt-6 space-y-4 rounded-[22px] border border-line bg-surface p-5">
+      <form method="get" action="/verify" className="mt-6 space-y-4 rounded-card border border-line bg-surface p-5">
         <Field label="Certificate code" hint="12 letters and numbers, like 7K3P-9QXA-M2D4.">
           <Input name="code" required autoComplete="off" autoCapitalize="characters" spellCheck={false} placeholder="7K3P-9QXA-M2D4" maxLength={40} className="font-mono uppercase" />
         </Field>

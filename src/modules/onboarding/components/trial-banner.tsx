@@ -20,9 +20,9 @@ export async function TrialBanner({ uni, actor }: { uni: string; actor: Actor })
   const t = await trialInfo(actor).catch(() => null);
   if (!t?.inTrial || t.daysLeft === null || !t.trialEndsAt) return null;
   return (
-    <div role="status" className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 bg-gold-soft px-4 py-2 text-[13px] text-gold-strong">
+    <div role="status" data-tone="info" className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 bg-info-soft px-4 py-2 text-meta text-info">
       <span className="flex items-center gap-2">
-        <span className="now-dot h-2 w-2 shrink-0 rounded-full bg-gold" aria-hidden />
+        <span className="h-2 w-2 shrink-0 rounded-full bg-info" aria-hidden />
         {trialLine(t.daysLeft, t.trialEndsAt)}
       </span>
       <ButtonLink href={`/${uni}/admin/choose-plan`} size="sm" icon="forward">

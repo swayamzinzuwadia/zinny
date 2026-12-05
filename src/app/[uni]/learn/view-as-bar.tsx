@@ -27,7 +27,7 @@ export function ViewAsBar({ name, stop }: { name: string; stop: () => Promise<vo
   }, [blocked]);
 
   return (
-    <div className="sticky top-0 z-40 bg-gold px-4 py-2 text-center text-[13px] text-brand-deep">
+    <div data-tone="info" className="sticky top-0 z-40 bg-info px-4 py-2 text-center text-meta text-canvas">
       <span>
         {blocked ? (
           <b>Read only: that wasn&apos;t saved.</b>

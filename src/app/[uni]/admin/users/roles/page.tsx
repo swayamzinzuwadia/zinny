@@ -48,8 +48,8 @@ export default async function RolesPage({ params }: { params: Promise<{ uni: str
       <div className="mt-8 grid gap-6 md:grid-cols-3">
         {NOTES.map((n) => (
           <div key={n.title}>
-            <h2 className="text-[14px] font-medium">{n.title}</h2>
-            <p className="mt-1 text-[14px] text-muted">{n.body}</p>
+            <h2 className="text-body font-medium">{n.title}</h2>
+            <p className="mt-1 text-body text-muted">{n.body}</p>
           </div>
         ))}
       </div>

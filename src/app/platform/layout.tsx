@@ -54,7 +54,7 @@ export default async function PlatformLayout({ children }: { children: React.Rea
       <Link href="/platform" aria-label="Zinny team home" className="zs-head mb-6 block px-3 pt-1">
         <span className="zs-wide-only block">
           <Logo height={28} tone="cream" />
-          <span className="mt-2 block text-[13px] text-canvas/55">Zinny team</span>
+          <span className="mt-2 block text-meta text-canvas/55">Zinny team</span>
         </span>
         <span className="zs-rail-only">
           <LogoMark size={32} />
@@ -69,10 +69,10 @@ export default async function PlatformLayout({ children }: { children: React.Rea
   );
 
   return (
-    <div className="min-h-dvh">
+    <div className="min-h-dvh text-body">
       <ImpersonationBanner />
       {mine.map((s) => (
-        <div key={s.id} className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 bg-gold px-4 py-2 text-[13px] text-brand-deep">
+        <div key={s.id} className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 bg-gold px-4 py-2 text-meta text-brand-deep">
           <span>
             You are in support mode at {s.universityName}. It ends in {timeUntil(s.expiresAt)} unless you leave first.
           </span>
@@ -93,7 +93,7 @@ export default async function PlatformLayout({ children }: { children: React.Rea
           <details className="group border-b border-line bg-brand-deep md:hidden">
             <summary className="flex cursor-pointer list-none items-center justify-between px-4 py-3">
               <Logo height={26} tone="cream" />
-              <span className="text-[13px] text-canvas/80">Menu</span>
+              <span className="text-meta text-canvas/80">Menu</span>
             </summary>
             <div className="max-h-[75dvh] overflow-y-auto px-3 pb-4">{sidebar}</div>
           </details>

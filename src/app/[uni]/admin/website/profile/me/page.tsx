@@ -12,7 +12,8 @@ import { mediaPath } from "@/modules/website-builder/media";
 
 export const metadata = { title: "My profile page" };
 
-const TONE = { pending: "gold", approved: "brand", changes_requested: "warn", draft: "neutral" } as const;
+/** Your own profile waiting for approval waits on someone else: info (section 6.3). */
+const TONE = { pending: "info", approved: "brand", changes_requested: "warn", draft: "neutral" } as const;
 
 export default async function MyProfilePage({ params }: { params: Promise<{ uni: string }> }) {
   const { uni } = await params;
@@ -47,7 +48,7 @@ export default async function MyProfilePage({ params }: { params: Promise<{ uni:
 
       <div className="mb-6 space-y-3">
         {profile && (
-          <div className="flex flex-wrap items-center gap-3 text-[14px]">
+          <div className="flex flex-wrap items-center gap-3 text-body">
             <Badge tone={TONE[profile.status]}>{PROFILE_STATUS_LABEL[profile.status]}</Badge>
             {profile.status === "pending" && profile.submittedAt && (
               <span className="text-muted">Sent {formatMoment(profile.submittedAt, university.timezone)}. You&apos;ll get a notification when it&apos;s reviewed.</span>
@@ -88,14 +89,14 @@ export default async function MyProfilePage({ params }: { params: Promise<{ uni:
               <Input name="headline" defaultValue={draft.headline} maxLength={120} />
             </Field>
             <Field label="Bio" hint="A few sentences in the third person: your background, what you teach and what students can expect. At least 40 characters.">
-              <Textarea name="bio" defaultValue={draft.bio} rows={7} maxLength={2000} className="text-[14px]" />
+              <Textarea name="bio" defaultValue={draft.bio} rows={7} maxLength={2000} className="text-body" />
             </Field>
             <Field label="Subjects" hint="Separate them with commas, like SQL, Power BI, Statistics.">
               <Input name="subjects" defaultValue={draft.subjects.join(", ")} />
             </Field>
             <div>
-              <span className="mb-1.5 block text-[13px] font-medium">Courses</span>
-              <p className="text-[14px] text-muted">
+              <span className="mb-1.5 block text-meta font-medium">Courses</span>
+              <p className="text-body text-muted">
                 {courses.length ? courses.map((c) => c.title).join(", ") : "None right now."} These come from the batches you teach.
               </p>
             </div>
@@ -117,10 +118,10 @@ export default async function MyProfilePage({ params }: { params: Promise<{ uni:
               <Thumb src={draft.photoMediaId ? mediaPath(uni, draft.photoMediaId) : null} name={actor.name} size={64} round />
               <div className="min-w-0">
                 <div className="font-medium">{actor.name}</div>
-                <div className="text-[13px] text-muted">{draft.headline || "Your headline"}</div>
+                <div className="text-meta text-muted">{draft.headline || "Your headline"}</div>
               </div>
             </div>
-            <p className="mt-4 line-clamp-5 whitespace-pre-line text-[14px] text-ink/85">{draft.bio || "Your bio appears here."}</p>
+            <p className="mt-4 line-clamp-5 whitespace-pre-line text-body text-ink/85">{draft.bio || "Your bio appears here."}</p>
             {draft.subjects.length > 0 && (
               <div className="mt-3 flex flex-wrap gap-1.5">
                 {draft.subjects.map((s) => (
@@ -129,7 +130,7 @@ export default async function MyProfilePage({ params }: { params: Promise<{ uni:
               </div>
             )}
           </div>
-          <p className="mt-3 text-[12px] text-muted">The preview shows your last saved draft.</p>
+          <p className="mt-3 text-caption text-muted">The preview shows your last saved draft.</p>
         </Card>
       </div>
     </>

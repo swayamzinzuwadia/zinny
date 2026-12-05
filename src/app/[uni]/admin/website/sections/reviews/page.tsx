@@ -57,10 +57,10 @@ export default async function ReviewsPage({ params, searchParams }: { params: Pr
                       <span className="font-medium">{r.authorName}</span>
                       {courseTitle && <Badge>{courseTitle}</Badge>}
                     </div>
-                    <div className="mt-0.5 text-[13px] text-muted">
+                    <div className="mt-0.5 text-meta text-muted">
                       {r.authorEmail}, {formatMoment(r.createdAt, university.timezone)}
                     </div>
-                    <p className="mt-3 max-w-3xl whitespace-pre-line text-[14px] text-ink/90">{r.body}</p>
+                    <p className="mt-3 max-w-3xl whitespace-pre-line text-body text-ink/90">{r.body}</p>
                   </div>
                   <div className="flex flex-wrap gap-2">
                     {r.status !== "approved" && (
@@ -74,7 +74,7 @@ export default async function ReviewsPage({ params, searchParams }: { params: Pr
                       </ActionButton>
                     )}
                     {r.status === "hidden" && (
-                      <ActionButton action={deleteReviewAction} fields={{ uni, id: r.id }} variant="danger" confirm="Delete this review for good?">
+                      <ActionButton action={deleteReviewAction} fields={{ uni, id: r.id }} variant="quietDanger" confirm="Delete this review for good?">
                         Delete
                       </ActionButton>
                     )}

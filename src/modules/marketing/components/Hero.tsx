@@ -14,10 +14,10 @@ gsap.registerPlugin(useGSAP, ScrollTrigger, SplitText);
 /** Cloth-bound spines drifting behind the first screen, each at its own depth. */
 const DRIFT = [
   { left: "3%", top: "18%", h: 120, cloth: "bg-brand", depth: 0.9, tilt: -8 },
-  { left: "11%", top: "74%", h: 86, cloth: "bg-[#2f4a72]", depth: 0.5, tilt: 6 },
+  { left: "11%", top: "74%", h: 86, cloth: "bg-cat-2", depth: 0.5, tilt: 6 },
   { left: "44%", top: "9%", h: 70, cloth: "bg-gold", depth: 0.35, tilt: 12 },
   { left: "52%", top: "86%", h: 104, cloth: "bg-[#a8402c]", depth: 0.7, tilt: -14 },
-  { left: "88%", top: "12%", h: 96, cloth: "bg-[#7a3d66]", depth: 0.6, tilt: 9 },
+  { left: "88%", top: "12%", h: 96, cloth: "bg-cat-3", depth: 0.6, tilt: 9 },
   { left: "95%", top: "62%", h: 132, cloth: "bg-brand-deep", depth: 1, tilt: -5 },
 ];
 
@@ -121,7 +121,7 @@ function Scene() {
     <div ref={root} aria-hidden className="relative mx-auto w-full max-w-[34rem] select-none [perspective:1400px]">
       <div data-scene-tilt className="relative [transform-style:preserve-3d]">
       {/* The institute's admin, in a browser window. */}
-      <div data-scene-window className="overflow-hidden rounded-[14px] bg-surface shadow-[0_40px_80px_-30px_rgb(6_58_47/0.55),0_0_0_1px_rgb(20_38_31/0.08)]">
+      <div data-scene-window className="overflow-hidden rounded-card bg-surface shadow-[0_40px_80px_-30px_rgb(6_58_47/0.55),0_0_0_1px_rgb(20_38_31/0.08)]">
         <div className="flex items-center gap-1.5 border-b border-line bg-canvas px-3 py-2">
           <span className="size-2 rounded-full bg-[#e8dcc0]" />
           <span className="size-2 rounded-full bg-[#e8dcc0]" />
@@ -175,14 +175,14 @@ function Scene() {
       </div>
 
       {/* A learner's phone, on the marketplace. */}
-      <div data-scene-phone className="absolute right-0 -bottom-36 w-[10.5rem] rounded-[26px] sm:-right-10 sm:-bottom-14 sm:w-[11.5rem] bg-[#0d1f19] p-2 shadow-[0_30px_60px_-20px_rgb(0_0_0/0.6)] sm:-right-10">
-        <div className="overflow-hidden rounded-[20px] bg-brand-deep">
+      <div data-scene-phone className="absolute right-0 -bottom-36 w-[10.5rem] rounded-board sm:-right-10 sm:-bottom-14 sm:w-[11.5rem] bg-[#0d1f19] p-2 shadow-[0_30px_60px_-20px_rgb(0_0_0/0.6)] sm:-right-10">
+        <div className="overflow-hidden rounded-card bg-brand-deep">
           <div className="px-3 pt-3 pb-2">
             <div className={`${SERIF} text-[13px] leading-tight font-semibold text-canvas`}>Learn from the institutes themselves.</div>
           </div>
           <div className="flex items-end gap-1.5 px-3 pb-2">
             <div data-scene-book className="w-[30%]">
-              <MiniBook title="Spoken English" cloth="bg-[#2f4a72] text-canvas" />
+              <MiniBook title="Spoken English" cloth="bg-cat-2 text-canvas" />
             </div>
             <div data-slot className="w-[30%]">
               <MiniBook title="Data Analytics" cloth="bg-brand text-canvas" sticker="40%" />

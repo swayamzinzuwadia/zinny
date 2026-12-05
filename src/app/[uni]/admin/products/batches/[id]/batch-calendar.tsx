@@ -35,7 +35,7 @@ function ClassChip({ day, entry, index, fallbackFaculty, dense }: { day: Timetab
   const faculty = entry.sections.length > 0 ? [...new Set(entry.sections.map((s) => s.facultyName).filter(Boolean))] : fallbackFaculty;
   const tone = entry.sections[0] ? toneOf(index.get(entry.sections[0].id) ?? 0) : null;
   return (
-    <div className={cx("rounded-[12px] px-2.5 py-2 text-[12px] leading-snug", tone?.chip ?? "border border-line bg-surface")}>
+    <div className={cx("rounded-control px-2.5 py-2 text-caption leading-snug", tone?.chip ?? "border border-line bg-surface")}>
       <div className="tabular opacity-80">
         {formatTime(entry.startTime)}–{formatTime(entry.endTime)} · Day {day.dayNumber}
       </div>
@@ -46,14 +46,14 @@ function ClassChip({ day, entry, index, fallbackFaculty, dense }: { day: Timetab
       )}
       {!dense && faculty.length > 0 && <div className="opacity-85">with {faculty.join(" and ")}</div>}
       {!dense && entry.sections.some((s) => s.topic) && <div className="opacity-75">{entry.sections.map((s) => s.topic).filter(Boolean).join(" · ")}</div>}
-      {entry.kind !== "regular" && <div className="mt-0.5 text-[11px] opacity-75">{entry.kind === "extra" ? "Extra class" : "Moved here"}</div>}
+      {entry.kind !== "regular" && <div className="mt-0.5 text-caption opacity-75">{entry.kind === "extra" ? "Extra class" : "Moved here"}</div>}
     </div>
   );
 }
 
 function OffChip({ off }: { off: OffDay }) {
   return (
-    <div className="rounded-[12px] border border-dashed border-line px-2.5 py-2 text-[12px] leading-snug text-muted">
+    <div className="rounded-control border border-dashed border-line px-2.5 py-2 text-caption leading-snug text-muted">
       <span className="line-through">No class</span>
       <div>{off.kind === "moved" && off.movedTo ? `Moved to ${formatDate(off.movedTo, { weekday: true })}` : "Cancelled"}</div>
       {off.note && <div>{off.note}</div>}
@@ -120,8 +120,8 @@ export function BatchCalendar({
     <div>
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-[17px] font-semibold">{title}</h2>
-          <p className="text-[13px] text-muted">
+          <h2 className="text-lead font-semibold">{title}</h2>
+          <p className="text-meta text-muted">
             {classes === 0 ? "No classes" : `${classes} ${classes === 1 ? "class" : "classes"}`}
             {inView.length > 0 && ` · Days ${byDate.get(inView[0])!.dayNumber}${inView.length > 1 ? `–${byDate.get(inView[inView.length - 1])!.dayNumber}` : ""} of ${timetable.classDays}`}
           </p>
@@ -143,29 +143,23 @@ export function BatchCalendar({
       </div>
 
       {view.mode === "week" ? (
-        // One row per day: the classes read in full whatever the width of the column.
-        <ul className="space-y-1.5">
+        // One row per day, divided by hairlines inside the card (never a box in a box): the
+        // classes read in full whatever the width of the column. Today's date is gold.
+        <ul className="divide-y divide-line border-t border-line">
           {days.map((d) => {
             const day = byDate.get(d);
             const off = offByDate.get(d);
             const isToday = d === today;
             return (
-              <li
-                key={d}
-                className={cx(
-                  "flex min-w-0 flex-col gap-2 rounded-[18px] border p-2 sm:flex-row sm:items-start",
-                  isToday ? "border-gold bg-surface ring-2 ring-gold-soft" : "border-line bg-surface/70",
-                  outside(d) && !day && "opacity-60",
-                )}
-              >
-                <div className={cx("shrink-0 px-1 pt-1 text-[13px] font-medium sm:w-24", isToday ? "text-gold-strong" : "text-muted")}>
+              <li key={d} className={cx("flex min-w-0 flex-col gap-2 py-3 sm:flex-row sm:items-start", outside(d) && !day && "opacity-60")}>
+                <div className={cx("shrink-0 px-1 pt-1 text-meta font-medium sm:w-24", isToday ? "text-gold-strong" : "text-muted")}>
                   {weekdayLabel(isoWeekday(d))} <span className="font-normal">{Number(d.slice(8))}</span>
                   {isToday && <span className="block font-normal">Today</span>}
                 </div>
                 <div className="grid min-w-0 flex-1 gap-1.5 sm:grid-cols-[repeat(auto-fill,minmax(220px,1fr))]">
                   {day?.entries.map((e, i) => <ClassChip key={i} day={day} entry={e} index={index} fallbackFaculty={fallbackFaculty} />)}
                   {off && <OffChip off={off} />}
-                  {!day && !off && <div className="px-1 pt-1 text-xs text-faint">No class</div>}
+                  {!day && !off && <div className="px-1 pt-1 text-caption text-muted">No class</div>}
                 </div>
               </li>
             );
@@ -181,8 +175,8 @@ export function BatchCalendar({
                 const day = byDate.get(d);
                 const off = offByDate.get(d);
                 return (
-                  <li key={d} className={cx("rounded-[18px] border p-3", d === today ? "border-gold ring-2 ring-gold-soft" : "border-line bg-surface/70")}>
-                    <div className={cx("mb-2 text-[13px] font-medium", d === today ? "text-gold-strong" : "text-muted")}>{formatDate(d, { weekday: true })}</div>
+                  <li key={d} className={cx("rounded-card border p-3", d === today ? "border-gold ring-2 ring-gold-soft" : "border-line bg-surface/70")}>
+                    <div className={cx("mb-2 text-meta font-medium", d === today ? "text-gold-strong" : "text-muted")}>{formatDate(d, { weekday: true })}</div>
                     <div className="space-y-1.5">
                       {day?.entries.map((e, i) => <ClassChip key={i} day={day} entry={e} index={index} fallbackFaculty={fallbackFaculty} />)}
                       {off && <OffChip off={off} />}
@@ -190,11 +184,11 @@ export function BatchCalendar({
                   </li>
                 );
               })}
-            {!days.some((d) => monthOf(d) === view.month && (byDate.has(d) || offByDate.has(d))) && <li className="text-[14px] text-muted">No classes this month.</li>}
+            {!days.some((d) => monthOf(d) === view.month && (byDate.has(d) || offByDate.has(d))) && <li className="text-body text-muted">No classes this month.</li>}
           </ul>
           {/* Wider screens: the month grid. */}
           <div className="hidden sm:block">
-            <div className="grid grid-cols-7 gap-1.5 pb-1.5 text-center text-[12px] text-muted">
+            <div className="grid grid-cols-7 gap-1.5 pb-1.5 text-center text-caption text-muted">
               {[1, 2, 3, 4, 5, 6, 7].map((w) => (
                 <div key={w}>{weekdayLabel(w)}</div>
               ))}
@@ -212,7 +206,7 @@ export function BatchCalendar({
                     scroll={false}
                     aria-label={`${formatDate(d, { weekday: true })}${day ? `, Day ${day.dayNumber}` : ""}: open this week`}
                     className={cx(
-                      "block min-h-[86px] min-w-0 rounded-[14px] border p-1.5 text-[11.5px] leading-snug transition hover:border-brand/50",
+                      "block min-h-[86px] min-w-0 rounded-card border p-1.5 text-caption leading-snug transition hover:border-brand/50",
                       isToday ? "border-gold bg-surface ring-2 ring-gold-soft" : "border-line bg-surface/70",
                       !inMonth && "opacity-45",
                     )}

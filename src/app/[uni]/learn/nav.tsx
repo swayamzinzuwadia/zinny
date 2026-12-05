@@ -107,7 +107,7 @@ export function LearnTabs({
                 href={i.href}
                 aria-current={on ? "page" : undefined}
                 className={cx(
-                  "block rounded-full px-3.5 py-2 text-[14px] whitespace-nowrap [transition-property:background-color,color] duration-150",
+                  "block rounded-full px-3.5 py-2 text-body whitespace-nowrap [transition-property:background-color,color] duration-150",
                   on ? "bg-brand-deep font-medium text-canvas" : "text-muted hover:bg-surface hover:text-ink",
                 )}
               >
@@ -140,7 +140,7 @@ export function LearnBottomBar({ base, view, canShop, buyerLive, shop }: { base:
     <nav
       data-learn-chrome
       aria-label="Learner app"
-      className="fixed inset-x-3 bottom-3 z-30 rounded-[26px] bg-brand-deep p-1.5 shadow-[0_8px_30px_rgb(6_58_47/0.3)] sm:hidden"
+      className="fixed inset-x-3 bottom-3 z-30 rounded-board bg-brand-deep p-1.5 shadow-[0_8px_30px_rgb(6_58_47/0.3)] sm:hidden"
     >
       <ul className="flex justify-between gap-1">
         {primary.map((i) => {
@@ -151,8 +151,8 @@ export function LearnBottomBar({ base, view, canShop, buyerLive, shop }: { base:
                 href={i.href}
                 aria-current={on ? "page" : undefined}
                 className={cx(
-                  "flex flex-col items-center gap-0.5 rounded-[20px] px-1 py-1.5 text-[11px] whitespace-nowrap [transition-property:background-color,color] duration-150",
-                  on ? "bg-gold font-medium text-brand-deep" : "text-canvas/70 active:bg-canvas/10",
+                  "flex flex-col items-center gap-0.5 rounded-card px-1 py-1.5 text-caption whitespace-nowrap [transition-property:background-color,color] duration-150",
+                  on ? "bg-canvas/12 font-medium text-canvas" : "text-canvas/70 active:bg-canvas/10",
                 )}
               >
                 <svg aria-hidden viewBox="0 0 20 20" className="size-5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">

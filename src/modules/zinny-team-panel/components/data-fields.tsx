@@ -1,6 +1,6 @@
 /** Form fields and cells for the data console, built from a column's catalogue entry. Server components. */
 import Link from "next/link";
-import { Badge, Field, Input, Select, Textarea, cx, inputClass } from "@/components/ui";
+import { Badge, DateField, Field, Input, Select, Textarea, cx, inputClass } from "@/components/ui";
 import { emptyMeans, rupeesHint, type ColumnMeta } from "../data-console";
 import { dataRowHref, dataTableHref } from "../lib/data-links";
 
@@ -64,7 +64,7 @@ export function DataField({ column: c, value, mode, linkLabel }: { column: Colum
   if (readOnly) {
     return (
       <Field label={c.name} hint={`${typeLabel(c)} · ${c.primaryKey ? "Primary key, can't be changed." : c.generated ? "Worked out by the database." : "Numbered by the database."}`}>
-        <div className={cx(inputClass, "flex items-center overflow-hidden bg-canvas font-mono text-[13px] text-muted")}>
+        <div className={cx(inputClass, "flex items-center overflow-hidden bg-canvas font-mono text-meta text-muted")}>
           <span className="truncate">{value ?? (isNew ? "Filled in by the database" : "null")}</span>
         </div>
       </Field>
@@ -76,7 +76,7 @@ export function DataField({ column: c, value, mode, linkLabel }: { column: Colum
     case "boolean": {
       const checked = isNew ? /^true$/i.test(c.defaultExpr ?? "") : value === "true";
       control = (
-        <label className="flex h-10 items-center gap-2 text-[14px]">
+        <label className="flex h-10 items-center gap-2 text-body">
           <input type="hidden" name={`bool.${c.name}`} value="1" />
           <input type="checkbox" name={name} defaultChecked={checked} className="size-4 accent-brand" />
           Yes
@@ -104,7 +104,7 @@ export function DataField({ column: c, value, mode, linkLabel }: { column: Colum
       control = <Input type="number" step="any" name={name} defaultValue={value ?? ""} inputMode="decimal" />;
       break;
     case "date":
-      control = <Input type="date" name={name} defaultValue={value ?? ""} />;
+      control = <DateField name={name} defaultValue={value ?? ""} />;
       break;
     case "timestamp":
     case "timestamptz":
@@ -121,7 +121,7 @@ export function DataField({ column: c, value, mode, linkLabel }: { column: Colum
       control = <Textarea name={name} defaultValue={arrayLines(value)} rows={Math.min(10, Math.max(3, arrayLines(value).split("\n").length + 1))} className="font-mono" spellCheck={false} />;
       break;
     case "uuid":
-      control = <Input name={name} defaultValue={value ?? ""} className="font-mono text-[13px]" spellCheck={false} autoComplete="off" />;
+      control = <Input name={name} defaultValue={value ?? ""} className="font-mono text-meta" spellCheck={false} autoComplete="off" />;
       break;
     default: {
       const long = LONG_NAME.test(c.name) || (value !== null && (value.length > 100 || value.includes("\n")));
@@ -138,7 +138,7 @@ export function DataField({ column: c, value, mode, linkLabel }: { column: Colum
       <Field label={c.name} hint={hint}>
         {control}
       </Field>
-      <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-[12.5px]">
+      <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-meta">
         {!isNew && c.nullable && (
           <label className="flex items-center gap-1.5 text-muted">
             <input type="checkbox" name={`null.${c.name}`} defaultChecked={value === null} className="size-3.5 accent-brand" />
@@ -169,14 +169,14 @@ export function DataCell({
   linkLabel?: string;
   institute?: string;
 }) {
-  if (value === null) return <span className="italic text-faint">null</span>;
+  if (value === null) return <span className="italic text-muted">null</span>;
   if (c.secret) return <span className="text-muted">••••••</span>;
   if (c.references) {
     const label = institute ?? linkLabel;
     const href = c.references.column === "id" ? dataRowHref(c.references.table, [value]) : dataTableHref(c.references.table, { filter: c.references.column, value });
     return (
       <Link href={href} className="text-brand hover:underline" title={value}>
-        {label ? label : <span className="font-mono text-[12.5px]">{value.slice(0, 8)}…</span>}
+        {label ? label : <span className="font-mono text-meta">{value.slice(0, 8)}…</span>}
       </Link>
     );
   }
@@ -184,9 +184,9 @@ export function DataCell({
   if (c.money) return <span className="tabular" title={`${value} paise`}>{rupeesHint(value) ?? value}</span>;
   const text = c.kind === "timestamptz" || c.kind === "timestamp" ? value.replace("T", " ") : value;
   const mono = c.kind === "uuid" || c.kind === "json" || c.kind === "array";
-  if (c.kind === "uuid") return <span className="font-mono text-[12.5px]" title={text}>{text.slice(0, 8)}…</span>;
+  if (c.kind === "uuid") return <span className="font-mono text-meta" title={text}>{text.slice(0, 8)}…</span>;
   return (
-    <span className={cx(mono && "font-mono text-[12.5px]")} title={text.length > CUT ? text.slice(0, 500) : undefined}>
+    <span className={cx(mono && "font-mono text-meta")} title={text.length > CUT ? text.slice(0, 500) : undefined}>
       {text.length > CUT ? `${text.slice(0, CUT)}…` : text}
     </span>
   );

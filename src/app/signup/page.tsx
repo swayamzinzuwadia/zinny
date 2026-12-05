@@ -117,7 +117,7 @@ export default async function SignUpPage({ searchParams }: { searchParams: Promi
       <AuthShell title="Join your institute" subtitle="Enter the joining code your institute gave you.">
         {locked && (
           <div className="mb-4" role="alert">
-            <Notice tone="gold">{joinCodeLockedMessage(locked)}</Notice>
+            <Notice tone="warn">{joinCodeLockedMessage(locked)}</Notice>
           </div>
         )}
         <InstituteCodeForm code={code || slug} notFound={!!(code || slug) && !locked} />

@@ -22,7 +22,7 @@ export default async function LearnerLeaderboard({ params, searchParams }: { par
   if (!can(actor, "self.view_xp", { universityId: university.id, ownerUserId: actor.userId })) {
     return (
       <>
-        <h1 className="mb-5 text-[26px] font-semibold tracking-tight">XP and leaderboard</h1>
+        <h1 className="mb-5 text-title font-semibold tracking-tight">XP and leaderboard</h1>
         <Empty title="XP is for current students">
           <Link href={`/${uni}/learn`} className="text-brand">
             Back to today
@@ -49,7 +49,7 @@ export default async function LearnerLeaderboard({ params, searchParams }: { par
               </span>
             ))}
           </div>
-          <span className="text-[14px] text-canvas/80">
+          <span className="text-body text-canvas/80">
             {earned.length} of {data.badges.length} badges earned
           </span>
         </div>
@@ -57,7 +57,7 @@ export default async function LearnerLeaderboard({ params, searchParams }: { par
 
       <section>
         <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-[17px] font-medium">Your rank in each batch</h2>
+          <h2 className="text-lead font-medium">Your rank in each batch</h2>
           <PeriodSwitch active={data.period} href={href} />
         </div>
         {data.boards.length === 0 ? (
@@ -69,14 +69,14 @@ export default async function LearnerLeaderboard({ params, searchParams }: { par
         ) : (
           <>
             <BatchRanks uni={uni} boards={data.boards} />
-            <p className="mt-2 text-[12px] text-muted">{periodLabel(data.period)}. Open a batch to see its full leaderboard.</p>
+            <p className="mt-2 text-caption text-muted">{periodLabel(data.period)}. Open a batch to see its full leaderboard.</p>
           </>
         )}
       </section>
 
       {live.length > 0 && (
         <section>
-          <h2 className="mb-3 text-[17px] font-medium">Challenges</h2>
+          <h2 className="mb-3 text-lead font-medium">Challenges</h2>
           <div className="grid gap-3 sm:grid-cols-2">
             {live.map((c) => (
               <ChallengeTile key={c.id} c={c} />
@@ -86,15 +86,15 @@ export default async function LearnerLeaderboard({ params, searchParams }: { par
       )}
 
       <section>
-        <h2 className="mb-3 text-[17px] font-medium">
-          Badges <span className="text-[14px] font-normal text-muted">{earned.length} earned</span>
+        <h2 className="mb-3 text-lead font-medium">
+          Badges <span className="text-body font-normal text-muted">{earned.length} earned</span>
         </h2>
         <BadgeShelf badges={data.badges} timeZone={university.timezone} />
       </section>
 
       {ended.length > 0 && (
         <section>
-          <h2 className="mb-3 text-[17px] font-medium">Recently ended</h2>
+          <h2 className="mb-3 text-lead font-medium">Recently ended</h2>
           <div className="grid gap-3 sm:grid-cols-2">
             {ended.map((c) => (
               <ChallengeTile key={c.id} c={c} />

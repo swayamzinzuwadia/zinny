@@ -32,7 +32,7 @@ export default async function StaffAssignmentPage({ params, searchParams }: { pa
 
   return (
     <>
-      <div className="mb-2 text-sm text-muted">
+      <div className="mb-2 text-body text-muted">
         <Link href={courseTab(uni, a.courseId, "assignments")} className="hover:text-ink">
           {d.courseTitle}
         </Link>
@@ -52,10 +52,10 @@ export default async function StaffAssignmentPage({ params, searchParams }: { pa
         actions={d.canManage ? <ButtonLink href={`${staffAssignment(uni, a.id)}/edit`} variant="secondary">Edit assignment</ButtonLink> : null}
       />
 
-      <details className="mb-6 rounded-[22px] border border-line bg-surface p-5 [&[open]>summary]:mb-3">
-        <summary className="cursor-pointer text-[15px] font-medium">
+      <details className="mb-6 rounded-card border border-line bg-surface p-5 [&[open]>summary]:mb-3">
+        <summary className="cursor-pointer text-body font-medium">
           Instructions and files
-          <span className="ml-2 text-[13px] font-normal text-muted">
+          <span className="ml-2 text-meta font-normal text-muted">
             {HANDED_IN[a.submissionType]}
             {a.submissionType !== "text" && `, up to ${a.maxFiles} file${a.maxFiles === 1 ? "" : "s"} of ${a.maxFileMb} MB`}
             {" · "}
@@ -78,7 +78,7 @@ export default async function StaffAssignmentPage({ params, searchParams }: { pa
               tabs={visible.map((b) => ({ key: b.id, label: b.name, href: staffAssignment(uni, a.id, { batch: b.id }), count: b.toGrade || undefined }))}
             />
           )}
-          <div className="mb-4 flex flex-wrap items-center gap-x-6 gap-y-1 text-[14px] text-muted">
+          <div className="mb-4 flex flex-wrap items-center gap-x-6 gap-y-1 text-body text-muted">
             <span>
               <span className="tabular font-medium text-ink">{queue.rows.filter((r) => r.submittedAt).length}</span> of {queue.counts.students} handed in
             </span>

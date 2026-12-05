@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { ActionForm, SubmitButton } from "@/components/forms";
+import { statusTone } from "@/components/status";
 import { Badge, Card, CardTitle, Empty, Field, Input, PageHeader, Select, Td, ActionAnchor } from "@/components/ui";
 import { canPlatform } from "@/server/core";
 import { platformContext } from "@/server/context";
@@ -34,7 +35,7 @@ export default async function SupportPage({ searchParams }: { searchParams: Prom
         title="Support mode"
         subtitle="The Zinny team only enters an institute's space through support mode. You act as yourself with Institute Admin powers for up to 2 hours, and every change is logged with who, what and when."
         actions={
-          <Link href="/platform/support/log" className="inline-flex h-10 items-center whitespace-nowrap rounded-full border border-line bg-surface px-5 text-[14px] font-medium hover:border-brand/40">
+          <Link href="/platform/support/log" className="inline-flex h-10 items-center whitespace-nowrap rounded-full border border-line bg-surface px-5 text-body font-medium hover:border-brand/40">
             Activity log
           </Link>
         }
@@ -45,24 +46,24 @@ export default async function SupportPage({ searchParams }: { searchParams: Prom
           <Card>
             <CardTitle hint={active.length ? `${active.length} open` : undefined}>Who is in which institute now</CardTitle>
             {active.length === 0 ? (
-              <p className="rounded-2xl bg-canvas px-4 py-6 text-center text-[14px] text-muted">Nobody from the Zinny team is inside an institute.</p>
+              <p className="text-body text-muted">Nobody from the Zinny team is inside an institute.</p>
             ) : (
-              <ul className="space-y-3">
+              <ul className="divide-y divide-line">
                 {active.map((s) => {
                   const mine = s.staffUserId === actor.userId;
                   return (
-                    <li key={s.id} id={`session-${s.id}`} className="scroll-mt-6 rounded-2xl border border-gold/40 bg-gold-soft/50 p-4">
+                    <li key={s.id} id={`session-${s.id}`} className="scroll-mt-6 py-4 first:pt-0 last:pb-0">
                       <div className="flex flex-wrap items-start justify-between gap-3">
-                        <div className="min-w-0 text-[14px]">
+                        <div className="min-w-0 text-body">
                           <div className="flex flex-wrap items-center gap-2">
                             <span className="now-dot inline-block h-2 w-2 rounded-full bg-gold" aria-hidden />
                             <span className="font-medium">{s.staffName}</span>
                             <span className="text-muted">in</span>
                             <span className="font-medium">{s.universityName}</span>
-                            {mine && <Badge tone="gold">You</Badge>}
+                            {mine && <Badge>You</Badge>}
                           </div>
                           <div className="mt-1 text-muted">&ldquo;{s.reason}&rdquo;</div>
-                          <div className="mt-1 text-[12.5px] text-muted">
+                          <div className="mt-1 text-meta text-muted">
                             Started {timeAgo(s.startedAt, now)} · ends in {timeUntil(s.expiresAt, now)} · {formatCount(s.actions)} change{s.actions === 1 ? "" : "s"} so far ·{" "}
                             <Link href={`/platform/support/log?scope=all&university=${s.universityId}&person=${s.staffUserId}`} className="text-brand hover:underline">
                               See activity
@@ -103,7 +104,7 @@ export default async function SupportPage({ searchParams }: { searchParams: Prom
           </Card>
 
           <div>
-            <h2 className="mb-3 text-[17px] font-medium">Latest sessions</h2>
+            <h2 className="mb-3 text-lead font-medium">Latest sessions</h2>
             {recent.length === 0 ? (
               <Empty title="No support sessions yet" />
             ) : (
@@ -112,10 +113,10 @@ export default async function SupportPage({ searchParams }: { searchParams: Prom
                   const state = sessionState(s, now);
                   return (
                     <tr key={s.id}>
-                      <Td className="text-muted 2xl:whitespace-nowrap">{formatDateTime(s.startedAt)}</Td>
+                      <Td className="whitespace-nowrap text-muted">{formatDateTime(s.startedAt)}</Td>
                       <Td>
                         <div className="whitespace-nowrap">{s.staffName}</div>
-                        <div className="text-[12.5px] text-muted">{s.universityName}</div>
+                        <div className="text-meta text-muted">{s.universityName}</div>
                       </Td>
                       <Td className="min-w-[180px] text-muted">{s.reason}</Td>
                       <Td className="tabular">
@@ -129,15 +130,15 @@ export default async function SupportPage({ searchParams }: { searchParams: Prom
                       </Td>
                       <Td className="whitespace-nowrap">
                         {state === "open" ? (
-                          <Badge tone="gold">Open</Badge>
+                          <Badge tone={statusTone("support", "open").tone}>{statusTone("support", "open").label}</Badge>
                         ) : state === "expired" ? (
-                          <Badge>Timed out</Badge>
+                          <Badge tone={statusTone("support", "timed_out").tone}>{statusTone("support", "timed_out").label}</Badge>
                         ) : s.forcedByName ? (
                           <span title={`Ended by ${s.forcedByName}`}>
-                            <Badge tone="warn">Ended by {firstName(s.forcedByName)}</Badge>
+                            <Badge tone={statusTone("support", "ended").tone}>Ended by {firstName(s.forcedByName)}</Badge>
                           </span>
                         ) : (
-                          <Badge tone="brand">Left</Badge>
+                          <Badge tone={statusTone("support", "ended").tone}>{statusTone("support", "ended").label}</Badge>
                         )}
                       </Td>
                     </tr>
@@ -152,7 +153,7 @@ export default async function SupportPage({ searchParams }: { searchParams: Prom
         <Card className="h-fit">
           <CardTitle>Start a support session</CardTitle>
           {picker.universities.length === 0 ? (
-            <p className="text-[14px] text-muted">There are no institutes yet.</p>
+            <p className="text-body text-muted">There are no institutes yet.</p>
           ) : (
             <ActionForm action={startSupportAction} className="space-y-4" resetOnSuccess={false}>
               <Field label="Institute">
@@ -172,14 +173,14 @@ export default async function SupportPage({ searchParams }: { searchParams: Prom
                 <Input name="reason" placeholder="Ticket 4512: help with batches" required minLength={5} maxLength={300} />
               </Field>
               <SubmitButton pendingText="Opening…">Enter support mode</SubmitButton>
-              <p className="text-[12.5px] text-muted">In support mode you act as yourself. Leave from the gold bar at the top when you are done.</p>
+              <p className="text-meta text-muted">In support mode you act as yourself. Leave from the gold bar at the top when you are done.</p>
             </ActionForm>
           )}
         </Card>
         {superAdmin && (
           <Card className="h-fit">
             <CardTitle hint="Super Admins only">Sign in as one of its people</CardTitle>
-            <p className="text-[14px] text-muted">
+            <p className="text-body text-muted">
               To see or fix something exactly as a person has it, sign in as them. You get everything they can do for up to 2 hours, and each change is recorded as them with your name
               alongside.
             </p>
@@ -189,16 +190,16 @@ export default async function SupportPage({ searchParams }: { searchParams: Prom
                   {pickedPeople.rows.map((p) => (
                     <li key={p.userId} className="flex flex-wrap items-start justify-between gap-3 py-3 first:pt-0 last:pb-0">
                       <div className="min-w-0">
-                        <Link href={`/platform/people/${p.userId}`} className="block truncate text-[14px] font-medium hover:text-brand">
+                        <Link href={`/platform/people/${p.userId}`} className="block truncate text-body font-medium hover:text-brand">
                           {p.name}
                         </Link>
-                        <div className="truncate text-[12.5px] text-muted">{p.roles.map((r) => ROLE_LABELS[r]).join(", ")}</div>
+                        <div className="truncate text-meta text-muted">{p.roles.map((r) => ROLE_LABELS[r]).join(", ")}</div>
                       </div>
                       <PersonActions userId={p.userId} name={p.name} email={p.email} phone={p.phone} universityId={picked} self={p.userId === actor.userId} />
                     </li>
                   ))}
                 </ul>
-                <Link href={`/platform/people?university=${picked}`} className="mt-4 inline-block text-[13px] font-medium text-brand hover:underline">
+                <Link href={`/platform/people?university=${picked}`} className="mt-4 inline-block text-meta font-medium text-brand hover:underline">
                   All {formatCount(pickedPeople.total)} users at {pickedName}
                 </Link>
               </>
@@ -209,7 +210,7 @@ export default async function SupportPage({ searchParams }: { searchParams: Prom
                   <span className="sr-only">Find a person</span>
                   <Input name="q" placeholder="Name, email or phone" />
                 </label>
-                <button className="h-10 rounded-full border border-line bg-surface px-5 text-[14px] font-medium hover:border-brand/40">Find person</button>
+                <button className="h-10 rounded-full border border-line bg-surface px-5 text-body font-medium hover:border-brand/40">Find person</button>
               </form>
             )}
           </Card>

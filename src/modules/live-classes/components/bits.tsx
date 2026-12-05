@@ -1,5 +1,6 @@
 /** Small pieces shared by every live-classes screen. Server components unless noted. */
 import type { ReactNode } from "react";
+import { statusTone } from "@/components/status";
 import { Badge, cx } from "@/components/ui";
 import type { ClassSession } from "../engine";
 import { formatTime, relativeDay, relativeDayInline, STATUS_LABEL, type AttendanceStatus } from "../time";
@@ -28,18 +29,21 @@ export function whenInline(s: { date: string; startTime: string; endTime: string
 export function KindNote({ s }: { s: Pick<ClassSession, "kind" | "note"> }) {
   if (s.kind === "regular") return null;
   return (
-    <span className="text-[12px] text-muted">
+    <span className="text-caption text-muted">
       {s.kind === "extra" ? "Extra class" : "Moved here"}
       {s.note ? `: ${s.note}` : ""}
     </span>
   );
 }
 
+/** A class's state in statusTone()'s words: Live now (gold, pulsing), Opens soon, Ended, Upcoming. */
 export function StateBadge({ state }: { state: ClassSession["state"] }) {
-  if (state === "live") return <Badge tone="gold">On now</Badge>;
-  if (state === "open") return <Badge tone="gold">Opening</Badge>;
-  if (state === "ended") return <Badge>Ended</Badge>;
-  return <Badge>Later</Badge>;
+  const s = statusTone("class", state === "live" ? "live" : state === "open" ? "opens_soon" : state === "ended" ? "ended" : "upcoming");
+  return (
+    <Badge tone={s.tone} dot={s.pulse ? "pulse" : undefined}>
+      {s.label}
+    </Badge>
+  );
 }
 
 /** A percentage, or a dash when nothing has been recorded. Below the threshold reads in the attention colour. */
@@ -52,15 +56,15 @@ export function Pct({ value, threshold, className }: { value: number | null; thr
       </span>
     );
   const low = threshold !== undefined && value < threshold;
-  return <span className={cx("tabular font-medium", low ? "text-gold-strong" : "text-ink", className)}>{value}%</span>;
+  return <span className={cx("tabular font-medium", low ? "text-warn" : "text-ink", className)}>{value}%</span>;
 }
 
-/** A thin bar for a percentage: brand green, or gold when below the threshold, with the threshold marked. */
+/** A thin bar for a percentage: brand green, or warn when below the threshold, with the threshold marked. */
 export function PctBar({ value, threshold }: { value: number | null; threshold: number }) {
   const v = value ?? 0;
   return (
     <div className="relative h-1.5 w-full overflow-hidden rounded-full bg-line" role="img" aria-label={value === null ? "No classes yet" : `${value}%`}>
-      <div className={cx("h-full rounded-full", value !== null && v < threshold ? "bg-gold" : "bg-brand")} style={{ width: `${v}%` }} />
+      <div className={cx("h-full rounded-full", value !== null && v < threshold ? "bg-warn" : "bg-brand")} style={{ width: `${v}%` }} />
       <div className="absolute inset-y-0 w-px bg-ink/30" style={{ left: `${threshold}%` }} />
     </div>
   );

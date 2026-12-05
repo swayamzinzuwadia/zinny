@@ -82,10 +82,10 @@ export function CookieBanner() {
         role="region"
         aria-label="Cookies"
         data-leaving={state === "leaving"}
-        className="dp-banner pointer-events-auto w-full max-w-[640px] rounded-[22px] border border-line bg-surface p-4 shadow-[0_18px_50px_-20px_rgb(6_58_47/0.45)] sm:p-5"
+        className="dp-banner pointer-events-auto w-full max-w-[640px] rounded-card border border-line bg-surface p-4 shadow-[0_18px_50px_-20px_rgb(6_58_47/0.45)] sm:p-5"
       >
-        <p className="text-[15px] font-medium">We use essential cookies only</p>
-        <p className="mt-1 text-[14px] text-muted">
+        <p className="text-body font-medium">We use essential cookies only</p>
+        <p className="mt-1 text-body text-muted">
           They keep you signed in and secure. Analytics, which helps us see which pages work, stays off unless you switch it on. Read the{" "}
           <Link href="/privacy#cookies" className="text-brand underline underline-offset-2">
             privacy notice
@@ -93,9 +93,9 @@ export function CookieBanner() {
           .
         </p>
         <div className="mt-3 flex items-center justify-between gap-3 rounded-2xl bg-canvas px-3 py-2.5">
-          <span className="text-[14px]">
+          <span className="text-body">
             <span className="font-medium">Analytics</span>
-            <span className="block text-[12px] text-muted">Optional. You can change this any time.</span>
+            <span className="block text-caption text-muted">Optional. You can change this any time.</span>
           </span>
           <button type="button" role="switch" aria-checked={analytics} aria-label="Allow analytics cookies" onClick={() => setAnalytics((a) => !a)} className="dp-switch" />
         </div>

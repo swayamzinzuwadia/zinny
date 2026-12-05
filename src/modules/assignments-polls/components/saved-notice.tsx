@@ -12,7 +12,7 @@ export function SavedNotice({ names }: { names: Record<string, string> }) {
   const name = id ? names[id] : undefined;
   if (!name) return null;
   return (
-    <p role="status" className="rounded-2xl bg-brand-soft px-4 py-3 text-[14px] text-brand-strong">
+    <p role="status" className="rounded-2xl bg-brand-soft px-4 py-3 text-body text-brand-strong">
       Grade saved for {name}. The student has been told.
     </p>
   );

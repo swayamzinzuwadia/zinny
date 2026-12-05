@@ -112,27 +112,27 @@ export function FileUpload({ uploadsUrl, lessonId, kind, hasFile }: { uploadsUrl
             }}
           />
         </label>
-        <span className="text-[13px] text-muted">
+        <span className="text-meta text-muted">
           {kind === "pdf" ? `PDF, up to ${formatBytes(MAX_BYTES.pdf)}` : `MP4, WebM or MOV, up to ${formatBytes(MAX_BYTES.video)}`}
         </span>
       </div>
       {phase.step === "sending" && (
         <div className="mt-4 max-w-md" aria-live="polite">
-          <div className="mb-1.5 flex justify-between gap-3 text-[13px]">
+          <div className="mb-1.5 flex justify-between gap-3 text-meta">
             <span className="truncate">Uploading {phase.name}</span>
             <span className="tabular shrink-0 text-muted">
               {formatBytes(phase.sent)} of {formatBytes(phase.total)}
             </span>
           </div>
           <ProgressBar percent={(phase.sent / phase.total) * 100} label="Upload progress" />
-          <button type="button" onClick={() => abort.current?.abort()} className="mt-2 text-[13px] text-danger hover:underline">
+          <button type="button" onClick={() => abort.current?.abort()} className="mt-2 text-meta text-danger hover:underline">
             Cancel upload
           </button>
         </div>
       )}
-      {phase.step === "joining" && <p className="mt-4 text-[13px] text-muted" aria-live="polite">Saving {phase.name}…</p>}
-      {phase.step === "done" && <p className="mt-4 rounded-xl bg-brand-soft px-3 py-2 text-sm text-brand-strong" aria-live="polite">{phase.name} is uploaded. Students see it now.</p>}
-      {phase.step === "error" && <p className="mt-4 rounded-xl bg-danger-soft px-3 py-2 text-sm text-danger" role="alert">{phase.message}</p>}
+      {phase.step === "joining" && <p className="mt-4 text-meta text-muted" aria-live="polite">Saving {phase.name}…</p>}
+      {phase.step === "done" && <p className="mt-4 rounded-xl bg-brand-soft px-3 py-2 text-body text-brand-strong" aria-live="polite">{phase.name} is uploaded. Students see it now.</p>}
+      {phase.step === "error" && <p className="mt-4 rounded-xl bg-danger-soft px-3 py-2 text-body text-danger" role="alert">{phase.message}</p>}
     </div>
   );
 }

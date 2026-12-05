@@ -41,7 +41,7 @@ export default async function InvitePage({ params }: { params: Promise<{ token: 
     return (
       <AuthShell title={title}>
         <div className="space-y-5">
-          <Alert tone="gold">{body}</Alert>
+          <Alert tone="warn">{body}</Alert>
           {cta}
           <p className="text-[14px] text-muted">
             Forgotten your password?{" "}
@@ -72,7 +72,7 @@ export default async function InvitePage({ params }: { params: Promise<{ token: 
       </div>
       {signedInAs && signedInAs !== invite.userId && (
         <div className="mb-5">
-          <Alert tone="gold">You&apos;re signed in as someone else on this device. Setting this password signs you in as {invite.name} instead.</Alert>
+          <Alert tone="warn">You&apos;re signed in as someone else on this device. Setting this password signs you in as {invite.name} instead.</Alert>
         </div>
       )}
       <NewPasswordForm

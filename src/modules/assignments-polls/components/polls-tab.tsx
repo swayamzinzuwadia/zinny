@@ -9,7 +9,7 @@ import { ResultBars } from "./bits";
 import { PollForm } from "./poll-form";
 
 function StateBadge({ p }: { p: PollResult }) {
-  if (p.state === "open") return <Badge tone="gold">Open</Badge>;
+  if (p.state === "open") return <Badge tone="brand">Open</Badge>;
   if (p.state === "upcoming") return <Badge>Opens later</Badge>;
   return <Badge tone="brand">Closed</Badge>;
 }
@@ -30,8 +30,8 @@ export async function CoursePollsTab({ uni, actor, course, university }: CourseT
           <Card key={p.id}>
             <div className="mb-3 flex flex-wrap items-start justify-between gap-3">
               <div className="min-w-0">
-                <h3 className="text-[16px] font-medium">{p.question}</h3>
-                <div className="mt-0.5 text-[13px] text-muted">
+                <h3 className="text-lead font-medium">{p.question}</h3>
+                <div className="mt-0.5 text-meta text-muted">
                   {p.batchName ? `${p.batchName} only` : "Every batch"}
                   {" · "}
                   {p.state === "upcoming" ? `Opens ${formatWhen(p.opensAt, tz, now)}` : p.state === "open" ? `Closes ${formatWhen(p.closesAt, tz, now)}` : `Closed ${formatWhen(p.closesAt, tz, now)}`}
@@ -42,7 +42,7 @@ export async function CoursePollsTab({ uni, actor, course, university }: CourseT
               <StateBadge p={p} />
             </div>
             <ResultBars options={p.options} total={p.totalVotes} />
-            <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-line pt-3 text-[13px] text-muted">
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-line pt-3 text-meta text-muted">
               <span className="tabular">
                 {p.totalVotes} of {p.eligible} student{p.eligible === 1 ? "" : "s"} voted
               </span>
@@ -62,7 +62,7 @@ export async function CoursePollsTab({ uni, actor, course, university }: CourseT
                     <input type="hidden" name="uni" value={uni} />
                     <input type="hidden" name="courseId" value={course.id} />
                     <input type="hidden" name="pollId" value={p.id} />
-                    <SubmitButton size="sm" variant="danger">
+                    <SubmitButton size="sm" variant="quietDanger">
                       Delete
                     </SubmitButton>
                   </ActionForm>

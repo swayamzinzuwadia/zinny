@@ -56,11 +56,11 @@ export function PlanForm({ plan }: { plan?: Plan }) {
         </Field>
       </div>
       <div>
-        <span className="mb-1.5 block text-[13px] font-medium">Modules a new licence starts with</span>
+        <span className="mb-1.5 block text-meta font-medium">Modules a new licence starts with</span>
         <div className="grid gap-1.5 sm:grid-cols-2 lg:grid-cols-3">
           {LICENSABLE_MODULES.map((m) => (
-            <label key={m.id} className="flex items-center gap-2 rounded-xl px-2 py-1 text-[14px] hover:bg-canvas">
-              <input type="checkbox" name="modules" value={m.id} defaultChecked={plan ? plan.modules.includes(m.id) : true} className="h-4 w-4 accent-[#0b5e4c]" />
+            <label key={m.id} className="flex items-center gap-2 rounded-xl px-2 py-1 text-body hover:bg-canvas">
+              <input type="checkbox" name="modules" value={m.id} defaultChecked={plan ? plan.modules.includes(m.id) : true} className="h-4 w-4 accent-brand" />
               {m.label}
             </label>
           ))}

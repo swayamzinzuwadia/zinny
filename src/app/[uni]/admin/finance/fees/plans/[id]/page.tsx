@@ -49,7 +49,7 @@ export default async function FeePlanPage({
           title={title}
           subtitle={plan.archived ? "This plan is stopped." : "The fee plan."}
         />
-        <Card className="max-w-3xl space-y-2 p-6 text-[14px]">
+        <Card className="max-w-3xl space-y-2 p-6 text-body">
           <p>
             <span className="text-muted">Fee:</span> {describeFee(plan)}
           </p>

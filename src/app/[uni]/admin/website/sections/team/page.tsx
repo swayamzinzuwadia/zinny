@@ -28,7 +28,7 @@ function TeamFields({ uni, row }: { uni: string; row?: Row }) {
         </Field>
       </div>
       <Field label="Short bio" hint="Optional. Two or three sentences.">
-        <Textarea name="bio" defaultValue={row?.bio} maxLength={600} rows={3} className="text-[14px]" />
+        <Textarea name="bio" defaultValue={row?.bio} maxLength={600} rows={3} className="text-body" />
       </Field>
       <Field label="LinkedIn" hint="Optional.">
         <Input name="linkedinUrl" defaultValue={row?.linkedinUrl} placeholder="https://linkedin.com/in/…" />
@@ -70,7 +70,7 @@ export default async function TeamPage({ params }: { params: Promise<{ uni: stri
           ) : (
             <ul className="space-y-3">
               {rows.map((m, i) => (
-                <li key={m.id} className={cx("rounded-[22px] border bg-surface", m.visible ? "border-line" : "border-dashed border-line bg-canvas/50")}>
+                <li key={m.id} className={cx("rounded-card border bg-surface", m.visible ? "border-line" : "border-dashed border-line bg-canvas/50")}>
                   <div className="flex flex-wrap items-start gap-4 px-5 py-4">
                     <Thumb src={m.photoMediaId ? mediaPath(uni, m.photoMediaId) : null} name={m.name} size={48} round />
                     <div className="min-w-0 flex-1">
@@ -78,8 +78,8 @@ export default async function TeamPage({ params }: { params: Promise<{ uni: stri
                         <span className="font-medium">{m.name}</span>
                         <VisibilityBadge visible={m.visible} />
                       </div>
-                      <div className="text-[13px] text-muted">{m.title}</div>
-                      {m.bio && <p className="mt-2 line-clamp-2 max-w-2xl text-[14px] text-ink/85">{m.bio}</p>}
+                      <div className="text-meta text-muted">{m.title}</div>
+                      {m.bio && <p className="mt-2 line-clamp-2 max-w-2xl text-body text-ink/85">{m.bio}</p>}
                     </div>
                     <ItemControls uni={uni} collection="team" id={m.id} visible={m.visible} name={m.name} first={i === 0} last={i === rows.length - 1} />
                   </div>

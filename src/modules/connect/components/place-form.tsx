@@ -54,7 +54,7 @@ export function PlacedNotice() {
   return (
     <div ref={box} aria-live="polite" className="scroll-mt-6">
       {text && (
-        <p key={last?.at} className={cx("pop-in rounded-xl px-4 py-3 text-[14px]", last?.error ? "bg-danger-soft text-danger" : "bg-brand-soft text-brand-strong")}>
+        <p key={last?.at} className={cx("pop-in rounded-xl px-4 py-3 text-body", last?.error ? "bg-danger-soft text-danger" : "bg-brand-soft text-brand-strong")}>
           {text}
         </p>
       )}

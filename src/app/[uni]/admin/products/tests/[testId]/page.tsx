@@ -51,7 +51,7 @@ export default async function TestPage({ params, searchParams }: { params: Promi
     <>
       {/* The layout's "‹ Tests" leads back to the list; a test inside a series also links to its series. */}
       {info.series && (
-        <div className="mb-2 text-sm text-muted">
+        <div className="mb-2 text-body text-muted">
           <Link href={`/${uni}/admin/products/tests/${info.series.id}`} className="hover:text-ink">
             {info.series.title}
           </Link>

@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { ActionForm, SubmitButton } from "@/components/forms";
-import { Field, Input } from "@/components/ui";
+import { DateField, Field, Input } from "@/components/ui";
 import { reviseInvoiceAction } from "../actions";
 import { chargeFor } from "../lib/charge";
 import { formatINR, parseRupees } from "../lib/format";
@@ -55,19 +55,19 @@ export function ReviseInvoiceForm({ invoice: i }: { invoice: RevisableInvoice })
       </Field>
       <div className="grid grid-cols-2 gap-3">
         <Field label="Period from">
-          <Input name="periodStart" type="date" defaultValue={i.periodStart} required />
+          <DateField name="periodStart" defaultValue={i.periodStart} required />
         </Field>
         <Field label="Period to">
-          <Input name="periodEnd" type="date" defaultValue={i.periodEnd} required />
+          <DateField name="periodEnd" defaultValue={i.periodEnd} required />
         </Field>
         <Field label="Invoice date">
-          <Input name="issueDate" type="date" value={issueDate} onChange={(e) => setIssueDate(e.target.value)} required />
+          <DateField name="issueDate" value={issueDate} onChange={(e) => setIssueDate(e.target.value)} required />
         </Field>
         <Field label="Due date">
-          <Input name="dueDate" type="date" defaultValue={i.dueDate} min={issueDate || undefined} required />
+          <DateField name="dueDate" defaultValue={i.dueDate} min={issueDate || undefined} required />
         </Field>
       </div>
-      <p className="rounded-xl bg-canvas px-3 py-2 text-[13px] text-muted" aria-live="polite">
+      <p className="rounded-xl bg-canvas px-3 py-2 text-meta text-muted" aria-live="polite">
         {sum ? (
           <>
             Net {formatINR(sum.basePaise)} + GST {formatINR(sum.gstPaise)} = <span className="font-semibold text-ink">{formatINR(sum.totalPaise)}</span>

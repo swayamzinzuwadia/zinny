@@ -51,8 +51,8 @@ export async function CourseFeesTab({
                   <div className="font-medium">
                     {p.batchName ?? "Every batch"}
                   </div>
-                  <div className="tabular text-[14px]">{describeFee(p)}</div>
-                  <div className="text-[13px] text-muted">
+                  <div className="tabular text-body">{describeFee(p)}</div>
+                  <div className="text-meta text-muted">
                     {describeInstalments(p)}
                   </div>
                 </div>
@@ -82,7 +82,7 @@ export async function CourseFeesTab({
               )}
             </div>
           )}
-          <p className="text-[13px] text-muted">
+          <p className="text-meta text-muted">
             A batch&apos;s own plan wins over the course&apos;s. Changing a plan
             doesn&apos;t change what students already owe.
           </p>

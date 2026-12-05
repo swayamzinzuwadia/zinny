@@ -88,11 +88,11 @@ export default async function CategoriesPage({ params }: { params: Promise<{ uni
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-[15px] font-medium">{c.name}</span>
+                        <span className="text-body font-medium">{c.name}</span>
                         {c.builtIn && <Badge tone="brand">Built in</Badge>}
                       </div>
-                      {c.description && <div className="mt-0.5 text-[13px] text-muted">{c.description}</div>}
-                      <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[12.5px] text-muted">
+                      {c.description && <div className="mt-0.5 text-meta text-muted">{c.description}</div>}
+                      <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-meta text-muted">
                         {c.builtIn ? (
                           <span>GST follows each course&apos;s own rate</span>
                         ) : (
@@ -120,7 +120,7 @@ export default async function CategoriesPage({ params }: { params: Promise<{ uni
                   </div>
                   {canManage && !c.builtIn && (
                     <details className="group mt-2">
-                      <summary className="cursor-pointer list-none text-[13px] font-medium text-brand hover:underline [&::-webkit-details-marker]:hidden">
+                      <summary className="cursor-pointer list-none text-meta font-medium text-brand hover:underline [&::-webkit-details-marker]:hidden">
                         <span className="group-open:hidden">Rename or change defaults</span>
                         <span className="hidden group-open:inline">Close</span>
                       </summary>
@@ -134,7 +134,7 @@ export default async function CategoriesPage({ params }: { params: Promise<{ uni
                       </ActionForm>
                     </details>
                   )}
-                  {c.builtIn && <p className="mt-2 text-[12.5px] text-muted">Course fees can&apos;t be renamed or archived: every order invoice needs it.</p>}
+                  {c.builtIn && <p className="mt-2 text-meta text-muted">Course fees can&apos;t be renamed or archived: every order invoice needs it.</p>}
                 </li>
               ))}
             </ul>
@@ -143,15 +143,15 @@ export default async function CategoriesPage({ params }: { params: Promise<{ uni
           {archived.length > 0 && (
             <Card className="p-0">
               <div className="border-b border-line px-6 py-4">
-                <h2 className="text-[17px] font-medium">Archived</h2>
-                <p className="mt-0.5 text-[13px] text-muted">Still shown on the invoices that used them. Restore one to pick it again.</p>
+                <h2 className="text-lead font-medium">Archived</h2>
+                <p className="mt-0.5 text-meta text-muted">Still shown on the invoices that used them. Restore one to pick it again.</p>
               </div>
               <ul className="divide-y divide-line">
                 {archived.map((c) => (
                   <li key={c.id} className="flex flex-wrap items-center justify-between gap-3 px-6 py-3.5">
                     <div className="min-w-0">
-                      <span className="text-[15px] text-muted">{c.name}</span>
-                      <span className="ml-3 text-[12.5px] text-muted">
+                      <span className="text-body text-muted">{c.name}</span>
+                      <span className="ml-3 text-meta text-muted">
                         {c.invoices} {c.invoices === 1 ? "invoice" : "invoices"}
                       </span>
                     </div>
@@ -183,7 +183,7 @@ export default async function CategoriesPage({ params }: { params: Promise<{ uni
         ) : (
           <Card>
             <CardTitle>Categories</CardTitle>
-            <p className="text-[14px] text-muted">Only Accounts &amp; Fees and Institute Admins can add or change categories.</p>
+            <p className="text-body text-muted">Only Accounts &amp; Fees and Institute Admins can add or change categories.</p>
           </Card>
         )}
       </div>

@@ -12,8 +12,8 @@ export async function KycHomeCard({ uni, actor }: HomeCardProps) {
     <Card className="p-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">
-          <h2 className="text-[16px] font-medium">Complete your KYC</h2>
-          <p className="mt-1 text-[13px] text-muted">Your PAN and the last 4 digits of your Aadhaar. It takes a minute and you only do it once.</p>
+          <h2 className="text-lead font-medium">Complete your KYC</h2>
+          <p className="mt-1 text-meta text-muted">Your PAN and the last 4 digits of your Aadhaar. It takes a minute and you only do it once.</p>
         </div>
         <ButtonLink href={`/${uni}/learn/kyc`} variant="secondary" size="sm" icon="forward">
           Complete KYC

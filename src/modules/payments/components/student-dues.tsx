@@ -22,23 +22,23 @@ export async function StudentDues({ uni, actor, seats, today, back, actions }: {
   const { pay, waive, remind, setUp, give, waiveLate, undo } = actions;
   return (
     <div className="mt-5 space-y-5 border-t border-line pt-4">
-      <h3 className="text-[15px] font-semibold">Instalments</h3>
+      <h3 className="text-body font-semibold">Instalments</h3>
       {seats.map((seat) => (
         <section key={seat.enrolmentId} className="space-y-2">
-          <p className="text-[14px] font-medium">
+          <p className="text-body font-medium">
             {seat.courseTitle}, {seat.batchName}
           </p>
           {seat.dues.length === 0 ? (
             manages ? (
               <ActionForm action={setUp} className="space-y-2">
                 <input type="hidden" name="enrolmentId" value={seat.enrolmentId} />
-                <p className="text-[14px] text-muted">This seat came before its course had a fee plan, so nothing is owed on it yet.</p>
+                <p className="text-body text-muted">This seat came before its course had a fee plan, so nothing is owed on it yet.</p>
                 <SubmitButton size="sm" variant="secondary" icon="add" pendingText="Setting up…">
                   Set up fees from the plan
                 </SubmitButton>
               </ActionForm>
             ) : (
-              <p className="text-[14px] text-muted">No instalments set up for this seat yet.</p>
+              <p className="text-body text-muted">No instalments set up for this seat yet.</p>
             )
           ) : (
             <ol className="-mx-5 divide-y divide-line border-y border-line">
@@ -77,7 +77,7 @@ export async function StudentDues({ uni, actor, seats, today, back, actions }: {
             </ol>
           )}
           {seat.concessions.length > 0 && (
-            <ul className="space-y-1 text-[13px] text-muted">
+            <ul className="space-y-1 text-meta text-muted">
               {seat.concessions.map((c) => (
                 <li key={c.id}>
                   {c.typeName}: {inr(c.amountPaise)} off{c.kind === "percent" ? ` (${c.value / 100}%)` : ""}, because {c.reason}
@@ -106,7 +106,7 @@ export async function StudentDues({ uni, actor, seats, today, back, actions }: {
                     <Input name="reason" required maxLength={300} placeholder="Sister in the same batch" />
                   </Field>
                 </div>
-                <p className="text-[12px] text-muted">Up to {inr(seat.concessionRoomPaise)} more can come off this seat, before GST. It comes off the last instalments first.</p>
+                <p className="text-caption text-muted">Up to {inr(seat.concessionRoomPaise)} more can come off this seat, before GST. It comes off the last instalments first.</p>
                 <SubmitButton size="sm" pendingText="Giving…">
                   Give concession
                 </SubmitButton>

@@ -23,7 +23,7 @@ export async function CourseTestsTab({ uni, actor, course }: CourseTabProps) {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-[14px] text-muted">Quizzes, mock tests and test series for {course.title}.</p>
+        <p className="text-body text-muted">Quizzes, mock tests and test series for {course.title}.</p>
         <div className="flex gap-2">
           <Link href={`${admin(uni)}/pool`} className={buttonClass("secondary", "sm")}>
             Question pool
@@ -46,11 +46,11 @@ export async function CourseTestsTab({ uni, actor, course }: CourseTabProps) {
                   <div className="font-medium">{t.title}</div>
                   <StatusBadge status={t.status} />
                 </div>
-                <div className="mt-2 flex flex-wrap items-center gap-2 text-[13px] text-muted">
+                <div className="mt-2 flex flex-wrap items-center gap-2 text-meta text-muted">
                   <KindBadge kind={t.kind} />
                   <span>{t.allBatches ? "Every batch" : t.batchNames.join(", ")}</span>
                 </div>
-                <div className="mt-2 text-[13px] text-muted">
+                <div className="mt-2 text-meta text-muted">
                   {t.kind === "series" ? plural(t.childCount, "test") : `${plural(t.questionCount, "question")} · ${plural(t.attemptCount, "attempt")} · ${t.window}`}
                 </div>
               </Card>
@@ -69,28 +69,28 @@ export async function BatchTestsSection({ uni, actor, batch, course }: BatchSect
   return (
     <div>
       <div className="mb-3 flex items-baseline justify-between">
-        <h2 className="text-[17px] font-semibold">Tests</h2>
-        <Link href={`${admin(uni)}?course=${course.id}`} className="text-[13px] text-brand">
+        <h2 className="text-lead font-semibold">Tests</h2>
+        <Link href={`${admin(uni)}?course=${course.id}`} className="text-meta text-brand">
           All tests
         </Link>
       </div>
       {tests.length === 0 ? (
         <Empty title="No tests for this batch yet" />
       ) : (
-        <ul className="divide-y divide-line rounded-[22px] border border-line bg-surface">
+        <ul className="divide-y divide-line rounded-card border border-line bg-surface">
           {tests.map((t) => (
             <li key={t.id} className="flex flex-wrap items-center justify-between gap-3 px-5 py-3">
               <div className="min-w-0">
                 <Link href={`${admin(uni)}/${t.id}?tab=results&batch=${batch.id}`} className="font-medium hover:text-brand">
                   {t.title}
                 </Link>
-                <div className="text-[13px] text-muted">
+                <div className="text-meta text-muted">
                   {KIND_LABEL[t.kind]} · {t.window}
                 </div>
               </div>
               <div className="flex items-center gap-2">
                 <StatusBadge status={t.status} />
-                <Link href={`${admin(uni)}/${t.id}?tab=results&batch=${batch.id}`} className="text-[13px] text-brand">
+                <Link href={`${admin(uni)}/${t.id}?tab=results&batch=${batch.id}`} className="text-meta text-brand">
                   Results
                 </Link>
               </div>
@@ -138,13 +138,13 @@ function ResultsList({ uni, rows, timezone }: { uni: string; rows: ResultRow[]; 
         <li key={r.attemptId}>
           <Link href={`/${uni}/learn/tests/attempt/${r.attemptId}/result`} className="flex items-center justify-between gap-3 py-3">
             <div className="min-w-0">
-              <div className="truncate text-[15px] font-medium">{r.testTitle}</div>
-              <div className="truncate text-[13px] text-muted">
+              <div className="truncate text-body font-medium">{r.testTitle}</div>
+              <div className="truncate text-meta text-muted">
                 {r.courseTitle}
                 {r.submittedAt && ` · ${formatMoment(r.submittedAt, timezone)}`}
               </div>
             </div>
-            {r.status === "awaiting_grading" ? <Badge tone="gold">Being graded</Badge> : <Badge tone={r.passed ? "brand" : "danger"}>{fmtPercent(r.scorePercent)}</Badge>}
+            {r.status === "awaiting_grading" ? <Badge tone="info">Being graded</Badge> : <Badge tone={r.passed ? "brand" : "danger"}>{fmtPercent(r.scorePercent)}</Badge>}
           </Link>
         </li>
       ))}
@@ -195,17 +195,17 @@ export async function UpcomingTestsCard({ uni, actor }: HomeCardProps) {
               className="group flex items-center justify-between gap-3 py-3"
             >
               <div className="min-w-0">
-                <div className="truncate text-[14px] font-medium group-hover:text-brand">{t.title}</div>
-                <div className="truncate text-[13px] text-muted">
+                <div className="truncate text-body font-medium group-hover:text-brand">{t.title}</div>
+                <div className="truncate text-meta text-muted">
                   {t.courseTitle} · {whenLine(t, timezone)}
                 </div>
               </div>
               {t.inProgress ? (
-                <span className="shrink-0 text-[13px] font-medium text-brand">Resume</span>
+                <span className="shrink-0 text-meta font-medium text-brand">Resume</span>
               ) : t.bucket === "available" ? (
-                <span className="shrink-0 text-[13px] font-medium text-brand">Start</span>
+                <span className="shrink-0 text-meta font-medium text-brand">Start</span>
               ) : (
-                <span className="shrink-0 text-[13px] text-muted">Soon</span>
+                <span className="shrink-0 text-meta text-muted">Soon</span>
               )}
             </Link>
           </li>
@@ -241,21 +241,21 @@ export async function ToGradeCard({ uni, actor }: DashboardCardProps) {
     <Card>
       <CardTitle hint={summary.total ? <Link href={`${admin(uni)}/grading`}>Open grading</Link> : undefined}>Tests to grade</CardTitle>
       {summary.total === 0 ? (
-        <p className="rounded-2xl bg-canvas px-4 py-6 text-center text-[14px] text-muted">No short answers waiting.</p>
+        <p className="rounded-2xl bg-canvas px-4 py-6 text-center text-body text-muted">No short answers waiting.</p>
       ) : (
         <ul className="space-y-2">
           {summary.tests.slice(0, 5).map((t) => {
             const first = queue.find((q) => q.testId === t.testId);
             return (
-              <li key={t.testId} className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-gold-soft p-4">
-                <div className="text-[14px]">
+              <li key={t.testId} className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-warn-soft p-4">
+                <div className="text-body">
                   <div className="font-medium text-ink">{t.title}</div>
-                  <div className="text-gold-strong">
+                  <div className="text-warn">
                     {t.courseTitle} · {plural(t.attempts, "attempt")}, {plural(t.answers, "answer")}
                   </div>
                 </div>
                 {first && (
-                  <Link href={`${admin(uni)}/attempts/${first.attemptId}`} className="rounded-full bg-brand px-3.5 py-1.5 text-[13px] font-medium text-canvas">
+                  <Link href={`${admin(uni)}/attempts/${first.attemptId}`} className="rounded-full bg-brand px-3.5 py-1.5 text-meta font-medium text-canvas">
                     Grade
                   </Link>
                 )}

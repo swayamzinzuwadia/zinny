@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { ActionForm, SubmitButton } from "@/components/forms";
-import { Badge, Card, CardTitle, Empty, Field, Input, Notice, Select, Stat, Table, Td, Textarea, ActionAnchor, ActionLink } from "@/components/ui";
+import { Badge, Card, CardTitle, DateField, Empty, Field, Input, Notice, Select, Stat, Table, Td, Textarea, ActionAnchor, ActionLink } from "@/components/ui";
 import type { CourseTabProps } from "@/contracts/module";
 import { can } from "@/server/core";
 import { issueCertificateAction, saveRuleAction } from "../actions";
@@ -55,8 +55,8 @@ export async function CertificatesCourseTab({ uni, actor, course, target }: Cour
       <div className="grid gap-6 grid-cols-1 xl:grid-cols-[minmax(0,1fr)_360px]">
         <div className="min-w-0 space-y-3">
           <div className="flex items-baseline justify-between gap-3">
-            <h2 className="text-[17px] font-medium">Issued certificates</h2>
-            <span className="text-[13px] text-muted">{data.rows.length === 1 ? "1 certificate" : `${data.rows.length} certificates`}</span>
+            <h2 className="text-lead font-medium">Issued certificates</h2>
+            <span className="text-meta text-muted">{data.rows.length === 1 ? "1 certificate" : `${data.rows.length} certificates`}</span>
           </div>
           {data.rows.length === 0 ? (
             <Empty title="No certificates issued yet">
@@ -72,18 +72,18 @@ export async function CertificatesCourseTab({ uni, actor, course, target }: Cour
                     <Link href={`${base}/issued/${c.id}`} className="whitespace-nowrap font-medium hover:text-brand">
                       {c.studentName}
                     </Link>
-                    <div className="tabular whitespace-nowrap font-mono text-[12px] text-muted">{c.displayCode}</div>
+                    <div className="tabular whitespace-nowrap font-mono text-caption text-muted">{c.displayCode}</div>
                   </Td>
                   <Td className="text-muted">{c.batchName}</Td>
                   <Td className="tabular whitespace-nowrap">
                     {shortDate(c.issuedOn)}
-                    {c.source === "manual" && <div className="text-[12px] text-muted">By hand</div>}
+                    {c.source === "manual" && <div className="text-caption text-muted">By hand</div>}
                   </Td>
                   <Td className="tabular whitespace-nowrap">{c.validUntil ? shortDate(c.validUntil) : <span className="text-muted">No expiry</span>}</Td>
                   <Td>
                     <div className="flex flex-col items-start gap-1">
                       <StatusBadge status={c.status} />
-                      {c.replacedById && <span className="text-[12px] text-muted">Renewed</span>}
+                      {c.replacedById && <span className="text-caption text-muted">Renewed</span>}
                     </div>
                   </Td>
                   <Td className="whitespace-nowrap text-right">
@@ -120,11 +120,11 @@ export async function CertificatesCourseTab({ uni, actor, course, target }: Cour
                     ))}
                   </Select>
                 </Field>
-                <label className="flex items-start gap-2 text-[14px]">
+                <label className="flex items-start gap-2 text-body">
                   <input type="checkbox" name="autoIssue" defaultChecked={rule.autoIssue} className="mt-1 accent-brand" />
                   <span>
                     Issue automatically when a student completes the course
-                    <span className="block text-[12px] text-muted">Turn off to review each student and issue by hand.</span>
+                    <span className="block text-caption text-muted">Turn off to review each student and issue by hand.</span>
                   </span>
                 </label>
                 <div className="grid grid-cols-2 gap-3">
@@ -143,7 +143,7 @@ export async function CertificatesCourseTab({ uni, actor, course, target }: Cour
                 </div>
               </ActionForm>
             ) : (
-              <dl className="space-y-2 text-[14px]">
+              <dl className="space-y-2 text-body">
                 <div className="flex justify-between gap-3">
                   <dt className="text-muted">Template</dt>
                   <dd className="text-right font-medium">{rule.template.name}</dd>
@@ -170,9 +170,9 @@ export async function CertificatesCourseTab({ uni, actor, course, target }: Cour
             <Card>
               <CardTitle>Issue by hand</CardTitle>
               {candidates.length === 0 ? (
-                <p className="text-[14px] text-muted">No students are enrolled in this course yet.</p>
+                <p className="text-body text-muted">No students are enrolled in this course yet.</p>
               ) : issuable.length === 0 ? (
-                <p className="text-[14px] text-muted">Every student here already has a valid certificate.</p>
+                <p className="text-body text-muted">Every student here already has a valid certificate.</p>
               ) : (
                 <ActionForm action={issueCertificateAction} className="space-y-4">
                   <input type="hidden" name="uni" value={uni} />
@@ -193,7 +193,7 @@ export async function CertificatesCourseTab({ uni, actor, course, target }: Cour
                     </Select>
                   </Field>
                   <Field label="Completed on">
-                    <Input type="date" name="completedOn" defaultValue={data.today} max={data.today} required />
+                    <DateField name="completedOn" defaultValue={data.today} max={data.today} required />
                   </Field>
                   <Field label="Reason" hint="Kept on record with the certificate.">
                     <Textarea name="reason" required minLength={5} maxLength={500} placeholder="Final project reviewed and approved" />
@@ -202,12 +202,12 @@ export async function CertificatesCourseTab({ uni, actor, course, target }: Cour
                 </ActionForm>
               )}
               {candidates.some((c) => c.action === "renew" || c.action === "reissue") && (
-                <p className="mt-3 text-[12px] text-muted">Renewing or issuing again creates a new certificate with a new code. The old one stays on record.</p>
+                <p className="mt-3 text-caption text-muted">Renewing or issuing again creates a new certificate with a new code. The old one stays on record.</p>
               )}
             </Card>
           )}
           {!canIssue && (
-            <p className="px-1 text-[13px] text-muted md:col-span-2 xl:col-span-1">
+            <p className="px-1 text-meta text-muted md:col-span-2 xl:col-span-1">
               <Badge>View only</Badge> An Institute Admin or the department&apos;s HOD issues and revokes certificates.
             </p>
           )}

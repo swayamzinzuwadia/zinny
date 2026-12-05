@@ -40,28 +40,28 @@ export function SeatPacksCard({
     <Card>
       <CardTitle hint={canEditPricing ? <Link href="/platform/billing/settings#seat-packs" className="hover:text-brand">Pack prices</Link> : undefined}>Seat packs</CardTitle>
 
-      <dl className="grid grid-cols-2 gap-4 text-[14px]">
+      <dl className="grid grid-cols-2 gap-4 text-body">
         {PACK_KINDS.map((k) => (
           <div key={k}>
-            <dt className="text-[12.5px] text-muted">{k === "student" ? "Student packs" : "Staff packs"}</dt>
+            <dt className="text-meta text-muted">{k === "student" ? "Student packs" : "Staff packs"}</dt>
             <dd className="mt-0.5 font-medium">{held[k].packs > 0 ? describePacks(k, held[k].packs, held[k].seats) : "None"}</dd>
-            <dd className="text-[12.5px] text-muted">
+            <dd className="text-meta text-muted">
               {pricing[k].size} {k === "student" ? "students" : "staff"} for {formatINR(pricing[k].yearPricePaise)} a year
               {pricing[k].fromPlan ? " (this plan's price)" : ""}
             </dd>
           </div>
         ))}
       </dl>
-      <p className="mt-3 text-[12.5px] text-muted">
+      <p className="mt-3 text-meta text-muted">
         Packs are part of the caps: {licence.studentCap.toLocaleString("en-IN")} students and {licence.staffCap.toLocaleString("en-IN")} staff in all. They renew with the licence at the pack
         price then. {term.daysLeft} of {term.termDays} days are left in this term.
       </p>
 
       <div className="mt-5 space-y-5 border-t border-line pt-5">
         <section className="space-y-3">
-          <h3 className="text-[14px] font-medium">Add packs</h3>
+          <h3 className="text-body font-medium">Add packs</h3>
           {ended ? (
-            <p className="text-[13px] text-muted">This licence ended on {formatDate(licence.endDate)}. Renew it first, then add packs.</p>
+            <p className="text-meta text-muted">This licence ended on {formatDate(licence.endDate)}. Renew it first, then add packs.</p>
           ) : (
             <SeatPackForm action={actions.add} pricing={pricing} term={licence} today={today} gstRateBp={gstRateBp} intraState={intraState} hidden={{ universityId }} mode="zinny" />
           )}
@@ -69,7 +69,7 @@ export function SeatPacksCard({
 
         {anyHeld && (
           <section className="space-y-3 border-t border-line pt-5">
-            <h3 className="text-[14px] font-medium">Remove packs</h3>
+            <h3 className="text-body font-medium">Remove packs</h3>
             <ActionForm action={actions.remove} className="space-y-3" confirm="Remove these packs? Their seats come off the cap straight away.">
               <input type="hidden" name="universityId" value={universityId} />
               <div className="grid gap-3 sm:grid-cols-[1.6fr_1fr]">
@@ -98,7 +98,7 @@ export function SeatPacksCard({
 
         {canEditCaps && (
           <section className="space-y-3 border-t border-line pt-5">
-            <h3 className="text-[14px] font-medium">Set the caps by hand</h3>
+            <h3 className="text-body font-medium">Set the caps by hand</h3>
             <ActionForm action={actions.caps} resetOnSuccess={false} className="space-y-3">
               <input type="hidden" name="universityId" value={universityId} />
               <div className="grid gap-3 sm:grid-cols-3">
@@ -123,15 +123,15 @@ export function SeatPacksCard({
         )}
 
         <section className="space-y-3 border-t border-line pt-5">
-          <h3 className="text-[14px] font-medium">Pack history</h3>
+          <h3 className="text-body font-medium">Pack history</h3>
           {history.length === 0 ? (
-            <p className="text-[13px] text-muted">No packs have been added or removed yet.</p>
+            <p className="text-meta text-muted">No packs have been added or removed yet.</p>
           ) : (
-            <ul className="divide-y divide-line text-[13.5px]">
+            <ul className="divide-y divide-line text-meta">
               {history.map((h) => (
                 <li key={h.id} className="py-2.5 first:pt-0 last:pb-0">
                   <div className="text-ink">{describeSeatEvent(h)}</div>
-                  <div className="text-[12px] text-muted">
+                  <div className="text-caption text-muted">
                     {formatDateTime(h.at)}
                     {h.byName && ` · ${h.byName}`}
                     {typeof h.data.number === "string" && ` · invoice ${h.data.number}`}
@@ -141,7 +141,7 @@ export function SeatPacksCard({
             </ul>
           )}
           {purchases.length > 0 && (
-            <ul className="space-y-1.5 text-[12.5px] text-muted">
+            <ul className="space-y-1.5 text-meta text-muted">
               {purchases.map((p) => (
                 <li key={p.id} className="flex flex-wrap items-center gap-2">
                   <span>

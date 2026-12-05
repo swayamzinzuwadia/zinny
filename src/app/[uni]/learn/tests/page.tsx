@@ -21,7 +21,7 @@ export default async function LearnerTests({ params }: { params: Promise<{ uni: 
 
   return (
     <>
-      <h1 className="mb-5 text-[26px] font-semibold tracking-tight">Tests</h1>
+      <h1 className="mb-5 text-title font-semibold tracking-tight">Tests</h1>
       {total === 0 ? (
         <Empty title="No tests yet">Tests and quizzes for your batches will show up here.</Empty>
       ) : (
@@ -32,11 +32,11 @@ export default async function LearnerTests({ params }: { params: Promise<{ uni: 
             if (ts.length + ss.length === 0 && !sec.empty) return null;
             return (
               <section key={sec.key}>
-                <h2 className="mb-3 text-[17px] font-medium">
+                <h2 className="mb-3 text-lead font-medium">
                   {sec.title} {ts.length + ss.length > 0 && <span className="text-muted">{ts.length + ss.length}</span>}
                 </h2>
                 {ts.length + ss.length === 0 ? (
-                  <p className="rounded-[22px] border border-dashed border-line px-4 py-6 text-center text-[14px] text-muted">{sec.empty}</p>
+                  <p className="rounded-card border border-dashed border-line px-4 py-6 text-center text-body text-muted">{sec.empty}</p>
                 ) : (
                   <div className="grid gap-3 sm:grid-cols-2">
                     {ss.map((s) => (

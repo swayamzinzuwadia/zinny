@@ -82,7 +82,7 @@ export default async function LearnLayout({ children, params }: { children: Reac
 
   return (
     <AppBaseProvider base={here.base}>
-      <div className={view === "parent" ? "min-h-dvh pb-12" : "min-h-dvh pb-28 sm:pb-12"}>
+      <div className={view === "parent" ? "min-h-dvh pb-12 text-body" : "min-h-dvh pb-28 text-body sm:pb-12"}>
         <ImpersonationBanner slug={uni} />
         {actor.viewedBy && <ViewAsBar name={actor.name} stop={stopViewAsAction} />}
         <header data-learn-chrome className={`sticky z-30 border-b border-line/70 bg-canvas/85 backdrop-blur-md ${actor.viewedBy ? "top-9" : "top-0"}`}>
@@ -91,9 +91,9 @@ export default async function LearnLayout({ children, params }: { children: Reac
               <span className="shrink-0">
                 <Logo height={26} />
               </span>
-              <span className="min-w-0 max-w-[11rem] truncate border-l border-line pl-3 text-[13px] text-muted">{university.name}</span>
+              <span className="min-w-0 max-w-[11rem] truncate border-l border-line pl-3 text-meta text-muted">{university.name}</span>
             </Link>
-            <div className="ml-auto flex shrink-0 items-center gap-3 text-[13px]">
+            <div className="ml-auto flex shrink-0 items-center gap-3 text-meta">
               {isAdminUser && (
                 <Link className="hidden rounded-full px-3 py-1.5 text-brand ring-1 ring-line hover:bg-surface sm:inline-block" href={here.app("/admin")}>
                   Admin panel

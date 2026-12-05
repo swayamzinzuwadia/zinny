@@ -25,8 +25,8 @@ export async function LearnerAssignmentsTab({ uni, actor, course, university }: 
       {livePolls.length > 0 && (
         <section>
           <div className="mb-2 flex items-baseline justify-between">
-            <h2 className="text-[17px] font-medium">Polls</h2>
-            <Link href={pollsBase(uni)} className="inline-block py-1.5 text-[13px] text-brand">
+            <h2 className="text-lead font-medium">Polls</h2>
+            <Link href={pollsBase(uni)} className="inline-block py-1.5 text-meta text-brand">
               All polls
             </Link>
           </div>
@@ -42,8 +42,8 @@ export async function LearnerAssignmentsTab({ uni, actor, course, university }: 
       ) : (
         groups.map((g) => (
           <section key={g.key}>
-            <h2 className="mb-2 text-[17px] font-medium">
-              {g.title} <span className="text-[14px] font-normal text-faint">{g.items.length}</span>
+            <h2 className="mb-2 text-lead font-medium">
+              {g.title} <span className="text-body font-normal text-muted">{g.items.length}</span>
             </h2>
             <div className="space-y-2.5">
               {g.items.map((a) => (
@@ -70,14 +70,14 @@ export async function AssignmentGradesSection({ uni, actor, university }: HubSec
           <li key={a.id}>
             <Link href={learnAssignment(uni, a.id)} className="flex items-center justify-between gap-3 py-3 hover:text-brand">
               <div className="min-w-0">
-                <div className="truncate text-[15px] font-medium">{a.title}</div>
-                <div className="text-[13px] text-muted">
+                <div className="truncate text-body font-medium">{a.title}</div>
+                <div className="text-meta text-muted">
                   {a.courseTitle}
                   {a.gradedAt && ` · ${formatWhen(a.gradedAt, tz)}`}
                   {a.late && " · Late"}
                 </div>
               </div>
-              <Score marks={a.finalMarks} points={a.points} percent={a.scorePercent} className="shrink-0 text-[14px]" />
+              <Score marks={a.finalMarks} points={a.points} percent={a.scorePercent} className="shrink-0 text-body" />
             </Link>
           </li>
         ))}
@@ -95,7 +95,7 @@ const DUE_SHOWN = 3;
 /**
  * learnerHomeCards.due-soon: work due in the next 7 days (and late work still accepted),
  * plus open polls the student hasn't voted in, as plain rows (at most three, keeping one
- * for a poll when there is one). A gold dot marks only what is due today. Nothing when
+ * for a poll when there is one). A warn dot marks only what is due today. Nothing when
  * there's nothing to do.
  */
 export async function DueSoonCard({ uni, actor, university }: HomeCardProps) {
@@ -130,11 +130,11 @@ export async function DueSoonCard({ uni, actor, university }: HomeCardProps) {
             <li key={a.id}>
               <Link href={learnAssignment(uni, a.id)} className="group block py-3">
                 <span className="min-w-0">
-                  <span className="block text-[14px] font-medium leading-snug group-hover:text-brand">
-                    {today && <span aria-hidden className="mr-2 inline-block h-2 w-2 rounded-full bg-gold align-middle" />}
+                  <span className="block text-body font-medium leading-snug group-hover:text-brand">
+                    {today && <span aria-hidden className="mr-2 inline-block h-2 w-2 rounded-full bg-warn align-middle" />}
                     {a.title}
                   </span>
-                  <span className={a.status === "overdue" ? "block text-[13px] text-danger" : "block text-[13px] text-muted"}>
+                  <span className={a.status === "overdue" ? "block text-meta text-danger" : "block text-meta text-muted"}>
                     {a.courseTitle} · {dueLabel(a.dueAt, tz, now)}
                     {a.status === "overdue" && `. Late work accepted${a.latePenaltyPct ? `, with ${a.latePenaltyPct}% off` : ""}`}
                   </span>
@@ -147,12 +147,12 @@ export async function DueSoonCard({ uni, actor, university }: HomeCardProps) {
           <li key={p.id}>
             <Link href={pollsBase(uni)} className="group flex items-start justify-between gap-3 py-3">
               <span className="min-w-0">
-                <span className="block text-[14px] font-medium leading-snug group-hover:text-brand">{p.question}</span>
-                <span className="block text-[13px] text-muted">
+                <span className="block text-body font-medium leading-snug group-hover:text-brand">{p.question}</span>
+                <span className="block text-meta text-muted">
                   Poll closes {formatWhen(p.closesAt, tz, now)}
                 </span>
               </span>
-              <span className="shrink-0 pt-px text-[13px] font-medium text-brand">Vote</span>
+              <span className="shrink-0 pt-px text-meta font-medium text-brand">Vote</span>
             </Link>
           </li>
         ))}

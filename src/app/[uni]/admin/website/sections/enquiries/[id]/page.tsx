@@ -28,15 +28,15 @@ export default async function EnquiryPage({ params }: { params: Promise<{ uni: s
 
   return (
     <>
-      <div className="mb-2 text-sm text-muted">
+      <div className="mb-2 text-body text-muted">
         <Link href={`/${uni}/admin/website/sections/enquiries`} className="hover:text-ink">
           Enquiries
         </Link>
       </div>
       <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-[30px] font-semibold leading-tight">{e.name}</h1>
-          <div className="mt-1.5 flex flex-wrap items-center gap-3 text-[15px] text-muted">
+          <h1 className="text-display font-semibold leading-tight">{e.name}</h1>
+          <div className="mt-1.5 flex flex-wrap items-center gap-3 text-body text-muted">
             <Badge tone={TONE[e.status]}>{ENQUIRY_STATUS_LABEL[e.status]}</Badge>
             <span>Received {formatMoment(e.createdAt, tz)}</span>
             <span>{e.source === "course" ? "from a course page" : "from the home page"}</span>
@@ -55,25 +55,25 @@ export default async function EnquiryPage({ params }: { params: Promise<{ uni: s
         <div className="space-y-6">
           <Card>
             <CardTitle hint={e.courseTitle ? `About ${e.courseTitle}` : "General enquiry"}>Message</CardTitle>
-            {e.message ? <p className="whitespace-pre-line text-[15px] leading-relaxed">{e.message}</p> : <p className="text-muted">They didn&apos;t write a message.</p>}
+            {e.message ? <p className="whitespace-pre-line text-body leading-relaxed">{e.message}</p> : <p className="text-muted">They didn&apos;t write a message.</p>}
           </Card>
 
           <Card>
             <CardTitle>History</CardTitle>
             <ol className="space-y-4">
-              <li className="flex gap-3 text-[14px]">
+              <li className="flex gap-3 text-body">
                 <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-gold" aria-hidden />
                 <div>
                   <div>Enquiry received from the website.</div>
-                  <div className="text-[12px] text-muted">{formatMoment(e.createdAt, tz)}</div>
+                  <div className="text-caption text-muted">{formatMoment(e.createdAt, tz)}</div>
                 </div>
               </li>
               {e.notes.map((n) => (
-                <li key={n.id} className="flex gap-3 text-[14px]">
+                <li key={n.id} className="flex gap-3 text-body">
                   <span className={cx("mt-1.5 h-2 w-2 shrink-0 rounded-full", n.kind === "note" ? "bg-brand" : "bg-faint")} aria-hidden />
                   <div className="min-w-0">
                     <div className={cx(n.kind === "note" ? "whitespace-pre-line" : "text-muted")}>{n.body}</div>
-                    <div className="text-[12px] text-muted">
+                    <div className="text-caption text-muted">
                       {n.authorName}, {formatMoment(n.createdAt, tz)}
                     </div>
                   </div>
@@ -84,7 +84,7 @@ export default async function EnquiryPage({ params }: { params: Promise<{ uni: s
               <input type="hidden" name="uni" value={uni} />
               <input type="hidden" name="id" value={e.id} />
               <label className="block">
-                <span className="mb-1.5 block text-[13px] font-medium">Add a note</span>
+                <span className="mb-1.5 block text-meta font-medium">Add a note</span>
                 <Textarea name="body" rows={3} required minLength={2} maxLength={2000} placeholder="Called on Tuesday; wants the weekend batch. Sending the fee details." />
               </label>
               <SubmitButton size="sm" pendingText="Adding…">
@@ -97,9 +97,9 @@ export default async function EnquiryPage({ params }: { params: Promise<{ uni: s
         <div className="space-y-6">
           <Card>
             <CardTitle>Contact</CardTitle>
-            <dl className="space-y-3 text-[14px]">
+            <dl className="space-y-3 text-body">
               <div>
-                <dt className="text-[12px] text-muted">Email</dt>
+                <dt className="text-caption text-muted">Email</dt>
                 <dd>
                   <a href={`mailto:${e.email}?subject=${mailSubject}`} className="text-brand underline underline-offset-2">
                     {e.email}
@@ -107,7 +107,7 @@ export default async function EnquiryPage({ params }: { params: Promise<{ uni: s
                 </dd>
               </div>
               <div>
-                <dt className="text-[12px] text-muted">Phone</dt>
+                <dt className="text-caption text-muted">Phone</dt>
                 <dd>
                   {e.phone ? (
                     <a href={`tel:${e.phone.replace(/[^\d+]/g, "")}`} className="text-brand underline underline-offset-2">
@@ -138,7 +138,7 @@ export default async function EnquiryPage({ params }: { params: Promise<{ uni: s
                 Assign enquiry
               </SubmitButton>
             </ActionForm>
-            <p className="mt-3 text-[12px] text-muted">They get a notification. Only people who manage the website can be picked.</p>
+            <p className="mt-3 text-caption text-muted">They get a notification. Only people who manage the website can be picked.</p>
           </Card>
         </div>
       </div>

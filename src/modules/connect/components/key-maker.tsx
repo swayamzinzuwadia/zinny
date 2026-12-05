@@ -61,14 +61,14 @@ export function KeyMaker({ uni, action }: { uni: string; action: KeyAction }) {
           </SubmitButton>
         </div>
       </form>
-      {state?.error && <p className="mt-3 rounded-xl bg-danger-soft px-3 py-2 text-sm text-danger">{state.error}</p>}
+      {state?.error && <p className="mt-3 rounded-xl bg-danger-soft px-3 py-2 text-body text-danger">{state.error}</p>}
       {state?.key && (
-        <div className="mt-4 rounded-xl border border-gold/50 bg-gold-soft p-4" role="status">
-          <p className="text-[14px] font-medium text-gold-strong">{state.ok}</p>
-          <code className="mt-3 block overflow-x-auto rounded-lg bg-surface px-3 py-2.5 text-[13px] break-all select-all">{state.key}</code>
+        <div className="mt-4 rounded-xl border border-warn/30 bg-warn-soft p-4" role="status">
+          <p className="text-body font-medium text-warn">{state.ok}</p>
+          <code className="mt-3 block overflow-x-auto rounded-lg bg-surface px-3 py-2.5 text-meta break-all select-all">{state.key}</code>
           <div className="mt-3 flex flex-wrap items-center gap-3">
             <CopyButton text={state.key} label="Copy the key" variant="primary" />
-            <span className="text-[13px] text-gold-strong">Put it in your website&apos;s settings, on the server. Never in a page a visitor can open.</span>
+            <span className="text-meta text-warn">Put it in your website&apos;s settings, on the server. Never in a page a visitor can open.</span>
           </div>
         </div>
       )}

@@ -28,11 +28,11 @@ export default async function InvoiceSettingsPage({ params }: { params: Promise<
 
       <Card className="mb-6">
         <div className="mb-4 flex flex-wrap items-baseline justify-between gap-3">
-          <h2 className="text-[17px] font-medium">Charge GST on fees</h2>
+          <h2 className="text-lead font-medium">Charge GST on fees</h2>
           <Badge tone={s.gstEnabled ? "brand" : "neutral"}>{s.gstEnabled ? "GST is on" : "GST is off"}</Badge>
         </div>
         <div className="grid gap-6 lg:grid-cols-2">
-          <div className="space-y-3 text-[14px]">
+          <div className="space-y-3 text-body">
             <p>
               {s.gstEnabled
                 ? "GST is added to every fee at the rate set on the course or invoice, and each payment gets a tax invoice with your GSTIN, SAC code and CGST, SGST or IGST."
@@ -47,7 +47,7 @@ export default async function InvoiceSettingsPage({ params }: { params: Promise<
               </li>
               <li>Orders and invoices that already exist never change. Turning GST back on only affects new ones.</li>
             </ul>
-            <p className="text-[13px] text-muted">Turn GST off only if your institute isn&apos;t registered for GST or its fees are exempt. Check with your chartered accountant.</p>
+            <p className="text-meta text-muted">Turn GST off only if your institute isn&apos;t registered for GST or its fees are exempt. Check with your chartered accountant.</p>
           </div>
           {s.canEdit ? (
             <ActionForm action={saveGstSettingAction} className="space-y-3" resetOnSuccess={false}>
@@ -69,8 +69,8 @@ export default async function InvoiceSettingsPage({ params }: { params: Promise<
                   >
                     <input type="radio" name="gstEnabled" value={value} defaultChecked={(value === "on") === s.gstEnabled} className="mt-1 accent-[var(--color-brand)]" />
                     <span>
-                      <span className="block text-[14px] font-medium">{label}</span>
-                      <span className="block text-[13px] text-muted">{line}</span>
+                      <span className="block text-body font-medium">{label}</span>
+                      <span className="block text-meta text-muted">{line}</span>
                     </span>
                   </label>
                 ))}
@@ -78,7 +78,7 @@ export default async function InvoiceSettingsPage({ params }: { params: Promise<
               <SubmitButton pendingText="Saving…">Save GST setting</SubmitButton>
             </ActionForm>
           ) : (
-            <p className="text-[13px] text-muted">Only Accounts &amp; Fees and Institute Admins can change this.</p>
+            <p className="text-meta text-muted">Only Accounts &amp; Fees and Institute Admins can change this.</p>
           )}
         </div>
       </Card>
@@ -88,35 +88,35 @@ export default async function InvoiceSettingsPage({ params }: { params: Promise<
           <CardTitle>Seller details</CardTitle>
           {s.gaps.length > 0 && (
             <div className="mb-4">
-              <Notice tone="gold">Invoices are missing {s.gaps.join(", ").replace(/, ([^,]*)$/, " and $1")}. Ask Zinny support to add them; a GST invoice needs them.</Notice>
+              <Notice tone="warn">Invoices are missing {s.gaps.join(", ").replace(/, ([^,]*)$/, " and $1")}. Ask Zinny support to add them; a GST invoice needs them.</Notice>
             </div>
           )}
-          <dl className="space-y-3 text-[14px]">
+          <dl className="space-y-3 text-body">
             <div>
-              <dt className="text-[13px] text-muted">Legal name</dt>
+              <dt className="text-meta text-muted">Legal name</dt>
               <dd>{s.seller.legalName ?? s.seller.name}</dd>
             </div>
             <div>
-              <dt className="text-[13px] text-muted">Registered address</dt>
+              <dt className="text-meta text-muted">Registered address</dt>
               <dd className="whitespace-pre-line">{s.seller.address ?? "Not set"}</dd>
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <dt className="text-[13px] text-muted">GSTIN</dt>
-                <dd className="font-mono text-[13px]">{s.seller.gstin ?? "Not registered"}</dd>
-                {!s.gstEnabled && <dd className="text-[12px] text-muted">Not printed while GST is off</dd>}
+                <dt className="text-meta text-muted">GSTIN</dt>
+                <dd className="font-mono text-meta">{s.seller.gstin ?? "Not registered"}</dd>
+                {!s.gstEnabled && <dd className="text-caption text-muted">Not printed while GST is off</dd>}
               </div>
               <div>
-                <dt className="text-[13px] text-muted">State</dt>
+                <dt className="text-meta text-muted">State</dt>
                 <dd>{s.seller.state}</dd>
               </div>
             </div>
             <div>
-              <dt className="text-[13px] text-muted">Invoice numbers</dt>
-              <dd className="font-mono text-[13px]">{s.seller.invoicePrefix}/YY-YY/00001</dd>
+              <dt className="text-meta text-muted">Invoice numbers</dt>
+              <dd className="font-mono text-meta">{s.seller.invoicePrefix}/YY-YY/00001</dd>
             </div>
           </dl>
-          <p className="mt-4 text-[13px] text-muted">The Zinny team keeps these details. Write to Zinny support to change them.</p>
+          <p className="mt-4 text-meta text-muted">The Zinny team keeps these details. Write to Zinny support to change them.</p>
         </Card>
 
         <Card>
@@ -140,16 +140,16 @@ export default async function InvoiceSettingsPage({ params }: { params: Promise<
               <SubmitButton>Save invoice settings</SubmitButton>
             </ActionForm>
           ) : (
-            <dl className="space-y-3 text-[14px]">
+            <dl className="space-y-3 text-body">
               <div>
-                <dt className="text-[13px] text-muted">SAC code</dt>
+                <dt className="text-meta text-muted">SAC code</dt>
                 <dd className="font-mono">{s.sacCode}</dd>
               </div>
               <div>
-                <dt className="text-[13px] text-muted">Invoice footer</dt>
+                <dt className="text-meta text-muted">Invoice footer</dt>
                 <dd className="whitespace-pre-line">{s.invoiceFooter || "None"}</dd>
               </div>
-              <p className="text-[13px] text-muted">Only Accounts &amp; Fees and Institute Admins can change these.</p>
+              <p className="text-meta text-muted">Only Accounts &amp; Fees and Institute Admins can change these.</p>
             </dl>
           )}
         </Card>

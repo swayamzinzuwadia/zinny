@@ -9,14 +9,15 @@ type CopyChoice = Awaited<ReturnType<typeof plansToCopy>>[number];
 export type FacultyChoices = { onBatch: { userId: string; name: string }[]; department: { id: string; name: string }[] };
 
 /**
- * One quiet colour per section, in order. No gold: gold only marks today and the next class.
+ * One quiet colour per section, in order: the series colours cat-1 to cat-5. No gold: gold only
+ * marks today and the next class.
  */
 export const SECTION_TONES = [
-  { dot: "bg-brand", chip: "bg-brand-soft text-brand-strong" },
-  { dot: "bg-[#2f4a72]", chip: "bg-[#e6ebf3] text-[#2f4a72]" },
-  { dot: "bg-[#7a3d66]", chip: "bg-[#f1e6ee] text-[#7a3d66]" },
-  { dot: "bg-[#7a4a2d]", chip: "bg-[#f4e9e1] text-[#7a4a2d]" },
-  { dot: "bg-[#2d5a6a]", chip: "bg-[#e3eef1] text-[#2d5a6a]" },
+  { dot: "bg-cat-1", chip: "bg-cat-1-soft text-cat-1" },
+  { dot: "bg-cat-2", chip: "bg-cat-2-soft text-cat-2" },
+  { dot: "bg-cat-3", chip: "bg-cat-3-soft text-cat-3" },
+  { dot: "bg-cat-4", chip: "bg-cat-4-soft text-cat-4" },
+  { dot: "bg-cat-5", chip: "bg-cat-5-soft text-cat-5" },
 ];
 export const toneOf = (index: number) => SECTION_TONES[index % SECTION_TONES.length];
 
@@ -78,7 +79,7 @@ function DayGrid({ plan }: { plan: Plan }) {
             <li
               key={n}
               className={cx(
-                "min-h-[86px] rounded-[14px] border p-2.5 text-[12px] leading-snug",
+                "min-h-[86px] rounded-card border p-2.5 text-caption leading-snug",
                 !day ? "border-danger/30 bg-danger-soft/60" : gap ? "border-dashed border-warn/50 bg-surface" : "border-line bg-surface",
                 isNext && "ring-2 ring-gold",
               )}
@@ -100,7 +101,7 @@ function DayGrid({ plan }: { plan: Plan }) {
           );
         })}
       </ol>
-      <div className="mt-4 flex flex-wrap gap-x-5 gap-y-2 text-[12px] text-muted">
+      <div className="mt-4 flex flex-wrap gap-x-5 gap-y-2 text-caption text-muted">
         {sections.map((s, i) => (
           <span key={s.id} className="inline-flex items-center gap-1.5">
             <span className={cx("h-2.5 w-2.5 rounded-full", toneOf(i).dot)} />
@@ -108,12 +109,12 @@ function DayGrid({ plan }: { plan: Plan }) {
           </span>
         ))}
         <span className="inline-flex items-center gap-1.5">
-          <span className="h-2.5 w-2.5 rounded-[3px] border border-dashed border-warn/60" />
+          <span className="h-2.5 w-2.5 rounded-sm border border-dashed border-warn/60" />
           Class day with nothing planned
         </span>
         {beyond > 0 && (
           <span className="inline-flex items-center gap-1.5">
-            <span className="h-2.5 w-2.5 rounded-[3px] bg-danger-soft ring-1 ring-danger/30" />
+            <span className="h-2.5 w-2.5 rounded-sm bg-danger-soft ring-1 ring-danger/30" />
             Planned, but the dates run out
           </span>
         )}
@@ -146,11 +147,11 @@ function SectionCard({ uni, plan, section, index, canEdit, choices }: { uni: str
     <Card data-section={section.title}>
       <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
-          <h3 className="flex items-center gap-2 text-[17px] font-medium">
+          <h3 className="flex items-center gap-2 text-lead font-medium">
             <span className={cx("h-3 w-3 shrink-0 rounded-full", toneOf(index).dot)} />
             <span className="truncate">{section.title}</span>
           </h3>
-          <div className="mt-1 flex flex-wrap items-center gap-2 text-[13px] text-muted">
+          <div className="mt-1 flex flex-wrap items-center gap-2 text-meta text-muted">
             <span>{section.facultyName ? `With ${section.facultyName}` : "No faculty yet"}</span>
             <span aria-hidden>·</span>
             <span>
@@ -175,7 +176,7 @@ function SectionCard({ uni, plan, section, index, canEdit, choices }: { uni: str
                 <button
                   type="submit"
                   disabled={direction === "up" ? index === 0 : index === plan.sections.length - 1}
-                  className="inline-flex h-8 items-center rounded-full border border-line bg-surface px-3 text-[13px] text-ink hover:border-brand/40 disabled:cursor-not-allowed disabled:opacity-40"
+                  className="inline-flex h-8 items-center rounded-full border border-line bg-surface px-3 text-meta text-ink hover:border-brand/40 disabled:cursor-not-allowed disabled:opacity-40"
                 >
                   Move {direction}
                 </button>
@@ -183,7 +184,7 @@ function SectionCard({ uni, plan, section, index, canEdit, choices }: { uni: str
             ))}
             <ActionForm action={deleteSectionAction} confirm={`Remove ${section.title} and its ${section.days.length} planned ${section.days.length === 1 ? "day" : "days"}?`}>
               {hidden}
-              <SubmitButton size="sm" variant="danger" pendingText="Removing…">
+              <SubmitButton size="sm" variant="quietDanger" pendingText="Removing…">
                 Remove subject
               </SubmitButton>
             </ActionForm>
@@ -192,7 +193,7 @@ function SectionCard({ uni, plan, section, index, canEdit, choices }: { uni: str
       </div>
 
       {!canEdit ? (
-        <dl className="grid gap-3 text-[14px] sm:grid-cols-2">
+        <dl className="grid gap-3 text-body sm:grid-cols-2">
           <div>
             <dt className="text-muted">Days</dt>
             <dd className="tabular font-medium">{section.daysText || "None yet"}</dd>
@@ -225,19 +226,19 @@ function SectionCard({ uni, plan, section, index, canEdit, choices }: { uni: str
           </div>
           {section.days.length > 0 && (
             <details className="rounded-2xl border border-line bg-canvas/60 px-4 py-3">
-              <summary className="cursor-pointer text-[14px] font-medium">
+              <summary className="cursor-pointer text-body font-medium">
                 Topics and times for each day
                 <span className="ml-2 font-normal text-muted">
                   {section.days.filter((d) => d.topic).length} of {section.days.length} have a topic
                 </span>
               </summary>
-              <p className="mt-2 text-[12px] text-muted">A time is only needed when subjects share a day and each has its own slot. Leave it empty to use the class time.</p>
+              <p className="mt-2 text-caption text-muted">A time is only needed when subjects share a day and each has its own slot. Leave it empty to use the class time.</p>
               <div className="mt-3 space-y-2">
                 {section.days.map((d) => {
                   const day = timetable.days[d.dayNumber - 1];
                   return (
                     <div key={d.dayNumber} className="grid items-center gap-2 md:grid-cols-[150px_1fr_112px_112px]">
-                      <div className="text-[13px]">
+                      <div className="text-meta">
                         <span className="tabular font-medium">Day {d.dayNumber}</span>{" "}
                         <span className={day ? "text-muted" : "text-danger"}>{day ? formatDate(day.date, { weekday: true }) : "no class date"}</span>
                       </div>
@@ -282,7 +283,7 @@ export function PlanTab({ uni, plan, canEdit, choices, copyChoices }: { uni: str
       <div className="space-y-6">
         <Card>
           <CardTitle>How the plan works</CardTitle>
-          <ul className="space-y-2 text-[14px] text-muted">
+          <ul className="space-y-2 text-body text-muted">
             <li>
               Plan by day number, not by date. Day 1 is the first class
               {first ? ` (${formatDate(first.date, { weekday: true })})` : ""}, Day 2 the next one, and so on.
@@ -322,7 +323,7 @@ export function PlanTab({ uni, plan, canEdit, choices, copyChoices }: { uni: str
         {canEdit && copyChoices.length > 0 && (
           <Card>
             <CardTitle>Copy the plan from another batch</CardTitle>
-            <p className="mb-3 text-[14px] text-muted">
+            <p className="mb-3 text-body text-muted">
               Brings over the sections, their faculty and day numbers from another batch of this course.
               {sections.length > 0 ? " It replaces the plan this batch has now." : ""}
             </p>

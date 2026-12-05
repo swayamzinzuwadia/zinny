@@ -50,7 +50,7 @@ export default async function Timetable({ params, searchParams }: { params: Prom
         </div>
       )}
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-[26px] font-semibold tracking-tight">Timetable</h1>
+        <h1 className="text-title font-semibold tracking-tight">Timetable</h1>
         <div className="flex flex-wrap items-center gap-2 text-sm">
           <Link className={buttonClass("secondary", "sm")} href={monthMode ? `${base}?month=${shiftMonth(month, -1)}` : `${base}?week=${addDays(t.from, -7)}`}>
             Previous
@@ -73,9 +73,9 @@ export default async function Timetable({ params, searchParams }: { params: Prom
       </p>
 
       {clashes.length > 0 && (
-        <div className="mb-5 rounded-2xl border border-line bg-surface px-5 py-4 text-[14px]" role="status">
+        <div className="mb-5 rounded-2xl border border-line bg-surface px-5 py-4 text-body" role="status">
           <div className="flex items-center gap-2 font-medium">
-            <span aria-hidden className="h-2 w-2 shrink-0 rounded-full bg-gold" />
+            <span aria-hidden className="h-2 w-2 shrink-0 rounded-full bg-warn" />
             {clashes.length === 1 ? "Two of your classes are at the same time" : `${clashes.length} times when two of your classes meet together`}
           </div>
           <ul className="mt-1 space-y-0.5 pl-4 text-muted">
@@ -83,31 +83,31 @@ export default async function Timetable({ params, searchParams }: { params: Prom
               <li key={c}>{c}</li>
             ))}
           </ul>
-          {clashes.length > 5 && <p className="mt-1 pl-4 text-muted">And {clashes.length - 5} more, marked in gold below.</p>}
-          <p className="mt-1 pl-4 text-[13px] text-muted">Ask to switch batch from the course page if you can&apos;t be at both.</p>
+          {clashes.length > 5 && <p className="mt-1 pl-4 text-muted">And {clashes.length - 5} more, marked below.</p>}
+          <p className="mt-1 pl-4 text-meta text-muted">Ask to switch batch from the course page if you can&apos;t be at both.</p>
         </div>
       )}
 
       {grid ? <MonthView month={month!} today={t.today} sessions={t.sessions} weekHref={(w) => `${base}?week=${w}`} /> : <WeekView from={t.from} today={t.today} sessions={t.sessions} />}
       {upcoming.length > 0 && (
         <section className="mt-6 rounded-2xl border border-line bg-surface px-5 py-2">
-          <h2 className="pt-3 text-[16px] font-medium">Coming up</h2>
+          <h2 className="pt-3 text-lead font-medium">Coming up</h2>
           <ul className="divide-y divide-line">
             {upcoming.map((s, i) => (
-              <li key={i} className="flex items-center justify-between gap-3 py-3 text-[14px]">
+              <li key={i} className="flex items-center justify-between gap-3 py-3 text-body">
                 <span className="min-w-0">
                   <span className="block font-medium">{s.courseTitle}</span>
-                  <span className="tabular block text-[13px] text-muted">
+                  <span className="tabular block text-meta text-muted">
                     {s.date === t.today ? "Today" : formatDate(s.date, { weekday: true })}, {formatTime(s.startTime)}
                   </span>
                   {(s.section || s.sectionFaculty?.length || s.faculty.length > 0) && (
-                    <span className="block truncate text-[13px] text-muted">
+                    <span className="block truncate text-meta text-muted">
                       {[s.section, (s.sectionFaculty?.length ? s.sectionFaculty : s.faculty).join(" and ") && `with ${(s.sectionFaculty?.length ? s.sectionFaculty : s.faculty).join(" and ")}`, s.topic].filter(Boolean).join(" · ")}
                     </span>
                   )}
                   {s.clashesWith && (
-                    <span className="mt-0.5 flex items-center gap-1.5 text-[13px] font-medium text-gold-strong">
-                      <span aria-hidden className="h-2 w-2 shrink-0 rounded-full bg-gold" />
+                    <span className="mt-0.5 flex items-center gap-1.5 text-meta font-medium text-warn">
+                      <span aria-hidden className="h-2 w-2 shrink-0 rounded-full bg-warn" />
                       Clashes with {[...new Set(s.clashesWith.map((c) => c.courseTitle))].join(" and ")}
                     </span>
                   )}

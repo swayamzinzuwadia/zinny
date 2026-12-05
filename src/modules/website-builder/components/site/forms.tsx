@@ -6,7 +6,7 @@ import type { ActionState, FormAction } from "@/components/forms";
 import { Select, cx } from "@/components/ui";
 
 const field =
-  "h-12 w-full rounded-2xl border border-[var(--site-line)] bg-surface px-4 text-[16px] outline-none transition placeholder:text-faint focus:border-[var(--site-primary)] focus:ring-4 focus:ring-[var(--site-soft)]";
+  "h-12 w-full rounded-2xl border border-[var(--site-line)] bg-surface px-4 text-[16px] outline-none transition placeholder:text-muted focus:border-[var(--site-primary)] focus:ring-4 focus:ring-[var(--site-soft)]";
 
 function Label({ children, hint, htmlFor }: { children: ReactNode; hint?: string; htmlFor: string }) {
   return (
@@ -149,7 +149,7 @@ export function ReviewForm({ uni, action, courses }: { uni: string; action: Form
             <label key={n} className="cursor-pointer">
               <input type="radio" name="rating" value={n} required checked={rating === n} onChange={() => setRating(n)} className="peer sr-only" />
               <span className="sr-only">{n === 1 ? "1 star" : `${n} stars`}</span>
-              <svg width="32" height="32" viewBox="0 0 20 20" aria-hidden className="rounded-md peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-gold">
+              <svg width="32" height="32" viewBox="0 0 20 20" aria-hidden className="rounded-md peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-brand">
                 <path
                   d="M10 1.6l2.5 5.3 5.8.7-4.3 4 1.1 5.8L10 14.6l-5.1 2.8 1.1-5.8-4.3-4 5.8-.7z"
                   fill={n <= rating ? "var(--site-primary)" : "var(--site-line)"}

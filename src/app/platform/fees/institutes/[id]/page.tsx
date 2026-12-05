@@ -35,7 +35,7 @@ export default async function InstituteFeeRulesPage({ params }: { params: Promis
       />
       <div className="max-w-3xl">
         <InstituteRuleCards rules={rules} universityId={rules.institute.id} action={saveInstituteGroupAction} viewer="zinny" />
-        <p className="mt-4 px-1 text-[13px] text-muted">
+        <p className="mt-4 px-1 text-meta text-muted">
           {rules.own.updatedAt ? `This institute's own rules last changed ${formatDateTime(rules.own.updatedAt)}.` : "This institute follows Zinny's default for everything."}
         </p>
       </div>

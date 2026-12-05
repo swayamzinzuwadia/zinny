@@ -76,13 +76,13 @@ function AccountMenu({ name, email, roles, links, logout }: { name: string; emai
         onClick={() => setOpen((o) => !o)}
         className={cx(
           "flex items-center gap-2.5 rounded-full border bg-surface py-1 pr-3 pl-1 [transition-property:border-color,box-shadow] duration-150 hover:border-faint",
-          open ? "border-brand ring-4 ring-gold-soft" : "border-line",
+          open ? "border-brand ring-3 ring-brand/15" : "border-line",
         )}
       >
         <Avatar name={name} size={30} />
         <span className="hidden min-w-0 text-left leading-tight lg:block">
-          <span className="block max-w-[150px] truncate text-[13px] font-medium text-ink">{name}</span>
-          <span className="block max-w-[150px] truncate text-[12px] text-muted">{roles}</span>
+          <span className="block max-w-[150px] truncate text-meta font-medium text-ink">{name}</span>
+          <span className="block max-w-[150px] truncate text-caption text-muted">{roles}</span>
         </span>
         <svg aria-hidden viewBox="0 0 16 16" className={cx("size-3.5 text-faint [transition-property:transform] duration-200", open && "rotate-180")} fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
           <path d="m4 6 4 4 4-4" />
@@ -95,19 +95,19 @@ function AccountMenu({ name, email, roles, links, logout }: { name: string; emai
           <div className="flex items-center gap-3 px-3 py-2.5">
             <Avatar name={name} size={36} />
             <div className="min-w-0 leading-snug">
-              <div className="truncate text-[14px] font-medium">{name}</div>
-              <div className="truncate text-[12.5px] text-muted">{email}</div>
-              <div className="truncate text-[12.5px] text-muted">{roles}</div>
+              <div className="truncate text-body font-medium">{name}</div>
+              <div className="truncate text-meta text-muted">{email}</div>
+              <div className="truncate text-meta text-muted">{roles}</div>
             </div>
           </div>
           <div className="my-1 border-t border-line" />
           {links.map((l) => (
-            <Link key={l.href} role="menuitem" href={l.href} onClick={() => setOpen(false)} className="block rounded-xl px-3 py-2 text-[14px] text-ink hover:bg-canvas">
+            <Link key={l.href} role="menuitem" href={l.href} onClick={() => setOpen(false)} className="block rounded-xl px-3 py-2 text-body text-ink hover:bg-canvas">
               {l.label}
             </Link>
           ))}
           <form action={logout}>
-            <button role="menuitem" className="block w-full rounded-xl px-3 py-2 text-left text-[14px] text-ink hover:bg-canvas">
+            <button role="menuitem" className="block w-full rounded-xl px-3 py-2 text-left text-body text-ink hover:bg-canvas">
               Sign out
             </button>
           </form>

@@ -29,7 +29,7 @@ export default async function ResetTokenPage({ params }: { params: Promise<{ tok
     return (
       <AuthShell title={copy[0]}>
         <div className="space-y-5">
-          <Alert tone="gold">{copy[1]}</Alert>
+          <Alert tone="warn">{copy[1]}</Alert>
           {ASK_AGAIN}
           <p className="text-[14px] text-muted">
             <ActionLink href="/login" icon="back">

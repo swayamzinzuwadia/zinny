@@ -12,7 +12,7 @@ function Switch({ name, value, checked, disabled, label, note }: { name: string;
       title={note}
       className={cx("flex min-w-0 flex-1 flex-col items-center gap-1.5 sm:flex-row sm:justify-end", disabled ? "cursor-not-allowed" : "cursor-pointer")}
     >
-      <span className={cx("whitespace-nowrap text-[12.5px]", disabled ? "text-faint" : "text-muted")}>{label}</span>
+      <span className={cx("whitespace-nowrap text-meta", disabled ? "text-faint" : "text-muted")}>{label}</span>
       <input
         type="checkbox"
         name={name}
@@ -27,7 +27,7 @@ function Switch({ name, value, checked, disabled, label, note }: { name: string;
         className={cx(
           "relative inline-block h-6 w-10 shrink-0 rounded-full bg-line transition-colors",
           "after:absolute after:left-0.5 after:top-0.5 after:h-5 after:w-5 after:rounded-full after:bg-surface after:shadow-sm after:transition-transform",
-          "peer-checked:bg-brand peer-checked:after:translate-x-4 peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-gold",
+          "peer-checked:bg-brand peer-checked:after:translate-x-4 peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-brand",
           "peer-disabled:opacity-45",
         )}
       />
@@ -52,7 +52,7 @@ export function PreferencesForm({
   return (
     <ActionForm action={savePreferencesAction} resetOnSuccess={false} className="space-y-4">
       <input type="hidden" name="uni" value={uni} />
-      <div className="rounded-2xl bg-brand-soft px-4 py-3 text-[13.5px] leading-relaxed text-brand-strong">
+      <div className="rounded-2xl bg-brand-soft px-4 py-3 text-meta leading-relaxed text-brand-strong">
         Emails go to <span className="font-medium">{email}</span>.{" "}
         {phone ? (
           <>
@@ -74,8 +74,8 @@ export function PreferencesForm({
             <Card className="p-4 sm:p-5">
               <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <div className="min-w-0">
-                  <div className="text-[15px] font-medium">{r.label}</div>
-                  <div className="text-[13px] leading-snug text-muted">{r.description}</div>
+                  <div className="text-body font-medium">{r.label}</div>
+                  <div className="text-meta leading-snug text-muted">{r.description}</div>
                 </div>
                 <div className="flex gap-2 sm:w-[330px] sm:shrink-0 sm:gap-4">
                   {r.channels.map((c) => {
@@ -100,7 +100,7 @@ export function PreferencesForm({
           </li>
         ))}
       </ul>
-      <p className="text-[12.5px] leading-relaxed text-muted">
+      <p className="text-meta leading-relaxed text-muted">
         Faded switches are turned off by your institute. Texts aren&apos;t sent between 9 pm and 8 am; they arrive in the morning. Sign-in codes and password
         reset messages are always sent.
       </p>

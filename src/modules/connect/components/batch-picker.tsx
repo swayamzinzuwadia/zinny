@@ -12,8 +12,8 @@ export function BatchPicker({ uni, arrivalKey, batches }: { uni: string; arrival
       {batches.map((b) => (
         <li key={b.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-3">
           <div className="min-w-0">
-            <div className="text-[14px] font-medium">{b.label}</div>
-            <div className="text-[13px] text-muted">
+            <div className="text-body font-medium">{b.label}</div>
+            <div className="text-meta text-muted">
               {b.timings} · {b.blocked ?? `${b.seatsLeft} ${b.seatsLeft === 1 ? "seat" : "seats"} free`}
             </div>
           </div>

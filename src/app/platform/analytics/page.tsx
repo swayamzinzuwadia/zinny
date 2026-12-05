@@ -66,7 +66,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
           />
         </Card>
       </div>
-      <h2 className="mb-3 text-[17px] font-medium">By institute</h2>
+      <h2 className="mb-3 text-lead font-medium">By institute</h2>
       <PanelTable
         head={[
           "Institute",

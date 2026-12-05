@@ -32,24 +32,24 @@ export default async function LearnerAssignmentPage({ params }: { params: Promis
   return (
     <div className="mx-auto max-w-2xl">
       <div className="mb-5">
-        <div className="text-[13px] text-muted">
+        <div className="text-meta text-muted">
           <Link href={`/${uni}/learn/my/${a.enrolmentId}?tab=assignments`} className="inline-block py-1 hover:text-brand">
             {a.courseTitle}
           </Link>
         </div>
-        <h1 className="mt-0.5 text-[24px] font-semibold leading-tight tracking-tight sm:text-[26px]">{a.title}</h1>
+        <h1 className="mt-0.5 text-title font-semibold leading-tight tracking-tight sm:text-title">{a.title}</h1>
         <div className="mt-2">
           <StatusBadge status={a.status} late={a.late} dueSoon={soon} />
         </div>
       </div>
 
-      <Card className={cx("mb-5 p-5", soon && "border-gold")}>
-        <dl className="grid grid-cols-2 gap-x-4 gap-y-3 text-[14px] sm:grid-cols-4">
+      <Card className={cx("mb-5 p-5", soon && "border-warn/50")}>
+        <dl className="grid grid-cols-2 gap-x-4 gap-y-3 text-body sm:grid-cols-4">
           <div className="col-span-2">
             <dt className="text-muted">Due</dt>
-            <dd className={cx("font-medium", soon && "text-gold-strong")}>
+            <dd className={cx("font-medium", soon && "text-warn")}>
               {dueLabel(a.dueAt, tz, now)}
-              {!pastDue && <span className="block text-[12px] font-normal text-muted">{relative(a.dueAt, now)}</span>}
+              {!pastDue && <span className="block text-caption font-normal text-muted">{relative(a.dueAt, now)}</span>}
             </dd>
           </div>
           <div>
@@ -61,7 +61,7 @@ export default async function LearnerAssignmentPage({ params }: { params: Promis
             <dd className="font-medium">{a.allowLate ? (a.latePenaltyPct ? `${a.latePenaltyPct}% off` : "Accepted") : "Not accepted"}</dd>
           </div>
         </dl>
-        <p className="mt-3 border-t border-line pt-3 text-[13px] text-muted">
+        <p className="mt-3 border-t border-line pt-3 text-meta text-muted">
           Hand in: {HANDS_IN[a.submissionType]}
           {a.submissionType !== "text" && `, up to ${a.maxFiles} file${a.maxFiles === 1 ? "" : "s"} of ${a.maxFileMb} MB each`}.
         </p>
@@ -70,21 +70,21 @@ export default async function LearnerAssignmentPage({ params }: { params: Promis
       {a.status === "graded" && (
         <Card className="mb-5 border-brand/30 bg-brand-soft/40">
           <CardTitle hint={a.gradedAt ? `Graded ${formatWhen(a.gradedAt, tz, now)}` : undefined}>Your grade</CardTitle>
-          <Score marks={a.finalMarks} points={a.points} percent={a.scorePercent} className="text-[22px]" />
+          <Score marks={a.finalMarks} points={a.points} percent={a.scorePercent} className="text-title" />
           {a.penaltyPct ? (
-            <p className="mt-1 text-[13px] text-muted">
+            <p className="mt-1 text-meta text-muted">
               {formatMarks(a.marks)} before the {a.penaltyPct}% late penalty.
             </p>
           ) : null}
           {a.feedback && (
             <div className="mt-4">
-              <div className="mb-1 text-[13px] font-medium">Feedback</div>
-              <p className="whitespace-pre-wrap text-[15px] leading-relaxed">{a.feedback}</p>
+              <div className="mb-1 text-meta font-medium">Feedback</div>
+              <p className="whitespace-pre-wrap text-body leading-relaxed">{a.feedback}</p>
             </div>
           )}
           {a.returned.length > 0 && (
             <div className="mt-4">
-              <div className="mb-1.5 text-[13px] font-medium">Returned to you</div>
+              <div className="mb-1.5 text-meta font-medium">Returned to you</div>
               <FileLinks uni={uni} area="learn" files={a.returned} />
             </div>
           )}
@@ -96,7 +96,7 @@ export default async function LearnerAssignmentPage({ params }: { params: Promis
         <Instructions html={a.instructionsHtml} />
         {a.attachments.length > 0 && (
           <div className="mt-4 border-t border-line pt-4">
-            <div className="mb-2 text-[13px] font-medium">Files from your teacher</div>
+            <div className="mb-2 text-meta font-medium">Files from your teacher</div>
             <FileLinks uni={uni} area="learn" files={a.attachments} />
           </div>
         )}
@@ -105,22 +105,22 @@ export default async function LearnerAssignmentPage({ params }: { params: Promis
       {latest && (
         <Card className="mb-5">
           <CardTitle hint={a.versionCount > 1 ? `Version ${latest.version}` : undefined}>Your work</CardTitle>
-          <p className="mb-3 text-[13px] text-muted">
+          <p className="mb-3 text-meta text-muted">
             Handed in {formatWhen(latest.submittedAt, tz, now)}
             {latest.late && <span className="text-warn">, after the due date</span>}
           </p>
-          {latest.textAnswer && <div className="mb-3 whitespace-pre-wrap rounded-2xl bg-canvas p-4 text-[14px] leading-relaxed">{latest.textAnswer}</div>}
+          {latest.textAnswer && <div className="mb-3 whitespace-pre-wrap rounded-2xl bg-canvas p-4 text-body leading-relaxed">{latest.textAnswer}</div>}
           <FileLinks uni={uni} area="learn" files={latest.files} />
           {a.versions.length > 1 && (
             <details className="mt-4 rounded-2xl border border-line p-3">
-              <summary className="cursor-pointer text-[13px] font-medium text-brand">Earlier versions ({a.versions.length - 1})</summary>
+              <summary className="cursor-pointer text-meta font-medium text-brand">Earlier versions ({a.versions.length - 1})</summary>
               <ol className="mt-3 space-y-4">
                 {a.versions.slice(1).map((v) => (
                   <li key={v.id} className="space-y-2">
-                    <div className="text-[13px] text-muted">
+                    <div className="text-meta text-muted">
                       Version {v.version}, {formatWhen(v.submittedAt, tz, now)}
                     </div>
-                    {v.textAnswer && <div className="whitespace-pre-wrap rounded-xl bg-canvas p-3 text-[13px]">{v.textAnswer}</div>}
+                    {v.textAnswer && <div className="whitespace-pre-wrap rounded-xl bg-canvas p-3 text-meta">{v.textAnswer}</div>}
                     <FileLinks uni={uni} area="learn" files={v.files} />
                   </li>
                 ))}
@@ -140,13 +140,13 @@ export default async function LearnerAssignmentPage({ params }: { params: Promis
               </Notice>
             </div>
           )}
-          {latest && !pastDue && <p className="mb-4 text-[13px] text-muted">Your teacher sees the newest version. Earlier versions are kept.</p>}
+          {latest && !pastDue && <p className="mb-4 text-meta text-muted">Your teacher sees the newest version. Earlier versions are kept.</p>}
           <ActionForm action={submitAction} resetOnSuccess={false} className="space-y-4">
             <input type="hidden" name="uni" value={uni} />
             <input type="hidden" name="assignmentId" value={a.id} />
             {a.submissionType !== "files" && (
               <Field label="Your answer" hint={a.submissionType === "both" ? "Optional when you upload files." : undefined}>
-                <Textarea name="text" rows={8} maxLength={MAX_TEXT_CHARS} defaultValue={latest?.textAnswer ?? ""} placeholder="Write your answer here." className="text-[14px]" />
+                <Textarea name="text" rows={8} maxLength={MAX_TEXT_CHARS} defaultValue={latest?.textAnswer ?? ""} placeholder="Write your answer here." className="text-body" />
               </Field>
             )}
             {a.submissionType !== "text" && (

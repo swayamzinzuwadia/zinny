@@ -66,18 +66,18 @@ export default async function PlansPage({ searchParams }: { searchParams: Promis
                 )}
                 {p.archivedAt && <Badge>Archived</Badge>}
               </div>
-              {p.description && <div className="mt-0.5 max-w-[300px] text-[13px] text-muted">{p.description}</div>}
+              {p.description && <div className="mt-0.5 max-w-[300px] text-meta text-muted">{p.description}</div>}
             </Td>
             <Td className="whitespace-nowrap">
               <div className="tabular font-medium text-ink">{priceFor(p.pricePaise, p.billingMonths)}</div>
-              <div className="text-[13px] text-muted xl:hidden">plus {p.gstRateBp / 100}% GST</div>
+              <div className="text-meta text-muted xl:hidden">plus {p.gstRateBp / 100}% GST</div>
             </Td>
             <Td className={cx(WIDE_ONLY, "tabular whitespace-nowrap")}>{p.gstRateBp / 100}%</Td>
-            <Td className="tabular whitespace-nowrap text-[13px]">
+            <Td className="tabular whitespace-nowrap text-meta">
               {formatCount(p.studentCap)} students
               <div className="text-muted">{formatCount(p.staffCap)} staff</div>
             </Td>
-            <Td className={cx(WIDE_ONLY, "tabular whitespace-nowrap text-[13px] text-muted")}>
+            <Td className={cx(WIDE_ONLY, "tabular whitespace-nowrap text-meta text-muted")}>
               <span title={p.modules.map((m) => MODULE_LABEL[m] ?? m).join(", ")}>
                 {p.modules.length} of {moduleCount}
               </span>
@@ -122,7 +122,7 @@ export default async function PlansPage({ searchParams }: { searchParams: Promis
         ))}
       </PanelTable>
 
-      <p className="mt-4 text-[13px] text-muted">
+      <p className="mt-4 text-meta text-muted">
         {canEdit
           ? "Existing licences keep their price until they renew; renewals use the plan's price on the day they renew. A discount is given on the licence, not the plan."
           : "Only a Super Admin can add, change or archive plans."}

@@ -13,7 +13,7 @@ export function whenLine(t: Pick<MyTest, "window" | "opensAt" | "closesAt">, tim
 
 function ResultBadge({ t }: { t: MyTest }) {
   if (!t.best) return null;
-  if (t.best.status === "awaiting_grading") return <Badge tone="gold">Being graded</Badge>;
+  if (t.best.status === "awaiting_grading") return <Badge tone="info">Being graded</Badge>;
   return <Badge tone={t.best.passed ? "brand" : "danger"}>{fmtPercent(t.best.scorePercent)}</Badge>;
 }
 
@@ -30,25 +30,25 @@ export function TestCard({ t, uni, timezone, compact }: { t: MyTest; uni: string
     <Link
       href={href}
       className={cx(
-        "block rounded-[22px] border bg-surface p-4 transition-colors hover:border-brand/40 sm:p-5",
-        t.inProgress ? "border-gold ring-2 ring-gold-soft" : "border-line",
+        "block rounded-card border bg-surface p-4 transition-colors hover:border-brand/40 sm:p-5",
+        t.inProgress ? "border-brand ring-2 ring-brand/15" : "border-line",
       )}
     >
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <div className="text-[12px] text-muted">
+          <div className="text-caption text-muted">
             {KIND_LABEL[t.kind]}
             {!compact && ` · ${t.courseTitle}`}
           </div>
-          <div className="mt-0.5 text-[16px] font-medium leading-snug">{t.title}</div>
+          <div className="mt-0.5 text-lead font-medium leading-snug">{t.title}</div>
         </div>
         <ResultBadge t={t} />
       </div>
-      <div className="mt-2 text-[13px] text-muted">{facts.join(" · ")}</div>
-      <div className="mt-3 flex items-center justify-between gap-3 text-[13px]">
-        <span className={cx(urgent ? "font-medium text-gold-strong" : "text-muted")}>{whenLine(t, timezone)}</span>
+      <div className="mt-2 text-meta text-muted">{facts.join(" · ")}</div>
+      <div className="mt-3 flex items-center justify-between gap-3 text-meta">
+        <span className={cx(urgent ? "font-medium text-warn" : "text-muted")}>{whenLine(t, timezone)}</span>
         {t.inProgress ? (
-          <span className="font-medium text-gold-strong">Resume</span>
+          <span className="font-medium text-brand">Resume</span>
         ) : t.bucket === "available" ? (
           <span className="font-medium text-brand">{t.attempts.length ? "Try again" : "Start"}</span>
         ) : t.attempts.length ? (
@@ -63,15 +63,15 @@ export function TestCard({ t, uni, timezone, compact }: { t: MyTest; uni: string
 export function SeriesCard({ s, uni, timezone }: { s: MySeries; uni: string; timezone: string }) {
   const next = s.tests.find((t) => t.bucket === "available");
   return (
-    <Link href={`/${uni}/learn/tests/series/${s.id}`} className="block rounded-[22px] border border-line bg-surface p-4 hover:border-brand/40 sm:p-5">
-      <div className="text-[12px] text-muted">Test series · {s.courseTitle}</div>
-      <div className="mt-0.5 text-[16px] font-medium">{s.title}</div>
+    <Link href={`/${uni}/learn/tests/series/${s.id}`} className="block rounded-card border border-line bg-surface p-4 hover:border-brand/40 sm:p-5">
+      <div className="text-caption text-muted">Test series · {s.courseTitle}</div>
+      <div className="mt-0.5 text-lead font-medium">{s.title}</div>
       <div className="mt-3 flex gap-1" aria-label={`${s.done} of ${s.tests.length} tests taken`}>
         {s.tests.map((t) => (
           <span key={t.id} className={cx("h-1.5 flex-1 rounded-full", t.attempts.length ? "bg-brand" : t.bucket === "available" ? "bg-gold" : "bg-line")} />
         ))}
       </div>
-      <div className="mt-2 flex items-center justify-between text-[13px] text-muted">
+      <div className="mt-2 flex items-center justify-between text-meta text-muted">
         <span>
           {s.done} of {plural(s.tests.length, "test")} taken
         </span>

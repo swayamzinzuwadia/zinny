@@ -20,8 +20,8 @@ export default async function LearnerNotificationSettings({ params }: { params: 
   const rows = prefs.rows.filter((r) => forLearnerSettings(r.kind, paid)).map((r) => ({ ...r, description: learnerDescription(r.kind) }));
   return (
     <>
-      <h1 className="text-[26px] font-semibold tracking-tight">Notifications</h1>
-      <p className="mb-5 mt-1 text-[14px] text-muted">Choose how {university.name} reaches you. You&apos;ll always see notifications in the app.</p>
+      <h1 className="text-title font-semibold tracking-tight">Notifications</h1>
+      <p className="mb-5 mt-1 text-body text-muted">Choose how {university.name} reaches you. You&apos;ll always see notifications in the app.</p>
       <PreferencesForm uni={uni} rows={rows} email={prefs.email} phone={prefs.phone} profileHref={`/${uni}/profile`} />
     </>
   );

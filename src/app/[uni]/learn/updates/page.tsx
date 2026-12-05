@@ -15,7 +15,7 @@ export default async function Updates({ params }: { params: Promise<{ uni: strin
 
   return (
     <div className="space-y-5">
-      <h1 className="text-[26px] font-semibold tracking-[-0.02em]">Updates</h1>
+      <h1 className="text-title font-semibold tracking-[-0.02em]">Updates</h1>
       {notes.length === 0 ? (
         <Empty title="Nothing new">Updates about your classes, work and results show up here.</Empty>
       ) : (
@@ -24,10 +24,10 @@ export default async function Updates({ params }: { params: Promise<{ uni: strin
             {notes.map((n) => (
               <li key={n.id} className="py-3">
                 <div className="flex items-baseline justify-between gap-3">
-                  <span className="text-[14px] font-medium">{n.title}</span>
-                  <span className="tabular shrink-0 text-[13px] text-muted">{when.format(n.createdAt)}</span>
+                  <span className="text-body font-medium">{n.title}</span>
+                  <span className="tabular shrink-0 text-meta text-muted">{when.format(n.createdAt)}</span>
                 </div>
-                {n.body && <div className="text-[13px] text-muted">{n.body}</div>}
+                {n.body && <div className="text-meta text-muted">{n.body}</div>}
               </li>
             ))}
           </ul>

@@ -46,22 +46,22 @@ export default async function LearnerTest({ params }: { params: Promise<{ uni: s
         </Link>
       )}
       <div className="mb-5">
-        <div className="text-[13px] text-muted">
+        <div className="text-meta text-muted">
           {KIND_LABEL[t.kind]} · {t.courseTitle}
         </div>
-        <h1 className="text-[26px] font-semibold leading-tight tracking-tight">{t.title}</h1>
-        <div className="mt-1 text-[14px] text-muted">{whenLine(t, timezone)}</div>
+        <h1 className="text-title font-semibold leading-tight tracking-tight">{t.title}</h1>
+        <div className="mt-1 text-body text-muted">{whenLine(t, timezone)}</div>
       </div>
 
       <div className="space-y-4">
         {row.instructions && (
           <Card className="p-5">
-            <div className="mb-1 text-[13px] text-muted">Instructions</div>
-            <p className="whitespace-pre-wrap text-[14px]">{row.instructions}</p>
+            <div className="mb-1 text-meta text-muted">Instructions</div>
+            <p className="whitespace-pre-wrap text-body">{row.instructions}</p>
           </Card>
         )}
         <Card className="p-5">
-          <ul className="space-y-2 text-[14px]">
+          <ul className="space-y-2 text-body">
             {rules.map((r) => (
               <li key={r} className="flex gap-2.5">
                 <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-brand" />
@@ -69,11 +69,11 @@ export default async function LearnerTest({ params }: { params: Promise<{ uni: s
               </li>
             ))}
           </ul>
-          <p className="mt-3 text-[13px] text-muted">Your answers save as you go. If your connection drops, open the test again to carry on.</p>
+          <p className="mt-3 text-meta text-muted">Your answers save as you go. If your connection drops, open the test again to carry on.</p>
         </Card>
 
         {t.inProgress ? (
-          <Link href={`/${uni}/learn/tests/attempt/${t.inProgress.id}`} className={`${buttonClass("gold")} h-12 w-full text-[15px] sm:w-auto sm:px-8`}>
+          <Link href={`/${uni}/learn/tests/attempt/${t.inProgress.id}`} className={`${buttonClass("primary")} h-12 w-full text-body sm:w-auto sm:px-8`}>
             Resume test
           </Link>
         ) : t.bucket === "available" ? (
@@ -88,17 +88,17 @@ export default async function LearnerTest({ params }: { params: Promise<{ uni: s
 
         {t.attempts.length > 0 && (
           <section>
-            <h2 className="mb-2 mt-6 text-[17px] font-medium">Your attempts</h2>
+            <h2 className="mb-2 mt-6 text-lead font-medium">Your attempts</h2>
             <ul className="space-y-2">
               {t.attempts.map((a) => (
                 <li key={a.id}>
-                  <Link href={`/${uni}/learn/tests/attempt/${a.id}/result`} className="flex items-center justify-between rounded-[18px] border border-line bg-surface px-4 py-3 text-[14px] hover:border-brand/40">
+                  <Link href={`/${uni}/learn/tests/attempt/${a.id}/result`} className="flex items-center justify-between rounded-card border border-line bg-surface px-4 py-3 text-body hover:border-brand/40">
                     <span>
                       Attempt {a.attemptNo}
                       {a.submittedAt && <span className="text-muted"> · {formatMoment(a.submittedAt, timezone)}</span>}
                     </span>
                     {a.status === "awaiting_grading" ? (
-                      <Badge tone="gold">Being graded</Badge>
+                      <Badge tone="info">Being graded</Badge>
                     ) : (
                       <Badge tone={a.passed ? "brand" : "danger"}>{fmtPercent(a.scorePercent)}</Badge>
                     )}

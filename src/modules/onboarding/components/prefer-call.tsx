@@ -8,7 +8,7 @@ import { Grow } from "./motion";
 export function PreferCall({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false);
   return (
-    <section aria-labelledby="prefer-call" className="mt-8 rounded-[22px] border border-line bg-canvas p-5 sm:p-6">
+    <section aria-labelledby="prefer-call" className="mt-8 rounded-card border border-line bg-canvas p-5 sm:p-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 id="prefer-call" className="text-[18px] font-semibold">

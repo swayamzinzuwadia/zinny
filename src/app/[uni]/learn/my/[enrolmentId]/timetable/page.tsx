@@ -35,12 +35,12 @@ export default async function FullTimetable({ params }: { params: Promise<{ uni:
       <ActionLink href={`/${uni}/learn/my/${enrolmentId}`} className="mb-2" icon="back">
         Back to {t.courseTitle}
       </ActionLink>
-      <h1 className="text-[26px] font-semibold leading-tight tracking-tight">Full timetable</h1>
-      <p className="mt-1 text-[14px] text-muted">
+      <h1 className="text-title font-semibold leading-tight tracking-tight">Full timetable</h1>
+      <p className="mt-1 text-body text-muted">
         {t.courseTitle} · {t.batchName}
       </p>
 
-      <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-3 rounded-[22px] border border-line bg-surface p-4 text-[14px] sm:grid-cols-4">
+      <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-3 rounded-card border border-line bg-surface p-4 text-body sm:grid-cols-4">
         <div>
           <dt className="text-muted">Class days</dt>
           <dd className="tabular font-medium">{t.days.length}</dd>
@@ -72,14 +72,14 @@ export default async function FullTimetable({ params }: { params: Promise<{ uni:
       ) : (
         months.map((month) => (
           <section key={month} className="mt-6">
-            <h2 className="mb-2 text-[15px] font-medium text-muted">{month}</h2>
+            <h2 className="mb-2 text-body font-medium text-muted">{month}</h2>
             <ol className="space-y-2">
               {items
                 .filter((i) => monthOf(i.date) === month)
                 .map((i) => {
                   if (i.off) {
                     return (
-                      <li key={`off-${i.date}`} className="rounded-2xl border border-dashed border-line px-4 py-2.5 text-[13px] text-muted">
+                      <li key={`off-${i.date}`} className="rounded-2xl border border-dashed border-line px-4 py-2.5 text-meta text-muted">
                         <span className="tabular">{formatDate(i.date, { weekday: true })}</span> · No class
                         {i.off.kind === "moved" && i.off.movedTo ? `, moved to ${formatDate(i.off.movedTo, { weekday: true })}` : ""}
                         {i.off.note ? ` (${i.off.note})` : ""}
@@ -100,27 +100,27 @@ export default async function FullTimetable({ params }: { params: Promise<{ uni:
                       )}
                     >
                       <div className="w-[62px] shrink-0 text-center">
-                        <div className={cx("text-[12px]", isNext ? "font-medium text-gold-strong" : "text-muted")}>{weekdayLabel(d.weekday)}</div>
-                        <div className="tabular text-[22px] font-semibold leading-tight">{Number(d.date.slice(8))}</div>
-                        <div className="tabular text-[12px] text-muted">Day {d.dayNumber}</div>
+                        <div className={cx("text-caption", isNext ? "font-medium text-gold-strong" : "text-muted")}>{weekdayLabel(d.weekday)}</div>
+                        <div className="tabular text-title font-semibold leading-tight">{Number(d.date.slice(8))}</div>
+                        <div className="tabular text-caption text-muted">Day {d.dayNumber}</div>
                       </div>
                       <div className="min-w-0 flex-1 space-y-2 border-l border-line pl-3 sm:pl-4">
-                        {isNext && <div className="text-[12px] font-medium text-gold-strong">{d.date === t.today ? "Today" : "Next class"}</div>}
+                        {isNext && <div className="text-caption font-medium text-gold-strong">{d.date === t.today ? "Today" : "Next class"}</div>}
                         {d.entries.map((e, k) => {
                           const teachers = [...new Set(e.sections.map((s) => s.facultyName).filter(Boolean))];
                           const faculty = teachers.length > 0 ? teachers : e.sections.length === 0 ? t.batchFaculty : [];
                           const topics = e.sections.map((s) => s.topic).filter(Boolean);
                           return (
                             <div key={k}>
-                              <div className="tabular text-[13px] text-muted">
+                              <div className="tabular text-meta text-muted">
                                 {formatTime(e.startTime)}–{formatTime(e.endTime)}
                                 {e.kind === "extra" && " · Extra class"}
                                 {e.kind === "rescheduled" && " · Moved here"}
                               </div>
                               <div className="font-medium">{e.sections.length > 0 ? e.sections.map((s) => s.title).join(" and ") : t.courseTitle}</div>
-                              <div className="text-[13px] text-muted">{faculty.length > 0 ? `with ${faculty.join(" and ")}` : "Faculty to be announced"}</div>
-                              {topics.length > 0 && <div className="mt-0.5 text-[13px]">{topics.join(" · ")}</div>}
-                              {e.note && <div className="text-[13px] text-muted">{e.note}</div>}
+                              <div className="text-meta text-muted">{faculty.length > 0 ? `with ${faculty.join(" and ")}` : "Faculty to be announced"}</div>
+                              {topics.length > 0 && <div className="mt-0.5 text-meta">{topics.join(" · ")}</div>}
+                              {e.note && <div className="text-meta text-muted">{e.note}</div>}
                             </div>
                           );
                         })}

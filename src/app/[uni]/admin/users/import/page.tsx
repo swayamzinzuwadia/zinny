@@ -21,7 +21,7 @@ export default async function ImportPage({ params }: { params: Promise<{ uni: st
         <Card>
           <ImportForm uni={uni} batches={place.map((b) => ({ id: b.id, label: b.label, seatsLeft: b.seatsLeft }))} />
         </Card>
-        <Card className="h-fit text-sm">
+        <Card className="h-fit text-body">
           <div className="mb-2 font-semibold">Columns</div>
           <ul className="space-y-1.5 text-muted">
             <li><b className="text-ink">name</b>, <b className="text-ink">email</b>: required</li>

@@ -2,7 +2,8 @@
 
 import { useMemo, useRef, useState } from "react";
 import { ActionForm, SubmitButton, type FormAction } from "@/components/forms";
-import { ButtonLabel, Field, Input, Select, actionClass, cx, inputClass } from "@/components/ui";
+import { formatMoney } from "@/components/format";
+import { ButtonLabel, DateField, Field, Input, Select, actionClass, cx, inputClass } from "@/components/ui";
 import { useLeaving } from "@/components/fees/use-leaving";
 import "@/components/fees/fees-motion.css";
 
@@ -28,7 +29,8 @@ const toPaise = (v: string) => {
   const t = v.replace(/[,₹\s]/g, "");
   return /^\d+(\.\d{1,2})?$/.test(t) ? Math.round(Number(t) * 100) : Number.NaN;
 };
-const inr = (paise: number) => `₹${(paise / 100).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
+/** A payment form: paise when there are some ("₹3,540.50"), as format.ts writes money. */
+const inr = (paise: number) => formatMoney(paise, { paise: paise % 100 !== 0 });
 
 /** Splits a fee by a template's shares; rounding goes on the first instalment (as the server does). */
 function split(feePaise: number, parts: Template["parts"]) {
@@ -167,7 +169,7 @@ export function FeePlanEditor({ action, courses, templates, limits, gstEnabled, 
       </section>
 
       <section className="space-y-4">
-        <h2 className="text-[16px] font-medium">Instalments</h2>
+        <h2 className="text-lead font-medium">Instalments</h2>
         {templates.length > 0 && (
           <div className="flex flex-wrap items-end gap-2">
             <div className="min-w-56 flex-1 sm:max-w-sm">
@@ -202,7 +204,7 @@ export function FeePlanEditor({ action, courses, templates, limits, gstEnabled, 
               <label
                 key={value}
                 className={cx(
-                  "flex items-center gap-2 rounded-full border px-3.5 py-1.5 text-[14px] transition-colors",
+                  "flex items-center gap-2 rounded-full border px-3.5 py-1.5 text-body transition-colors",
                   off ? "cursor-not-allowed border-line opacity-60" : "cursor-pointer",
                   schedule === value ? "border-brand bg-brand-soft/50 font-medium" : !off && "border-line hover:border-brand/40",
                 )}
@@ -213,11 +215,11 @@ export function FeePlanEditor({ action, courses, templates, limits, gstEnabled, 
             );
           })}
         </div>
-        {!batchId && <p className="-mt-2 text-[12px] text-muted">Fixed dates are for one batch. Pick a batch above to use them.</p>}
+        {!batchId && <p className="-mt-2 text-caption text-muted">Fixed dates are for one batch. Pick a batch above to use them.</p>}
         <ol className="space-y-2">
           {rows.map((r, i) => (
             <li key={r.key} className={cx("grid grid-cols-[2rem_1fr] items-end gap-3 sm:grid-cols-[2rem_1fr_1fr_auto]", arrived.includes(r.key) && "pop-in", leaving.includes(r.key) && "fee-row-leave")}>
-              <span className="tabular pb-2.5 text-[14px] text-muted">{i + 1}</span>
+              <span className="tabular pb-2.5 text-body text-muted">{i + 1}</span>
               <Field label="Amount (₹)">
                 <input aria-label={`Instalment ${i + 1}: amount in rupees`} inputMode="decimal" value={r.amount} onChange={(e) => set(r.key, { amount: e.target.value })} className={inputClass} />
               </Field>
@@ -228,7 +230,7 @@ export function FeePlanEditor({ action, courses, templates, limits, gstEnabled, 
                   </Field>
                 ) : (
                   <Field label="Falls due on">
-                    <Input type="date" aria-label={`Instalment ${i + 1}: due date`} value={r.dueOn} onChange={(e) => set(r.key, { dueOn: e.target.value })} />
+                    <DateField aria-label={`Instalment ${i + 1}: due date`} value={r.dueOn} onChange={(e) => set(r.key, { dueOn: e.target.value })} />
                   </Field>
                 )}
               </div>
@@ -247,21 +249,21 @@ export function FeePlanEditor({ action, courses, templates, limits, gstEnabled, 
           <button type="button" onClick={addRow} disabled={live.length >= limits.maxInstalments} className={actionClass("Add an instalment")}>
             <ButtonLabel>Add an instalment</ButtonLabel>
           </button>
-          <span aria-live="polite" className={cx("rounded-full px-2.5 py-0.5 text-[13px] font-medium", matches ? "bg-brand-soft text-brand-strong" : "bg-gold-soft text-gold-strong")}>
+          <span aria-live="polite" className={cx("rounded-full px-2.5 py-0.5 text-meta font-medium", matches ? "bg-brand-soft text-brand-strong" : "bg-warn-soft text-warn")}>
             {matches ? `Adds up to the fee, ${inr(total)}` : `Adds up to ${inr(total)}${Number.isFinite(feePaise) && feePaise > 0 ? `; the fee is ${inr(feePaise)}` : ""}`}
           </span>
         </div>
-        <p className="text-[13px] text-muted">
+        <p className="text-meta text-muted">
           Zinny&apos;s limits for your institute: at most {limits.maxInstalments} {limits.maxInstalments === 1 ? "instalment" : "instalments"}
           {limits.minInstalmentPaise > 0 ? `, each at least ${inr(limits.minInstalmentPaise)}` : ""}.
           {schedule === "dates" ? " A student who gets a seat after a date pays that instalment on their first day." : " The first instalment usually falls due on the day of the seat (0 days)."}
         </p>
-        {problems.length > 0 && <p className="rounded-xl bg-gold-soft px-3 py-2 text-[13px] text-gold-strong">{problems.join(" ")}</p>}
+        {problems.length > 0 && <p className="rounded-xl bg-warn-soft px-3 py-2 text-meta text-warn">{problems.join(" ")}</p>}
       </section>
 
       <div className="flex flex-wrap items-center gap-3 border-t border-line pt-5">
         <SubmitButton pendingText="Saving…">{editing ? "Save fee plan" : "Add fee plan"}</SubmitButton>
-        {editing && <span className="text-[13px] text-muted">Students already on this plan keep their dues as they are.</span>}
+        {editing && <span className="text-meta text-muted">Students already on this plan keep their dues as they are.</span>}
       </div>
     </ActionForm>
   );

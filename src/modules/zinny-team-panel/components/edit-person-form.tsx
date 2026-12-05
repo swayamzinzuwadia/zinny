@@ -13,7 +13,7 @@ export function EditPersonForm({ userId, name, email, phone, compact }: { userId
         className={
           compact
             ? cx(actionClass("Edit"), "cursor-pointer list-none whitespace-nowrap")
-            : "inline-flex h-10 cursor-pointer list-none items-center rounded-full border border-line bg-surface px-5 text-[14px] font-medium hover:border-brand/40"
+            : "inline-flex h-10 cursor-pointer list-none items-center rounded-full border border-line bg-surface px-5 text-body font-medium hover:border-brand/40"
         }
       >
         <ButtonLabel icon="edit">Edit</ButtonLabel>
@@ -29,7 +29,7 @@ export function EditPersonForm({ userId, name, email, phone, compact }: { userId
         <Field label="Mobile" hint="Leave empty to remove it. Ten-digit numbers are saved as +91.">
           <Input name="phone" type="tel" defaultValue={phone ?? ""} autoComplete="off" />
         </Field>
-        <p className="text-[12.5px] text-muted">Logged in the platform log and the institute&apos;s log with what changed.</p>
+        <p className="text-meta text-muted">Logged in the platform log and the institute&apos;s log with what changed.</p>
         <SubmitButton pendingText="Saving…">Save details</SubmitButton>
       </ActionForm>
     </details>

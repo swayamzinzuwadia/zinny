@@ -26,7 +26,7 @@ export async function RefundsDueCard({ uni, actor }: DashboardCardProps) {
   const a = await financeAttention(actor);
   if (!a || a.failedRefunds === 0) return null;
   return (
-    <Card className="border-gold/60">
+    <Card className="border-danger/30">
       <CardTitle
         hint={
           <ActionLink href={`/${uni}/admin/finance/sales`}>
@@ -36,7 +36,7 @@ export async function RefundsDueCard({ uni, actor }: DashboardCardProps) {
       >
         Refunds that failed
       </CardTitle>
-      <p className="text-[14px] text-muted">
+      <p className="text-body text-muted">
         {a.failedRefunds === 1 ? "One refund" : `${a.failedRefunds} refunds`} failed in the last 14 days. Open the order and send it again.
       </p>
     </Card>

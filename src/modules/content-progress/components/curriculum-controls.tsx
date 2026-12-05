@@ -43,7 +43,7 @@ function Pending({
 function ErrorTip({ error }: { error?: string }) {
   if (!error) return null;
   return (
-    <span role="alert" className="absolute right-0 top-9 z-10 w-64 rounded-xl bg-danger-soft px-3 py-2 text-[12.5px] text-danger shadow-sm">
+    <span role="alert" className="absolute right-0 top-9 z-10 w-64 rounded-xl bg-danger-soft px-3 py-2 text-meta text-danger shadow-sm">
       {error}
     </span>
   );
@@ -125,8 +125,8 @@ export function RenameSection({ uni, sectionId, title }: { uni: string; sectionI
   if (!editing) {
     return (
       <button type="button" onClick={() => setEditing(true)} className="group flex items-center gap-2 text-left" title="Rename chapter">
-        <h2 className="text-[17px] font-medium">{title}</h2>
-        <span className="text-[12.5px] text-brand opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">Rename</span>
+        <h2 className="text-lead font-medium">{title}</h2>
+        <span className="text-meta text-brand opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">Rename</span>
       </button>
     );
   }
@@ -143,13 +143,13 @@ export function RenameSection({ uni, sectionId, title }: { uni: string; sectionI
         maxLength={200}
         aria-label="Chapter title"
         onKeyDown={(e) => e.key === "Escape" && setEditing(false)}
-        className="h-9 min-w-0 flex-1 rounded-xl border border-line bg-surface px-3 text-[15px] outline-none focus:border-brand focus:ring-4 focus:ring-gold-soft"
+        className="h-9 min-w-0 flex-1 rounded-xl border border-line bg-surface px-3 text-body outline-none focus:border-brand focus:ring-4 focus:ring-brand/15"
       />
       <RenameSubmit />
-      <button type="button" onClick={() => setEditing(false)} className="h-8 rounded-full px-3 text-[13px] text-muted hover:text-ink">
+      <button type="button" onClick={() => setEditing(false)} className="h-8 rounded-full px-3 text-meta text-muted hover:text-ink">
         Cancel
       </button>
-      {state?.error && <p className="w-full text-[13px] text-danger">{state.error}</p>}
+      {state?.error && <p className="w-full text-meta text-danger">{state.error}</p>}
     </form>
   );
 }
@@ -157,7 +157,7 @@ export function RenameSection({ uni, sectionId, title }: { uni: string; sectionI
 function RenameSubmit() {
   const { pending } = useFormStatus();
   return (
-    <button type="submit" disabled={pending} className="h-8 rounded-full bg-brand px-3.5 text-[13px] font-medium text-canvas hover:bg-brand-strong disabled:opacity-50">
+    <button type="submit" disabled={pending} className="h-8 rounded-full bg-brand px-3.5 text-meta font-medium text-canvas hover:bg-brand-strong disabled:opacity-50">
       {pending ? "Saving…" : "Save name"}
     </button>
   );

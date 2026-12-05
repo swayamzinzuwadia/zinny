@@ -39,24 +39,24 @@ export default async function FeeRulesPage({ params }: { params: Promise<{ uni: 
         <div className="min-w-0 space-y-4">
           <Card>
             <CardTitle>Instalment templates</CardTitle>
-            <p className="mb-3 text-[14px] text-muted">Your fee plans start from one of these. Zinny keeps the list.</p>
+            <p className="mb-3 text-body text-muted">Your fee plans start from one of these. Zinny keeps the list.</p>
             <ul className="space-y-2.5">
               {templates.map((t) => (
                 <li key={t.id}>
                   <span className="block font-medium">{t.name}</span>
-                  <span className="block text-[13px] text-muted">{describeParts(t.parts)}</span>
+                  <span className="block text-meta text-muted">{describeParts(t.parts)}</span>
                 </li>
               ))}
             </ul>
           </Card>
           <Card>
             <CardTitle>Concession types</CardTitle>
-            <p className="mb-3 text-[14px] text-muted">What you may take off a student&apos;s fee, with a reason. Zinny keeps the list.</p>
+            <p className="mb-3 text-body text-muted">What you may take off a student&apos;s fee, with a reason. Zinny keeps the list.</p>
             <ul className="space-y-2.5">
               {concessions.map((c) => (
                 <li key={c.id}>
                   <span className="block font-medium">{c.name}</span>
-                  <span className="block text-[13px] text-muted">{describeConcession(c)}</span>
+                  <span className="block text-meta text-muted">{describeConcession(c)}</span>
                 </li>
               ))}
             </ul>

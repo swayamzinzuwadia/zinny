@@ -25,12 +25,12 @@ function RowLine({ uni, q, r, active, tz }: { uni: string; q: GradingQueue; r: Q
     <Link
       href={staffAssignment(uni, q.assignment.id, { batch: q.batch.id, student: r.student.id })}
       aria-current={active ? "true" : undefined}
-      className={cx("flex items-center gap-3 rounded-2xl px-3 py-2.5 text-[14px]", active ? "bg-brand-soft" : "hover:bg-canvas")}
+      className={cx("flex items-center gap-3 rounded-2xl px-3 py-2.5 text-body", active ? "bg-brand-soft" : "hover:bg-canvas")}
     >
       <Avatar name={r.student.name} size={30} />
       <div className="min-w-0 flex-1">
         <div className={cx("truncate", active && "font-medium")}>{r.student.name}</div>
-        <div className="truncate text-[12px] text-muted">
+        <div className="truncate text-caption text-muted">
           {r.status === "graded"
             ? `${formatMarks(r.finalMarks)} / ${q.assignment.points}`
             : r.submittedAt
@@ -73,7 +73,7 @@ export function GradingView({ uni, q, selected, tz }: { uni: string; q: GradingQ
           if (rows.length === 0) return null;
           return (
             <div key={g.status} className="mb-2 last:mb-0">
-              <div className="flex items-baseline justify-between px-3 pb-1 pt-2 text-[12px] text-muted">
+              <div className="flex items-baseline justify-between px-3 pb-1 pt-2 text-caption text-muted">
                 <span>{g.title}</span>
                 <span className="tabular">{rows.length}</span>
               </div>
@@ -113,8 +113,8 @@ function StudentWork({ uni, q, current, pinned, tz }: { uni: string; q: GradingQ
           <div className="flex items-center gap-3">
             <Avatar name={current.student.name} size={40} />
             <div>
-              <div className="text-[17px] font-medium">{current.student.name}</div>
-              <div className="text-[13px] text-muted">{current.student.email}</div>
+              <div className="text-lead font-medium">{current.student.name}</div>
+              <div className="text-meta text-muted">{current.student.email}</div>
             </div>
           </div>
           <div className="flex flex-wrap gap-1.5">
@@ -127,25 +127,25 @@ function StudentWork({ uni, q, current, pinned, tz }: { uni: string; q: GradingQ
 
         {latest ? (
           <div className="space-y-4">
-            <div className="text-[13px] text-muted">
+            <div className="text-meta text-muted">
               Version {latest.version}, handed in {formatWhen(latest.submittedAt, tz)}
               {latest.late && <span className="text-warn">, after the due date</span>}
             </div>
             {latest.textAnswer && (
-              <div className="max-h-[480px] overflow-auto whitespace-pre-wrap break-words rounded-2xl bg-canvas p-4 text-[14px] leading-relaxed">{latest.textAnswer}</div>
+              <div className="max-h-[480px] overflow-auto whitespace-pre-wrap break-words rounded-2xl bg-canvas p-4 text-body leading-relaxed">{latest.textAnswer}</div>
             )}
             <FileLinks uni={uni} area="admin" files={latest.files} />
             {current.versions.length > 1 && (
               <details className="rounded-2xl border border-line p-3">
-                <summary className="cursor-pointer text-[13px] font-medium text-brand">Earlier versions ({current.versions.length - 1})</summary>
+                <summary className="cursor-pointer text-meta font-medium text-brand">Earlier versions ({current.versions.length - 1})</summary>
                 <ol className="mt-3 space-y-4">
                   {current.versions.slice(1).map((v) => (
                     <li key={v.id} className="space-y-2">
-                      <div className="text-[13px] text-muted">
+                      <div className="text-meta text-muted">
                         Version {v.version}, {formatWhen(v.submittedAt, tz)}
                         {v.late && ", late"}
                       </div>
-                      {v.textAnswer && <div className="whitespace-pre-wrap break-words rounded-xl bg-canvas p-3 text-[13px] leading-relaxed">{v.textAnswer}</div>}
+                      {v.textAnswer && <div className="whitespace-pre-wrap break-words rounded-xl bg-canvas p-3 text-meta leading-relaxed">{v.textAnswer}</div>}
                       <FileLinks uni={uni} area="admin" files={v.files} />
                     </li>
                   ))}
@@ -154,12 +154,12 @@ function StudentWork({ uni, q, current, pinned, tz }: { uni: string; q: GradingQ
             )}
           </div>
         ) : !q.canGrade ? (
-          <p className="rounded-2xl bg-canvas px-4 py-5 text-[14px] text-muted">
+          <p className="rounded-2xl bg-canvas px-4 py-5 text-body text-muted">
             {current.submittedAt ? `Handed in ${formatWhen(current.submittedAt, tz)}. ` : "Nothing handed in yet. "}
             Only the staff who grade this batch can read the work itself.
           </p>
         ) : (
-          <p className="rounded-2xl bg-canvas px-4 py-5 text-[14px] text-muted">
+          <p className="rounded-2xl bg-canvas px-4 py-5 text-body text-muted">
             {firstName(current.student.name)} hasn&apos;t handed anything in online. You can still record a grade, for example for work handed in on paper.
           </p>
         )}
@@ -180,10 +180,10 @@ function StudentWork({ uni, q, current, pinned, tz }: { uni: string; q: GradingQ
                   <Input name="marks" inputMode="decimal" required defaultValue={current.marks !== null ? formatMarks(current.marks) : ""} placeholder="0" aria-describedby={current.late && a.latePenaltyPct > 0 ? "marks-hint" : undefined} />
                 </Field>
               </div>
-              <div className="pb-2.5 text-[14px] text-muted">out of {a.points}</div>
+              <div className="pb-2.5 text-body text-muted">out of {a.points}</div>
             </div>
             {current.late && a.latePenaltyPct > 0 && (
-              <p id="marks-hint" className="-mt-2 text-[13px] text-warn">
+              <p id="marks-hint" className="-mt-2 text-meta text-warn">
                 Handed in late, so {a.latePenaltyPct}% comes off the marks you give.
                 {current.marks !== null && ` ${formatMarks(current.marks)} became ${formatMarks(current.finalMarks)}.`}
               </p>
@@ -217,11 +217,11 @@ function StudentWork({ uni, q, current, pinned, tz }: { uni: string; q: GradingQ
         current.status === "graded" && (
           <Card>
             <CardTitle>Grade</CardTitle>
-            <p className="text-[15px]">
+            <p className="text-body">
               <span className="font-semibold">{formatMarks(current.finalMarks)}</span> / {a.points}
               {current.penaltyPct ? <span className="text-muted"> after a {current.penaltyPct}% late penalty</span> : null}
             </p>
-            {current.feedback && <p className="mt-2 whitespace-pre-wrap text-[14px] text-muted">{current.feedback}</p>}
+            {current.feedback && <p className="mt-2 whitespace-pre-wrap text-body text-muted">{current.feedback}</p>}
           </Card>
         )
       )}

@@ -32,7 +32,7 @@ export async function CurriculumTab({ uni, actor, course, target }: CourseTabPro
     <div className="grid gap-6 grid-cols-1 xl:grid-cols-[minmax(0,1fr)_360px]">
       <div className="space-y-4">
         {lessons.length > 0 && (
-          <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-[14px] text-muted">
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-body text-muted">
             <span>
               <span className="tabular font-medium text-ink">{ready.length}</span> lessons for students
             </span>
@@ -40,11 +40,11 @@ export async function CurriculumTab({ uni, actor, course, target }: CourseTabPro
               <span className="tabular font-medium text-ink">{required.length}</span> required
             </span>
             {minutes > 0 && <span>{formatMinutes(minutes)} in total</span>}
-            {drafts.length > 0 && <Badge tone="gold">{drafts.length} without content</Badge>}
+            {drafts.length > 0 && <Badge tone="warn">{drafts.length} without content</Badge>}
           </div>
         )}
         {drafts.length > 0 && canEdit && (
-          <Notice tone="gold">
+          <Notice tone="warn">
             Lessons without content are hidden from students and don&apos;t count toward progress. Open each one to add its video, PDF, text or link.
           </Notice>
         )}
@@ -58,11 +58,11 @@ export async function CurriculumTab({ uni, actor, course, target }: CourseTabPro
           <Card key={s.id} className="p-0">
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-4 sm:px-6">
               <div className="min-w-0">
-                <div className="text-[12px] text-muted">Chapter {i + 1}</div>
-                {canEdit ? <RenameSection uni={uni} sectionId={s.id} title={s.title} /> : <h2 className="text-[17px] font-medium">{s.title}</h2>}
+                <div className="text-caption text-muted">Chapter {i + 1}</div>
+                {canEdit ? <RenameSection uni={uni} sectionId={s.id} title={s.title} /> : <h2 className="text-lead font-medium">{s.title}</h2>}
               </div>
               <div className="flex items-center gap-1">
-                <span className="mr-2 text-[13px] text-muted">
+                <span className="mr-2 text-meta text-muted">
                   {s.lessons.length} lesson{s.lessons.length === 1 ? "" : "s"}
                 </span>
                 {canEdit && (
@@ -86,26 +86,26 @@ export async function CurriculumTab({ uni, actor, course, target }: CourseTabPro
             </div>
 
             {s.lessons.length === 0 ? (
-              <p className="px-5 py-4 text-[14px] text-muted sm:px-6">No lessons in this chapter yet.</p>
+              <p className="px-5 py-4 text-body text-muted sm:px-6">No lessons in this chapter yet.</p>
             ) : (
               <ol className="divide-y divide-line">
                 {s.lessons.map((l, j) => {
                   const drip = describeDrip(l);
                   return (
                     <li key={l.id} className="flex items-center gap-3 px-5 py-3 sm:px-6">
-                      <span className={cx("inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full", l.ready ? "bg-brand-soft text-brand-strong" : "bg-gold-soft text-gold-strong")}>
+                      <span className={cx("inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full", l.ready ? "bg-brand-soft text-brand-strong" : "bg-warn-soft text-warn")}>
                         <Icon name={l.kind} size={16} />
                       </span>
                       <div className="min-w-0 flex-1">
                         <Link href={lessonEditorPath(uni, l.id)} className="block truncate font-medium hover:text-brand">
                           {l.title}
                         </Link>
-                        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[12.5px] text-muted">
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-meta text-muted">
                           <span>{KIND_LABEL[l.kind]}</span>
                           {l.durationMinutes > 0 && <span>· {formatMinutes(l.durationMinutes)}</span>}
                           {!l.required && <span>· Optional</span>}
                           {drip && <span>· {drip}</span>}
-                          {!l.ready && <span className="font-medium text-gold-strong">· Needs content</span>}
+                          {!l.ready && <span className="font-medium text-warn">· Needs content</span>}
                         </div>
                       </div>
                       {canEdit && (
@@ -164,7 +164,7 @@ export async function CurriculumTab({ uni, actor, course, target }: CourseTabPro
               <Input name="title" placeholder="Module 1: Foundations" required minLength={2} maxLength={200} aria-label="Chapter title" />
               <SubmitButton variant="secondary">Add chapter</SubmitButton>
             </ActionForm>
-            <p className="mt-4 text-[13px] leading-relaxed text-muted">
+            <p className="mt-4 text-meta leading-relaxed text-muted">
               Course progress counts required lessons only. Each lesson can open on a set day after the student&apos;s batch starts, or on a fixed date.
             </p>
           </Card>
@@ -177,12 +177,12 @@ export async function CurriculumTab({ uni, actor, course, target }: CourseTabPro
               {progress.map((b) => (
                 <li key={b.batchId}>
                   <Link href={batchProgressPath(uni, b.batchId)} className="group block">
-                    <div className="flex items-baseline justify-between gap-2 text-[14px]">
+                    <div className="flex items-baseline justify-between gap-2 text-body">
                       <span className="font-medium group-hover:text-brand">{b.batchName}</span>
                       <span className="tabular text-muted">{b.averagePercent}% average</span>
                     </div>
                     <ProgressBar percent={b.averagePercent} className="mt-1.5" label={`${b.batchName}: ${b.averagePercent}% average progress`} />
-                    <div className="mt-1 text-[12.5px] text-muted">
+                    <div className="mt-1 text-meta text-muted">
                       {b.students} student{b.students === 1 ? "" : "s"} · {b.completed} completed
                       {b.notStarted > 0 && ` · ${b.notStarted} not started`}
                     </div>

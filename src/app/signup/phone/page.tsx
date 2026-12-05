@@ -51,7 +51,7 @@ export default async function SignUpPhonePage({ searchParams }: { searchParams: 
     <AuthShell title="Confirm your mobile number" subtitle={`So ${university.name} can reach you. It only takes the code we text you.`}>
       {sp.failed && !pending && (
         <div className="mb-5">
-          <Notice tone="gold">We couldn&apos;t send a code to that number. Check it and try again, or skip this for now.</Notice>
+          <Notice tone="warn">We couldn&apos;t send a code to that number. Check it and try again, or skip this for now.</Notice>
         </div>
       )}
       {pending && demoCodesShown() && (

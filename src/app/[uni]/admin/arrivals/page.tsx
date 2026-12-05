@@ -62,7 +62,7 @@ export default async function ArrivalsPage({
           aside={n > 0 ? <BoardFacts facts={facts} /> : undefined}
         >
           {n === 0 ? (
-            <p className="max-w-xl text-[15px] text-canvas/75">
+            <p className="max-w-xl text-body text-canvas/75">
               A student who pays on your website is placed in their batch by
               Zinny. Anyone it can&apos;t place by itself appears here.
             </p>
@@ -79,7 +79,6 @@ export default async function ArrivalsPage({
                 >
                   <input type="hidden" name="uni" value={uni} />
                   <SubmitButton
-                    variant="gold"
                     icon="check"
                     pendingText="Placing…"
                   >
@@ -110,7 +109,7 @@ export default async function ArrivalsPage({
                 </ListItem>
               ))}
             </div>
-            <p className="text-[14px] text-muted">
+            <p className="text-body text-muted">
               The gold seat is the one this student would take. Placing a
               student puts the classes on their timetable and tells them.
             </p>

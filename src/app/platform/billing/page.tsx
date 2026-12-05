@@ -38,7 +38,7 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
       <Card className="mb-6">
         <CardTitle hint={`Next ${COMING_UP_DAYS} days`}>Coming up</CardTitle>
         {upcoming.length === 0 ? (
-          <p className="text-[14px] text-muted">No licence ends in the next {COMING_UP_DAYS} days.</p>
+          <p className="text-body text-muted">No licence ends in the next {COMING_UP_DAYS} days.</p>
         ) : (
           <ul className="divide-y divide-line">
             {shown.map((r) => (
@@ -91,26 +91,26 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
           {invoices.map((i) => (
             <tr key={i.id} className="hover:bg-canvas/60">
               <Td className="whitespace-nowrap">
-                <Link href={`/platform/billing/${i.id}`} className="tabular text-[13px] font-medium text-ink hover:text-brand">
+                <Link href={`/platform/billing/${i.id}`} className="tabular text-meta font-medium text-ink hover:text-brand">
                   {i.number}
                 </Link>
               </Td>
               <Td>{i.universityName}</Td>
-              <Td className={cx(WIDE_ONLY, "whitespace-nowrap text-[13px] text-muted")}>
+              <Td className={cx(WIDE_ONLY, "whitespace-nowrap text-meta text-muted")}>
                 {formatDate(i.periodStart, { year: false })} to {formatDate(i.periodEnd)}
               </Td>
               <Td className={cx(WIDE_ONLY, "tabular whitespace-nowrap")}>
                 {formatINR(i.basePaise)}
-                {i.discountPaise > 0 && <div className="text-[13px] text-muted">after {formatINR(i.discountPaise)} off</div>}
+                {i.discountPaise > 0 && <div className="text-meta text-muted">after {formatINR(i.discountPaise)} off</div>}
               </Td>
               <Td className={cx(WIDE_ONLY, "tabular whitespace-nowrap text-muted")}>{formatINR(i.cgstPaise + i.sgstPaise + i.igstPaise)}</Td>
               <Td className={cx("tabular whitespace-nowrap font-medium", i.overdue && "text-danger")}>{formatINR(i.totalPaise)}</Td>
               <Td className="whitespace-nowrap">
                 {formatDate(i.dueDate)}
-                {i.status === "unpaid" && i.lastReminderOn && <div className="text-[13px] text-muted">Reminded {formatDate(i.lastReminderOn, { year: false })}</div>}
+                {i.status === "unpaid" && i.lastReminderOn && <div className="text-meta text-muted">Reminded {formatDate(i.lastReminderOn, { year: false })}</div>}
               </Td>
               <Td className="whitespace-nowrap">
-                {i.status === "paid" ? <Badge tone="brand">Paid</Badge> : i.overdue ? <span className="text-[13px] font-medium text-danger">Overdue</span> : <Badge>Unpaid</Badge>}
+                {i.status === "paid" ? <Badge tone="brand">Paid</Badge> : i.overdue ? <span className="text-meta font-medium text-danger">Overdue</span> : <Badge>Unpaid</Badge>}
               </Td>
             </tr>
           ))}
@@ -135,17 +135,17 @@ function ComingUpRow({ r, canRenew, today }: { r: UpcomingRenewal; canRenew: boo
           : `Invoiced automatically on ${formatDate(r.invoiceOn, { year: false })}`;
   return (
     <li className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 py-3 first:pt-0 last:pb-0">
-      <div className="min-w-0 flex-1 basis-[260px] text-[14px]">
+      <div className="min-w-0 flex-1 basis-[260px] text-body">
         <Link href={`/platform/licences/${r.universityId}`} className="font-medium text-ink hover:text-brand">
           {r.universityName}
         </Link>
-        <div className="text-[13px] text-muted">
+        <div className="text-meta text-muted">
           <span className={cx(ended && "text-danger")}>{when}</span> · {r.planName} · {how}
         </div>
       </div>
-      <div className="tabular w-[120px] shrink-0 text-right text-[14px]">
+      <div className="tabular w-[120px] shrink-0 text-right text-body">
         {r.totalPaise > 0 ? formatINR(r.totalPaise) : "Nothing to charge"}
-        <div className="text-[13px] text-muted">{r.discountPaise > 0 ? "after discount, with GST" : "with GST"}</div>
+        <div className="text-meta text-muted">{r.discountPaise > 0 ? "after discount, with GST" : "with GST"}</div>
       </div>
       {canRenew && (
         <div className="flex w-full shrink-0 items-center justify-end gap-4 sm:w-[260px]">

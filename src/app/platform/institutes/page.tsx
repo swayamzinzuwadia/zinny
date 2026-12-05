@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Suspense, type ReactNode } from "react";
+import { statusTone } from "@/components/status";
 import { Badge, ButtonLink, Empty, PageHeader, cx, ActionLink } from "@/components/ui";
 import { canPlatform } from "@/server/core";
 import { platformContext } from "@/server/context";
@@ -76,7 +77,7 @@ export default async function InstitutesPage({ searchParams }: { searchParams: P
         </nav>
       </div>
 
-      <div className="mb-5 flex flex-wrap items-center gap-x-5 gap-y-2 text-[13.5px]">
+      <div className="mb-5 flex flex-wrap items-center gap-x-5 gap-y-2 text-meta">
         <nav className="flex flex-wrap items-center gap-1" aria-label="Filter by plan">
           <span className="mr-1 text-muted">Plan</span>
           <Chip small href={instituteHref({ ...f, plan: "", page: 1 })} on={!f.plan}>
@@ -92,7 +93,7 @@ export default async function InstitutesPage({ searchParams }: { searchParams: P
           </Chip>
         </nav>
         <nav aria-label="Filter by licence end">
-          <Chip small gold href={instituteHref({ ...f, ending: !f.ending, page: 1 })} on={f.ending} count={view.counts.ending}>
+          <Chip small href={instituteHref({ ...f, ending: !f.ending, page: 1 })} on={f.ending} count={view.counts.ending}>
             Licence ends in 30 days
           </Chip>
         </nav>
@@ -102,14 +103,14 @@ export default async function InstitutesPage({ searchParams }: { searchParams: P
             Any
           </Chip>
           {SELLER_FILTERS.map((k) => (
-            <Chip small key={k} gold={k === "applied"} href={instituteHref({ ...f, seller: f.seller === k ? "" : k, page: 1 })} on={f.seller === k} count={view.sellers[k]}>
+            <Chip small key={k} href={instituteHref({ ...f, seller: f.seller === k ? "" : k, page: 1 })} on={f.seller === k} count={view.sellers[k]}>
               {SELLER_LABEL[k]}
             </Chip>
           ))}
         </nav>
       </div>
 
-      <div className="mb-2 flex items-center justify-between gap-3 text-[13px] text-muted" aria-live="polite">
+      <div className="mb-2 flex items-center justify-between gap-3 text-meta text-muted" aria-live="polite">
         <span className="tabular">
           {view.matching === 0
             ? "No institutes"
@@ -143,7 +144,7 @@ export default async function InstitutesPage({ searchParams }: { searchParams: P
         ) : (
           <div role="table" aria-label="Institutes" aria-rowcount={view.matching} className="rounded-2xl border border-line bg-surface">
             <div role="rowgroup" className="sticky top-14 z-10 rounded-t-2xl border-b border-line bg-surface/95 backdrop-blur">
-              <div role="row" className={cx(GRID, "py-3 text-[13px] text-muted")}>
+              <div role="row" className={cx(GRID, "py-3 text-meta text-muted")}>
                 <Head f={f} k="name">
                   Institute
                 </Head>
@@ -177,10 +178,10 @@ export default async function InstitutesPage({ searchParams }: { searchParams: P
                   <Morph key={u.id} name={instituteMorphName(u.id)}>
                     <div role="row" className={cx(GRID, "group relative py-3.5 [transition-property:background-color] duration-150 hover:bg-canvas/70 last:rounded-b-2xl focus-within:bg-canvas/70 has-[:focus-visible]:outline-2 has-[:focus-visible]:-outline-offset-2 has-[:focus-visible]:outline-brand")}>
                       <div role="cell" className="min-w-0">
-                        <IntentLink href={`/platform/institutes/${u.id}`} className="block truncate text-[14.5px] font-medium text-ink after:absolute after:inset-0 after:content-[''] hover:text-brand focus-visible:outline-none">
+                        <IntentLink href={`/platform/institutes/${u.id}`} className="block truncate text-body font-medium text-ink after:absolute after:inset-0 after:content-[''] hover:text-brand focus-visible:outline-none">
                           {u.name}
                         </IntentLink>
-                        <div className="truncate text-[12.5px] text-muted">zinny.app/{u.slug}</div>
+                        <div className="truncate text-meta text-muted">zinny.app/{u.slug}</div>
                       </div>
                       <div role="cell">
                         <StatusPill status={status} />
@@ -200,17 +201,17 @@ export default async function InstitutesPage({ searchParams }: { searchParams: P
                       <div role="cell" className="whitespace-nowrap">
                         {u.endDate ? (
                           <>
-                            <div className="tabular text-[14px]">{formatDate(u.endDate)}</div>
-                            <div className="text-[12.5px]">
+                            <div className="tabular text-body">{formatDate(u.endDate)}</div>
+                            <div className="text-meta">
                               <RenewalText daysLeft={u.daysLeft} />
                             </div>
                           </>
                         ) : (
-                          <span className="text-faint">Not set</span>
+                          <span className="text-muted">Not set</span>
                         )}
                         {u.openAlerts > 0 && (
                           <div className="mt-1">
-                            <Badge tone="gold">
+                            <Badge tone="warn">
                               {formatCount(u.openAlerts)} warning{u.openAlerts === 1 ? "" : "s"}
                             </Badge>
                           </div>
@@ -237,7 +238,7 @@ export default async function InstitutesPage({ searchParams }: { searchParams: P
         )}
 
         {view.pages > 1 && (
-          <nav className="mt-4 flex items-center justify-between gap-3 text-[13.5px]" aria-label="Pages">
+          <nav className="mt-4 flex items-center justify-between gap-3 text-meta" aria-label="Pages">
             <span className="tabular text-muted">
               {first} to {last} of {formatCount(view.matching)}
             </span>
@@ -284,18 +285,12 @@ function Head({ f, k, children }: { f: InstituteQuery; k: SortKey; children: Rea
 }
 
 function StatusPill({ status }: { status: StatusFilter }) {
-  return status === "active" ? (
-    <Badge tone="brand">Active</Badge>
-  ) : status === "suspended" ? (
-    <Badge tone="danger">Suspended</Badge>
-  ) : status === "trial" ? (
-    <Badge tone="gold">Trial</Badge>
-  ) : (
-    <Badge>Frozen</Badge>
-  );
+  const s = statusTone("institute", status);
+  return <Badge tone={s.tone}>{s.label}</Badge>;
 }
 
-function Chip({ href, on, count, small, gold, children }: { href: string; on: boolean; count?: number; small?: boolean; gold?: boolean; children: ReactNode }) {
+/** A filter chip. Never gold (section 6.3): a chosen chip is brand, whatever it filters. */
+function Chip({ href, on, count, small, children }: { href: string; on: boolean; count?: number; small?: boolean; children: ReactNode }) {
   return (
     <Link
       href={href}
@@ -303,12 +298,12 @@ function Chip({ href, on, count, small, gold, children }: { href: string; on: bo
       aria-current={on ? "true" : undefined}
       className={cx(
         "inline-flex items-center gap-1.5 rounded-full whitespace-nowrap [transition-property:background-color,color,border-color] duration-150",
-        small ? "px-3 py-1 text-[13px]" : "px-3.5 py-1.5 text-[13.5px]",
-        on ? (gold ? "bg-gold-soft font-medium text-gold-strong ring-1 ring-gold" : "bg-brand font-medium text-canvas") : "border border-line bg-surface text-muted hover:border-faint hover:text-ink",
+        small ? "px-3 py-1 text-meta" : "px-3.5 py-1.5 text-meta",
+        on ? "bg-brand font-medium text-canvas" : "border border-line bg-surface text-muted hover:border-faint hover:text-ink",
       )}
     >
       {children}
-      {count !== undefined && <span className={cx("tabular", on ? (gold ? "text-gold-strong" : "text-gold") : "text-faint")}>{formatCount(count)}</span>}
+      {count !== undefined && <span className={cx("tabular", on ? "text-canvas/75" : "text-muted")}>{formatCount(count)}</span>}
     </Link>
   );
 }

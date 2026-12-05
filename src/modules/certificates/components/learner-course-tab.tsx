@@ -15,12 +15,12 @@ export async function LearnerCertificateTab({ uni, actor, enrolment, course }: L
       <div className="space-y-4">
         <CertificateCard uni={uni} c={current} svg={await certificateSvg(actor, current.id)} showCourse={false} />
         {earlier.length > 0 && (
-          <div className="rounded-[22px] border border-line bg-surface p-4 text-[14px]">
+          <div className="rounded-card border border-line bg-surface p-4 text-body">
             <div className="mb-2 font-medium">Earlier certificates for this course</div>
             <ul className="divide-y divide-line">
               {earlier.map((r) => (
                 <li key={r.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
-                  <span className="tabular font-mono text-[13px]">{r.displayCode}</span>
+                  <span className="tabular font-mono text-meta">{r.displayCode}</span>
                   <span className="text-muted">Issued {shortDate(r.issuedOn)}</span>
                   <StatusBadge status={r.status} />
                 </li>

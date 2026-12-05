@@ -42,7 +42,7 @@ export function EnrolForm({
     const placed = r.status === "placed";
     return (
       <div className="pop-in" key={state?.at}>
-        <Badge tone={placed ? "brand" : "gold"}>{placed ? "Seat confirmed" : "Waiting for a seat"}</Badge>
+        <Badge tone={placed ? "brand" : "info"}>{placed ? "Seat confirmed" : "Waiting for a seat"}</Badge>
         <h2 className="mt-3 text-[1.5rem] leading-tight font-medium">
           {placed && r.batch ? `You're in ${r.batch.course}, ${r.batch.name}` : "Payment received. The institute will give you a seat soon"}
         </h2>
@@ -114,10 +114,10 @@ export function EnrolForm({
           <Input name="city" autoComplete="address-level2" placeholder="Mumbai" />
         </Field>
       </div>
-      <div className="mt-2 rounded-xl border border-dashed border-gold bg-gold-soft/60 p-4">
+      <div className="mt-2 rounded-xl border border-dashed border-info/40 bg-info-soft/60 p-4">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <h2 className="text-[16px] font-medium">Payment</h2>
-          <Badge tone="gold">Demo payment</Badge>
+          <Badge tone="info">Demo payment</Badge>
         </div>
         <p className="mt-1 text-[14px] text-muted">
           {courseName}: <span className="tabular font-medium text-ink">{total}</span>

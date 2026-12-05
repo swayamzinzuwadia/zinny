@@ -30,7 +30,7 @@ export default async function JoinPoster({ params }: { params: Promise<{ uni: st
         <PrintButton />
       </div>
 
-      <article className="mx-auto flex max-w-[720px] flex-col items-center rounded-[28px] border border-line bg-white px-10 py-12 text-center print:max-w-none print:rounded-none print:border-0 print:px-0 print:py-0">
+      <article className="mx-auto flex max-w-[720px] flex-col items-center rounded-card border border-line bg-white px-10 py-12 text-center print:max-w-none print:rounded-none print:border-0 print:px-0 print:py-0">
         <p className="text-[15px] font-medium tracking-wide text-gold-strong">Students</p>
         <h1 className="mt-2 text-[44px] leading-[1.1] font-semibold">Join {university.name}</h1>
         <p className="mt-3 max-w-[480px] text-[17px] text-muted">Scan the code with your phone camera to create your student account on Zinny.</p>

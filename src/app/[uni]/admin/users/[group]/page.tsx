@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import { ActionForm, SubmitButton } from "@/components/forms";
 import Link from "next/link";
-import { Card, CardTitle, Empty, Field, Input, PageHeader, Select, buttonClass, actionClass, ButtonLabel } from "@/components/ui";
+import { Card, CardTitle, DateField, Empty, Field, Input, PageHeader, Select, buttonClass, actionClass, ButtonLabel } from "@/components/ui";
 import { ManageRow } from "@/components/manage-row";
 import { can, reach } from "@/server/authz/engine";
 import { ROLE_LABELS, USER_GROUPS } from "@/server/authz/roles";
@@ -72,7 +72,7 @@ export default async function PeoplePage({ params, searchParams }: { params: Pro
                   Clear
                 </Link>
               )}
-              <span className="text-[13px] text-muted">
+              <span className="text-meta text-muted">
                 {q ? `${people.length} of ${everyone.length}` : everyone.length} {everyone.length === 1 ? "person" : "people"}
               </span>
             </form>
@@ -128,10 +128,10 @@ export default async function PeoplePage({ params, searchParams }: { params: Pro
                         lead={bulk ? p.roles.some((r) => r.role === "student") ? <BulkTick userId={p.id} name={p.name} /> : null : undefined}
                         panel={
                           hasPanel ? (
-                            <div className="grid gap-5 text-[14px] sm:grid-cols-2 xl:grid-cols-3">
+                            <div className="grid gap-5 text-body sm:grid-cols-2 xl:grid-cols-3">
                               {removable.length > 0 && (
                                 <div>
-                                  <h3 className="mb-2 text-[13px] text-muted">Roles</h3>
+                                  <h3 className="mb-2 text-meta text-muted">Roles</h3>
                                   <ul className="space-y-2">
                                     {removable.map((r) => (
                                       <li key={r.assignmentId} className="flex flex-wrap items-center justify-between gap-2">
@@ -154,7 +154,7 @@ export default async function PeoplePage({ params, searchParams }: { params: Pro
                                 <ActionForm action={studentDepartmentsAction} className="space-y-2">
                                   <input type="hidden" name="uni" value={uni} />
                                   <input type="hidden" name="userId" value={p.id} />
-                                  <h3 className="text-[13px] text-muted">Departments</h3>
+                                  <h3 className="text-meta text-muted">Departments</h3>
                                   {admitDepts.map((d) => (
                                     <label key={d.id} className="flex items-center gap-2">
                                       <input
@@ -183,7 +183,7 @@ export default async function PeoplePage({ params, searchParams }: { params: Pro
                                   <ActionForm action={linkParentAction} className="space-y-2">
                                     <input type="hidden" name="uni" value={uni} />
                                     <input type="hidden" name="userId" value={p.id} />
-                                    <h3 className="text-[13px] text-muted">Parent</h3>
+                                    <h3 className="text-meta text-muted">Parent</h3>
                                     <Input name="parentName" placeholder="Parent's name" aria-label="Parent's name" required />
                                     <Input name="parentEmail" type="email" placeholder="Parent's email" aria-label="Parent's email" required />
                                     <SubmitButton size="sm" variant="secondary">
@@ -203,11 +203,11 @@ export default async function PeoplePage({ params, searchParams }: { params: Pro
                           ) : undefined
                         }
                       >
-                        <div className="flex flex-wrap items-baseline gap-x-2 text-[14px]">
+                        <div className="flex flex-wrap items-baseline gap-x-2 text-body">
                           <span className="font-medium">{p.name}</span>
-                          <span className="min-w-0 truncate text-[13px] text-muted">{p.email}</span>
+                          <span className="min-w-0 truncate text-meta text-muted">{p.email}</span>
                         </div>
-                        <div className="mt-0.5 text-[13px] text-muted">
+                        <div className="mt-0.5 text-meta text-muted">
                           {p.roles.map((r, i) => {
                             const ended = r.endsAt && r.endsAt <= new Date();
                             return (
@@ -228,7 +228,7 @@ export default async function PeoplePage({ params, searchParams }: { params: Pro
                             (myDeptList.length === 0 ? (
                               <span className="inline-flex items-center gap-1.5">
                                 {" · "}
-                                <span aria-hidden className="h-2 w-2 rounded-full bg-gold" />
+                                <span aria-hidden className="h-2 w-2 rounded-full bg-warn" />
                                 <span className="text-ink">No department yet: sees no courses</span>
                               </span>
                             ) : (
@@ -284,24 +284,24 @@ export default async function PeoplePage({ params, searchParams }: { params: Pro
                     </Select>
                   </Field>
                   <Field label="Access ends" hint="Required for visiting faculty.">
-                    <Input name="endsAt" type="date" />
+                    <DateField name="endsAt" />
                   </Field>
                 </>
               )}
               {g === "students" && admitDepts.length > 0 && (
                 <fieldset>
-                  <legend className="mb-1.5 text-[13px] font-medium">Departments</legend>
+                  <legend className="mb-1.5 text-meta font-medium">Departments</legend>
                   <div className="flex flex-wrap gap-2">
                     {admitDepts.map((d) => (
                       <label key={d.id} className="cursor-pointer">
                         <input type="checkbox" name="studentDepartmentId" value={d.id} className="peer sr-only" />
-                        <span className="inline-flex h-9 items-center rounded-full border border-line px-3.5 text-[13px] peer-checked:border-brand peer-checked:bg-brand-soft peer-checked:font-medium peer-checked:text-brand-strong peer-focus-visible:ring-2 peer-focus-visible:ring-gold">
+                        <span className="inline-flex h-9 items-center rounded-full border border-line px-3.5 text-meta peer-checked:border-brand peer-checked:bg-brand-soft peer-checked:font-medium peer-checked:text-brand-strong peer-focus-visible:ring-2 peer-focus-visible:ring-brand">
                           {d.name}
                         </span>
                       </label>
                     ))}
                   </div>
-                  <p className="mt-1.5 text-[13px] text-muted">The student sees only these departments&apos; courses.</p>
+                  <p className="mt-1.5 text-meta text-muted">The student sees only these departments&apos; courses.</p>
                 </fieldset>
               )}
               <SubmitButton>Add person</SubmitButton>

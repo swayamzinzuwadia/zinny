@@ -42,8 +42,8 @@ export default async function ResultPage({ params }: { params: Promise<{ uni: st
       <Link href={`/${uni}/learn/tests/${r.test.id}`} className="inline-block py-1 text-sm text-muted">
         {r.test.title}
       </Link>
-      <section className={cx("mt-3 rounded-[var(--radius-board)] p-6 sm:p-8", graded ? "bg-brand-deep text-canvas" : "bg-gold-soft")}>
-        <div className={cx("text-[13px]", graded ? "text-canvas/70" : "text-gold-strong")}>
+      <section className={cx("mt-3 rounded-board p-6 sm:p-8", graded ? "bg-brand-deep text-canvas" : "bg-info-soft")}>
+        <div className={cx("text-meta", graded ? "text-canvas/70" : "text-info")}>
           Attempt {a.attemptNo}
           {a.submittedAt && ` · ${formatMoment(new Date(a.submittedAt), timezone)}`}
           {a.submitReason && a.submitReason !== "student" && ` · ${SUBMIT_REASON_LABEL[a.submitReason]}`}
@@ -51,15 +51,15 @@ export default async function ResultPage({ params }: { params: Promise<{ uni: st
         {graded ? (
           <>
             <div className="tabular mt-2 text-[56px] font-semibold leading-none">{fmtPercent(a.scorePercent)}</div>
-            <div className="mt-2 text-[15px] text-canvas/80">
+            <div className="mt-2 text-body text-canvas/80">
               {fmtMarks(a.score)} of {fmtMarks(a.maxScore)} marks
               {r.test.passPercent > 0 && ` · ${a.passed ? "Passed" : "Not passed"} (pass mark ${r.test.passPercent}%)`}
             </div>
           </>
         ) : (
           <>
-            <div className="mt-2 text-[24px] font-semibold text-ink">Submitted. Your result is being graded.</div>
-            <div className="mt-1 text-[14px] text-muted">Some answers are marked by your teacher. You&apos;ll get a notification when the result is ready.</div>
+            <div className="mt-2 text-title font-semibold text-ink">Submitted. Your result is being graded.</div>
+            <div className="mt-1 text-body text-muted">Some answers are marked by your teacher. You&apos;ll get a notification when the result is ready.</div>
           </>
         )}
       </section>
@@ -67,7 +67,7 @@ export default async function ResultPage({ params }: { params: Promise<{ uni: st
       <div className="mt-5 space-y-4">
         {r.canRetake && (
           <Card className="flex flex-wrap items-center justify-between gap-3 p-5">
-            <span className="text-[14px]">
+            <span className="text-body">
               You have {r.test.attemptLimit - r.attemptsUsed} attempt{r.test.attemptLimit - r.attemptsUsed === 1 ? "" : "s"} left.
             </span>
             <StartTest uni={uni} testId={r.test.id} label="Try again" fullscreen={false} />
@@ -81,18 +81,18 @@ export default async function ResultPage({ params }: { params: Promise<{ uni: st
 
         {r.items && (
           <section>
-            <h2 className="mb-3 text-[17px] font-medium">Your answers</h2>
+            <h2 className="mb-3 text-lead font-medium">Your answers</h2>
             <ol className="space-y-3">
               {r.items.map((i) => {
                 const correct = new Set(i.correctOptionIds ?? []);
                 const mine = new Set(((i.response as { options?: string[] })?.options ?? []).concat((i.response as { option?: string })?.option ?? []));
                 const text = given(i);
                 return (
-                  <li key={i.id} className="rounded-[22px] border border-line bg-surface p-4 sm:p-5">
-                    <div className="mb-2 flex items-center justify-between gap-3 text-[12px] text-muted">
+                  <li key={i.id} className="rounded-card border border-line bg-surface p-4 sm:p-5">
+                    <div className="mb-2 flex items-center justify-between gap-3 text-caption text-muted">
                       <span>Question {i.position + 1}</span>
                       {i.needsGrading ? (
-                        <Badge tone="gold">Being graded</Badge>
+                        <Badge tone="info">Being graded</Badge>
                       ) : i.correct === true ? (
                         <Badge tone="brand">Right, +{fmtMarks(i.awarded)}</Badge>
                       ) : i.correct === false && i.type !== "short" ? (
@@ -105,9 +105,9 @@ export default async function ResultPage({ params }: { params: Promise<{ uni: st
                         <Badge>Not answered</Badge>
                       )}
                     </div>
-                    <p className="whitespace-pre-wrap text-[15px] font-medium">{i.prompt}</p>
+                    <p className="whitespace-pre-wrap text-body font-medium">{i.prompt}</p>
                     {i.options.length > 0 && (
-                      <ul className="mt-3 space-y-1.5 text-[14px]">
+                      <ul className="mt-3 space-y-1.5 text-body">
                         {i.options.map((o) => (
                           <li
                             key={o.id}
@@ -117,7 +117,7 @@ export default async function ResultPage({ params }: { params: Promise<{ uni: st
                             )}
                           >
                             <span>{o.text}</span>
-                            <span className="shrink-0 text-[12px] font-medium">
+                            <span className="shrink-0 text-caption font-medium">
                               {mine.has(o.id) && "Your answer"}
                               {mine.has(o.id) && correct.has(o.id) && " · "}
                               {correct.has(o.id) && "Correct"}
@@ -127,27 +127,27 @@ export default async function ResultPage({ params }: { params: Promise<{ uni: st
                       </ul>
                     )}
                     {i.options.length === 0 && (
-                      <div className="mt-3 rounded-xl bg-canvas px-3 py-2 text-[14px]">
-                        <span className="text-[12px] text-muted">Your answer: </span>
+                      <div className="mt-3 rounded-xl bg-canvas px-3 py-2 text-body">
+                        <span className="text-caption text-muted">Your answer: </span>
                         {text === null ? <span className="text-muted">Not answered</span> : <span className="whitespace-pre-wrap">{text}</span>}
                       </div>
                     )}
                     {i.correctValue && (
-                      <p className="mt-2 text-[14px] text-brand-strong">
+                      <p className="mt-2 text-body text-brand-strong">
                         Correct answer: {i.correctValue.value}
                         {i.correctValue.tolerance > 0 && ` (±${i.correctValue.tolerance})`}
                       </p>
                     )}
-                    {i.guide && <p className="mt-2 text-[13px] text-muted">Model answer: {i.guide}</p>}
-                    {i.feedback && <p className="mt-2 text-[14px]">Feedback: {i.feedback}</p>}
-                    {i.explanation && <p className="mt-2 text-[13px] text-muted">{i.explanation}</p>}
+                    {i.guide && <p className="mt-2 text-meta text-muted">Model answer: {i.guide}</p>}
+                    {i.feedback && <p className="mt-2 text-body">Feedback: {i.feedback}</p>}
+                    {i.explanation && <p className="mt-2 text-meta text-muted">{i.explanation}</p>}
                   </li>
                 );
               })}
             </ol>
           </section>
         )}
-        <Link href={`/${uni}/learn/tests`} className="inline-block py-1 text-[14px] text-brand">
+        <Link href={`/${uni}/learn/tests`} className="inline-block py-1 text-body text-brand">
           Back to tests
         </Link>
       </div>

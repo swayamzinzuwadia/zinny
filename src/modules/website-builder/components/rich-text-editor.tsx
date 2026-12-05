@@ -90,7 +90,7 @@ export function RichTextEditor({ name, initialHtml, label }: { name: string; ini
   }
 
   return (
-    <div className="overflow-hidden rounded-2xl border border-line bg-surface focus-within:border-brand focus-within:ring-4 focus-within:ring-gold-soft">
+    <div className="overflow-hidden rounded-2xl border border-line bg-surface focus-within:border-brand focus-within:ring-4 focus-within:ring-brand/15">
       <div role="toolbar" aria-label="Formatting" className="flex flex-wrap items-center gap-1 border-b border-line bg-canvas/60 px-2 py-1.5">
         <Tool on={!!s?.p} disabled={!editor} label="Normal text" onClick={() => chain().setParagraph().run()}>
           Text
@@ -140,7 +140,7 @@ export function RichTextEditor({ name, initialHtml, label }: { name: string; ini
       </div>
 
       {linkOpen && (
-        <div className="flex flex-wrap items-center gap-2 border-b border-line bg-gold-soft/40 px-3 py-2">
+        <div className="flex flex-wrap items-center gap-2 border-b border-line bg-sunken px-3 py-2">
           <label className="sr-only" htmlFor="rte-link">
             Link address
           </label>
@@ -159,14 +159,14 @@ export function RichTextEditor({ name, initialHtml, label }: { name: string; ini
             placeholder="https://example.com"
             className={cx(inputClass, "h-9 min-w-0 flex-1")}
           />
-          <button type="button" onClick={applyLink} className="h-9 rounded-full bg-brand px-4 text-[13px] font-medium text-canvas">
+          <button type="button" onClick={applyLink} className="h-9 rounded-full bg-brand px-4 text-meta font-medium text-canvas">
             {linkUrl.trim() ? "Apply link" : "Remove link"}
           </button>
-          <button type="button" onClick={() => setLinkOpen(false)} className="h-9 rounded-full px-3 text-[13px] text-muted hover:text-ink">
+          <button type="button" onClick={() => setLinkOpen(false)} className="h-9 rounded-full px-3 text-meta text-muted hover:text-ink">
             Cancel
           </button>
           {linkError && (
-            <span role="alert" className="w-full text-[12px] text-danger">
+            <span role="alert" className="w-full text-caption text-danger">
               {linkError}
             </span>
           )}
@@ -190,7 +190,7 @@ function Tool({ on, disabled, label, onClick, children }: { on: boolean; disable
       aria-pressed={on}
       title={label}
       className={cx(
-        "inline-flex h-8 min-w-8 items-center justify-center rounded-lg px-2 text-[13px] transition-colors disabled:opacity-40",
+        "inline-flex h-8 min-w-8 items-center justify-center rounded-lg px-2 text-meta transition-colors disabled:opacity-40",
         on ? "bg-brand text-canvas" : "text-ink hover:bg-brand-soft",
       )}
     >
