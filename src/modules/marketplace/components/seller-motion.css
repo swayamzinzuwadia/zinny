@@ -1,0 +1,152 @@
+/*
+ * Motion for selling on the marketplace (admin redesign, part 1). Nothing just appears: a form
+ * opens out of the button that asked for it and folds back into it, a seller's row grows into
+ * its page and shrinks back, rows a filter changes glide and fade, and "done" messages rise in.
+ * Durations follow the redesign: 200 ms for panels, 320 ms for a row growing into a page.
+ */
+
+/* A part of the page that folds away, or unfolds, in place. */
+.seller-fold {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-rows 220ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    opacity 160ms ease-out;
+}
+.seller-fold[data-open="true"] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+.seller-fold > * {
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* The form grows out of the corner where its button was. */
+.seller-grow > * > * {
+  transform-origin: var(--seller-origin, 0px) top;
+  transform: scale(0.98) translateY(-4px);
+  transition: transform 260ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.seller-grow[data-open="true"] > * > * {
+  transform: none;
+}
+
+/* A seller's row growing into its page, and back. */
+::view-transition-group(.seller-morph) {
+  animation-duration: 320ms;
+  animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
+  border-radius: 16px;
+  overflow: clip;
+}
+::view-transition-old(.seller-morph),
+::view-transition-new(.seller-morph) {
+  height: 100%;
+  width: 100%;
+  object-fit: none;
+  object-position: left top;
+}
+::view-transition-old(.seller-morph) {
+  animation: 140ms ease-out both seller-fade-out;
+}
+::view-transition-new(.seller-morph) {
+  animation: 240ms ease-out 100ms both seller-fade-in;
+}
+
+/* Rows a filter shows, hides or reorders. */
+::view-transition-old(.seller-leave):only-child {
+  animation: 180ms ease-in both seller-leave;
+}
+::view-transition-new(.seller-arrive):only-child {
+  animation: 260ms cubic-bezier(0.2, 0.8, 0.2, 1) both seller-arrive;
+}
+::view-transition-group(.seller-move) {
+  animation-duration: 320ms;
+  animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+/* "Application sent": rises 8 px into the bottom corner, fades when it goes. */
+.seller-toast {
+  position: fixed;
+  right: 24px;
+  bottom: 24px;
+  z-index: 80;
+  display: flex;
+  max-width: 360px;
+  align-items: center;
+  gap: 10px;
+  border-radius: 12px;
+  border: 1px solid var(--color-line);
+  background: var(--color-surface);
+  padding: 12px 14px;
+  font-size: 14px;
+  box-shadow:
+    0 20px 48px -16px rgb(20 38 31 / 0.28),
+    0 2px 8px rgb(20 38 31 / 0.08);
+  animation: seller-rise 260ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  transition:
+    opacity 200ms ease-in,
+    transform 200ms ease-in;
+}
+.seller-toast[data-shown="false"] {
+  opacity: 0;
+  transform: translateY(8px);
+  pointer-events: none;
+}
+@media (max-width: 767px) {
+  .seller-toast {
+    right: 16px;
+    left: 16px;
+    max-width: none;
+  }
+}
+
+@keyframes seller-rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+@keyframes seller-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes seller-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes seller-leave {
+  to {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+}
+@keyframes seller-arrive {
+  from {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .seller-fold,
+  .seller-grow > * > *,
+  .seller-toast {
+    transition: opacity 100ms linear;
+    transform: none;
+  }
+  .seller-toast {
+    animation: none;
+  }
+  ::view-transition-group(.seller-morph),
+  ::view-transition-group(.seller-move),
+  ::view-transition-old(.seller-morph),
+  ::view-transition-new(.seller-morph),
+  ::view-transition-old(.seller-leave):only-child,
+  ::view-transition-new(.seller-arrive):only-child {
+    animation: none;
+  }
+}

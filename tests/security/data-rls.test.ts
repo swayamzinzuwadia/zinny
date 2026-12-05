@@ -134,14 +134,15 @@ describe("the app role is bound by row-level security and holds only what it use
     expect(me).toEqual({ name: "zinny_app", rolsuper: false, rolbypassrls: false, rolcreaterole: false, rolcreatedb: false, in_owner: false, owns: 0, can_create: false });
   });
 
-  it("gets select/insert/update/delete on tenant tables (select/insert on the two logs), and nothing else", async () => {
+  it("gets select/insert/update/delete on tenant tables (select/insert on the two logs, select on seller_access), and nothing else", async () => {
     const privs = await privilegesOf("zinny_app");
     const rels = await relations();
     const expected: string[] = [];
     for (const r of rels) {
       if (r.relname === "users" || r.relname === "universities") continue;
       if (!r.tenant) continue;
-      const kinds = ["audit_log", "domain_events"].includes(r.relname) ? ["INSERT", "SELECT"] : ["DELETE", "INSERT", "SELECT", "UPDATE"];
+      // Zinny decides who sells on the marketplace: an institute reads its seller state, never writes it.
+      const kinds = ["audit_log", "domain_events"].includes(r.relname) ? ["INSERT", "SELECT"] : r.relname === "seller_access" ? ["SELECT"] : ["DELETE", "INSERT", "SELECT", "UPDATE"];
       for (const k of kinds) expected.push(`${r.relname}:${k}`);
     }
     expected.push("universities:SELECT", "universities.gst_enabled:UPDATE", "universities.student_no_prefix:UPDATE");

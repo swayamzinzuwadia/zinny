@@ -44,14 +44,15 @@ describe("PRD page 3: who sees what in the admin menu", () => {
     expect(Object.keys(m)).toHaveLength(10);
     expect(new Set(Object.values(m))).toEqual(new Set(["full"]));
   });
-  it("Marketplace goes to whoever edits courses: admin and HOD, not faculty or the board", () => {
+  // Admin redesign, part 1: the Marketplace goes to whoever may see its sales or sell, not to whoever edits courses.
+  it("Marketplace goes to whoever sees its sales or sells: admin and HOD to sell, the board to look, not faculty", () => {
     expect(sections(admin).marketplace).toBe("full");
     expect(sections(hodCS).marketplace).toBe("dept");
     expect(sections(facultyB1).marketplace).toBeUndefined();
-    expect(sections(board).marketplace).toBeUndefined();
+    expect(sections(board).marketplace).toBe("view");
   });
-  it("Board / Owner: view only on products, users, finance, insights", () => {
-    expect(sections(board)).toEqual({ dashboard: "view", products: "view", users: "view", finance: "view", insights: "view" });
+  it("Board / Owner: view only on products, marketplace, users, finance, insights", () => {
+    expect(sections(board)).toEqual({ dashboard: "view", products: "view", marketplace: "view", users: "view", finance: "view", insights: "view" });
   });
   it("Accounts & Fees: finance only", () => {
     expect(sections(accounts)).toMatchObject({ finance: "full" });

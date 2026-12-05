@@ -1,15 +1,18 @@
 /**
  * Demo data: a course on a deal with a code, a lecture, a combo, live batches (starting soon,
  * running, nearly full and full), and a marketplace learner who bought the lecture and a seat.
- * When the second demo institute exists (the Zinny team panel's seed creates it, so from the
- * second seed run on), it gets two live batches of its own so the directory has more than one seller.
+ * Selling needs Zinny's approval (admin redesign, part 1): the Demo Institute applies and Zinny's
+ * Super Admin approves it before anything is listed. When the second demo institute exists (the
+ * Zinny team panel's seed creates it, so from the second seed run on), Zinny turns on its selling
+ * and it gets two live batches of its own, so the directory has more than one seller; and when
+ * the onboarding seed's Sunrise Academy exists, it applies, so Zinny has an application to review.
  */
 import { and, eq } from "drizzle-orm";
 import type { SeedContext } from "@/contracts/module";
 import { systemDb } from "@/db/client";
 import { courses, departments, roleAssignments, universities, users } from "@/db/schema";
 import { hashPassword } from "@/server/auth/passwords";
-import { confirmPayment, loadActor } from "@/server/core";
+import { confirmPayment, loadActor, marketplaceAccessOf, type Actor } from "@/server/core";
 import { addDays } from "@/server/lib/dates";
 import { createBatch } from "@/server/services/batches";
 import { createCourse, updateCourse } from "@/server/services/courses";
@@ -17,9 +20,66 @@ import { createDepartment } from "@/server/services/departments";
 import { addPerson } from "@/server/services/users";
 import { comboSources, createBatchListing, createCode, createCombo, createListing, listableSources } from "./listings";
 import { mktLearners, mktListings } from "./schema";
+import { applyToSell, decideSeller, type ApplicationInput } from "./seller";
 import { startPurchase } from "./service";
 
+/** The Demo Institute's application to sell. */
+const DEMO_APPLICATION: ApplicationInput = {
+  storefrontName: "Demo Institute",
+  about:
+    "Demo Institute teaches data analytics, programming and digital marketing to working people and final-year students in Mumbai. Batches are small and taught live by practitioners, and every course ends with a project learners can show an employer.",
+  sells: "both",
+  subjects: "Data analytics, Python, Machine learning, Digital marketing",
+  contactName: "Asha Admin",
+  contactPhone: "98200 12345",
+  contactEmail: "asha@demo.edu",
+  agreed: true,
+};
+
+/** Sunrise Academy's application, waiting for Zinny. */
+const SUNRISE_APPLICATION: ApplicationInput = {
+  storefrontName: "Sunrise Academy, Pune",
+  about:
+    "Sunrise Academy coaches school students in Pune for board exams and engineering entrance tests. We want to sell our recorded revision courses in physics, chemistry and maths to learners outside Pune, and seats in our weekend crash courses.",
+  sells: "both",
+  subjects: "Physics, Chemistry, Mathematics, JEE preparation",
+  contactName: "Anita Kulkarni",
+  contactPhone: "98200 11001",
+  contactEmail: "anita@sunrise-academy.in",
+  agreed: true,
+};
+
+/** Zinny's Super Admin, who decides on sellers in the demo. */
+async function zinnySuperAdmin(): Promise<Actor | null> {
+  const [zara] = await systemDb().select({ id: users.id }).from(users).where(eq(users.email, "zara@zinny.demo"));
+  return zara ? loadActor(zara.id, null) : null;
+}
+
+/** The Demo Institute applies to sell and Zinny approves it, so its history reads like a real seller's. */
+async function approveDemoSeller(ctx: SeedContext, zinny: Actor) {
+  if ((await marketplaceAccessOf(ctx.universityId)).state === "off") await applyToSell(await ctx.actorFor("asha@demo.edu"), DEMO_APPLICATION);
+  if ((await marketplaceAccessOf(ctx.universityId)).state === "applied") {
+    await decideSeller(zinny, ctx.universityId, { to: "approved", review: "first", liveAllowed: true, note: "Welcome to the marketplace. Your courses are ready to list." });
+  }
+}
+
+/** Sunrise Academy (the onboarding seed's sign-up), once it exists, applies to sell: Zinny's Sellers queue has one to review. */
+async function seedApplicant() {
+  const db = systemDb();
+  const [sunrise] = await db.select().from(universities).where(and(eq(universities.slug, "sunrise-academy"), eq(universities.status, "active")));
+  if (!sunrise || (await marketplaceAccessOf(sunrise.id)).state !== "off") return;
+  const [admin] = await db
+    .select({ userId: roleAssignments.userId })
+    .from(roleAssignments)
+    .where(and(eq(roleAssignments.universityId, sunrise.id), eq(roleAssignments.role, "institute_admin")))
+    .limit(1);
+  if (!admin) return;
+  await applyToSell(await loadActor(admin.userId, sunrise.id), SUNRISE_APPLICATION);
+}
+
 export async function seed(ctx: SeedContext) {
+  const zinny = await zinnySuperAdmin();
+  if (zinny) await approveDemoSeller(ctx, zinny);
   const hema = await ctx.actorFor("hema@demo.edu");
   const sources = await listableSources(hema);
   const whole = sources.find((s) => s.canSellWhole);
@@ -69,7 +129,8 @@ export async function seed(ctx: SeedContext) {
   }
 
   await seedLiveBatches(ctx, neha.id);
-  await seedSecondInstitute(ctx.today).catch((e) => console.log(`  marketplace: skipped the second institute's listings (${e instanceof Error ? e.message : e}).`));
+  await seedSecondInstitute(ctx.today, zinny).catch((e) => console.log(`  marketplace: skipped the second institute's listings (${e instanceof Error ? e.message : e}).`));
+  await seedApplicant().catch((e) => console.log(`  marketplace: skipped Sunrise Academy's application (${e instanceof Error ? e.message : e}).`));
 }
 
 /** The other courses with recordings, so the recorded shelf looks like a real catalogue. */
@@ -170,11 +231,15 @@ async function seedLiveBatches(ctx: SeedContext, buyerId: string) {
   }
 }
 
-/** Two upcoming batches at Riverside College of Commerce, once, if that institute is there. */
-async function seedSecondInstitute(today: string) {
+/** Two upcoming batches at Riverside College of Commerce, once, if that institute is there. Zinny turns on its selling first. */
+async function seedSecondInstitute(today: string, zinny: Actor | null) {
   const db = systemDb();
   const [riverside] = await db.select().from(universities).where(and(eq(universities.slug, "riverside"), eq(universities.status, "active")));
   if (!riverside) return;
+  const { state } = await marketplaceAccessOf(riverside.id);
+  if (state !== "approved" && zinny && (state === "off" || state === "declined")) {
+    await decideSeller(zinny, riverside.id, { to: "approved", review: "none", liveAllowed: true, note: null });
+  }
   const [already] = await db.select({ id: mktListings.id }).from(mktListings).where(eq(mktListings.universityId, riverside.id)).limit(1);
   if (already) return;
   const [admin] = await db

@@ -9,7 +9,7 @@
 -- This file lists no tables. It finds them:
 --   * every table in `public` with a `university_id` column gets row-level security and
 --     the `tenant_isolation` policy, and the app role may select/insert/update/delete it
---     (append-only for `audit_log` and `domain_events`);
+--     (append-only for `audit_log` and `domain_events`, read-only for `seller_access`);
 --   * every other table is revoked from the app role, except `users` and `universities`,
 --     which keep the special policies below.
 -- Row-level security is enabled on every table in `public`. Tables without a policy are
@@ -114,6 +114,10 @@ do $$
 declare
   t text;
   append_only constant text[] := array['audit_log', 'domain_events'];
+  -- Zinny decides who sells on the marketplace: an institute may read its own row but never
+  -- change it. Applying, withdrawing and Zinny's decisions go through the core API on the
+  -- owner connection (src/server/services/marketplace-access.ts).
+  read_only constant text[] := array['seller_access'];
 begin
   -- Tables holding university data: same policy everywhere.
   for t in
@@ -135,7 +139,9 @@ begin
       t
     );
     execute format('revoke all on %I from zinny_app', t);
-    if t = any(append_only) then
+    if t = any(read_only) then
+      execute format('grant select on %I to zinny_app', t);
+    elsif t = any(append_only) then
       execute format('grant select, insert on %I to zinny_app', t);
     else
       execute format('grant select, insert, update, delete on %I to zinny_app', t);

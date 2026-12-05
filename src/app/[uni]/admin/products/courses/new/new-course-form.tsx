@@ -50,15 +50,20 @@ export function NewCourseForm({
   options,
   showGst,
   marketplace,
+  sellerHref,
   cancelHref,
 }: {
   uni: string;
   me: string;
   options: QuickCourseOptions;
   showGst: boolean;
-  marketplace: boolean;
+  /** "selling": offer a seat on the marketplace; "not_selling": a line about Seller status; "none": nothing. */
+  marketplace: "selling" | "not_selling" | "none";
+  /** Marketplace › Seller status, as this address serves it. */
+  sellerHref: string;
   cancelHref: string;
 }) {
+  const sells = marketplace === "selling";
   const [state, action] = useActionState<QuickCourseState, FormData>(quickCourseAction, null);
 
   const depts = options.departments;
@@ -150,7 +155,7 @@ export function NewCourseForm({
     teachMyself: canAddTeachers && !iTeachHere && teachMyself,
     publish: batchOn && publish,
     incharge: batchOn ? inchargeValue : "",
-    marketplacePrice: marketplace && batchOn && sell ? mktPrice : null,
+    marketplacePrice: sells && batchOn && sell ? mktPrice : null,
     lateJoin,
   });
 
@@ -380,7 +385,15 @@ export function NewCourseForm({
           <span className="font-medium">Publish now so students can enrol</span>
           <span className="block text-muted">{batchOn ? "Untick to keep it as a draft only staff can see." : "Students enrol in a batch, so add the first batch to publish now."}</span>
         </Check>
-        {marketplace && (
+        {marketplace === "not_selling" && (
+          <p className="text-[13px] text-muted">
+            To sell seats on the marketplace, Zinny approves your institute first.{" "}
+            <Link href={sellerHref} className={linkClass}>
+              See seller status
+            </Link>
+          </p>
+        )}
+        {sells && (
           <>
             <Check checked={batchOn && sell} onChange={(on) => { setSell(on); if (on && !mktPrice && paid) setMktPrice(price); }} disabled={!batchOn}>
               <span className="font-medium">Also sell a seat in this batch on the marketplace</span>
@@ -404,7 +417,7 @@ export function NewCourseForm({
       </Section>
 
       <div className="flex flex-wrap items-center gap-3 pb-6">
-        <SubmitButton pendingText="Creating…">{!batchOn ? "Create course" : marketplace && sell ? "Create course, batch and listing" : "Create course and batch"}</SubmitButton>
+        <SubmitButton pendingText="Creating…">{!batchOn ? "Create course" : sells && sell ? "Create course, batch and listing" : "Create course and batch"}</SubmitButton>
         <Link href={cancelHref} className={buttonClass("ghost")}>
           Cancel
         </Link>

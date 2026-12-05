@@ -117,3 +117,52 @@ values
   ('6a0f5c1e-0000-4000-8000-000000000102', 'Merit scholarship', 'percent', 2500, 10000, 2),
   ('6a0f5c1e-0000-4000-8000-000000000103', 'Staff ward', 'percent', 5000, 10000, 3)
 on conflict do nothing;
+
+-- Who sells on the marketplace (admin redesign, part 1). An institute with anything on the
+-- marketplace (a listing that isn't removed) keeps selling: it becomes "approved", with no
+-- review of new listings and seats in live batches allowed, and its own log says so. An
+-- institute that already has a row keeps it, so Zinny's later decisions are never undone.
+-- The listings are the marketplace module's table, read only where it exists.
+do $$
+begin
+  if to_regclass('public.mkt_listings') is null then
+    return;
+  end if;
+  with selling as (
+    insert into seller_access (university_id, state, note, review, live_allowed, may_reapply, changed_at)
+    select distinct l.university_id, 'approved'::seller_state, 'Approved when approvals began', 'none', true, true, now()
+      from mkt_listings l
+     where l.status <> 'removed'
+    on conflict (university_id) do nothing
+    returning university_id
+  )
+  insert into audit_log (university_id, action, entity, entity_id, data)
+  select s.university_id, 'marketplace.access', 'seller_access', s.university_id::text,
+         jsonb_build_object('from', 'off', 'to', 'approved', 'action', 'backfill', 'note', 'Approved when approvals began', 'review', 'none', 'liveAllowed', true)
+    from selling s;
+end $$;
+
+-- Saved roles that edit courses keep selling on the marketplace (admin redesign, part 1).
+-- Listing came with "Create and edit courses"; now it is an ability of its own, and a saved
+-- role grants only what it lists. So, once, every saved role (a custom role, or an institute's
+-- or Zinny's change to a built-in role) that grants course.update also gets marketplace.view
+-- and marketplace.manage, with an entry in its institute's log. Zinny's own log entry marks the
+-- repair done: roles saved after it had the marketplace abilities on offer, and stay as saved.
+do $$
+begin
+  if exists (select 1 from audit_log where university_id is null and action = 'backfill.marketplace_abilities') then
+    return;
+  end if;
+  with given as (
+    update custom_roles r
+       set actions = r.actions || array(select a from unnest(array['marketplace.view', 'marketplace.manage']) a where not a = any(r.actions))
+     where 'course.update' = any(r.actions)
+       and not (r.actions @> array['marketplace.view', 'marketplace.manage'])
+    returning r.id, r.university_id
+  )
+  insert into audit_log (university_id, action, entity, entity_id, data)
+  select g.university_id, 'role.marketplace_abilities', 'custom_role', g.id::text, jsonb_build_object('added', array['marketplace.view', 'marketplace.manage'])
+    from given g;
+  insert into audit_log (university_id, action, entity, entity_id, data)
+  values (null, 'backfill.marketplace_abilities', 'custom_roles', null, '{}'::jsonb);
+end $$;

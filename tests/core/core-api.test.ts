@@ -86,6 +86,13 @@ const CONTRACT_EXPORTS = [
       "isInstitutePage",
       // White label (1C), part 1: no marketplace inside a white-label institute's portal.
       "marketplaceVisible",
+      // Admin redesign, part 1: who may sell on the marketplace.
+      "marketplaceAccessOf",
+      "requestMarketplaceAccess",
+      "setMarketplaceAccess",
+      "zinnyMovesFrom",
+      // Admin redesign, part 2: reading across institutes for the Zinny team.
+      "withPlatformRead",
 ];
 
 describe("contracts section 8: the core API facade", () => {

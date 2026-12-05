@@ -47,7 +47,8 @@
   --color-warn-soft: #fbe6d3;
   --color-danger: #a8402c; /* 5.0:1 on danger-soft */
   --color-danger-soft: #f8e4dc;
-  --color-info: #2f4a72; /* 7.6:1 on info-soft */
+  /* Scheduled, or waiting on someone else ("Applied", "In review"). 7.6:1 on info-soft. */
+  --color-info: #2f4a72;
   --color-info-soft: #e7ecf4;
 
   /* Chart series and avatars. Gold is never a series */

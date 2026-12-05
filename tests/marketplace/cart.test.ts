@@ -8,7 +8,8 @@ import { addToCart, cartCount, cartView, checkoutCart, inCart, removeFromCart } 
 import { createCode, createListing, setListingStatus } from "@/modules/marketplace/listings";
 import { mktCartItems } from "@/modules/marketplace/schema";
 import { payBundleInTestMode, startBundle } from "@/modules/payments/bundles";
-import { person, setupCourse, uniqueCode } from "../fixtures";
+// Every institute here sells on the marketplace: Zinny approved it (admin redesign, part 1).
+import { person, setupSellingCourse as setupCourse, uniqueCode } from "../fixtures";
 
 afterAll(() => closeDb());
 

@@ -3,11 +3,12 @@ import { Suspense, type ReactNode } from "react";
 import { Badge, ButtonLink, Empty, PageHeader, cx, ActionLink } from "@/components/ui";
 import { canPlatform } from "@/server/core";
 import { platformContext } from "@/server/context";
-import { NoAccess, PlanBadge, RenewalText, UsageMeter } from "@/modules/zinny-team-panel/components/bits";
+import { NoAccess, PlanBadge, RenewalText, SELLER_LABEL, SellerStateBadge, UsageMeter } from "@/modules/zinny-team-panel/components/bits";
 import { DataPage, IntentLink, Morph, Swap } from "@/modules/zinny-team-panel/components/data-motion";
 import { instituteMorphName } from "@/modules/zinny-team-panel/components/institute-names";
 import {
   PAGE_SIZE,
+  SELLER_FILTERS,
   effectiveStatus,
   instituteHref,
   parseInstituteQuery,
@@ -26,10 +27,16 @@ export const metadata = { title: "Institutes" };
 
 const STATUS_LABEL: Record<StatusFilter, string> = { active: "Active", trial: "Trial", frozen: "Frozen", suspended: "Suspended" };
 
-/** One grid for the header and every row, so the columns line up. Staff and plan appear from 1280 px. */
+
+/**
+ * One grid for the header and every row, so the columns line up. The seller state appears from
+ * 1024 px, plan from 1280 px and staff from 1536 px, so the institute's name keeps its room.
+ */
 const GRID =
-  "grid items-center gap-x-4 px-5 grid-cols-[minmax(0,1fr)_92px_150px_150px_104px] xl:grid-cols-[minmax(0,2.2fr)_96px_150px_130px_120px_150px_112px]";
+  "grid items-center gap-x-4 px-5 grid-cols-[minmax(0,1fr)_92px_150px_150px_104px] lg:grid-cols-[minmax(0,1fr)_92px_124px_150px_150px_104px] xl:grid-cols-[minmax(0,2.2fr)_96px_124px_150px_120px_150px_112px] 2xl:grid-cols-[minmax(0,2.2fr)_96px_124px_150px_130px_120px_150px_112px]";
 const WIDE = "hidden xl:block";
+const SELLER_COL = "hidden lg:block";
+const STAFF_COL = "hidden 2xl:block";
 
 export default async function InstitutesPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const actor = await platformContext();
@@ -40,7 +47,7 @@ export default async function InstitutesPage({ searchParams }: { searchParams: P
   const canLicence = canPlatform(actor, "platform.licences");
   const canSupport = canPlatform(actor, "platform.support_mode");
   const inside = new Set(canSupport ? (await activeSessions(actor)).filter((s) => s.staffUserId === actor.userId).map((s) => s.universityId) : []);
-  const filtered = !!(f.q || f.status || f.plan || f.ending);
+  const filtered = !!(f.q || f.status || f.plan || f.ending || f.seller);
   const first = view.matching ? (view.page - 1) * PAGE_SIZE + 1 : 0;
   const last = Math.min(view.page * PAGE_SIZE, view.matching);
   const key = JSON.stringify([f, view.page]);
@@ -89,6 +96,17 @@ export default async function InstitutesPage({ searchParams }: { searchParams: P
             Licence ends in 30 days
           </Chip>
         </nav>
+        <nav className="flex flex-wrap items-center gap-1" aria-label="Filter by seller state">
+          <span className="mr-1 text-muted">Seller</span>
+          <Chip small href={instituteHref({ ...f, seller: "", page: 1 })} on={!f.seller}>
+            Any
+          </Chip>
+          {SELLER_FILTERS.map((k) => (
+            <Chip small key={k} gold={k === "applied"} href={instituteHref({ ...f, seller: f.seller === k ? "" : k, page: 1 })} on={f.seller === k} count={view.sellers[k]}>
+              {SELLER_LABEL[k]}
+            </Chip>
+          ))}
+        </nav>
       </div>
 
       <div className="mb-2 flex items-center justify-between gap-3 text-[13px] text-muted" aria-live="polite">
@@ -132,10 +150,13 @@ export default async function InstitutesPage({ searchParams }: { searchParams: P
                 <Head f={f} k="status">
                   Status
                 </Head>
+                <div role="columnheader" className={SELLER_COL}>
+                  Seller
+                </div>
                 <Head f={f} k="students">
                   Students
                 </Head>
-                <div role="columnheader" className={WIDE}>
+                <div role="columnheader" className={STAFF_COL}>
                   Staff
                 </div>
                 <div role="columnheader" className={WIDE}>
@@ -164,10 +185,13 @@ export default async function InstitutesPage({ searchParams }: { searchParams: P
                       <div role="cell">
                         <StatusPill status={status} />
                       </div>
+                      <div role="cell" className={SELLER_COL}>
+                        <SellerStateBadge state={u.sellerState} />
+                      </div>
                       <div role="cell">
                         <UsageMeter used={u.students} cap={u.studentCap} compact />
                       </div>
-                      <div role="cell" className={WIDE}>
+                      <div role="cell" className={STAFF_COL}>
                         <UsageMeter used={u.staff} cap={u.staffCap} compact />
                       </div>
                       <div role="cell" className={WIDE}>

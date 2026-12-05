@@ -19,6 +19,7 @@ import type { Slot } from "./schedule";
 import { addPersonTx, canAddTeachers, teachMyselfTx } from "./users";
 import { setInchargeTx } from "./batch-plan";
 import { modules } from "../registry";
+import { marketplaceAccessOf } from "./marketplace-access";
 import { createBatchListingTx } from "@/modules/marketplace/listings";
 
 const TEACHING_ROLES = ["hod", "permanent_faculty", "visiting_faculty"] as const;
@@ -80,6 +81,18 @@ export type QuickCourseResult = {
 /** The marketplace is a module: selling a live batch from here needs it installed. */
 export function marketplaceInstalled() {
   return modules().some((m) => m.id === "marketplace");
+}
+
+/**
+ * Whether this institute's New course form offers "Also sell a seat on the marketplace"
+ * (admin redesign, part 1): "selling" when Zinny lets it sell seats in live batches, "not_selling"
+ * when the marketplace is here but the institute isn't selling yet (the form shows a line about
+ * Seller status instead), "none" when the marketplace isn't installed.
+ */
+export async function marketplaceFor(universityId: string): Promise<"selling" | "not_selling" | "none"> {
+  if (!marketplaceInstalled()) return "none";
+  const access = await marketplaceAccessOf(universityId);
+  return access.state === "approved" && access.liveAllowed ? "selling" : "not_selling";
 }
 
 /** A ValidationError that says which part of the form to fix. */
@@ -152,6 +165,14 @@ function inchargeId(input: QuickCourseInput, actor: Actor, newIds: Map<string, s
 
 export async function createCourseQuickly(actor: Actor, input: QuickCourseInput): Promise<QuickCourseResult> {
   precheck(actor, input);
+  // Selling needs Zinny's approval: say so on the form before anything is saved. The listing's own rule checks again.
+  if (input.marketplace && (await marketplaceFor(uni(actor))) !== "selling") {
+    throw new ValidationError(
+      "Your institute can't sell seats on the marketplace yet. Untick \"Also sell a seat on the marketplace\", and see Marketplace, Seller status.",
+      "not_selling",
+      { section: "publish" },
+    );
+  }
   return withTenant(actor, async (tx) => {
     // 1. Department: an existing one, or a new one made here.
     let departmentId = input.departmentId ?? "";

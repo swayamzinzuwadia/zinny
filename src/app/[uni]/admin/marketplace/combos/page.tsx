@@ -2,27 +2,46 @@ import Link from "next/link";
 import { ActionForm, SubmitButton } from "@/components/forms";
 import { Badge, Card, CardTitle, Empty, Field, PageHeader, Table, Td } from "@/components/ui";
 import { spaceContext } from "@/server/context";
+import { hrefs } from "@/server/site/context";
 import { formatINR } from "@/server/services/finance";
 import { createComboAction } from "@/modules/marketplace/actions";
 import { ListingFieldsInputs } from "@/modules/marketplace/components/admin";
+import { LockedButton, PAUSED_REASON, SellingLocked } from "@/modules/marketplace/components/seller";
+import { sellerGate } from "@/modules/marketplace/gate";
 import { comboSources, listListings } from "@/modules/marketplace/listings";
 
 export const metadata = { title: "Combos" };
 
+const SUBTITLE = "A combo sells several of your courses together at one price, as a single course with a chapter for each.";
+
 export default async function Combos({ params }: { params: Promise<{ uni: string }> }) {
   const { uni } = await params;
-  const { actor } = await spaceContext(uni);
-  const [listings, sources] = await Promise.all([listListings(actor), comboSources(actor)]);
+  const { actor, university } = await spaceContext(uni);
+  // Until Zinny lets the institute sell, the page is there but locked, saying why (admin redesign, part 1).
+  const gate = await sellerGate(actor, university.id);
+  if (gate.locked) {
+    return (
+      <>
+        <PageHeader title="Combos" subtitle={SUBTITLE} />
+        <SellingLocked sellerHref={(await hrefs(uni)).app("/admin/marketplace/seller")} state={gate.locked} note={gate.access.note} canApply={gate.canApply} />
+      </>
+    );
+  }
+  const [listings, sources] = await Promise.all([listListings(actor), gate.canSell ? comboSources(actor) : []]);
   const combos = listings.filter((l) => l.kind === "combo");
 
   return (
     <>
-      <PageHeader title="Combos" subtitle="A combo sells several of your courses together at one price, as a single course with a chapter for each." />
+      <PageHeader title="Combos" subtitle={SUBTITLE} />
       <div className="grid gap-6 grid-cols-1 xl:grid-cols-[minmax(0,1fr)_380px]">
         <div>
           {combos.length === 0 ? (
             <Empty title="No combos yet">
-              {sources.length >= 2 ? "Pick two or more courses on the right and set one price for them all." : "You need at least two courses with recorded video lessons to make a combo."}
+              {!gate.canSell
+                ? "Combos your institute sells show here."
+                : sources.length >= 2
+                  ? "Pick two or more courses on the right and set one price for them all."
+                  : "You need at least two courses with recorded video lessons to make a combo."}
             </Empty>
           ) : (
             <Table head={["Combo", "Price before GST", "Buyers", "Status"]}>
@@ -52,7 +71,14 @@ export default async function Combos({ params }: { params: Promise<{ uni: string
           </p>
         </div>
 
-        {sources.length >= 2 && (
+        {gate.paused && gate.canSell && (
+          <Card>
+            <CardTitle>Make a combo</CardTitle>
+            <p className="mb-4 text-[14px] text-muted">New combos wait until Zinny resumes your selling.</p>
+            <LockedButton reason={PAUSED_REASON}>List the combo</LockedButton>
+          </Card>
+        )}
+        {!gate.paused && sources.length >= 2 && (
           <Card>
             <CardTitle>Make a combo</CardTitle>
             <ActionForm action={createComboAction} className="space-y-4">

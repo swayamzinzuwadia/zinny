@@ -10,7 +10,8 @@ import { addToCart, checkoutCart } from "@/modules/marketplace/cart";
 import { createListing, updateListing } from "@/modules/marketplace/listings";
 import { browseMarketplace, listingTitlesByBatch } from "@/modules/marketplace/service";
 import { bundleView, startBundle } from "@/modules/payments/bundles";
-import { setupCourse, uniqueCode } from "../fixtures";
+// Every institute here sells on the marketplace: Zinny approved it (admin redesign, part 1).
+import { setupSellingCourse as setupCourse, uniqueCode } from "../fixtures";
 
 afterAll(() => closeDb());
 

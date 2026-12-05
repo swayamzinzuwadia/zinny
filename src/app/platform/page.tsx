@@ -18,7 +18,7 @@ import { overdueInvoices } from "@/modules/zinny-team-panel/services/billing";
 import { reviewCounts } from "@/modules/zinny-team-panel/services/content";
 import { listAlerts, listLicences } from "@/modules/zinny-team-panel/services/licences";
 import { activeSessions, activityLog, actionLabel, supportPicker } from "@/modules/zinny-team-panel/services/support";
-import { licencesEndingSoon } from "@/modules/zinny-team-panel/services/universities";
+import { licencesEndingSoon, sellerApplicationsToReview } from "@/modules/zinny-team-panel/services/universities";
 
 export const metadata = { title: "Overview" };
 
@@ -41,9 +41,10 @@ export default async function PlatformHome({ searchParams }: { searchParams: Pro
     review: canPlatform(actor, "platform.content_review"),
     finance: canPlatform(actor, "platform.finance"),
     analytics: canPlatform(actor, "platform.view_analytics"),
+    marketplace: canPlatform(actor, "platform.marketplace"),
   };
 
-  const [allAlerts, licences, ending, sessions, log, picker, review, overdue, stats, billing] = await Promise.all([
+  const [allAlerts, licences, ending, sessions, log, picker, review, overdue, stats, billing, sellers] = await Promise.all([
     can.licences ? listAlerts(actor, { handled: false }) : [],
     can.licences ? listLicences(actor) : [],
     can.licences ? licencesEndingSoon(actor, 30, today) : [],
@@ -54,17 +55,21 @@ export default async function PlatformHome({ searchParams }: { searchParams: Pro
     can.finance ? overdueInvoices(actor) : [],
     can.analytics ? overview(actor, range, today) : null,
     can.licences || can.finance ? billingOverview(actor) : null,
+    can.marketplace ? sellerApplicationsToReview(actor) : 0,
   ]);
   // Licence end dates have their own list below, with the days left and a renew action.
   const alerts = can.licences ? allAlerts.filter((a) => a.kind !== "licence_end") : allAlerts;
   const unlicensed = licences.filter((l) => !l.licence && l.status === "active");
-  const showNeeds = can.licences || can.flags || can.finance;
+  const showNeeds = can.licences || can.flags || can.finance || can.marketplace;
   const showFlags = !!review && review.openFlags > 0;
   const showToReview = can.review && !!review && review.toReview > 0;
+  // Institutes that applied to sell on the marketplace and wait for Zinny (admin redesign, part 1).
+  const showSellers = can.marketplace && sellers > 0;
   // One per row below, so the count matches what you see.
-  const needsCount = alerts.length + unlicensed.length + overdue.length + (showFlags ? 1 : 0) + (showToReview ? 1 : 0);
+  const needsCount = alerts.length + unlicensed.length + overdue.length + (showFlags ? 1 : 0) + (showToReview ? 1 : 0) + (showSellers ? 1 : 0);
 
   const summary = [
+    showSellers ? `${sellers} seller application${sellers === 1 ? "" : "s"} to review` : "",
     alerts.length ? `${alerts.length} licence warning${alerts.length === 1 ? "" : "s"}` : "",
     unlicensed.length ? `${unlicensed.length} without a licence` : "",
     sessions.length ? `${sessions.length} in support mode now` : "",
@@ -73,7 +78,7 @@ export default async function PlatformHome({ searchParams }: { searchParams: Pro
     overdue.length ? `${overdue.length} overdue invoice${overdue.length === 1 ? "" : "s"}` : "",
   ].filter(Boolean);
   // "Nothing needs attention" is only true for someone who can see every kind of warning.
-  const seesEverything = can.licences && can.support && can.flags && can.review && can.finance;
+  const seesEverything = can.licences && can.support && can.flags && can.review && can.finance && can.marketplace;
   const showSide = !!picker || can.support;
 
   const firstName = actor.name.split(/\s+/)[0];
@@ -143,6 +148,13 @@ export default async function PlatformHome({ searchParams }: { searchParams: Pro
                 <p className="text-[14px] text-muted">Nothing needs attention right now.</p>
               ) : (
                 <ul className="divide-y divide-line">
+                  {showSellers && (
+                    <NeedsRow
+                      title={`${sellers} seller application${sellers === 1 ? "" : "s"} to review`}
+                      detail="Institutes asking to sell on the marketplace, the oldest first."
+                      action={<RowLink href="/platform/marketplace/sellers">Review sellers</RowLink>}
+                    />
+                  )}
                   {alerts.map((a) => (
                     <NeedsRow
                       key={a.id}

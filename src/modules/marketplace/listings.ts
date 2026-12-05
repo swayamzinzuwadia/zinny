@@ -1,21 +1,52 @@
 /**
  * The institute's side of the marketplace: what it sells, at what price, and how many
- * bought it. Listing needs course.update on the course, so a HOD manages their own
- * department's and an Institute Admin manages all of them.
+ * bought it. Selling needs marketplace.manage on the course ("Sell on the marketplace"), so a
+ * HOD manages their own department's and an Institute Admin manages all of them; the lists and
+ * numbers need marketplace.view or marketplace.manage. Putting anything new on sale also needs
+ * Zinny's approval (assertSelling, admin redesign part 1).
  *
  * A whole course is sold as it is. A single lecture becomes a one-lesson course of its own,
  * so buying it opens that lecture and nothing else.
  */
 import { and, asc, desc, eq, gte, inArray, isNotNull, ne, or, sql } from "drizzle-orm";
 import type { Tx } from "@/db/client";
-import { batchSlots, batches, courses, orders } from "@/db/schema";
+import { batchSlots, batches, courses, orders, sellerAccess } from "@/db/schema";
 import { describeSlots } from "@/server/services/schedule";
 import { copyCourseInto, copyLectureInto, lessonCourseId, readyVideoLessons, recordedOutline } from "@/modules/content-progress/recorded";
-import { assertCan, audit, courseTarget, createLectureCourse, ensureRecordedBatch, reach, todayFor, withTenant, type Actor } from "@/server/core";
+import { assertCan, audit, can, courseTarget, createLectureCourse, ensureRecordedBatch, reach, todayFor, withTenant, type Actor } from "@/server/core";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError, isUniqueViolation } from "@/server/errors";
 import { mktCodes, mktComboCourses, mktListings, mktSeatSales, type CodeKind, type CodeStatus, type ListingKind, type ListingStatus } from "./schema";
 
 const uni = (actor: Actor) => actor.universityId!;
+
+/** Where this person sells: marketplace.manage, for listing, pricing and codes. */
+const sellReach = (actor: Actor) => reach(actor, "marketplace.manage", uni(actor));
+
+/** Where this person sees listings and numbers: marketplace.view, or selling there. */
+function seeReach(actor: Actor) {
+  const sees = reach(actor, "marketplace.view", uni(actor));
+  const sells = sellReach(actor);
+  return { all: sees.all || sells.all, departmentIds: new Set([...sees.departmentIds, ...sells.departmentIds]) };
+}
+
+/**
+ * Selling needs Zinny's approval (admin redesign, part 1): a new listing, a combo, or putting a
+ * listing back on sale is refused unless the institute is Selling, and a seat in a live batch
+ * also needs Zinny to allow live seats. Edits, codes, pausing and removing work in every state,
+ * so a paused institute can fix what Zinny asked for. Read under the institute's own row-level
+ * security; the buyer side checks the same state on every read (service.ts).
+ */
+export async function assertSelling(tx: Tx, opts: { live: boolean }) {
+  const [row] = await tx.select({ state: sellerAccess.state, liveAllowed: sellerAccess.liveAllowed }).from(sellerAccess);
+  const state = row?.state ?? "off";
+  if (state === "paused") {
+    throw new ConflictError("Zinny paused your selling, so nothing new can go on sale. You can still edit listings and codes. Contact Zinny to talk about it.", "selling_paused");
+  }
+  if (state === "applied") throw new ConflictError("Zinny is still reviewing your application to sell, so nothing can go on sale yet.", "not_selling");
+  if (state === "declined") throw new ConflictError("Your institute isn't approved to sell on the marketplace. Marketplace, Seller status has Zinny's reason.", "not_selling");
+  if (state !== "approved") throw new ConflictError("Your institute doesn't sell on the marketplace yet. Apply to sell from Marketplace, Seller status, and Zinny will review it.", "not_selling");
+  if (opts.live && !row?.liveAllowed) throw new ConflictError("Zinny hasn't allowed seats in live batches for your institute. You can still list recordings.", "live_not_allowed");
+}
 
 /** `compareAtPaise` is the usual price, shown struck through; leave it empty for no deal. */
 type ListingFields = { title: string; description: string; pricePaise: number; compareAtPaise?: number | null };
@@ -41,9 +72,10 @@ const rethrowDuplicate = (err: unknown) => {
  * How many people hold what a listing sells. Recorded: everyone in its hidden batch. A live
  * batch also holds the institute's own students, so only the seats sold through the marketplace
  * count. Spelled out in full: with no join, drizzle leaves a column bare and it would match the
- * inner tables' columns of the same name.
+ * inner tables' columns of the same name. The Seller status page and Zinny's seller page both
+ * add it up over the institute's listings.
  */
-const BUYERS = sql<number>`(case when mkt_listings.kind = 'batch'
+export const BUYERS = sql<number>`(case when mkt_listings.kind = 'batch'
   then (select count(*)::int from mkt_seat_sales s join orders o on o.id = s.order_id join enrolments e on e.id = o.enrolment_id
         where s.listing_id = mkt_listings.id and o.status = 'paid' and e.status in ('active', 'completed'))
   else (select count(*)::int from enrolments e where e.batch_id = mkt_listings.batch_id and e.status in ('active', 'completed')) end)`;
@@ -111,7 +143,7 @@ async function batchListingInfo(tx: Tx, listings: { id: string; batchId: string;
 }
 
 export async function listListings(actor: Actor) {
-  const r = reach(actor, "course.update", uni(actor));
+  const r = seeReach(actor);
   if (!r.all && r.departmentIds.size === 0) return [];
   return withTenant(actor, async (tx) => {
     const rows = await tx
@@ -149,7 +181,7 @@ async function comboTitles(tx: Tx, listingIds: string[]) {
  * listings this person manages. Earnings are before GST, from payments the gateway confirmed.
  */
 export async function salesSummary(actor: Actor, today: string) {
-  const r = reach(actor, "course.update", uni(actor));
+  const r = seeReach(actor);
   const empty = { live: 0, paused: 0, buyers: 0, earnedPaise: 0, earnedThisMonthPaise: 0 };
   if (!r.all && r.departmentIds.size === 0) return empty;
   return withTenant(actor, async (tx) => {
@@ -189,7 +221,7 @@ export async function salesSummary(actor: Actor, today: string) {
 
 /** Courses this person can list, each with its unlisted video lectures. Lecture courses are archived, so they never appear. */
 export async function listableSources(actor: Actor) {
-  const r = reach(actor, "course.update", uni(actor));
+  const r = sellReach(actor);
   if (!r.all && r.departmentIds.size === 0) return [];
   return withTenant(actor, async (tx) => {
     const mine = (
@@ -221,7 +253,7 @@ export async function listableSources(actor: Actor) {
 async function loadCourseForListing(tx: Tx, actor: Actor, courseId: string) {
   const [course] = await tx.select().from(courses).where(eq(courses.id, courseId));
   if (!course) throw new NotFoundError("Course");
-  assertCan(actor, "course.update", await courseTarget(tx, uni(actor), course.id));
+  assertCan(actor, "marketplace.manage", await courseTarget(tx, uni(actor), course.id));
   return course;
 }
 
@@ -234,11 +266,13 @@ export async function createListing(actor: Actor, input: ListingFields & { kind:
 
     if (input.kind === "course") {
       const course = await loadCourseForListing(tx, actor, input.sourceId);
+      await assertSelling(tx, { live: false });
       if ((await recordedOutline(tx, course.id)).videos === 0) throw new ValidationError("Upload at least one video lesson to this course before listing it.");
       courseId = course.id;
       batchId = (await ensureRecordedBatch(tx, actor, course)).id;
     } else {
       const course = await loadCourseForListing(tx, actor, await lessonCourseId(tx, input.sourceId));
+      await assertSelling(tx, { live: false });
       const [taken] = await tx.select({ id: mktListings.id }).from(mktListings).where(eq(mktListings.sourceLessonId, input.sourceId));
       if (taken) throw new ConflictError("This lecture is already on the marketplace.", "already_listed");
       const lecture = await createLectureCourse(tx, actor, course, fields.title);
@@ -257,19 +291,23 @@ export async function createListing(actor: Actor, input: ListingFields & { kind:
   }).catch(rethrowDuplicate);
 }
 
-async function loadListing(tx: Tx, actor: Actor, listingId: string) {
+/** A listing this person sells (or, with `view`, may see): needs the action on its course. */
+async function loadListing(tx: Tx, actor: Actor, listingId: string, need: "sell" | "view" = "sell") {
   const [listing] = await tx.select().from(mktListings).where(eq(mktListings.id, listingId));
   if (!listing || listing.status === "removed") throw new NotFoundError("Listing");
-  assertCan(actor, "course.update", await courseTarget(tx, uni(actor), listing.courseId));
+  const target = await courseTarget(tx, uni(actor), listing.courseId);
+  if (need === "view" && can(actor, "marketplace.view", target)) return listing;
+  assertCan(actor, "marketplace.manage", target);
   return listing;
 }
 
-/** One listing, for its edit page. `batch` is set for a live batch. */
+/** One listing, for its page. `batch` is set for a live batch. People who only see sales may look. */
 export async function getListing(actor: Actor, listingId: string) {
   return withTenant(actor, async (tx) => {
-    const listing = await loadListing(tx, actor, listingId);
+    const listing = await loadListing(tx, actor, listingId, "view");
     const [{ buyers }] = await tx.select({ buyers: BUYERS }).from(mktListings).where(eq(mktListings.id, listing.id));
-    return { ...listing, buyers, batch: (await batchListingInfo(tx, [listing])).get(listing.id) ?? null };
+    const [course] = await tx.select({ departmentId: courses.departmentId }).from(courses).where(eq(courses.id, listing.courseId));
+    return { ...listing, buyers, departmentId: course.departmentId, batch: (await batchListingInfo(tx, [listing])).get(listing.id) ?? null };
   });
 }
 
@@ -287,7 +325,9 @@ export async function updateListing(actor: Actor, listingId: string, input: List
 /** Paused listings leave the marketplace; people who already bought keep their access. */
 export async function setListingStatus(actor: Actor, listingId: string, status: Exclude<ListingStatus, "removed">) {
   return withTenant(actor, async (tx) => {
-    await loadListing(tx, actor, listingId);
+    const listing = await loadListing(tx, actor, listingId);
+    // Back on sale needs Zinny's approval, like a new listing; pausing never does.
+    if (status === "live") await assertSelling(tx, { live: listing.kind === "batch" });
     await tx.update(mktListings).set({ status, updatedAt: new Date() }).where(eq(mktListings.id, listingId));
     await audit(tx, actor, status === "live" ? "marketplace.resume" : "marketplace.pause", "mkt_listing", listingId);
   });
@@ -333,7 +373,7 @@ export type ListableBatch = {
  * batches and archived ones are left out.
  */
 export async function listableBatches(actor: Actor, courseId?: string): Promise<ListableBatch[]> {
-  const r = reach(actor, "course.update", uni(actor));
+  const r = sellReach(actor);
   if (!r.all && r.departmentIds.size === 0) return [];
   return withTenant(actor, async (tx) => {
     const today = await todayFor(tx);
@@ -401,6 +441,7 @@ export async function createBatchListingTx(
   const [batch] = await tx.select().from(batches).where(eq(batches.id, input.batchId));
   if (!batch) throw new NotFoundError("Batch");
   const course = await loadCourseForListing(tx, actor, batch.courseId);
+  await assertSelling(tx, { live: true });
   const fields = cleanFields({ ...input, title: input.title?.trim() || course.title });
   const slots = await tx.select({ id: batchSlots.id }).from(batchSlots).where(eq(batchSlots.batchId, batch.id));
   const problem = batchListingProblem(batch, slots.length, await todayFor(tx));
@@ -449,6 +490,7 @@ export async function createCombo(actor: Actor, input: ListingFields & { courseI
   return withTenant(actor, async (tx) => {
     const sources = [];
     for (const id of courseIds) sources.push(await loadCourseForListing(tx, actor, id));
+    await assertSelling(tx, { live: false });
     const combo = await createLectureCourse(tx, actor, sources[0], fields.title);
     for (const [i, source] of sources.entries()) {
       if ((await copyCourseInto(tx, uni(actor), source.id, combo.id, source.title, i)) === 0)
@@ -467,7 +509,7 @@ export async function createCombo(actor: Actor, input: ListingFields & { courseI
 
 /** Courses that can go in a combo: this person's courses with at least one ready recorded lesson. */
 export async function comboSources(actor: Actor) {
-  const r = reach(actor, "course.update", uni(actor));
+  const r = sellReach(actor);
   if (!r.all && r.departmentIds.size === 0) return [];
   return withTenant(actor, async (tx) => {
     const mine = (
@@ -573,12 +615,13 @@ function cleanCode(input: CodeInput) {
 }
 
 /**
- * A code for everything the institute sells needs course.update across the institute; a code
- * for one listing needs it on that listing's course, so a HOD can run deals on their own courses.
+ * A code for everything the institute sells needs marketplace.manage across the institute; a
+ * code for one listing needs it on that listing's course, so a HOD can run deals on their own
+ * courses. Codes work in every seller state: a paused institute can still fix its deals.
  */
 async function assertCanCode(tx: Tx, actor: Actor, listingId: string | null) {
   if (listingId) return loadListing(tx, actor, listingId);
-  if (!reach(actor, "course.update", uni(actor)).all) throw new ForbiddenError("Only an institute admin can make a code for everything you sell. Pick one listing instead.");
+  if (!sellReach(actor).all) throw new ForbiddenError("Only an institute admin can make a code for everything you sell. Pick one listing instead.");
   return null;
 }
 
@@ -612,7 +655,7 @@ export async function setCodeStatus(actor: Actor, codeId: string, status: CodeSt
 export async function listCodes(actor: Actor) {
   const listings = await listListings(actor);
   const mine = new Map(listings.map((l) => [l.id, l.title]));
-  const all = reach(actor, "course.update", uni(actor)).all;
+  const all = seeReach(actor).all;
   if (!all && mine.size === 0) return [];
   return withTenant(actor, async (tx) => {
     const rows = await tx

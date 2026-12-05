@@ -5,7 +5,7 @@
  * caused it, then delivered at least once to every handler that listens for its type.
  * Handlers must be idempotent: use `event.id` to avoid doing the work twice.
  */
-import type { RoleName } from "@/db/schema";
+import type { RoleName, SellerState } from "@/db/schema";
 import type { Tx } from "@/db/client";
 import type { Actor } from "@/server/authz/engine";
 
@@ -44,6 +44,12 @@ export type EventMap = {
   "student.created": { studentId: string; userId: string; studentNo: string; source: "website" | "staff" | "import" | "joining_code" | "marketplace" };
   /** The institute's own details of a student changed. `changed` names the fields, never their values. */
   "student.updated": { studentId: string; userId: string; changed: string[] };
+  /**
+   * The institute's seller state on the marketplace changed (admin redesign, part 1): it applied
+   * or withdrew, or Zinny approved, declined, paused, resumed, ended or turned on its selling.
+   * `note` is Zinny's reason or note as the institute sees it, null when there is none.
+   */
+  "marketplace.access_changed": { from: SellerState; to: SellerState; note: string | null };
 };
 
 export type EventType = keyof EventMap;
@@ -68,6 +74,7 @@ export const EVENT_TYPES = [
   "enquiry.received",
   "student.created",
   "student.updated",
+  "marketplace.access_changed",
 ] as const satisfies readonly EventType[];
 
 // Compile-time check that EVENT_TYPES lists every key of EventMap.

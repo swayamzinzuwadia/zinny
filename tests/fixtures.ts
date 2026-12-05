@@ -1,7 +1,7 @@
 import { and, eq, inArray } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { systemDb } from "@/db/client";
-import { batches, courses, departments, orders, roleAssignments, studentDepartments, universities, users, type RoleName } from "@/db/schema";
+import { batches, courses, departments, orders, roleAssignments, sellerAccess, studentDepartments, universities, users, type RoleName } from "@/db/schema";
 import { loadActor } from "@/server/actor";
 import { ensureRecordedBatch, systemActorFor, withTenant, type Actor } from "@/server/core";
 import { holdRecordedSeat } from "@/server/services/enrolment";
@@ -135,3 +135,23 @@ export async function buyRecordings(student: Actor, batchId: string) {
 
 /** A slot's `href` (SlotContext) as Zinny's own address builds it: "/<slug>/learn/…". */
 export const slotHref = (slug: string) => (path: string) => platformPath(slug, "app", path);
+
+/**
+ * Zinny lets this institute sell on the marketplace (admin redesign, part 1): its seller state
+ * is "approved", with no review of new listings and seats in live batches allowed, as if a Super
+ * Admin had turned its selling on. Marketplace tests that aren't about the approval start here.
+ */
+export async function approveSeller(universityId: string, over: Partial<typeof sellerAccess.$inferInsert> = {}) {
+  const row = { state: "approved" as const, review: "none", liveAllowed: true, mayReapply: true, note: null, changedAt: new Date(), ...over };
+  await systemDb()
+    .insert(sellerAccess)
+    .values({ universityId, ...row })
+    .onConflictDoUpdate({ target: sellerAccess.universityId, set: row });
+}
+
+/** setupCourse, at an institute Zinny lets sell on the marketplace (approveSeller). */
+export async function setupSellingCourse(opts: Parameters<typeof setupCourse>[0] = {}) {
+  const s = await setupCourse(opts);
+  await approveSeller(s.uni.id);
+  return s;
+}
