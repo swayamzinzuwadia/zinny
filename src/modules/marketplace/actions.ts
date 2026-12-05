@@ -22,7 +22,12 @@ function refresh(uni: string) {
   revalidatePath(`/${uni}/admin/marketplace`, "layout");
   revalidatePath(`/${uni}/admin/products/courses`, "layout");
   revalidatePath("/marketplace", "layout");
-  revalidatePath(`/site/${uni}`);
+  refreshSite(uni);
+}
+
+/** The institute's own website shows its shelf from the marketplace, and is cached for minutes (site/[uni]/page.tsx). */
+function refreshSite(slug: string) {
+  revalidatePath(`/site/${slug}`);
 }
 
 /** "Buy": holds the purchase at the price after any code and opens checkout at the selling institute. "Apply" only shows that price. */
@@ -285,8 +290,7 @@ export async function decideSellerAction(_: ActionState, data: FormData): Promis
     });
     revalidatePath("/platform", "layout");
     revalidatePath("/marketplace", "layout");
-    // The institute's own website shows its shelf from the marketplace, and is cached for minutes (site/[uni]/page.tsx).
-    revalidatePath(`/site/${change.slug}`);
+    refreshSite(change.slug);
     move = change.move;
   });
   if (move) redirect(`/platform/marketplace/sellers/${universityId}?done=${move}`);
