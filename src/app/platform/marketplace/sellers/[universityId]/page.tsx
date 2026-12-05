@@ -48,7 +48,7 @@ export default async function SellerPage({ params, searchParams }: { params: Pro
     return (
       <>
         <PageHeader title="Seller" />
-        <Empty title="Only a Super Admin decides who sells">Sellers on the marketplace are approved, paused and ended by a Super Admin.</Empty>
+        <Empty title="Only people who decide on sellers can open this">Ask a Super Admin to give your team role &ldquo;Decide who sells on the marketplace&rdquo;.</Empty>
       </>
     );
   }
