@@ -7,7 +7,7 @@
  */
 import { useActionState, useEffect, useMemo, useState } from "react";
 import { ActionForm, SubmitButton, type ActionState, type FormAction } from "@/components/forms";
-import { Field, Input, Select, buttonClass, cx, ActionAnchor } from "@/components/ui";
+import { ButtonLabel, Field, Input, Select, buttonClass, cx, inputClass, ActionAnchor } from "@/components/ui";
 import type { Reach } from "@/server/authz/abilities";
 import type { AbilityOption, RoleSummary } from "@/server/authz/capabilities";
 
@@ -58,7 +58,7 @@ function status(r: RoleSummary): { text: string; tone: string } {
 
 function Pill({ r }: { r: RoleSummary }) {
   const s = status(r);
-  return <span className={cx("inline-flex rounded-full px-2.5 py-0.5 text-[12px] font-medium whitespace-nowrap", s.tone)}>{s.text}</span>;
+  return <span className={cx("inline-flex rounded-full px-2.5 py-0.5 text-caption font-medium whitespace-nowrap", s.tone)}>{s.text}</span>;
 }
 
 /** An on/off switch. */
@@ -72,12 +72,12 @@ function Switch({ on, disabled, label, onChange }: { on: boolean; disabled?: boo
       disabled={disabled}
       onClick={() => onChange?.(!on)}
       className={cx(
-        "relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors focus-visible:ring-2 focus-visible:ring-gold focus-visible:outline-none",
-        on ? "bg-brand" : "bg-line",
+        "relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors",
+        on ? "bg-brand" : "bg-line-strong",
         disabled ? "cursor-not-allowed opacity-60" : "cursor-pointer",
       )}
     >
-      <span className={cx("inline-block size-5 rounded-full bg-surface shadow transition-transform", on ? "translate-x-[22px]" : "translate-x-0.5")} />
+      <span className={cx("inline-block size-5 rounded-full bg-surface shadow-raised transition-transform", on ? "translate-x-5.5" : "translate-x-0.5")} />
     </button>
   );
 }
@@ -129,7 +129,7 @@ export function RoleSwitches({ roles, options, kinds, actions, hidden, where, re
         <nav aria-label="Roles" className="hidden rounded-2xl border border-line bg-surface p-2 xl:block">
           {groups.map((g) => (
             <div key={g}>
-              <p className="px-3 pt-3 pb-1.5 text-[12px] text-muted">{g}</p>
+              <p className="px-3 pt-3 pb-1.5 text-caption text-muted">{g}</p>
               {roles
                 .filter((r) => r.group === g)
                 .map((r) => {
@@ -142,8 +142,8 @@ export function RoleSwitches({ roles, options, kinds, actions, hidden, where, re
                       onClick={() => pick(r.key)}
                       className={cx("block w-full rounded-2xl px-3 py-2.5 text-left transition-colors", on ? "bg-brand text-canvas" : "hover:bg-canvas")}
                     >
-                      <span className="block text-[14px] leading-snug font-medium">{r.label}</span>
-                      <span className={cx("block text-[12.5px] leading-snug", on ? "text-canvas/75" : "text-muted")}>
+                      <span className="block text-body leading-snug font-medium">{r.label}</span>
+                      <span className={cx("block text-meta leading-snug", on ? "text-canvas/75" : "text-muted")}>
                         {r.holders} {r.holders === 1 ? "person" : "people"} · {status(r).text}
                       </span>
                     </button>
@@ -261,10 +261,10 @@ function RoleForm({
 
         <header className="border-b border-line p-6">
           <div className="flex flex-wrap items-center gap-2">
-            <h2 className="text-[22px] leading-tight font-semibold">{role ? role.label : "New role"}</h2>
+            <h2 className="text-title leading-tight font-semibold">{role ? role.label : "New role"}</h2>
             {role && <Pill r={role} />}
           </div>
-          <p className="mt-1 text-[14px] text-muted">
+          <p className="mt-1 text-body text-muted">
             {where}
             {role ? ` · ${role.reach} · ${role.holders} ${role.holders === 1 ? "person has" : "people have"} this role` : ""}
             {role && peopleFor(peopleHref, role.kind) && (
@@ -276,9 +276,9 @@ function RoleForm({
               </>
             )}
           </p>
-          {role?.purpose && <p className="mt-3 text-[15px]">{role.purpose}</p>}
+          {role?.purpose && <p className="mt-3 text-body">{role.purpose}</p>}
           {role && !role.editable && (
-            <p className="mt-3 rounded-xl bg-canvas px-3 py-2 text-[14px] text-muted">
+            <p className="mt-3 rounded-xl bg-canvas px-3 py-2 text-body text-muted">
               {role.kind === "super_admin"
                 ? "Super Admin can't be changed, so Zinny always has someone who can put things right."
                 : role.kind === "institute_admin"
@@ -287,7 +287,7 @@ function RoleForm({
             </p>
           )}
           {role?.kind === "institute_admin" && role.editable && (
-            <p className="mt-3 rounded-xl bg-gold-soft px-3 py-2 text-[14px] text-gold-strong">
+            <p className="mt-3 rounded-xl bg-gold-soft px-3 py-2 text-body text-gold-strong">
               Adding people, changing their roles and changing roles always stay on, so an institute can never lock itself out.
             </p>
           )}
@@ -302,14 +302,14 @@ function RoleForm({
               </Field>
               {kinds.length > 1 && (
                 <fieldset className="md:col-span-2">
-                  <legend className="mb-1.5 text-[13px] font-medium">Where it works</legend>
+                  <legend className="mb-1.5 text-meta font-medium">Where it works</legend>
                   <div className="grid gap-2 md:grid-cols-2">
                     {kinds.map((k) => (
                       <label key={k.kind} className="cursor-pointer">
                         <input type="radio" name="reach" checked={kind === k.kind} onChange={() => setKind(k.kind)} className="peer sr-only" />
-                        <span className="block rounded-2xl border border-line p-3 peer-checked:border-brand peer-checked:bg-brand-soft/50 peer-focus-visible:ring-2 peer-focus-visible:ring-gold">
-                          <span className="block text-[14px] font-medium">{k.label}</span>
-                          <span className="block text-[13px] text-muted">{k.hint}</span>
+                        <span className="block rounded-control border border-line-strong p-3 transition-colors duration-150 peer-checked:border-brand peer-checked:bg-brand-tint peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-brand hover:border-control">
+                          <span className="block text-body font-medium">{k.label}</span>
+                          <span className="block text-meta text-muted">{k.hint}</span>
                         </span>
                       </label>
                     ))}
@@ -336,9 +336,9 @@ function RoleForm({
               onChange={(e) => setFind(e.target.value)}
               placeholder="Find a permission, like refunds"
               aria-label="Find a permission"
-              className="h-10 w-full max-w-sm rounded-full border border-line bg-surface px-4 text-[14px] outline-none focus:border-brand focus:ring-4 focus:ring-gold-soft"
+              className={cx(inputClass, "max-w-sm")}
             />
-            <span className="text-[13px] text-muted">
+            <span className="text-meta text-muted">
               {on.size + locked.length} switched on. Some switches need another one; that one comes on too.
             </span>
           </div>
@@ -354,11 +354,11 @@ function RoleForm({
             return (
               <section key={s} aria-label={titles[s] ?? s} className="px-6 py-5">
                 <div className="mb-2 flex items-center justify-between gap-3">
-                  <h3 className="text-[16px] font-medium">
-                    {titles[s] ?? s} <span className="text-[13px] font-normal text-muted">{count + always.length} of {items.length + always.length} on</span>
+                  <h3 className="text-lead font-medium">
+                    {titles[s] ?? s} <span className="text-meta font-normal text-muted">{count + always.length} of {items.length + always.length} on</span>
                   </h3>
                   {editable && items.length > 1 && (
-                    <button type="button" onClick={() => change(items.map((o) => o.key), !allOn)} className="rounded-full px-3 py-1 text-[13px] font-medium text-brand hover:bg-brand-soft">
+                    <button type="button" onClick={() => change(items.map((o) => o.key), !allOn)} className="rounded-full px-3 py-1 text-meta font-medium text-brand hover:bg-brand-soft">
                       {allOn ? "Turn all off" : "Turn all on"}
                     </button>
                   )}
@@ -370,8 +370,8 @@ function RoleForm({
                     return (
                       <li key={o.key} className="flex items-center justify-between gap-4 py-2.5">
                         <span className="min-w-0">
-                          <span className="block text-[14px]">{label}</span>
-                          {needs && <span className="block text-[12.5px] text-muted">Also needs: {needs}</span>}
+                          <span className="block text-body">{label}</span>
+                          {needs && <span className="block text-meta text-muted">Also needs: {needs}</span>}
                         </span>
                         <Switch on={on.has(o.key)} disabled={!editable} label={label} onChange={(v) => change([o.key], v)} />
                       </li>
@@ -380,8 +380,8 @@ function RoleForm({
                   {always.map((l) => (
                     <li key={l.key} className="flex items-center justify-between gap-4 py-2.5">
                       <span className="min-w-0">
-                        <span className="block text-[14px]">{l.label}</span>
-                        <span className="block text-[12.5px] text-muted">Always on for this role</span>
+                        <span className="block text-body">{l.label}</span>
+                        <span className="block text-meta text-muted">Always on for this role</span>
                       </span>
                       <Switch on disabled label={l.label} />
                     </li>
@@ -390,25 +390,25 @@ function RoleForm({
               </section>
             );
           })}
-          {term && visible.length === 0 && <p className="px-6 py-5 text-[14px] text-muted">Nothing matches &ldquo;{find}&rdquo;. Try another word.</p>}
+          {term && visible.length === 0 && <p className="px-6 py-5 text-body text-muted">Nothing matches &ldquo;{find}&rdquo;. Try another word.</p>}
         </div>
 
         {editable && (
           <footer className="sticky bottom-0 rounded-b-2xl border-t border-line bg-surface/95 p-4 backdrop-blur">
-            {state?.error && <p className="mb-3 rounded-xl bg-danger-soft px-3 py-2 text-[14px] text-danger">{state.error}</p>}
-            {state?.ok && !dirty && <p className="mb-3 rounded-xl bg-brand-soft px-3 py-2 text-[14px] text-brand-strong">{state.ok}</p>}
+            {state?.error && <p className="mb-3 rounded-xl bg-danger-soft px-3 py-2 text-body text-danger">{state.error}</p>}
+            {state?.ok && !dirty && <p className="mb-3 rounded-xl bg-brand-soft px-3 py-2 text-body text-brand-strong">{state.ok}</p>}
             <div className="flex flex-wrap items-center gap-2">
               <SubmitButton pendingText={role ? "Saving…" : "Creating…"}>{role ? "Save changes" : "Create role"}</SubmitButton>
               {role ? (
-                <button type="button" disabled={!dirty} onClick={() => setOn(new Set(role.on))} className={cx(buttonClass("ghost"), !dirty && "opacity-50")}>
-                  Undo changes
+                <button type="button" disabled={!dirty} onClick={() => setOn(new Set(role.on))} className={buttonClass("ghost")}>
+                  <ButtonLabel>Undo changes</ButtonLabel>
                 </button>
               ) : (
                 <button type="button" onClick={onCancel} className={buttonClass("ghost")}>
-                  Cancel
+                  <ButtonLabel>Cancel</ButtonLabel>
                 </button>
               )}
-              {role && dirty && <span className="text-[13px] text-gold-strong">You have changes that aren&apos;t saved yet.</span>}
+              {role && dirty && <span className="text-meta text-gold-strong">You have changes that aren&apos;t saved yet.</span>}
             </div>
           </footer>
         )}
@@ -418,7 +418,7 @@ function RoleForm({
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line bg-surface px-6 py-4">
           {role.edited ? (
             <>
-              <p className="text-[14px] text-muted">Put this role back to {resetTo}.</p>
+              <p className="text-body text-muted">Put this role back to {resetTo}.</p>
               <ActionForm action={actions.reset} confirm={`Put ${role.label} back to ${resetTo}? Everyone with this role gets that on their next page.`}>
                 <Hidden fields={hidden} />
                 <input type="hidden" name="role" value={role.kind} />
@@ -429,7 +429,7 @@ function RoleForm({
             </>
           ) : (
             <>
-              <p className="text-[14px] text-muted">{role.holders > 0 ? "Move everyone to another role before deleting this one." : "Nobody has this role, so it can be deleted."}</p>
+              <p className="text-body text-muted">{role.holders > 0 ? "Move everyone to another role before deleting this one." : "Nobody has this role, so it can be deleted."}</p>
               <ActionForm action={actions.remove} confirm={`Delete ${role.label}?`}>
                 <Hidden fields={hidden} />
                 <input type="hidden" name="id" value={role.key} />

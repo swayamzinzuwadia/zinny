@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Field, Input, Select, Textarea, buttonClass, cx } from "@/components/ui";
+import { DateField, Field, Input, Select, Textarea, buttonClass, cx } from "@/components/ui";
 import { chargeFor } from "../lib/charge";
 import { LICENSABLE_MODULES } from "../lib/constants";
 import { addDays, formatDate, formatINR, isDate, parseRupees } from "../lib/format";
@@ -147,9 +147,8 @@ export function LicenceFields({
         </div>
         <div className="grid grid-cols-2 gap-3">
           <Field label="Starts on">
-            <Input
+            <DateField
               name="startDate"
-              type="date"
               value={startDate}
               onChange={(e) => {
                 setStartDate(e.target.value);
@@ -160,9 +159,8 @@ export function LicenceFields({
             />
           </Field>
           <Field label="Ends on">
-            <Input
+            <DateField
               name="endDate"
-              type="date"
               value={endDate}
               min={startDate || undefined}
               onChange={(e) => {
@@ -258,9 +256,8 @@ export function LicenceFields({
 
         <div className={cx("mt-4 grid grid-cols-2 gap-3", !willInvoice && "opacity-50")}>
           <Field label="Invoice date">
-            <Input
+            <DateField
               name="invoiceDate"
-              type="date"
               value={invoiceDate}
               onChange={(e) => {
                 setInvoiceDate(e.target.value);
@@ -270,9 +267,8 @@ export function LicenceFields({
             />
           </Field>
           <Field label="Due date">
-            <Input
+            <DateField
               name="invoiceDueDate"
-              type="date"
               value={dueDate}
               min={invoiceDate || undefined}
               onChange={(e) => {

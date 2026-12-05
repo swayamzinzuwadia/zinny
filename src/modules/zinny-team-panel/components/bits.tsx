@@ -94,15 +94,17 @@ export type Column = string | { label: ReactNode; className?: string };
  * (usually {@link WIDE_ONLY}) so tablets see the key columns without scrolling sideways.
  */
 export function PanelTable({ head, children }: { head: Column[]; children: ReactNode }) {
+  // The same head as the kit's Table: the sunken band, 40 px, and the cells' own 16 px padding,
+  // so every heading sits on its column.
   return (
-    <div className="relative overflow-x-auto rounded-2xl border border-line bg-surface">
-      <table className="w-full min-w-[560px] text-left text-[14px]">
-        <thead className="border-b border-line text-[13px] text-muted">
+    <div className="relative overflow-x-auto rounded-card border border-line bg-surface shadow-card">
+      <table className="w-full min-w-140 text-left text-body">
+        <thead className="bg-sunken text-meta text-muted">
           <tr>
             {head.map((h, i) => {
               const col = typeof h === "string" ? { label: h } : h;
               return (
-                <th key={i} className={cx("px-5 py-3 font-normal", col.className)}>
+                <th key={i} scope="col" className={cx("h-10 border-b border-line-strong px-4 py-2 align-middle font-medium whitespace-nowrap", col.className)}>
                   {col.label}
                 </th>
               );

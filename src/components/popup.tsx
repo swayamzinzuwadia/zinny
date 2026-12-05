@@ -98,7 +98,7 @@ export function Popup({
       ref={panel}
       onKeyDown={onKeyDown}
       style={place}
-      className={cx("pop-in fixed z-[70] rounded-2xl border border-line bg-surface shadow-[0_12px_40px_rgb(6_58_47/0.16)]", className)}
+      className={cx("pop-in fixed z-(--z-pop) rounded-control border border-line bg-surface shadow-pop", className)}
     >
       {children}
     </div>,

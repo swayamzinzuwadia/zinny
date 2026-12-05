@@ -1,4 +1,5 @@
 /** Date and time arithmetic for the pickers, on Zinny's `YYYY-MM-DD` and `HH:mm` strings. */
+import { formatDate, formatTime } from "./format";
 
 export const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 export const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
@@ -49,10 +50,9 @@ export function monthCells(year: number, month: number): (string | null)[] {
   return [...blanks, ...Array.from({ length: daysIn(year, month) }, (_, i) => ymd(year, month, i + 1))];
 }
 
-/** "2 Nov 2026" */
+/** "2 Nov 2026": formatDate in ./format, which every screen uses. */
 export function showDay(s: string): string {
-  const d = parseDay(s);
-  return d ? `${d.day} ${MONTHS[d.month].slice(0, 3)} ${d.year}` : "";
+  return parseDay(s) ? formatDate(s.slice(0, 10)) : "";
 }
 
 /** "Monday, 2 November 2026", for screen readers. */
@@ -79,10 +79,9 @@ export function parseClock(s: string | undefined | null): Clock | null {
 
 export const clockValue = ({ hour, minute, pm }: Clock) => `${pad((hour % 12) + (pm ? 12 : 0))}:${pad(minute)}`;
 
-/** "2:30 PM" */
+/** "2:30 pm", "9 am": formatTime in ./format, which every screen uses. */
 export function showClock(s: string): string {
-  const c = parseClock(s);
-  return c ? `${c.hour}:${pad(c.minute)} ${c.pm ? "PM" : "AM"}` : "";
+  return parseClock(s) ? formatTime(s.slice(0, 5)) : "";
 }
 
 /** Five-minute steps, plus the saved minute when it falls between them. */

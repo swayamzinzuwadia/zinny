@@ -4,7 +4,7 @@ import { addDays, formatDate, formatTime, isoWeekday, weekStart, weekdayLabel } 
 import { cx } from "./ui";
 
 /** The same quiet course colours as the week view, as dots. No gold: it marks today and clashes. */
-const DOTS = ["bg-brand", "bg-[#2f4a72]", "bg-[#7a3d66]", "bg-[#7a4a2d]"];
+const DOTS = ["bg-cat-1", "bg-cat-2", "bg-cat-3", "bg-cat-4"];
 
 /** First and last day of a "YYYY-MM" month, and the grid's Monday-to-Sunday days around it. */
 export function monthRange(month: string) {
@@ -44,27 +44,27 @@ export function MonthView({ month, today, sessions, weekHref }: { month: string;
     <div>
       <ul className="space-y-2 sm:hidden">
         {listDays.map((d) => (
-          <li key={d} className={cx("rounded-[18px] border p-3", d === today ? "border-gold bg-surface ring-2 ring-gold-soft" : "border-line bg-surface/70")}>
-            <div className={cx("mb-1.5 text-[13px] font-medium", d === today ? "text-gold-strong" : "text-muted")}>{d === today ? "Today" : formatDate(d, { weekday: true })}</div>
+          <li key={d} className={cx("rounded-card border p-3", d === today ? "border-gold bg-surface ring-2 ring-gold-soft" : "border-line bg-surface/70")}>
+            <div className={cx("mb-1.5 text-meta font-medium", d === today ? "text-gold-strong" : "text-muted")}>{d === today ? "Today" : formatDate(d, { weekday: true })}</div>
             <ul className="space-y-1">
               {on(d).map((s, i) => (
-                <li key={i} className={cx("flex items-start gap-2 text-[14px]", s.clashesWith && "rounded-lg bg-gold-soft px-2 py-1")}>
+                <li key={i} className={cx("flex items-start gap-2 text-body", s.clashesWith && "rounded-lg bg-gold-soft px-2 py-1")}>
                   <span className={cx("mt-[7px] h-2 w-2 shrink-0 rounded-full", dot(s.courseId))} aria-hidden />
                   <span className="min-w-0">
                     <span className="tabular">{formatTime(s.startTime)}</span> {s.courseTitle}
                     {s.section && <span className="text-muted"> · {s.section}</span>}
-                    {s.clashesWith && <span className="block text-[12.5px] font-medium text-gold-strong">Clashes with {[...new Set(s.clashesWith.map((c) => c.courseTitle))].join(" and ")}</span>}
+                    {s.clashesWith && <span className="block text-meta font-medium text-gold-strong">Clashes with {[...new Set(s.clashesWith.map((c) => c.courseTitle))].join(" and ")}</span>}
                   </span>
                 </li>
               ))}
             </ul>
           </li>
         ))}
-        {listDays.length === 0 && <li className="text-[14px] text-muted">No classes this month.</li>}
+        {listDays.length === 0 && <li className="text-body text-muted">No classes this month.</li>}
       </ul>
 
       <div className="hidden sm:block">
-        <div className="grid grid-cols-7 gap-1.5 pb-1.5 text-center text-[12px] text-muted">
+        <div className="grid grid-cols-7 gap-1.5 pb-1.5 text-center text-caption text-muted">
           {[1, 2, 3, 4, 5, 6, 7].map((w) => (
             <div key={w}>{weekdayLabel(w)}</div>
           ))}
@@ -80,7 +80,7 @@ export function MonthView({ month, today, sessions, weekHref }: { month: string;
                 scroll={false}
                 aria-label={`${formatDate(d, { weekday: true })}, ${items.length} ${items.length === 1 ? "class" : "classes"}: open this week`}
                 className={cx(
-                  "block min-h-[92px] min-w-0 rounded-[14px] border p-1.5 text-[11.5px] leading-snug transition hover:border-brand/50",
+                  "block min-h-23 min-w-0 rounded-control border p-1.5 text-caption leading-snug transition hover:border-brand/50",
                   isToday ? "border-gold bg-surface ring-2 ring-gold-soft" : "border-line bg-surface/70",
                   !inMonth(d) && "opacity-45",
                 )}

@@ -2,6 +2,7 @@
 
 import { createContext, useActionState, useContext, useEffect, useState, type ReactNode } from "react";
 import { ActionForm, SubmitButton, type ActionState, type FormAction } from "./forms";
+import type { ActionIconName } from "./action-icons";
 import { ButtonLabel, Card, Field, Input, Select, Textarea, actionClass, cx } from "./ui";
 
 export type QuickBatch = {
@@ -57,7 +58,12 @@ export function QuickActions({ invite, children, ...p }: QuickActionsProps & { i
   return <QuickCtx.Provider value={{ p, invite, offered, open, setOpen }}>{children}</QuickCtx.Provider>;
 }
 
-/** The quick action buttons, as pills on the green board. */
+const QUICK_ICON: Record<Key, ActionIconName> = { student: "add", fee: "money", announce: "send", extra: "add", invite: "add" };
+
+/**
+ * The quick action buttons on the green board: the kit's on-dark buttons (40 px, an icon and
+ * a label). The open one turns cream, so it reads as pressed.
+ */
 export function QuickActionButtons() {
   const c = useContext(QuickCtx);
   if (!c || c.offered.length === 0) return null;
@@ -71,11 +77,11 @@ export function QuickActionButtons() {
           aria-controls="quick-action-panel"
           onClick={() => c.setOpen(c.open === o.key ? null : o.key)}
           className={cx(
-            "h-9 rounded-full border px-4 text-[14px] font-medium transition-colors",
-            c.open === o.key ? "border-canvas bg-canvas text-brand-deep" : "border-canvas/25 text-canvas hover:bg-canvas/10",
+            "inline-flex h-10 items-center justify-center gap-2 rounded-full border px-4 text-body font-medium transition-[background-color,border-color,color] duration-150",
+            c.open === o.key ? "border-canvas bg-canvas text-brand-deep" : "border-canvas/25 text-canvas hover:bg-canvas/10 active:bg-canvas/15",
           )}
         >
-          {o.label}
+          <ButtonLabel icon={QUICK_ICON[o.key]}>{o.label}</ButtonLabel>
         </button>
       ))}
     </div>
@@ -91,7 +97,7 @@ export function QuickActionPanel() {
   return (
     <Card id="quick-action-panel">
       <div className="flex items-baseline justify-between gap-3">
-        <h2 className="text-[16px] font-medium">{label}</h2>
+        <h2 className="text-lead font-medium">{label}</h2>
         <button type="button" onClick={() => c.setOpen(null)} className={actionClass()}>
           <ButtonLabel icon="close">Close</ButtonLabel>
         </button>
@@ -200,7 +206,7 @@ function AddStudentForm({ uni, place, departments, fee, actions }: QuickActionsP
         </Field>
       )}
       {fee && batch && (
-        <label className="flex items-center gap-2 text-[14px] md:col-span-2">
+        <label className="flex items-center gap-2 text-body md:col-span-2">
           <input type="checkbox" name="paid" checked={paid} onChange={(e) => setPaid(e.target.checked)} className="accent-brand" />
           Paid now: record the fee and give them a receipt
         </label>
@@ -255,7 +261,7 @@ function FeeForm({ uni, fee, actions }: QuickActionsProps & { fee: NonNullable<Q
         </Field>
       )}
       <PaymentFields modes={fee.modes} pricePaise={course?.pricePaise || null} gstEnabled={fee.gstEnabled} amountLabel="Amount" />
-      <p className="text-[13px] text-muted md:col-span-2">This issues an invoice dated today, marked paid. The student sees it under Invoices.</p>
+      <p className="text-meta text-muted md:col-span-2">This issues an invoice dated today, marked paid. The student sees it under Invoices.</p>
       <div className="md:col-span-2">
         <SubmitButton pendingText="Recording…">Record payment</SubmitButton>
       </div>
@@ -268,10 +274,10 @@ function AnnounceForm({ uni, announce, actions }: QuickActionsProps) {
     <ActionForm action={actions.announce} className="mt-5 space-y-4">
       <Hidden uni={uni} />
       <fieldset>
-        <legend className="mb-1.5 text-[13px] font-medium">Send to</legend>
+        <legend className="mb-1.5 text-meta font-medium">Send to</legend>
         <div className="flex flex-wrap gap-2">
           {announce.map((b) => (
-            <label key={b.id} className="flex items-center gap-2 rounded-full border border-line bg-surface px-3 py-1.5 text-[13px] has-[:checked]:border-brand has-[:checked]:bg-brand-soft">
+            <label key={b.id} className="flex items-center gap-2 rounded-full border border-line bg-surface px-3 py-1.5 text-meta has-[:checked]:border-brand has-[:checked]:bg-brand-soft">
               <input type="checkbox" name="batchId" value={b.id} defaultChecked={announce.length === 1} className="accent-brand" />
               {b.label}
             </label>
@@ -284,7 +290,7 @@ function AnnounceForm({ uni, announce, actions }: QuickActionsProps) {
       <Field label="Message (optional)">
         <Textarea name="body" maxLength={1000} rows={3} placeholder="We make it up on Saturday at the usual time." />
       </Field>
-      <p className="text-[13px] text-muted">Students get it in Zinny and by email, the way they chose in their notification settings.</p>
+      <p className="text-meta text-muted">Students get it in Zinny and by email, the way they chose in their notification settings.</p>
       <SubmitButton pendingText="Sending…">Send announcement</SubmitButton>
     </ActionForm>
   );

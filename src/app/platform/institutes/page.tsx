@@ -154,7 +154,7 @@ export default async function InstitutesPage({ searchParams }: { searchParams: P
                 const status = effectiveStatus(u);
                 return (
                   <Morph key={u.id} name={instituteMorphName(u.id)}>
-                    <div role="row" className={cx(GRID, "group relative py-3.5 [transition-property:background-color] duration-150 hover:bg-canvas/70 last:rounded-b-2xl focus-within:bg-canvas/70")}>
+                    <div role="row" className={cx(GRID, "group relative py-3.5 [transition-property:background-color] duration-150 hover:bg-canvas/70 last:rounded-b-2xl focus-within:bg-canvas/70 has-[:focus-visible]:outline-2 has-[:focus-visible]:-outline-offset-2 has-[:focus-visible]:outline-brand")}>
                       <div role="cell" className="min-w-0">
                         <IntentLink href={`/platform/institutes/${u.id}`} className="block truncate text-[14.5px] font-medium text-ink after:absolute after:inset-0 after:content-[''] hover:text-brand focus-visible:outline-none">
                           {u.name}
