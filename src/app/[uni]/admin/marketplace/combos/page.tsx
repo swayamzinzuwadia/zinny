@@ -1,11 +1,11 @@
 import Link from "next/link";
 import { ActionForm, SubmitButton } from "@/components/forms";
-import { Badge, Card, CardTitle, Empty, Field, PageHeader, Table, Td } from "@/components/ui";
+import { Card, CardTitle, Empty, Field, PageHeader, Table, Td } from "@/components/ui";
 import { spaceContext } from "@/server/context";
 import { hrefs } from "@/server/site/context";
 import { formatINR } from "@/server/services/finance";
 import { createComboAction } from "@/modules/marketplace/actions";
-import { ListingFieldsInputs } from "@/modules/marketplace/components/admin";
+import { ListingBadge, ListingFieldsInputs, offSaleBecause } from "@/modules/marketplace/components/admin";
 import { LockedButton, PAUSED_REASON, SellingLocked } from "@/modules/marketplace/components/seller";
 import { MarketplaceNoAccess } from "@/modules/marketplace/components/no-access";
 import { nullIfForbidden, sellerGate } from "@/modules/marketplace/gate";
@@ -25,7 +25,13 @@ export default async function Combos({ params }: { params: Promise<{ uni: string
     return (
       <>
         <PageHeader title="Combos" subtitle={SUBTITLE} />
-        <SellingLocked sellerHref={(await hrefs(uni)).app("/admin/marketplace/seller")} state={gate.locked} note={gate.access.note} canApply={gate.canApply} />
+        <SellingLocked
+          sellerHref={(await hrefs(uni)).app("/admin/marketplace/seller")}
+          state={gate.locked}
+          note={gate.access.note}
+          ended={gate.access.ended}
+          canApply={gate.canApply}
+        />
       </>
     );
   }
@@ -61,7 +67,8 @@ export default async function Combos({ params }: { params: Promise<{ uni: string
                   </Td>
                   <Td className="tabular-nums">{c.buyers}</Td>
                   <Td>
-                    <Badge tone={c.status === "live" ? "brand" : "neutral"}>{c.status === "live" ? "On sale" : "Paused"}</Badge>
+                    {/* Off sale while Zinny has paused the institute's selling; the banner above says why. */}
+                    <ListingBadge offSale={!!offSaleBecause(gate, c)} status={c.status} />
                   </Td>
                 </tr>
               ))}
@@ -77,7 +84,9 @@ export default async function Combos({ params }: { params: Promise<{ uni: string
           <Card>
             <CardTitle>Make a combo</CardTitle>
             <p className="mb-4 text-[14px] text-muted">New combos wait until Zinny resumes your selling.</p>
-            <LockedButton reason={PAUSED_REASON}>List the combo</LockedButton>
+            <LockedButton reason={PAUSED_REASON} icon="add">
+              List the combo
+            </LockedButton>
           </Card>
         )}
         {!gate.paused && sources.length >= 2 && (
@@ -96,7 +105,9 @@ export default async function Combos({ params }: { params: Promise<{ uni: string
                 </div>
               </Field>
               <ListingFieldsInputs titlePlaceholder="Data career starter pack" />
-              <SubmitButton pendingText="Making the combo…">List the combo</SubmitButton>
+              <SubmitButton pendingText="Making the combo…" icon="add">
+                List the combo
+              </SubmitButton>
             </ActionForm>
           </Card>
         )}

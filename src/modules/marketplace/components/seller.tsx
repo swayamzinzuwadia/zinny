@@ -5,7 +5,7 @@
  */
 import type { ReactNode } from "react";
 import { ActionForm, SubmitButton } from "@/components/forms";
-import { ActionAnchor, ActionLink, Badge, ButtonLabel, ButtonLink, Card, Field, Input, buttonClass, cx, type ButtonVariant } from "@/components/ui";
+import { ActionAnchor, ActionLink, Badge, ButtonLabel, ButtonLink, Card, Field, Input, buttonClass, cx, type ActionIconName, type ButtonVariant } from "@/components/ui";
 import { SELLER_STATE_LABEL, type SellerReview, type SellerState } from "@/server/core";
 import { formatDate, todayIn } from "@/server/lib/dates";
 import { applyToSellAction, updateApplicationAction } from "../actions";
@@ -22,10 +22,14 @@ export function dayText(at: Date, timezone: string, opts: { year?: boolean } = {
 
 const TONE: Record<SellerState, "neutral" | "info" | "brand" | "danger"> = { off: "neutral", applied: "info", approved: "brand", paused: "danger", declined: "danger" };
 
+/** The seller state's status word. On Zinny's side (`forZinny`) an application waiting is "To review". */
+export function sellerStateWord(state: SellerState, forZinny = false): string {
+  return forZinny && state === "applied" ? "To review" : SELLER_STATE_LABEL[state];
+}
+
 /** The seller state in its status words. For Zinny, an application waiting is "To review", in gold. */
 export function SellerBadge({ state, forZinny = false }: { state: SellerState; forZinny?: boolean }) {
-  if (forZinny && state === "applied") return <Badge tone="gold">To review</Badge>;
-  return <Badge tone={TONE[state]}>{SELLER_STATE_LABEL[state]}</Badge>;
+  return <Badge tone={forZinny && state === "applied" ? "gold" : TONE[state]}>{sellerStateWord(state, forZinny)}</Badge>;
 }
 
 export const REVIEW_TEXT: Record<SellerReview, string> = {
@@ -121,6 +125,37 @@ export function ReadinessList({ readiness, fix }: { readiness: Readiness; fix?: 
   );
 }
 
+/**
+ * One choice from a few, as plain rows inside a form's card: a radio, the label, and a muted
+ * hint under it. The chosen row's label turns medium; no box around each row (a card never
+ * holds boxes of its own).
+ */
+export function RadioRows({
+  name,
+  options,
+  defaultValue,
+  required = false,
+}: {
+  name: string;
+  options: { value: string; label: string; hint?: string }[];
+  defaultValue: string;
+  required?: boolean;
+}) {
+  return (
+    <div className="space-y-2.5">
+      {options.map((o) => (
+        <label key={o.value} className="group flex w-fit cursor-pointer items-start gap-2.5 text-[14px]">
+          <input type="radio" name={name} value={o.value} defaultChecked={o.value === defaultValue} required={required} className="mt-0.5 size-4 shrink-0 accent-brand" />
+          <span>
+            <span className="group-has-[:checked]:font-medium">{o.label}</span>
+            {o.hint && <span className="block text-[13px] text-muted">{o.hint}</span>}
+          </span>
+        </label>
+      ))}
+    </div>
+  );
+}
+
 /** The application form: Apply to sell, Apply again, or Edit application. It opens in place (OpenInPlace) and its Cancel folds it back. */
 export function ApplicationForm({
   uni,
@@ -156,18 +191,13 @@ export function ApplicationForm({
           defaultValue={initial?.about ?? ""}
         />
         <fieldset>
-          <legend className="mb-1.5 text-[13px] font-medium">What you&apos;ll sell</legend>
-          <div className="grid gap-2 sm:grid-cols-3">
-            {(Object.keys(SELLS_LABEL) as SellsWhat[]).map((v) => (
-              <label
-                key={v}
-                className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-line bg-surface px-3.5 py-3 text-[14px] [transition-property:border-color,background-color] duration-150 hover:border-brand/40 has-[:checked]:border-brand has-[:checked]:bg-brand-soft/50"
-              >
-                <input type="radio" name="sells" value={v} defaultChecked={(initial?.sells ?? "both") === v} required className="mt-0.5 size-4 shrink-0 accent-brand" />
-                {SELLS_LABEL[v]}
-              </label>
-            ))}
-          </div>
+          <legend className="mb-2 text-[13px] font-medium">What you&apos;ll sell</legend>
+          <RadioRows
+            name="sells"
+            options={(Object.keys(SELLS_LABEL) as SellsWhat[]).map((v) => ({ value: v, label: SELLS_LABEL[v] }))}
+            defaultValue={initial?.sells ?? "both"}
+            required
+          />
         </fieldset>
         <Field label="Subjects" hint="Up to 10, separated by commas, like Data analytics, Python.">
           <Input name="subjects" maxLength={440} defaultValue={initial?.subjects?.join(", ") ?? ""} placeholder="Data analytics, Python, Digital marketing" />
@@ -224,14 +254,17 @@ export function Facts({ rows, stacked = false }: { rows: { label: string; value:
   );
 }
 
-/** The application's answers, read only. */
-export function ApplicationAnswers({ app }: { app: SellerApplication }) {
+/**
+ * The application's answers, read only, labelled as the form asked them: "About your
+ * institute" on the institute's own page, "About the institute" on Zinny's (`forZinny`).
+ */
+export function ApplicationAnswers({ app, forZinny = false }: { app: SellerApplication; forZinny?: boolean }) {
   return (
     <Facts
       rows={[
         { label: "Storefront name", value: app.storefrontName },
-        { label: "About the institute", value: <p className="whitespace-pre-line leading-relaxed">{app.about}</p> },
-        { label: "What they'll sell", value: SELLS_LABEL[app.sells] },
+        { label: forZinny ? "About the institute" : "About your institute", value: <p className="whitespace-pre-line leading-relaxed">{app.about}</p> },
+        { label: forZinny ? "What they'll sell" : "What you'll sell", value: SELLS_LABEL[app.sells] },
         { label: "Subjects", value: app.subjects.length ? app.subjects.join(", ") : <span className="text-muted">None given</span> },
         {
           label: "Contact",
@@ -259,12 +292,28 @@ export function ContactZinny({ href, variant = "secondary", size = "md" }: { hre
   );
 }
 
-/** A button that can't be used right now, with the reason on hover and for screen readers. */
-export function LockedButton({ reason, children, variant = "primary", size = "md" }: { reason: string; children: string; variant?: ButtonVariant; size?: "md" | "sm" }) {
+/**
+ * A button that can't be used right now, with the reason on hover and for screen readers. It
+ * keeps the icon the working button has: pass `icon` when the label doesn't start with a verb
+ * the icons know ("List…" is "add", "Relist" and "Put back on sale" are "resend").
+ */
+export function LockedButton({
+  reason,
+  children,
+  icon,
+  variant = "primary",
+  size = "md",
+}: {
+  reason: string;
+  children: string;
+  icon?: ActionIconName;
+  variant?: ButtonVariant;
+  size?: "md" | "sm";
+}) {
   return (
     <span title={reason} className="inline-flex cursor-not-allowed">
       <button type="button" disabled className={buttonClass(variant, size)}>
-        <ButtonLabel>{children}</ButtonLabel>
+        <ButtonLabel icon={icon}>{children}</ButtonLabel>
         <span className="sr-only">. {reason}</span>
       </button>
     </span>
@@ -275,21 +324,30 @@ export function LockedButton({ reason, children, variant = "primary", size = "md
 export const PAUSED_REASON = "Zinny paused your selling, so nothing new can go on sale. You can still edit listings and codes.";
 
 /**
- * The banner on every marketplace page while Zinny has paused the institute's selling, in
- * Zinny's exact words, with a way to reach Zinny.
+ * The banner on every marketplace page while Zinny has paused the institute's selling (final
+ * plan 5.5): what the pause means, then Zinny's reason in Zinny's exact words, with a way to
+ * reach Zinny. It is the one place the pause is explained; Seller status's header only says
+ * since when.
  */
-export function PausedBanner({ since, note, contactHref }: { since: string; note: string | null; contactHref: string }) {
-  const reason = (note ?? "").trim().replace(/[.\s]+$/, "");
+export function PausedBanner({ note, contactHref, className = "mb-6" }: { note: string | null; contactHref: string; className?: string }) {
+  const reason = (note ?? "").trim();
   return (
-    <div role="status" className="mb-6 flex flex-wrap items-center gap-x-4 gap-y-3 rounded-xl bg-danger-soft px-4 py-3 text-[14px] text-ink">
+    <div role="status" className={cx("flex flex-wrap items-center gap-x-4 gap-y-3 rounded-xl bg-danger-soft px-4 py-3 text-[14px] text-ink", className)}>
       <svg aria-hidden viewBox="0 0 16 16" className="size-4 shrink-0 self-start text-danger sm:mt-0.5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round">
         <circle cx="8" cy="8" r="6" />
         <path d="M6.6 5.8v4.4M9.4 5.8v4.4" />
       </svg>
-      <p className="min-w-0 flex-1 basis-72 leading-relaxed">
-        Zinny paused your selling on {since}
-        {reason ? `: ${reason}` : ""}. Your listings are off the marketplace and buyers keep what they bought. Contact Zinny to talk about it.
-      </p>
+      <div className="min-w-0 flex-1 basis-72 leading-relaxed">
+        <p>
+          Zinny paused your selling, so your listings are off the marketplace and nothing new can go on sale. You can still edit listings and codes, and buyers
+          keep what they bought.
+        </p>
+        {reason && (
+          <p className="mt-1 whitespace-pre-line">
+            <span className="font-medium">Zinny&apos;s reason:</span> {reason}
+          </p>
+        )}
+      </div>
       <ContactZinny href={contactHref} size="sm" />
     </div>
   );
@@ -297,18 +355,32 @@ export function PausedBanner({ since, note, contactHref }: { since: string; note
 
 /**
  * A marketplace page while the institute isn't selling: still there, but locked, saying why
- * and where to go (spec 3.5). One primary action.
+ * and where to go (spec 3.5). One primary action. When Zinny said no, the page says which no
+ * it was (declined, or `ended` after selling) and gives Zinny's reason in full, never cut short.
  */
-export function SellingLocked({ sellerHref, state, note, canApply }: { sellerHref: string; state: "off" | "applied" | "declined"; note: string | null; canApply: boolean }) {
+export function SellingLocked({
+  sellerHref,
+  state,
+  note,
+  ended = false,
+  canApply,
+}: {
+  sellerHref: string;
+  state: "off" | "applied" | "declined";
+  note: string | null;
+  ended?: boolean;
+  canApply: boolean;
+}) {
   const title = state === "declined" ? "Selling isn't on" : "Selling isn't on yet";
   const body =
     state === "applied"
       ? "Zinny is reviewing your application."
       : state === "declined"
-        ? note
-          ? `Zinny didn't approve your institute to sell: ${note.trim().replace(/[.\s]+$/, "")}.`
+        ? ended
+          ? "Zinny ended your selling."
           : "Zinny didn't approve your institute to sell."
         : "Apply to sell, and Zinny will review your institute.";
+  const reason = state === "declined" ? (note ?? "").trim() : "";
   const seller = sellerHref;
   return (
     <div className="rounded-2xl border border-line bg-surface px-6 py-12 text-center">
@@ -319,7 +391,13 @@ export function SellingLocked({ sellerHref, state, note, canApply }: { sellerHre
         </svg>
       </span>
       <p className="mt-4 text-[16px] font-medium">{title}</p>
-      <p className="mx-auto mt-1 line-clamp-2 max-w-md text-[14px] text-muted">{body}</p>
+      <p className="mx-auto mt-1 max-w-md text-[14px] text-muted">{body}</p>
+      {reason && (
+        <figure className="mx-auto mt-4 max-w-lg">
+          <figcaption className="text-[13px] text-muted">Zinny&apos;s reason</figcaption>
+          <blockquote className="mt-1 whitespace-pre-line text-[14px] leading-relaxed text-ink">{reason}</blockquote>
+        </figure>
+      )}
       <div className="mt-5">
         {state === "off" && canApply ? (
           <ButtonLink href={seller} icon="send">

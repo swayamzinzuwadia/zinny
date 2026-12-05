@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useActionState, useEffect, useRef, useState, type ReactNode } from "react";
 import { SubmitButton } from "@/components/forms";
 import { Card, Field, Input, Notice, Select, buttonClass, cx, actionClass, ButtonLabel } from "@/components/ui";
-import type { QuickCourseOptions, QuickSection } from "@/server/services/quick-course";
+import type { NotSellingReason, QuickCourseOptions, QuickSection } from "@/server/services/quick-course";
 import { quickCourseAction, type QuickCourseState } from "../../../actions";
 
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
@@ -44,6 +44,16 @@ function Check({ checked, onChange, disabled, children }: { checked: boolean; on
 
 const linkClass = "text-[13px] font-medium text-brand hover:underline";
 
+/** Step 5's line when a seat can't go on the marketplace from here, saying why (admin redesign, part 1). */
+const NOT_SELLING_LINE: Record<NotSellingReason, string> = {
+  off: "To sell seats on the marketplace, Zinny approves your institute first.",
+  applied: "Zinny is reviewing your application to sell, so seats can't go on the marketplace yet.",
+  declined: "Zinny didn't approve your institute to sell, so seats can't go on the marketplace.",
+  ended: "Zinny ended your selling, so seats can't go on the marketplace.",
+  paused: "Zinny has paused your selling, so seats can't go on sale now.",
+  no_live_seats: "Zinny hasn't allowed seats in live batches for your institute. To sell recordings, add video lessons, then list the course from its Marketplace tab.",
+};
+
 export function NewCourseForm({
   uni,
   me,
@@ -57,8 +67,8 @@ export function NewCourseForm({
   me: string;
   options: QuickCourseOptions;
   showGst: boolean;
-  /** "selling": offer a seat on the marketplace; "not_selling": a line about Seller status; "none": nothing. */
-  marketplace: "selling" | "not_selling" | "none";
+  /** "selling": offer a seat on the marketplace; a reason it can't: a line about it, linking to Seller status; "none": nothing. */
+  marketplace: "selling" | "none" | NotSellingReason;
   /** Marketplace › Seller status, as this address serves it. */
   sellerHref: string;
   cancelHref: string;
@@ -385,9 +395,9 @@ export function NewCourseForm({
           <span className="font-medium">Publish now so students can enrol</span>
           <span className="block text-muted">{batchOn ? "Untick to keep it as a draft only staff can see." : "Students enrol in a batch, so add the first batch to publish now."}</span>
         </Check>
-        {marketplace === "not_selling" && (
+        {marketplace !== "selling" && marketplace !== "none" && (
           <p className="text-[13px] text-muted">
-            To sell seats on the marketplace, Zinny approves your institute first.{" "}
+            {NOT_SELLING_LINE[marketplace]}{" "}
             <Link href={sellerHref} className={linkClass}>
               See seller status
             </Link>

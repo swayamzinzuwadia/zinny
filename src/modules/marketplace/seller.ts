@@ -332,7 +332,7 @@ export type SellerStatus = {
   application: SellerApplication | null;
   readiness: Readiness;
   history: (HistoryEntry & { by: string | null })[];
-  /** When the state last changed to what it is now, and whether Zinny ended selling rather than declining. */
+  /** Not approved because Zinny ended selling, rather than declining an application (access.ended). */
   ended: boolean;
 };
 
@@ -348,14 +348,13 @@ export async function sellerStatus(actor: Actor): Promise<SellerStatus> {
     const [app, readiness, history] = await Promise.all([latestApplicationTx(tx), readinessTx(tx), historyTx(tx, universityId)]);
     const people = await peopleLite(tx, [app?.submittedBy, ...history.map((h) => h.actorUserId)].filter((id): id is string => !!id));
     const name = new Map(people.map((p) => [p.id, p.name]));
-    const last = history.find((h) => h.to === access.state && h.action !== "application_update");
     return {
       access,
       canApply: canApplyToSell(actor),
       application: app ? { ...app, submittedByName: app.submittedBy ? (name.get(app.submittedBy) ?? null) : null } : null,
       readiness,
       history: history.map((h) => ({ ...h, by: h.zinny ? null : h.actorUserId ? (name.get(h.actorUserId) ?? null) : null })),
-      ended: access.state === "declined" && last?.action === "end",
+      ended: access.ended,
     };
   });
 }
@@ -440,6 +439,19 @@ export async function sellerQueue(actor: Actor): Promise<SellerQueue> {
   const counts = { off: 0, applied: 0, approved: 0, paused: 0, declined: 0 } satisfies Record<SellerState, number>;
   for (const r of rows) counts[r.state]++;
   return { rows, counts };
+}
+
+/**
+ * Zinny's Sellers list as one filter and search show it: the rows, and the counts on the state
+ * chips. The counts follow the search (not the state chosen), so each chip says what a click on
+ * it shows, as the Institutes list's chips do.
+ */
+export function filterSellerRows(rows: SellerRow[], f: { state: SellerState | ""; q: string }) {
+  const term = f.q.trim().toLowerCase();
+  const matching = term ? rows.filter((r) => r.name.toLowerCase().includes(term) || r.slug.toLowerCase().includes(term)) : rows;
+  const counts = { off: 0, applied: 0, approved: 0, paused: 0, declined: 0 } satisfies Record<SellerState, number>;
+  for (const r of matching) counts[r.state]++;
+  return { shown: f.state ? matching.filter((r) => r.state === f.state) : matching, counts, matching: matching.length, total: rows.length };
 }
 
 export type SellerDetail = {

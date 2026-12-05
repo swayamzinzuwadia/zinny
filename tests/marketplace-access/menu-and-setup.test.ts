@@ -11,6 +11,7 @@ import { customRoles, roleAssignments } from "@/db/schema";
 import { abilitiesFor, actionsForAbilities, effectiveGrants, PLATFORM_ABILITIES } from "@/server/authz/abilities";
 import { roleSummaries } from "@/server/authz/capabilities";
 import { canPlatform } from "@/server/authz/engine";
+import { setMarketplaceAccess } from "@/server/core";
 import { menuFor } from "@/server/authz/menu";
 import { ROLE_GRANTS } from "@/server/authz/roles";
 import { loadActor } from "@/server/actor";
@@ -124,17 +125,31 @@ describe("the setup checklist and the New course form", () => {
     expect(await step()).toMatchObject({ label: "Apply to sell on the marketplace", action: "Apply to sell", done: false, href: `/${c.uni.slug}/admin/marketplace/seller` });
     await setSeller(c.uni.id, "applied");
     expect(await step()).toMatchObject({ label: "Apply to sell on the marketplace", action: "See your application", done: false });
-    await setSeller(c.uni.id, "declined", { note: "Not yet." });
-    expect(await step()).toMatchObject({ label: "Apply to sell on the marketplace", action: "See why", done: false });
+    // Not approved, in Seller status's words: Zinny declined the application, or ended selling it had approved.
+    await setMarketplaceAccess(c.superAdmin, c.uni.id, { from: "applied", to: "declined", note: "Not yet, add a recorded course first." });
+    expect(await step()).toMatchObject({ label: "Apply to sell on the marketplace", action: "See why", done: false, hint: expect.stringMatching(/^Zinny didn't approve your application\./) });
     await setSeller(c.uni.id, "approved");
     expect(await step()).toMatchObject({ label: "List on the marketplace", done: false, href: `/${c.uni.slug}/admin/marketplace` });
+    await setMarketplaceAccess(c.superAdmin, c.uni.id, { from: "approved", to: "declined", note: "Ended after refund complaints." });
+    expect(await step()).toMatchObject({ label: "Apply to sell on the marketplace", action: "See why", done: false, hint: expect.stringMatching(/^Zinny ended your selling\./) });
+    await setSeller(c.uni.id, "approved");
   });
 
-  it("offers selling a seat on the New course form only while Selling with live seats", async () => {
+  it("offers selling a seat on the New course form only while Selling with live seats, and otherwise says why", async () => {
     await setSeller(c.uni.id, "off");
-    expect(await marketplaceFor(c.uni.id)).toBe("not_selling");
+    expect(await marketplaceFor(c.uni.id)).toBe("off");
+    await setSeller(c.uni.id, "applied");
+    expect(await marketplaceFor(c.uni.id)).toBe("applied");
+    await setMarketplaceAccess(c.superAdmin, c.uni.id, { from: "applied", to: "declined", note: "Not yet, add a recorded course first." });
+    expect(await marketplaceFor(c.uni.id)).toBe("declined");
+    await setSeller(c.uni.id, "approved");
+    await setMarketplaceAccess(c.superAdmin, c.uni.id, { from: "approved", to: "declined", note: "Ended after refund complaints." });
+    expect(await marketplaceFor(c.uni.id)).toBe("ended");
+    // Zinny already approved these two, so the form doesn't ask them to get approved.
+    await setSeller(c.uni.id, "paused", { note: "Paused for a check." });
+    expect(await marketplaceFor(c.uni.id)).toBe("paused");
     await setSeller(c.uni.id, "approved", { liveAllowed: false });
-    expect(await marketplaceFor(c.uni.id)).toBe("not_selling");
+    expect(await marketplaceFor(c.uni.id)).toBe("no_live_seats");
     await setSeller(c.uni.id, "approved");
     expect(await marketplaceFor(c.uni.id)).toBe("selling");
   });

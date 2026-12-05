@@ -10,6 +10,7 @@ import { ActionForm, SubmitButton } from "@/components/forms";
 import { Card, Field, Input, Textarea, type ButtonVariant } from "@/components/ui";
 import { zinnyMovesFrom, type SellerMove, type SellerState } from "@/server/core";
 import { decideSellerAction } from "../actions";
+import { RadioRows } from "./seller";
 import { CancelButton, ChoiceButtons } from "./seller-motion";
 
 /** Where each decision moves the institute, its button, and what the form says it does. */
@@ -78,22 +79,9 @@ function ApproveFields() {
   return (
     <>
       <fieldset>
-        <legend className="mb-1.5 text-[13px] font-medium">New listings</legend>
-        <div className="grid gap-2 sm:grid-cols-3">
-          {REVIEW_CHOICES.map((c) => (
-            <label
-              key={c.value}
-              className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-line bg-surface px-3.5 py-3 text-[14px] [transition-property:border-color,background-color] duration-150 hover:border-brand/40 has-[:checked]:border-brand has-[:checked]:bg-brand-soft/50"
-            >
-              <input type="radio" name="review" value={c.value} defaultChecked={c.value === "first"} className="mt-0.5 size-4 shrink-0 accent-brand" />
-              <span>
-                {c.label}
-                <span className="block text-[12px] text-muted">{c.hint}</span>
-              </span>
-            </label>
-          ))}
-        </div>
-        <span className="mt-1 block text-[12px] text-muted">Applies once listing review is on. Until then, listings go on sale straight away.</span>
+        <legend className="mb-2 text-[13px] font-medium">New listings</legend>
+        <RadioRows name="review" options={REVIEW_CHOICES} defaultValue="first" />
+        <span className="mt-2 block text-[12px] text-muted">Applies once listing review is on. Until then, listings go on sale straight away.</span>
       </fieldset>
       <label className="flex items-start gap-2.5 text-[14px]">
         <input type="hidden" name="hasLiveAllowed" value="1" />

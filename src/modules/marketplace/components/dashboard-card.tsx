@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Card, CardTitle, ActionLink } from "@/components/ui";
 import type { DashboardCardProps, DashboardLine } from "@/contracts/module";
 import { inr } from "@/modules/payments/money";
-import { marketplaceAccessOf } from "@/server/core";
+import { marketplaceAccessOf, reach } from "@/server/core";
 import { salesSummary } from "../listings";
 
 /** Marketplace sales show while the institute sells, or is paused and still earning from past sales (admin redesign, part 1). */
@@ -12,20 +12,31 @@ async function earning(universityId: string | null) {
   return state === "approved" || state === "paused";
 }
 
-/** Compact: the "This month" line on the dashboard, in whole rupees before GST. */
-export async function marketplaceMonthLines({ uni, actor, today }: DashboardCardProps): Promise<DashboardLine[]> {
-  if (!(await earning(actor.universityId))) return [];
-  const s = await salesSummary(actor, today);
+/**
+ * Compact: the "This month" line on the dashboard, in whole rupees before GST. Its link says
+ * what the person can do there: people who sell manage their listings, or list something while
+ * the institute is Selling; people who only see sales (Board / Owner, Accounts & Fees) see them.
+ */
+export async function marketplaceMonthLines({ actor, today, href }: DashboardCardProps): Promise<DashboardLine[]> {
+  const universityId = actor.universityId;
+  if (!universityId || !(await earning(universityId))) return [];
+  const [s, { state }] = await Promise.all([salesSummary(actor, today), marketplaceAccessOf(universityId)]);
   const listed = s.live + s.paused > 0;
+  const sells = reach(actor, "marketplace.manage", universityId);
+  const seller = sells.all || sells.departmentIds.size > 0;
   const rupees = (paise: number) => `₹${Math.round(paise / 100).toLocaleString("en-IN")}`;
   return [
     {
       key: "sales",
       label: "Marketplace sales",
       value: listed ? rupees(s.earnedThisMonthPaise) : "None",
-      hint: listed ? `${rupees(s.earnedPaise)} in all, ${s.buyers} ${s.buyers === 1 ? "buyer" : "buyers"}, before GST` : "Nothing on sale yet",
-      href: `/${uni}/admin/marketplace`,
-      link: listed ? "Manage listings" : "List something",
+      hint: listed
+        ? `${rupees(s.earnedPaise)} in all, ${s.buyers} ${s.buyers === 1 ? "buyer" : "buyers"}, before GST`
+        : state === "paused"
+          ? "Zinny has paused your selling"
+          : "Nothing on sale yet",
+      href: href("/admin/marketplace"),
+      link: !seller ? "See listings" : listed ? "Manage listings" : state === "paused" ? "See listings" : "List something",
     },
   ];
 }

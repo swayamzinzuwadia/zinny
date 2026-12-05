@@ -4,12 +4,11 @@
  * whole institute (settings.manage), on the admin dashboard, until everything is done.
  */
 import { sql } from "drizzle-orm";
-import type { SellerState } from "@/db/schema";
 import { assertCan, can, type Actor } from "../authz/engine";
 import { modules } from "../registry";
 import { withTenant } from "../tenant";
 import { loadCourse } from "./courses";
-import { marketplaceAccessOf, marketplaceRequestRefusal } from "./marketplace-access";
+import { marketplaceAccessOf, marketplaceRequestRefusal, type MarketplaceAccess } from "./marketplace-access";
 
 export type SetupKey = "course" | "batch" | "teacher" | "publish" | "students" | "website" | "marketplace";
 export type SetupItem = { key: SetupKey; label: string; hint: string; done: boolean; href: string; action: string };
@@ -47,7 +46,7 @@ export async function setupChecklist(actor: Actor, uni: string): Promise<SetupCh
   const installed = new Set(modules().map((m) => m.id));
   const hasWebsite = installed.has("website-builder");
   const hasMarketplace = installed.has("marketplace");
-  const seller = hasMarketplace ? (await marketplaceAccessOf(actor.universityId!)).state : "off";
+  const seller = hasMarketplace ? await marketplaceAccessOf(actor.universityId!) : null;
 
   const facts = await withTenant(actor, async (tx) => {
     const rows = await tx.execute<Facts>(sql`
@@ -134,7 +133,7 @@ export async function setupChecklist(actor: Actor, uni: string): Promise<SetupCh
           },
         ]
       : []),
-    ...(hasMarketplace ? [marketplaceItem(base, seller, facts.listed)] : []),
+    ...(seller ? [marketplaceItem(base, seller, facts.listed)] : []),
   ];
   const done = items.filter((i) => i.done).length;
   return { items, done, total: items.length, next: items.find((i) => !i.done)?.key ?? null };
@@ -143,11 +142,13 @@ export async function setupChecklist(actor: Actor, uni: string): Promise<SetupCh
 /**
  * The marketplace step (admin redesign, part 1): "Apply to sell" until Zinny lets the institute
  * sell, then "List on the marketplace". Paused sellers were approved, so listing still counts.
+ * Not approved says why in Seller status's words: Zinny declined the application, or ended the
+ * institute's selling after approving it.
  */
-function marketplaceItem(base: string, state: SellerState, listed: boolean): SetupItem {
+function marketplaceItem(base: string, access: Pick<MarketplaceAccess, "state" | "ended">, listed: boolean): SetupItem {
   const seller = `${base}/marketplace/seller`;
   const apply = { key: "marketplace" as const, label: "Apply to sell on the marketplace", done: false, href: seller };
-  switch (state) {
+  switch (access.state) {
     case "approved":
     case "paused":
       return {
@@ -161,7 +162,11 @@ function marketplaceItem(base: string, state: SellerState, listed: boolean): Set
     case "applied":
       return { ...apply, hint: "Zinny is reviewing your application. You'll get an email when it decides.", action: "See your application" };
     case "declined":
-      return { ...apply, hint: "Zinny didn't approve your application. See why, and what you can do next.", action: "See why" };
+      return {
+        ...apply,
+        hint: access.ended ? "Zinny ended your selling. See why, and what you can do next." : "Zinny didn't approve your application. See why, and what you can do next.",
+        action: "See why",
+      };
     default:
       return { ...apply, hint: "Learners across Zinny can buy your courses once Zinny approves your institute.", action: "Apply to sell" };
   }

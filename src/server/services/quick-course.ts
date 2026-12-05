@@ -84,15 +84,32 @@ export function marketplaceInstalled() {
 }
 
 /**
- * Whether this institute's New course form offers "Also sell a seat on the marketplace"
- * (admin redesign, part 1): "selling" when Zinny lets it sell seats in live batches, "not_selling"
- * when the marketplace is here but the institute isn't selling yet (the form shows a line about
- * Seller status instead), "none" when the marketplace isn't installed.
+ * Why the New course form can't offer a seat on the marketplace, so its line says what is true:
+ * the institute hasn't applied, its application is with Zinny, Zinny didn't approve it or ended
+ * its selling, Zinny paused its selling, or Zinny hasn't allowed seats in live batches.
  */
-export async function marketplaceFor(universityId: string): Promise<"selling" | "not_selling" | "none"> {
+export type NotSellingReason = "off" | "applied" | "declined" | "ended" | "paused" | "no_live_seats";
+
+/**
+ * Whether this institute's New course form offers "Also sell a seat on the marketplace"
+ * (admin redesign, part 1): "selling" when Zinny lets it sell seats in live batches, the reason
+ * when the marketplace is here but it can't (the form shows a line about Seller status
+ * instead), "none" when the marketplace isn't installed.
+ */
+export async function marketplaceFor(universityId: string): Promise<"selling" | "none" | NotSellingReason> {
   if (!marketplaceInstalled()) return "none";
   const access = await marketplaceAccessOf(universityId);
-  return access.state === "approved" && access.liveAllowed ? "selling" : "not_selling";
+  switch (access.state) {
+    case "approved":
+      return access.liveAllowed ? "selling" : "no_live_seats";
+    case "paused":
+    case "applied":
+      return access.state;
+    case "declined":
+      return access.ended ? "ended" : "declined";
+    default:
+      return "off";
+  }
 }
 
 /** A ValidationError that says which part of the form to fix. */

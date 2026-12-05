@@ -34,7 +34,13 @@ export default async function Codes({ params }: { params: Promise<{ uni: string 
     return (
       <>
         <PageHeader title="Discount codes" subtitle={subtitle} />
-        <SellingLocked sellerHref={(await hrefs(uni)).app("/admin/marketplace/seller")} state={gate.locked} note={gate.access.note} canApply={gate.canApply} />
+        <SellingLocked
+          sellerHref={(await hrefs(uni)).app("/admin/marketplace/seller")}
+          state={gate.locked}
+          note={gate.access.note}
+          ended={gate.access.ended}
+          canApply={gate.canApply}
+        />
       </>
     );
   }

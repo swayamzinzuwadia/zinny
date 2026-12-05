@@ -1,14 +1,24 @@
 import Link from "next/link";
 import { ActionForm, SubmitButton } from "@/components/forms";
-import { Badge, Card, CardTitle, Empty, Field, PageHeader, Select, ActionLink } from "@/components/ui";
+import { Card, CardTitle, Empty, Field, PageHeader, Select, ActionLink } from "@/components/ui";
 import { spaceContext } from "@/server/context";
 import { hrefs } from "@/server/site/context";
 import { formatINR } from "@/server/services/finance";
 import { createListingAction, setListingStatusAction } from "@/modules/marketplace/actions";
-import { BatchStateBadge, KIND_LABEL, ListBatchForm, ListingFieldsInputs, STATE_NOTE, batchLine } from "@/modules/marketplace/components/admin";
+import {
+  KIND_LABEL,
+  ListBatchForm,
+  ListingBadge,
+  ListingFieldsInputs,
+  OFF_SALE_NOTE,
+  STATE_NOTE,
+  batchLine,
+  offSaleBecause,
+  putOnSaleRefusal,
+} from "@/modules/marketplace/components/admin";
 import { LockedButton, PAUSED_REASON, SellingLocked } from "@/modules/marketplace/components/seller";
 import { MarketplaceNoAccess } from "@/modules/marketplace/components/no-access";
-import { nullIfForbidden, sellerGate } from "@/modules/marketplace/gate";
+import { nullIfForbidden, sellerGate, type SellerGate } from "@/modules/marketplace/gate";
 import { listableBatches, listableSources, listListings } from "@/modules/marketplace/listings";
 
 export const metadata = { title: "Listings" };
@@ -26,7 +36,13 @@ export default async function MarketplaceListings({ params }: { params: Promise<
     return (
       <>
         <PageHeader title="Listings" subtitle={SUBTITLE} />
-        <SellingLocked sellerHref={(await hrefs(uni)).app("/admin/marketplace/seller")} state={gate.locked} note={gate.access.note} canApply={gate.canApply} />
+        <SellingLocked
+          sellerHref={(await hrefs(uni)).app("/admin/marketplace/seller")}
+          state={gate.locked}
+          note={gate.access.note}
+          ended={gate.access.ended}
+          canApply={gate.canApply}
+        />
       </>
     );
   }
@@ -61,55 +77,7 @@ export default async function MarketplaceListings({ params }: { params: Promise<
             <Card className="p-0!">
               <ul className="divide-y divide-line">
                 {listings.map((l) => (
-                  <li key={l.id} className="flex flex-wrap items-start gap-x-6 gap-y-2 px-5 py-3">
-                    <div className="min-w-0 flex-1 basis-64 text-[14px]">
-                      <div>
-                        <Link href={`${base}/${l.id}`} className="font-medium text-ink hover:text-brand">
-                          {l.title}
-                        </Link>
-                        <span className="text-[13px] text-muted"> · {KIND_LABEL[l.kind]}</span>
-                      </div>
-                      <div className="mt-0.5 text-[13px] text-muted">
-                        {[
-                          l.includes.length > 0 ? l.includes.join(" + ") : null,
-                          l.batch ? batchLine(l.batch) : null,
-                          l.batch ? `${l.batch.seatsTaken} of ${l.batch.seatLimit} seats taken` : null,
-                          `${l.buyers} sold${l.batch ? " here" : ""}`,
-                        ]
-                          .filter(Boolean)
-                          .join(" · ")}
-                      </div>
-                      {l.batch && STATE_NOTE[l.batch.state] && <div className="mt-0.5 max-w-xl text-[13px] text-muted">{STATE_NOTE[l.batch.state]}</div>}
-                    </div>
-                    <div className="flex shrink-0 items-center gap-4">
-                      <span className="tabular whitespace-nowrap text-[14px]" title="Price before GST">
-                        {formatINR(l.pricePaise)}
-                        {l.compareAtPaise && <s className="ml-2 text-[13px] text-muted">{formatINR(l.compareAtPaise)}</s>}
-                      </span>
-                      {gate.paused && l.status === "live" ? (
-                        <Badge>Off sale</Badge>
-                      ) : l.batch ? (
-                        <BatchStateBadge state={l.batch.state} />
-                      ) : (
-                        <Badge tone={l.status === "live" ? "brand" : "neutral"}>{l.status === "live" ? "On sale" : "Paused"}</Badge>
-                      )}
-                      {gate.canSell &&
-                        (gate.paused && l.status !== "live" ? (
-                          <LockedButton reason={PAUSED_REASON} variant="ghost" size="sm">
-                            {l.batch ? "Relist" : "Put back on sale"}
-                          </LockedButton>
-                        ) : (
-                          <ActionForm action={setListingStatusAction} resetOnSuccess={false}>
-                            <input type="hidden" name="uni" value={uni} />
-                            <input type="hidden" name="listingId" value={l.id} />
-                            <input type="hidden" name="status" value={l.status === "live" ? "paused" : "live"} />
-                            <SubmitButton variant="ghost" size="sm" pendingText="Saving…" icon={l.status === "live" ? "hide" : "resend"}>
-                              {l.status === "live" ? "Pause" : l.batch ? "Relist" : "Put back on sale"}
-                            </SubmitButton>
-                          </ActionForm>
-                        ))}
-                    </div>
-                  </li>
+                  <ListingRow key={l.id} l={l} uni={uni} href={`${base}/${l.id}`} gate={gate} />
                 ))}
               </ul>
             </Card>
@@ -120,10 +88,10 @@ export default async function MarketplaceListings({ params }: { params: Promise<
           <Card>
             <CardTitle hint="Off while Zinny has paused your selling">Put something new on sale</CardTitle>
             <div className="flex flex-wrap gap-2">
-              <LockedButton reason={PAUSED_REASON} variant="secondary">
+              <LockedButton reason={PAUSED_REASON} variant="secondary" icon="add">
                 List a live batch
               </LockedButton>
-              <LockedButton reason={PAUSED_REASON} variant="secondary">
+              <LockedButton reason={PAUSED_REASON} variant="secondary" icon="add">
                 List a recording
               </LockedButton>
             </div>
@@ -160,7 +128,9 @@ export default async function MarketplaceListings({ params }: { params: Promise<
                   </Select>
                 </Field>
                 <ListingFieldsInputs titlePlaceholder="Data analytics, recorded" />
-                <SubmitButton pendingText="Listing…">List on the marketplace</SubmitButton>
+                <SubmitButton pendingText="Listing…" icon="add">
+                  List on the marketplace
+                </SubmitButton>
               </ActionForm>
             </Card>
           )}
@@ -168,5 +138,63 @@ export default async function MarketplaceListings({ params }: { params: Promise<
         )}
       </div>
     </>
+  );
+}
+
+type Listing = Awaited<ReturnType<typeof listListings>>[number];
+
+/**
+ * One listing: what it sells, its price and status, and Pause or Put back on sale. A listing
+ * that says it is on sale is "Off sale" when Zinny's decision keeps it off the marketplace;
+ * while paused the banner above says why, and a missing allowance for live seats is said here.
+ */
+function ListingRow({ l, uni, href, gate }: { l: Listing; uni: string; href: string; gate: SellerGate }) {
+  const offSale = offSaleBecause(gate, l);
+  const note = offSale ? (offSale === "paused" ? null : OFF_SALE_NOTE[offSale]) : l.batch ? STATE_NOTE[l.batch.state] : null;
+  const locked = l.status !== "live" ? putOnSaleRefusal(gate, l.kind) : null;
+  return (
+    <li className="flex flex-wrap items-start gap-x-6 gap-y-2 px-5 py-3">
+      <div className="min-w-0 flex-1 basis-64 text-[14px]">
+        <div>
+          <Link href={href} className="font-medium text-ink hover:text-brand">
+            {l.title}
+          </Link>
+          <span className="text-[13px] text-muted"> · {KIND_LABEL[l.kind]}</span>
+        </div>
+        <div className="mt-0.5 text-[13px] text-muted">
+          {[
+            l.includes.length > 0 ? l.includes.join(" + ") : null,
+            l.batch ? batchLine(l.batch) : null,
+            l.batch ? `${l.batch.seatsTaken} of ${l.batch.seatLimit} seats taken` : null,
+            `${l.buyers} sold${l.batch ? " here" : ""}`,
+          ]
+            .filter(Boolean)
+            .join(" · ")}
+        </div>
+        {note && <div className="mt-0.5 max-w-xl text-[13px] text-muted">{note}</div>}
+      </div>
+      <div className="flex shrink-0 items-center gap-4">
+        <span className="tabular whitespace-nowrap text-[14px]" title="Price before GST">
+          {formatINR(l.pricePaise)}
+          {l.compareAtPaise && <s className="ml-2 text-[13px] text-muted">{formatINR(l.compareAtPaise)}</s>}
+        </span>
+        <ListingBadge offSale={!!offSale} status={l.status} batch={l.batch} />
+        {gate.canSell &&
+          (locked ? (
+            <LockedButton reason={locked} variant="ghost" size="sm" icon="resend">
+              {l.batch ? "Relist" : "Put back on sale"}
+            </LockedButton>
+          ) : (
+            <ActionForm action={setListingStatusAction} resetOnSuccess={false}>
+              <input type="hidden" name="uni" value={uni} />
+              <input type="hidden" name="listingId" value={l.id} />
+              <input type="hidden" name="status" value={l.status === "live" ? "paused" : "live"} />
+              <SubmitButton variant="ghost" size="sm" pendingText="Saving…" icon={l.status === "live" ? "hide" : "resend"}>
+                {l.status === "live" ? "Pause" : l.batch ? "Relist" : "Put back on sale"}
+              </SubmitButton>
+            </ActionForm>
+          ))}
+      </div>
+    </li>
   );
 }

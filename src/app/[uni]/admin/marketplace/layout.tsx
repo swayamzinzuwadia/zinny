@@ -1,5 +1,5 @@
 import { spaceContext } from "@/server/context";
-import { PausedBanner, dayText } from "@/modules/marketplace/components/seller";
+import { PausedBanner } from "@/modules/marketplace/components/seller";
 import { contactZinnyHref } from "@/modules/marketplace/config";
 import { sellerBanner } from "@/modules/marketplace/gate";
 
@@ -14,7 +14,7 @@ export default async function MarketplaceLayout({ children, params }: { children
   const banner = await sellerBanner(actor);
   return (
     <>
-      {banner && <PausedBanner since={dayText(banner.since ?? new Date(), university.timezone)} note={banner.note} contactHref={contactZinnyHref(university.name)} />}
+      {banner && <PausedBanner note={banner.note} contactHref={contactZinnyHref(university.name)} />}
       {children}
     </>
   );

@@ -182,7 +182,7 @@ async function comboTitles(tx: Tx, listingIds: string[]) {
  */
 export async function salesSummary(actor: Actor, today: string) {
   const r = seeReach(actor);
-  const empty = { live: 0, paused: 0, buyers: 0, earnedPaise: 0, earnedThisMonthPaise: 0 };
+  const empty = { live: 0, liveBatches: 0, paused: 0, buyers: 0, earnedPaise: 0, earnedThisMonthPaise: 0 };
   if (!r.all && r.departmentIds.size === 0) return empty;
   return withTenant(actor, async (tx) => {
     // Removed listings still count for what they sold and earned; they just aren't on sale or paused.
@@ -211,6 +211,8 @@ export async function salesSummary(actor: Actor, today: string) {
     const buyers = mine.reduce((n, l) => n + l.buyers, 0);
     return {
       live: mine.filter((l) => l.status === "live").length,
+      /** Of those, seats in live batches: off the marketplace while Zinny doesn't allow them. */
+      liveBatches: mine.filter((l) => l.status === "live" && l.kind === "batch").length,
       paused: mine.filter((l) => l.status === "paused").length,
       buyers,
       earnedPaise: money.total,

@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ActionForm, SubmitButton } from "@/components/forms";
 import { Card, CardTitle, Notice, PageHeader, Stat, ActionLink } from "@/components/ui";
@@ -6,8 +5,17 @@ import { spaceContext } from "@/server/context";
 import { hrefs } from "@/server/site/context";
 import { NotFoundError } from "@/server/errors";
 import { removeListingAction, setListingStatusAction, updateListingAction } from "@/modules/marketplace/actions";
-import { BatchStateBadge, LateJoinInput, ListingFieldsInputs, STATE_NOTE, batchLine } from "@/modules/marketplace/components/admin";
-import { LockedButton, PAUSED_REASON, SellingLocked } from "@/modules/marketplace/components/seller";
+import {
+  LateJoinInput,
+  ListingBadge,
+  ListingFieldsInputs,
+  OFF_SALE_NOTE,
+  STATE_NOTE,
+  batchLine,
+  offSaleBecause,
+  putOnSaleRefusal,
+} from "@/modules/marketplace/components/admin";
+import { LockedButton, SellingLocked } from "@/modules/marketplace/components/seller";
 import { MarketplaceNoAccess } from "@/modules/marketplace/components/no-access";
 import { nullIfForbidden, sellerGate } from "@/modules/marketplace/gate";
 import { getListing } from "@/modules/marketplace/listings";
@@ -25,7 +33,13 @@ export default async function EditListing({ params }: { params: Promise<{ uni: s
     return (
       <>
         <PageHeader title="Listing" />
-        <SellingLocked sellerHref={(await hrefs(uni)).app("/admin/marketplace/seller")} state={gate.locked} note={gate.access.note} canApply={gate.canApply} />
+        <SellingLocked
+          sellerHref={(await hrefs(uni)).app("/admin/marketplace/seller")}
+          state={gate.locked}
+          note={gate.access.note}
+          ended={gate.access.ended}
+          canApply={gate.canApply}
+        />
       </>
     );
   }
@@ -34,24 +48,25 @@ export default async function EditListing({ params }: { params: Promise<{ uni: s
     throw e;
   });
   const batch = listing.batch;
-  // Paused by Zinny: nothing is on sale, whatever the listing says.
-  const offered = !gate.paused && (batch ? batch.state === "on_sale" || batch.state === "full" : listing.status === "live");
+  // Paused by Zinny, or a seat in a live batch Zinny hasn't allowed: off the marketplace, whatever the listing says.
+  const offSale = offSaleBecause(gate, listing);
+  const offered = !offSale && (batch ? batch.state === "on_sale" || batch.state === "full" : listing.status === "live");
   // People who only see marketplace sales read the listing; selling it needs "Sell on the marketplace" on its course.
   const sells = gate.canSell && can(actor, "marketplace.manage", { universityId: university.id, departmentIds: [listing.departmentId] });
+  const relistLocked = listing.status !== "live" ? putOnSaleRefusal(gate, listing.kind) : null;
+  const where = offSale ? OFF_SALE_NOTE[offSale] : "Changes show on the marketplace straight away.";
 
   return (
     <>
-      <Link href={`/${uni}/admin/marketplace`} className="text-sm text-muted hover:text-ink">
-        Marketplace
-      </Link>
+      {/* The trail above leads back to Listings. */}
       <PageHeader
         title={listing.title}
         subtitle={
           batch
-            ? `Live batch: ${batchLine(batch)}. Changes show on the marketplace straight away. People who already bought a seat keep it.`
-            : "Changes show on the marketplace straight away. People who already bought it keep what they have."
+            ? `Live batch: ${batchLine(batch)}. ${where} People who already bought a seat keep it.`
+            : `${where} People who already bought it keep what they have.`
         }
-        actions={batch ? <BatchStateBadge state={batch.state} /> : undefined}
+        actions={<ListingBadge offSale={!!offSale} status={listing.status} batch={batch} />}
       />
       {batch && (
         <div className="mb-6 grid max-w-3xl gap-4 sm:grid-cols-3">
@@ -60,7 +75,7 @@ export default async function EditListing({ params }: { params: Promise<{ uni: s
           <Stat label="Seats free" value={Math.max(0, batch.seatLimit - batch.seatsTaken)} />
         </div>
       )}
-      {batch && STATE_NOTE[batch.state] && (
+      {batch && !offSale && STATE_NOTE[batch.state] && (
         <div className="mb-6 max-w-xl">
           <Notice tone="gold">{STATE_NOTE[batch.state]}</Notice>
         </div>
@@ -84,8 +99,8 @@ export default async function EditListing({ params }: { params: Promise<{ uni: s
             Pause it to stop new sales for now; relist it whenever you like. Remove it to take it off for good: buyers keep their seats, and the batch can be listed again later as a new listing.
           </p>
           <div className="mt-4 flex flex-wrap items-start gap-3">
-            {gate.paused && listing.status !== "live" ? (
-              <LockedButton reason={PAUSED_REASON} variant="secondary">
+            {relistLocked ? (
+              <LockedButton reason={relistLocked} variant="secondary" icon="resend">
                 Relist on the marketplace
               </LockedButton>
             ) : (

@@ -1,19 +1,36 @@
 import Link from "next/link";
 import { ActionForm, SubmitButton } from "@/components/forms";
-import { Badge, Card, CardTitle, Field, Notice, Select, ActionLink } from "@/components/ui";
+import { Card, CardTitle, Field, Notice, Select, ActionLink } from "@/components/ui";
 import type { CourseTabProps } from "@/contracts/module";
 import { inr } from "@/modules/payments/money";
 import { createListingAction, setListingStatusAction } from "../actions";
+import { contactZinnyHref } from "../config";
 import { courseMarketplace, listableBatches, type BatchListingInfo } from "../listings";
-import type { ListingStatus } from "../schema";
-import { sellerGate } from "../gate";
-import { BatchStateBadge, ListBatchForm, ListingFieldsInputs, STATE_NOTE, batchLine, seatsSoldLine } from "./admin";
-import { LockedButton, PAUSED_REASON, SellingLocked } from "./seller";
+import type { ListingKind, ListingStatus } from "../schema";
+import { sellerGate, type SellerGate } from "../gate";
+import { ListBatchForm, ListingBadge, ListingFieldsInputs, OFF_SALE_NOTE, STATE_NOTE, batchLine, offSaleBecause, putOnSaleRefusal, seatsSoldLine } from "./admin";
+import { LockedButton, PAUSED_REASON, PausedBanner, SellingLocked } from "./seller";
 
-type Listed = { id: string; title: string; status: ListingStatus; pricePaise: number; compareAtPaise: number | null; buyers: number; batch?: BatchListingInfo | null };
+type Listed = {
+  id: string;
+  title: string;
+  kind: ListingKind;
+  status: ListingStatus;
+  pricePaise: number;
+  compareAtPaise: number | null;
+  buyers: number;
+  batch?: BatchListingInfo | null;
+};
 
-function ListedRow({ uni, l, paused = false }: { uni: string; l: Listed; paused?: boolean }) {
-  const note = l.batch ? STATE_NOTE[l.batch.state] : undefined;
+/**
+ * One of this course's listings. "Off sale" when Zinny's decision keeps it off the marketplace
+ * whatever it says (the banner above the tab says why while paused); otherwise its batch's
+ * state and why, for a live batch.
+ */
+function ListedRow({ uni, l, gate }: { uni: string; l: Listed; gate: SellerGate }) {
+  const offSale = offSaleBecause(gate, l);
+  const note = offSale ? (offSale === "paused" ? undefined : OFF_SALE_NOTE[offSale]) : l.batch ? STATE_NOTE[l.batch.state] : undefined;
+  const locked = l.status !== "live" ? putOnSaleRefusal(gate, l.kind) : null;
   return (
     <div className="py-3">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -34,15 +51,9 @@ function ListedRow({ uni, l, paused = false }: { uni: string; l: Listed; paused?
           </div>
         </div>
         <div className="flex items-center gap-2">
-          {paused && l.status === "live" ? (
-            <Badge>Off sale</Badge>
-          ) : l.batch ? (
-            <BatchStateBadge state={l.batch.state} />
-          ) : (
-            <Badge tone={l.status === "live" ? "brand" : "neutral"}>{l.status === "live" ? "On sale" : "Paused"}</Badge>
-          )}
-          {paused && l.status !== "live" ? (
-            <LockedButton reason={PAUSED_REASON} variant="ghost" size="sm">
+          <ListingBadge offSale={!!offSale} status={l.status} batch={l.batch} />
+          {locked ? (
+            <LockedButton reason={locked} variant="ghost" size="sm" icon="resend">
               {l.batch ? "Relist" : "Put back on sale"}
             </LockedButton>
           ) : (
@@ -66,30 +77,34 @@ function ListedRow({ uni, l, paused = false }: { uni: string; l: Listed; paused?
 }
 
 /** Course editor → Marketplace (adminCourseTabs.marketplace): sell this course's recordings, single lectures from it, or seats in its live batches, to anyone on Zinny. */
-export async function MarketplaceCourseTab({ uni, actor, course, href }: CourseTabProps) {
+export async function MarketplaceCourseTab({ uni, actor, course, href, university }: CourseTabProps) {
   // Selling needs Zinny's approval first (admin redesign, part 1): until then the tab says so, and where to apply.
   // The tab is only offered with "Sell on the marketplace" on the course, so the gate lets its people in.
   const gate = await sellerGate(actor);
-  if (gate.locked) return <SellingLocked sellerHref={href("/admin/marketplace/seller")} state={gate.locked} note={gate.access.note} canApply={gate.canApply} />;
+  if (gate.locked) {
+    return <SellingLocked sellerHref={href("/admin/marketplace/seller")} state={gate.locked} note={gate.access.note} ended={gate.access.ended} canApply={gate.canApply} />;
+  }
   const paused = gate.paused;
   const [m, batches] = await Promise.all([courseMarketplace(actor, course.id), listableBatches(actor, course.id)]);
   const admin = `/${uni}/admin/marketplace`;
 
   return (
     <div className="grid gap-6 xl:grid-cols-2">
+      {/* The same banner as every marketplace page: why nothing here is on sale, and how to reach Zinny. */}
+      {paused && <PausedBanner note={gate.access.note} contactHref={contactZinnyHref(university.name)} className="xl:col-span-2" />}
       <Card className="xl:col-span-2">
         <CardTitle hint="Seats in this course's real batches">Live batches</CardTitle>
         {m.batches.length > 0 && (
           <div className="mb-5 divide-y divide-line border-b border-line">
             {m.batches.map((l) => (
-              <ListedRow key={l.id} uni={uni} l={l} paused={paused} />
+              <ListedRow key={l.id} uni={uni} l={l} gate={gate} />
             ))}
           </div>
         )}
         <div className="max-w-2xl">
           <h4 className="mb-3 text-[15px] font-medium">List a live batch</h4>
           {paused ? (
-            <LockedButton reason={PAUSED_REASON} variant="secondary">
+            <LockedButton reason={PAUSED_REASON} variant="secondary" icon="add">
               List this batch
             </LockedButton>
           ) : (
@@ -113,7 +128,7 @@ export async function MarketplaceCourseTab({ uni, actor, course, href }: CourseT
           <Card>
             <CardTitle hint="Every recorded lesson in it">The whole course, recorded</CardTitle>
             {m.whole ? (
-              <ListedRow uni={uni} l={m.whole} paused={paused} />
+              <ListedRow uni={uni} l={m.whole} gate={gate} />
             ) : paused ? (
               <LockedButton reason={PAUSED_REASON} variant="secondary">
                 Publish on the marketplace
@@ -134,7 +149,7 @@ export async function MarketplaceCourseTab({ uni, actor, course, href }: CourseT
             {m.lectures.length > 0 && (
               <div className="mb-4 divide-y divide-line">
                 {m.lectures.map((l) => (
-                  <ListedRow key={l.id} uni={uni} l={l} paused={paused} />
+                  <ListedRow key={l.id} uni={uni} l={l} gate={gate} />
                 ))}
               </div>
             )}
@@ -161,7 +176,7 @@ export async function MarketplaceCourseTab({ uni, actor, course, href }: CourseT
                 <SubmitButton pendingText="Listing…">Publish the lecture</SubmitButton>
               </ActionForm>
             ) : (
-              <p className="text-[14px] text-muted">Every video lesson in this course is on sale on its own.</p>
+              <p className="text-[14px] text-muted">Every video lesson in this course is listed on its own.</p>
             )}
           </Card>
         </>
@@ -176,7 +191,7 @@ export async function MarketplaceCourseTab({ uni, actor, course, href }: CourseT
                 <Link href={`${admin}/${c.id}`} className="font-medium hover:text-brand">
                   {c.title}
                 </Link>{" "}
-                <span className="text-muted">{c.status === "live" ? "on sale" : "paused"}</span>
+                <span className="text-muted">{c.status !== "live" ? "paused" : paused ? "off sale" : "on sale"}</span>
               </li>
             ))}
           </ul>

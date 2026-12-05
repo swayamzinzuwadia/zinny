@@ -13,9 +13,9 @@
  * audit log and emits "marketplace.access_changed" in the same transaction.
  */
 import { cache } from "react";
-import { eq } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 import { systemDb } from "@/db/client";
-import { sellerAccess, universities, type SellerState } from "@/db/schema";
+import { auditLog, sellerAccess, universities, type SellerState } from "@/db/schema";
 import { assertPlatform, reach, type Actor } from "../authz/engine";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../errors";
 import { emitFor } from "../events";
@@ -36,6 +36,11 @@ export type MarketplaceAccess = {
   mayReapply: boolean;
   changedAt: Date | null;
   changedBy: string | null;
+  /**
+   * Not approved because Zinny ended the institute's selling, rather than declining an
+   * application: the institute is told "Zinny ended your selling", not "didn't approve".
+   */
+  ended: boolean;
 };
 
 /** The status words, the same everywhere (proposals 4.11). */
@@ -50,9 +55,9 @@ export const SELLER_STATE_LABEL: Record<SellerState, string> = {
 const REVIEWS: readonly SellerReview[] = ["first", "every", "none"];
 
 /** An institute with no row has never applied. */
-export const NOT_SELLING: MarketplaceAccess = { state: "off", note: null, review: "first", liveAllowed: true, mayReapply: true, changedAt: null, changedBy: null };
+export const NOT_SELLING: MarketplaceAccess = { state: "off", note: null, review: "first", liveAllowed: true, mayReapply: true, changedAt: null, changedBy: null, ended: false };
 
-function shape(row: typeof sellerAccess.$inferSelect | undefined): MarketplaceAccess {
+function shape(row: typeof sellerAccess.$inferSelect | undefined, ended = false): MarketplaceAccess {
   if (!row) return NOT_SELLING;
   return {
     state: row.state,
@@ -62,6 +67,7 @@ function shape(row: typeof sellerAccess.$inferSelect | undefined): MarketplaceAc
     mayReapply: row.mayReapply,
     changedAt: row.changedAt,
     changedBy: row.changedBy,
+    ended: row.state === "declined" && ended,
   };
 }
 
@@ -76,7 +82,24 @@ function shape(row: typeof sellerAccess.$inferSelect | undefined): MarketplaceAc
 export const marketplaceAccessOf = cache(async (universityId: string): Promise<MarketplaceAccess> => {
   if (!/^[0-9a-f-]{36}$/i.test(universityId)) return NOT_SELLING;
   const [row] = await systemDb().select().from(sellerAccess).where(eq(sellerAccess.universityId, universityId));
-  return shape(row);
+  if (row?.state !== "declined") return shape(row);
+  // Not approved: by declining an application, or by ending selling. The last change in the
+  // institute's own log says which (every change writes one there, about its seller_access row,
+  // so the entity index finds the few of them however busy the log is).
+  const [last] = await systemDb()
+    .select({ move: sql<string | null>`${auditLog.data}->>'action'` })
+    .from(auditLog)
+    .where(
+      and(
+        eq(auditLog.universityId, universityId),
+        eq(auditLog.entity, "seller_access"),
+        eq(auditLog.entityId, universityId),
+        eq(auditLog.action, "marketplace.access"),
+      ),
+    )
+    .orderBy(desc(auditLog.at))
+    .limit(1);
+  return shape(row, last?.move === "end");
 });
 
 /** Every move between seller states: who makes it, where it may start, and where it leads. */
@@ -189,7 +212,7 @@ async function changeAccess(actor: Actor, universityId: string, change: Change):
       ...(move === "decline" || move === "end" ? { mayReapply: set.mayReapply } : {}),
     });
     await emitFor(tx, universityId, actor.userId || null, "marketplace.access_changed", { from, to, note });
-    return { ...shape(after), from, move };
+    return { ...shape(after, move === "end"), from, move };
   });
 }
 

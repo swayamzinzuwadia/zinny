@@ -9,7 +9,7 @@ import { count, eq } from "drizzle-orm";
 import { closeDb, systemDb } from "@/db/client";
 import { sellerAccess, type SellerState } from "@/db/schema";
 import type { Actor } from "@/server/core";
-import { applyToSell, decideSeller, type ApplicationInput } from "@/modules/marketplace/seller";
+import { applyToSell, decideSeller, filterSellerRows, type ApplicationInput, type SellerRow } from "@/modules/marketplace/seller";
 import { SELLER_FILTERS, instituteHref, parseInstituteQuery, queryInstitutes } from "@/modules/zinny-team-panel/components/institute-query";
 import { listUniversities, sellerApplicationsToReview, sellerStateOf, type UniversityListRow } from "@/modules/zinny-team-panel/services/universities";
 import { cast } from "../marketplace-access/helpers";
@@ -79,6 +79,47 @@ describe("the seller filter on All institutes", () => {
   it("counts follow the search and the other filters, but not the seller filter itself", () => {
     expect(queryInstitutes(all, parseInstituteQuery({ seller: "paused", status: "active" })).sellers).toEqual({ applied: 2, approved: 1, paused: 1, declined: 1, off: 1 });
     expect(queryInstitutes(all, parseInstituteQuery({ q: "college" })).sellers).toEqual({ applied: 1, approved: 0, paused: 0, declined: 0, off: 0 });
+  });
+});
+
+describe("the search and state chips on Marketplace › Sellers", () => {
+  /** A row of the Sellers list, as sellerQueue returns it. */
+  const seller = (name: string, state: SellerState): SellerRow => ({
+    id: name,
+    name,
+    slug: name.toLowerCase().replace(/\s+/g, "-"),
+    status: "active",
+    trial: false,
+    state,
+    changedAt: null,
+    note: null,
+    application: null,
+    listings: 0,
+    sales30Paise: 0,
+  });
+  const all = [
+    seller("Demo Institute", "approved"),
+    seller("Riverside College", "approved"),
+    seller("Sunrise Academy", "applied"),
+    seller("Demo Night School", "applied"),
+    seller("Falak Tutors", "off"),
+  ];
+
+  it("count what matches the search, so each chip says what a click on it shows", () => {
+    const demo = filterSellerRows(all, { state: "", q: " DEMO " });
+    expect(demo.shown.map((r) => r.name)).toEqual(["Demo Institute", "Demo Night School"]);
+    expect(demo.counts).toEqual({ off: 0, applied: 1, approved: 1, paused: 0, declined: 0 });
+    // "All" counts the matches too; the summary line still says out of how many.
+    expect([demo.matching, demo.total]).toEqual([2, 5]);
+    // The web address matches as well as the name.
+    expect(filterSellerRows(all, { state: "", q: "falak-tutors" }).shown.map((r) => r.name)).toEqual(["Falak Tutors"]);
+  });
+
+  it("filter by state inside the search, and keep counting every state", () => {
+    const r = filterSellerRows(all, { state: "applied", q: "demo" });
+    expect(r.shown.map((x) => x.name)).toEqual(["Demo Night School"]);
+    expect(r.counts).toEqual({ off: 0, applied: 1, approved: 1, paused: 0, declined: 0 });
+    expect(filterSellerRows(all, { state: "applied", q: "" }).counts).toEqual({ off: 1, applied: 2, approved: 2, paused: 0, declined: 0 });
   });
 });
 

@@ -79,7 +79,7 @@ describe("Board / Owner and Accounts & Fees", () => {
 describe("a student", () => {
   it("reads none of it", async () => {
     expect(await listListings(student)).toEqual([]);
-    expect(await salesSummary(student, today)).toEqual({ live: 0, paused: 0, buyers: 0, earnedPaise: 0, earnedThisMonthPaise: 0 });
+    expect(await salesSummary(student, today)).toEqual({ live: 0, liveBatches: 0, paused: 0, buyers: 0, earnedPaise: 0, earnedThisMonthPaise: 0 });
     expect(await listCodes(student)).toEqual([]);
     await expect(getListing(student, s.recorded.id)).rejects.toMatchObject({ status: 403 });
     await expect(sellerGate(student)).rejects.toMatchObject({ status: 403 });

@@ -18,7 +18,7 @@ import {
 import { OpenInPlace, Toast } from "@/modules/marketplace/components/seller-motion";
 import { contactZinnyHref, sellerTermsUrl } from "@/modules/marketplace/config";
 import { salesSummary } from "@/modules/marketplace/listings";
-import { sellerStatus } from "@/modules/marketplace/seller";
+import { sellerStatus, type SellerApplication } from "@/modules/marketplace/seller";
 
 export const metadata = { title: "Seller status" };
 
@@ -64,6 +64,8 @@ export default async function SellerStatusPage({ params, searchParams }: { param
   const prefill = application ?? { contactName: actor.name, contactEmail: actor.email };
   const fix = { courses: `${base}/products/courses`, profile: here.app("/profile"), contact };
   const historyCard = <SellerHistory entries={history} timezone={tz} />;
+  // Once Zinny has decided, the answers it decided on and the seller terms they agreed to stay here to read.
+  const applicationCard = application ? <YourApplication app={application} timezone={tz} /> : null;
   // The Zinny team inside the institute (support mode, signed in as its admin) never applies for it.
   const zinnyTeam = !!actor.supportSessionId || !!actor.impersonatedBy;
   const institutesOwn = "The institute's Institute Admin applies from their own account, because applying accepts the Zinny seller terms.";
@@ -162,14 +164,14 @@ export default async function SellerStatusPage({ params, searchParams }: { param
               <ContactZinny href={contact} variant="primary" />
             </div>
           ) : canApply ? (
-            <OpenInPlace
-              label="Apply again"
-              icon="send"
-              panel={<ApplicationForm uni={uni} mode="again" initial={prefill} termsUrl={terms} institute={university.name} />}
-            />
+            // Applying again starts from these answers: they fold away while the form is open.
+            <OpenInPlace label="Apply again" icon="send" panel={<ApplicationForm uni={uni} mode="again" initial={prefill} termsUrl={terms} institute={university.name} />}>
+              {applicationCard && <div className="mt-6">{applicationCard}</div>}
+            </OpenInPlace>
           ) : (
             <p className="text-[14px] text-muted">{zinnyTeam ? institutesOwn : "An Institute Admin can apply again."}</p>
           )}
+          {(!access.mayReapply || !canApply) && applicationCard}
           {historyCard}
         </div>
         {toast}
@@ -177,21 +179,26 @@ export default async function SellerStatusPage({ params, searchParams }: { param
     );
   }
 
-  // Selling, or paused by Zinny (the banner above says so): what is there today.
+  // Selling, or paused by Zinny: what is there today. While paused, the banner above is the one
+  // place that says what the pause means and why; the header only says since when.
   const paused = access.state === "paused";
   const s = await salesSummary(actor, todayIn(tz));
   const since = dayText(access.changedAt ?? new Date(), tz, { year: true });
+  // Seats in live batches Zinny hasn't allowed are off the marketplace, whatever their listings say.
+  const hiddenSeats = access.liveAllowed ? 0 : s.liveBatches;
+  const onSaleHint = [s.paused ? `${s.paused} paused by you` : null, hiddenSeats ? `${hiddenSeats} live ${hiddenSeats === 1 ? "batch" : "batches"} off sale` : null]
+    .filter(Boolean)
+    .join(" · ");
   return (
     <>
-      <SellerHeader eyebrow="Seller status" title={paused ? `Paused since ${since}` : `Selling since ${since}`} badge={<SellerBadge state={access.state} />}>
-        {paused ? (
-          "Your listings stay off the marketplace until Zinny resumes your selling. You can still edit listings and codes, and orders and refunds still work."
-        ) : (
-          <>
-            Your listings go on sale straight away.
-            {!access.liveAllowed && " Zinny hasn't allowed seats in live batches yet, so you can list recordings."}
-          </>
-        )}
+      <SellerHeader
+        eyebrow="Seller status"
+        title={paused ? `Paused since ${since}` : `Selling since ${since}`}
+        badge={<SellerBadge state={access.state} />}
+        meta={access.liveAllowed ? "Seats in live batches allowed" : "Recordings only: Zinny hasn't allowed seats in live batches"}
+      >
+        {/* Listing review isn't on yet, so every new listing goes on sale straight away (final plan, part 14). */}
+        {!paused && "Your listings go on sale straight away."}
       </SellerHeader>
       <div className="mb-6 flex flex-wrap gap-2">
         <ButtonLink href={`${base}/marketplace`} icon="forward">
@@ -205,7 +212,11 @@ export default async function SellerStatusPage({ params, searchParams }: { param
       </div>
       <section aria-label="Your marketplace in numbers" className="mb-6">
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          <Stat label={paused ? "Listings, off sale" : "On sale"} value={s.live} hint={s.paused ? `${s.paused} paused by you` : "Listings"} />
+          {paused ? (
+            <Stat label="Listings, off sale" value={s.live} hint={s.paused ? `${s.paused} paused by you` : "Listings"} />
+          ) : (
+            <Stat label="On sale" value={s.live - hiddenSeats} hint={onSaleHint || "Listings"} />
+          )}
           <Stat label="Buyers" value={s.buyers} hint="People with access now" />
           <Stat label="Sales this month" value={rupees(s.earnedThisMonthPaise)} hint="Before GST" />
           <Stat label="Sales to date" value={rupees(s.earnedPaise)} hint="Before GST" />
@@ -213,29 +224,48 @@ export default async function SellerStatusPage({ params, searchParams }: { param
         <p className="mt-2 text-[13px] text-muted">From payments the gateway confirmed. Your full sales overview comes in a later update.</p>
       </section>
       <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-        <Card className="p-0!">
-          <h2 className="px-5 pt-4 text-[16px] font-medium">Your marketplace pages</h2>
-          <ul className="mt-2 divide-y divide-line">
-            {[
-              { href: `${base}/marketplace`, label: "Listings", hint: "What's on sale, at what price, and how many bought it." },
-              { href: `${base}/marketplace/combos`, label: "Combos", hint: "Several courses together at one price." },
-              { href: `${base}/marketplace/codes`, label: "Discount codes", hint: "Codes buyers type before they pay." },
-            ].map((p) => (
-              <li key={p.href} className="flex items-center gap-4 px-5 py-3">
-                <div className="min-w-0 flex-1">
-                  <div className="text-[14px] font-medium">{p.label}</div>
-                  <div className="text-[13px] text-muted">{p.hint}</div>
-                </div>
-                <ActionLink href={p.href} icon="forward">
-                  Open
-                </ActionLink>
-              </li>
-            ))}
-          </ul>
-        </Card>
-        {historyCard}
+        <div className="min-w-0 space-y-6">
+          <Card className="p-0!">
+            <h2 className="px-5 pt-4 text-[16px] font-medium">Your marketplace pages</h2>
+            <ul className="mt-2 divide-y divide-line">
+              {[
+                { href: `${base}/marketplace`, label: "Listings", hint: "What's on sale, at what price, and how many bought it." },
+                { href: `${base}/marketplace/combos`, label: "Combos", hint: "Several courses together at one price." },
+                { href: `${base}/marketplace/codes`, label: "Discount codes", hint: "Codes buyers type before they pay." },
+              ].map((p) => (
+                <li key={p.href} className="flex items-center gap-4 px-5 py-3">
+                  <div className="min-w-0 flex-1">
+                    <div className="text-[14px] font-medium">{p.label}</div>
+                    <div className="text-[13px] text-muted">{p.hint}</div>
+                  </div>
+                  <ActionLink href={p.href} icon="forward">
+                    Open
+                  </ActionLink>
+                </li>
+              ))}
+            </ul>
+          </Card>
+          {historyCard}
+        </div>
+        {applicationCard}
       </div>
       {toast}
     </>
+  );
+}
+
+/** The answers Zinny decided on, with the seller terms they agreed to: kept to read once Zinny has decided. */
+function YourApplication({ app, timezone }: { app: SellerApplication; timezone: string }) {
+  return (
+    <Card>
+      <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
+        <h2 className="text-[16px] font-medium">Your application</h2>
+        <span className="text-[13px] text-muted">
+          Sent {dayText(app.submittedAt, timezone)}
+          {app.submittedByName ? ` by ${app.submittedByName}` : ""}
+        </span>
+      </div>
+      <ApplicationAnswers app={app} />
+    </Card>
   );
 }

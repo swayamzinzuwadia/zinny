@@ -108,7 +108,7 @@ describe("the pages", () => {
   it("show the paused banner, with the reason, to the institute's own marketplace people", async () => {
     await setSeller(c.uni.id, "paused", { note: REASON });
     const page = await asPerson(c.board, async () => html(await MarketplaceLayout({ children: <p>Listings</p>, params: params() })));
-    expect(page).toContain(`Zinny paused your selling on`);
+    expect(page).toContain("Zinny paused your selling, so your listings are off the marketplace");
     expect(page).toContain(REASON);
   });
 

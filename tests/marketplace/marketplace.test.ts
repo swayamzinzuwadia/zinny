@@ -224,13 +224,13 @@ describe("institutes listing what they sell", () => {
     const { uni, hod, admin, listing, facultyUserId } = await shop();
     await buy(await learner(), listing.id);
     const today = new Date().toISOString().slice(0, 10);
-    const expected = { live: 1, paused: 0, buyers: 1, earnedPaise: 100_000, earnedThisMonthPaise: 100_000 };
+    const expected = { live: 1, liveBatches: 0, paused: 0, buyers: 1, earnedPaise: 100_000, earnedThisMonthPaise: 100_000 };
     expect(await salesSummary(hod, today)).toEqual(expected);
     expect(await salesSummary(admin, today)).toEqual(expected);
 
     const other = await makeDepartment(uni.id, uniqueCode(), "Commerce");
     const otherHod = await (await person("Other Hod", "hod", { universityId: uni.id, departmentId: other.id })).actor();
-    const none = { live: 0, paused: 0, buyers: 0, earnedPaise: 0, earnedThisMonthPaise: 0 };
+    const none = { live: 0, liveBatches: 0, paused: 0, buyers: 0, earnedPaise: 0, earnedThisMonthPaise: 0 };
     expect(await salesSummary(otherHod, today)).toEqual(none);
     expect(await salesSummary(await loadActor(facultyUserId, uni.id), today)).toEqual(none);
   });

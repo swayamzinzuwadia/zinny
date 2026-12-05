@@ -4,6 +4,8 @@ import { Badge, Field, Input, Notice, Select, Textarea } from "@/components/ui";
 import { formatDate } from "@/server/lib/dates";
 import { createBatchListingAction } from "../actions";
 import type { BatchListingInfo, BatchListingState, ListableBatch } from "../listings";
+import type { ListingKind, ListingStatus } from "../schema";
+import { PAUSED_REASON } from "./seller";
 export { KIND_LABEL } from "./price";
 
 /** Title, description, price and compare-at price: the same fields for every kind of listing. */
@@ -83,6 +85,47 @@ export function BatchStateBadge({ state }: { state: BatchListingState }) {
   return <Badge tone={STATE[state].tone}>{STATE[state].label}</Badge>;
 }
 
+/** Why a seat in a live batch can't go on sale: Zinny hasn't allowed them for this institute. */
+export const NO_LIVE_SEATS_REASON = "Zinny hasn't allowed seats in live batches for your institute. You can still list recordings.";
+
+/** The institute's seller state as a page has it (sellerGate). */
+type Selling = { paused: boolean; access: { liveAllowed: boolean } };
+
+/**
+ * Why a listing that says it is on sale is off the marketplace all the same (admin redesign,
+ * part 1): Zinny paused the institute's selling, or hasn't allowed seats in live batches. Buyers
+ * see neither (service.ts SELLING). Null when the listing's own status, or its batch's, holds.
+ */
+export function offSaleBecause(selling: Selling, l: { kind: ListingKind; status: ListingStatus }): "paused" | "no_live_seats" | null {
+  if (l.status !== "live") return null;
+  if (selling.paused) return "paused";
+  if (l.kind === "batch" && !selling.access.liveAllowed) return "no_live_seats";
+  return null;
+}
+
+/** The line under a listing that is off sale because of Zinny's decision. */
+export const OFF_SALE_NOTE: Record<"paused" | "no_live_seats", string> = {
+  paused: "Off the marketplace while Zinny has paused your selling. Your changes show when selling resumes.",
+  no_live_seats: "Off the marketplace: Zinny hasn't allowed seats in live batches for your institute.",
+};
+
+/** Why this can't go (back) on sale right now, for a locked button; null when it can. */
+export function putOnSaleRefusal(selling: Selling, kind: ListingKind): string | null {
+  if (selling.paused) return PAUSED_REASON;
+  if (kind === "batch" && !selling.access.liveAllowed) return NO_LIVE_SEATS_REASON;
+  return null;
+}
+
+/**
+ * A listing's status in its words: "Off sale" when Zinny's decision keeps it off the
+ * marketplace, otherwise its batch's state (a live batch) or its own (On sale, Paused).
+ */
+export function ListingBadge({ offSale, status, batch }: { offSale: boolean; status: ListingStatus; batch?: Pick<BatchListingInfo, "state"> | null }) {
+  if (offSale) return <Badge>Off sale</Badge>;
+  if (batch) return <BatchStateBadge state={batch.state} />;
+  return <Badge tone={status === "live" ? "brand" : "neutral"}>{status === "live" ? "On sale" : "Paused"}</Badge>;
+}
+
 /** "Weekday morning · 4 Nov 2026 to 31 Jan 2027 · Mon to Fri, 9 am to 11 am". */
 export function batchLine(b: Pick<BatchListingInfo, "batchName" | "startDate" | "endDate" | "timings">) {
   return `${b.batchName} · ${formatDate(b.startDate)} to ${formatDate(b.endDate)} · ${b.timings}`;
@@ -137,7 +180,9 @@ export function ListBatchForm({
             <Textarea name="description" maxLength={2000} />
           </Field>
           <LateJoinInput />
-          <SubmitButton pendingText="Listing…">List this batch</SubmitButton>
+          <SubmitButton pendingText="Listing…" icon="add">
+            List this batch
+          </SubmitButton>
         </ActionForm>
       ) : (
         <p className="text-[14px] text-muted">

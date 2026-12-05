@@ -1,11 +1,20 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ActionLink, Card, Empty, PageHeader } from "@/components/ui";
 import { SELLER_STATE_LABEL, canPlatform } from "@/server/core";
 import { platformContext } from "@/server/context";
 import { NotFoundError } from "@/server/errors";
 import { SellerDecisions } from "@/modules/marketplace/components/decisions";
-import { ApplicationAnswers, Facts, REVIEW_TEXT, ReadinessList, SellerBadge, SellerHeader, SellerHistory, dayText } from "@/modules/marketplace/components/seller";
+import {
+  ApplicationAnswers,
+  Facts,
+  REVIEW_TEXT,
+  ReadinessList,
+  SellerBadge,
+  SellerHeader,
+  SellerHistory,
+  dayText,
+  sellerStateWord,
+} from "@/modules/marketplace/components/seller";
 import { SellerMorph, Toast } from "@/modules/marketplace/components/seller-motion";
 import { sellerDetail } from "@/modules/marketplace/seller";
 
@@ -59,14 +68,9 @@ export default async function SellerPage({ params, searchParams }: { params: Pro
     u.status !== "active" ? (u.status === "suspended" ? "Institute suspended" : "Institute frozen") : u.trial ? "On a trial" : null,
   ].filter(Boolean);
 
+  // The top bar's back button and trail (Marketplace › Sellers) lead back to the list.
   return (
     <>
-      <Link href="/platform/marketplace/sellers" className="mb-3 inline-flex items-center gap-1.5 text-[13px] text-muted hover:text-brand">
-        <svg aria-hidden viewBox="0 0 16 16" className="size-3.5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M10 3.5 5.5 8l4.5 4.5" />
-        </svg>
-        All sellers
-      </Link>
       <SellerMorph id={u.id}>
         <SellerHeader eyebrow="Seller" title={u.name} badge={<SellerBadge state={access.state} forZinny />} meta={meta.join(" · ")} />
       </SellerMorph>
@@ -91,7 +95,7 @@ export default async function SellerPage({ params, searchParams }: { params: Pro
               )}
             </div>
             {application ? (
-              <ApplicationAnswers app={application} />
+              <ApplicationAnswers app={application} forZinny />
             ) : (
               <p className="text-[14px] text-muted">No application. Zinny can turn on selling without one.</p>
             )}
@@ -104,7 +108,7 @@ export default async function SellerPage({ params, searchParams }: { params: Pro
             <h2 className="mb-4 text-[16px] font-medium">Decision</h2>
             <Facts
               rows={[
-                { label: "Seller state", value: SELLER_STATE_LABEL[access.state] },
+                { label: "Seller state", value: sellerStateWord(access.state, true) },
                 ...(access.note ? [{ label: access.state === "approved" ? "Note" : "Reason", value: <p className="whitespace-pre-line">{access.note}</p> }] : []),
                 ...(access.state === "approved" || access.state === "paused"
                   ? [
