@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { statusTone } from "@/components/status";
-import { Avatar, Badge, ButtonLabel, Card, DateField, Empty, Field, Input, PageHeader, Select, Tabs, Td, buttonClass, cx, ActionLink } from "@/components/ui";
+import { Avatar, Badge, ButtonLabel, Card, Empty, Field, Input, PageHeader, Select, Tabs, Td, buttonClass, cx, ActionLink } from "@/components/ui";
 import { ROLE_LABELS } from "@/server/authz/roles";
 import { platformContext } from "@/server/context";
 import { NoAccess, PanelTable, WIDE_ONLY } from "@/modules/zinny-team-panel/components/bits";
@@ -24,6 +24,7 @@ import {
   type SortDir,
 } from "@/modules/zinny-team-panel/services/people";
 import { universityOptions } from "@/modules/zinny-team-panel/services/universities";
+import { JoinedFields } from "./joined-fields";
 
 export const metadata = { title: "Users" };
 
@@ -107,12 +108,16 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
       />
 
       <Tabs
+        variant="pills"
+        label="Filter users by group"
         active={group}
         tabs={(Object.keys(PEOPLE_GROUPS) as PeopleGroup[]).map((g) => ({ key: g, label: PEOPLE_GROUPS[g].label, href: href({ group: g === "all" ? "" : g }), count: counts[g] }))}
       />
 
       <Card className="mb-6">
-        <form className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4" role="search" aria-label="Filter users">
+        {/* Keyed on the search, so after every search and after "Clear filters" (a link, which
+            keeps the page on screen) its fields start again from the filters in the address. */}
+        <form key={href({})} className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4" role="search" aria-label="Filter users">
           {group !== "all" && <input type="hidden" name="group" value={group} />}
           <div className="xl:col-span-2">
             <Field label="Search">
@@ -156,12 +161,7 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
               <option value="no">No mobile number</option>
             </Select>
           </Field>
-          <Field label="Joined from">
-            <DateField name="from" defaultValue={joinedFrom} max={joinedTo || undefined} />
-          </Field>
-          <Field label="Joined to">
-            <DateField name="to" defaultValue={joinedTo} min={joinedFrom || undefined} />
-          </Field>
+          <JoinedFields from={joinedFrom} to={joinedTo} />
           <Field label="Sort by">
             <Select name="sort" defaultValue={sort}>
               {(Object.keys(PEOPLE_SORTS) as PeopleSort[]).map((k) => (

@@ -31,7 +31,7 @@ const pause: FormAction = async () => {
   return null;
 };
 
-const VARIANTS: ButtonVariant[] = ["primary", "secondary", "quiet", "ghost", "danger", "gold", "onDark"];
+const VARIANTS: ButtonVariant[] = ["primary", "secondary", "quiet", "ghost", "danger", "dangerSolid", "gold", "onDark"];
 
 /** Each variant's submit button with an ordinary label and with Delete, which turns red. */
 export function SubmitButtons() {

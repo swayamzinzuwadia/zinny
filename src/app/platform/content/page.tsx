@@ -36,7 +36,7 @@ export default async function ContentReviewPage({ searchParams }: { searchParams
         }
       />
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <Tabs tabs={QUEUE_TABS.map((t) => ({ key: t, label: TAB_LABELS[t], href: href(t), count: counts[t] }))} active={tab} />
+        <Tabs variant="pills" label="Filter the review queue" tabs={QUEUE_TABS.map((t) => ({ key: t, label: TAB_LABELS[t], href: href(t), count: counts[t] }))} active={tab} />
         <form className="flex gap-2">
           <input type="hidden" name="tab" value={tab} />
           <Select name="university" defaultValue={uni ?? ""} aria-label="Institute" className="w-56">

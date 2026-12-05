@@ -6,6 +6,7 @@ import { useState, useTransition } from "react";
 import "./combobox.css";
 import { DateField } from "./date-time-fields";
 import { RANGE_PRESETS, rangeQuery, type RangeKey } from "./date-range";
+import { TabStrip } from "./tab-strip";
 import { cx } from "./ui";
 
 /**
@@ -43,6 +44,7 @@ export function DateRangeFilter({
     .join("");
   const href = (query: string) => `${basePath}?${query}${extra}`;
   const bad = !!from && !!to && from > to;
+  const custom = active.key === "custom";
 
   function apply(nextFrom: string, nextTo: string) {
     if (!nextFrom || !nextTo || nextFrom > nextTo) return;
@@ -51,8 +53,12 @@ export function DateRangeFilter({
 
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-3" aria-busy={pending}>
-      {/* A segmented control: the open range sits raised on the sunken track. */}
-      <nav aria-label="Date range" className="flex h-8 max-w-full items-center gap-0.5 overflow-x-auto rounded-full bg-sunken p-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+      {/* A segmented control: the open range sits raised on the sunken track. On a phone it scrolls, with the open range in view. */}
+      <TabStrip
+        active={active.key}
+        label="Date range"
+        className="flex h-8 max-w-full items-center gap-0.5 overflow-x-auto rounded-full bg-sunken p-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+      >
         {RANGE_PRESETS.map((p) => {
           const on = active.key === p.key;
           return (
@@ -62,7 +68,8 @@ export function DateRangeFilter({
               scroll={false}
               aria-current={on ? "true" : undefined}
               className={cx(
-                "flex h-7 shrink-0 items-center rounded-full px-3 text-meta font-medium whitespace-nowrap transition-[background-color,color,box-shadow] duration-150",
+                // The ring is drawn inside the pill: the track scrolls, so it would clip one outside.
+                "flex h-7 shrink-0 items-center rounded-full px-3 text-meta font-medium whitespace-nowrap transition-[background-color,color,box-shadow] duration-150 focus-visible:-outline-offset-2",
                 on ? "bg-surface text-ink shadow-card" : "text-muted hover:text-ink",
               )}
             >
@@ -70,8 +77,17 @@ export function DateRangeFilter({
             </Link>
           );
         })}
-      </nav>
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2" role="group" aria-label="Custom date range">
+      </TabStrip>
+      {/* While a custom range is the one applied, its fields sit on a brand-outlined band, as the open preset sits raised. */}
+      <div
+        role="group"
+        aria-label="Custom date range"
+        aria-current={custom ? "true" : undefined}
+        className={cx(
+          "-mx-2 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-control px-2 py-1 ring-inset transition-[background-color,box-shadow] duration-150",
+          custom && "bg-brand-tint ring-1 ring-brand",
+        )}
+      >
         <label className="flex items-center gap-2 text-meta font-medium text-muted">
           From
           <DateField

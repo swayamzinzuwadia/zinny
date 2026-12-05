@@ -3,7 +3,9 @@ import { Children, Fragment, isValidElement, type ComponentProps, type ReactElem
 import { ActionIcon, iconFor, isDestructive, type ActionIconName } from "./action-icons";
 import { DateField, DateTimeField, TimeField } from "./date-time-fields";
 import { formatCount } from "./format";
+import { Popover } from "./popover";
 import type { Tone } from "./status";
+import { TabStrip } from "./tab-strip";
 
 export { ActionIcon, iconFor, type ActionIconName } from "./action-icons";
 export { DateField, DateTimeField, TimeField } from "./date-time-fields";
@@ -195,18 +197,25 @@ export function PageHeader({
   );
 }
 
-/** A small button that opens definitions under it, and closes again on a second click. */
+/**
+ * A small button that opens the definitions beside it. The panel stays on the screen, even
+ * from the end of a phone's facts line, and Escape or a click outside closes it.
+ */
 function About({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <details className="group relative shrink-0">
-      <summary className="inline-flex h-6 cursor-pointer list-none items-center gap-1 rounded-full px-2 text-meta font-medium text-brand hover:bg-brand-soft [&::-webkit-details-marker]:hidden">
-        <Glyph name="info" className="size-3.5 shrink-0" />
-        {label}
-      </summary>
-      <div className="pop-in absolute top-full left-0 z-(--z-pop) mt-2 w-80 max-w-[calc(100vw-2rem)] origin-top-left rounded-control border border-line bg-surface p-4 text-body font-normal text-ink shadow-pop">
-        {children}
-      </div>
-    </details>
+    <Popover
+      label={label}
+      className="inline-flex h-6 shrink-0 items-center gap-1 rounded-full px-2 text-meta font-medium text-brand transition-colors duration-150 hover:bg-brand-soft aria-expanded:bg-brand-soft"
+      panelClassName="w-80 max-w-[calc(100vw-1rem)] p-4 text-body text-ink"
+      trigger={
+        <>
+          <Glyph name="info" className="size-3.5 shrink-0" />
+          {label}
+        </>
+      }
+    >
+      {children}
+    </Popover>
   );
 }
 
@@ -227,7 +236,8 @@ function isCardAction(a: unknown): a is CardAction {
 
 /**
  * A card's title (lead, 500), with a short `hint` on the right ("3 waiting") and an optional
- * `action`: give `{ href, label }` for the usual quiet button, or any element.
+ * `action`: give `{ href, label }` for the usual quiet button, or any element. A hint too long
+ * to sit beside the title drops under it and wraps there; the title is never squeezed.
  */
 export function CardTitle({ children, hint, action }: { children: ReactNode; hint?: ReactNode; action?: CardAction | ReactNode }) {
   const act = isCardAction(action) ? (
@@ -238,12 +248,12 @@ export function CardTitle({ children, hint, action }: { children: ReactNode; hin
     action
   );
   return (
-    <div className={cx("mb-4 flex justify-between gap-x-3 gap-y-1", act ? "items-center" : "items-baseline")}>
-      <h2 className="min-w-0 text-lead font-medium text-ink">{children}</h2>
+    <div className={cx("mb-4 flex flex-wrap justify-between gap-x-3 gap-y-1", act ? "items-center" : "items-baseline")}>
+      <h2 className="min-w-0 text-lead font-medium wrap-break-word text-ink">{children}</h2>
       {(hint || act) && (
-        <div className="flex shrink-0 items-center gap-3">
-          {hint && <span className="text-meta text-muted">{hint}</span>}
-          {act && <span className="-my-1 -mr-3 flex items-center gap-1">{act}</span>}
+        <div className="flex min-w-0 items-center gap-3">
+          {hint && <span className="min-w-0 text-meta text-muted">{hint}</span>}
+          {act && <span className="-my-1 -mr-3 flex shrink-0 items-center gap-1">{act}</span>}
         </div>
       )}
     </div>
@@ -307,8 +317,16 @@ const BTN = {
   gold: "bg-gold text-brand-deep hover:bg-gold-hover active:bg-gold-hover",
   secondary: "border border-line-strong bg-surface text-ink hover:border-control hover:bg-canvas active:bg-sunken",
   ghost: "text-brand hover:bg-brand-soft active:bg-brand-soft/80",
-  /** Solid red: the confirming button of a destructive dialog. */
-  danger: "bg-danger text-canvas hover:brightness-95 active:brightness-90",
+  /**
+   * A red button on a page (Suspend institute, Sign out everywhere): outlined, so it never
+   * outweighs the page's primary.
+   */
+  danger: "border border-line-strong bg-surface text-danger hover:border-danger/40 hover:bg-danger-soft active:bg-danger-soft",
+  /**
+   * Solid red: the confirming button of a destructive dialog (part 4), and what a solid button
+   * becomes for Delete and Remove. Never a page's own button otherwise.
+   */
+  dangerSolid: "bg-danger text-canvas hover:brightness-95 active:brightness-90",
   onDark: "border border-canvas/25 text-canvas hover:bg-canvas/10 active:bg-canvas/15",
   /** A row's action (Edit, Archive, Open…): an icon and a label, with a soft pill on hover. */
   quiet: "text-brand hover:bg-brand-soft active:bg-brand-soft/80",
@@ -330,11 +348,23 @@ export const buttonClass = (v: ButtonVariant = "primary", size: "md" | "sm" = "m
 export const iconButtonClass = (v: ButtonVariant = "quiet", size: "md" | "sm" = "md") =>
   cx(BUTTON_BASE, size === "md" ? "size-10" : "size-8 pointer-coarse:size-10", BTN[v]);
 
+/** What each variant becomes for Delete and Remove: red, in the variant's own shape. */
+const DESTRUCTIVE: Record<ButtonVariant, ButtonVariant> = {
+  primary: "dangerSolid",
+  gold: "dangerSolid",
+  onDark: "dangerSolid",
+  dangerSolid: "dangerSolid",
+  secondary: "secondaryDanger",
+  secondaryDanger: "secondaryDanger",
+  danger: "danger",
+  ghost: "quietDanger",
+  quiet: "quietDanger",
+  quietDanger: "quietDanger",
+};
+
 /** Delete and Remove are red in every variant: the variant a destructive label is shown in. */
 export function destructiveVariant(v: ButtonVariant): ButtonVariant {
-  if (v === "quiet" || v === "ghost" || v === "quietDanger") return "quietDanger";
-  if (v === "secondary" || v === "secondaryDanger") return "secondaryDanger";
-  return "danger";
+  return DESTRUCTIVE[v];
 }
 
 /**
@@ -573,19 +603,28 @@ export function Td({ children, className, align }: { children: ReactNode; classN
   return <td className={cx("h-12 px-4 py-2 align-middle", align === "right" && "text-right tabular-nums", align === "center" && "text-center", className)}>{children}</td>;
 }
 
+type Tab = { key: string; label: string; href: string; count?: number };
+
 /**
  * Tabs for a record's pages: underlined, 40 px, with counts in a small pill. Up to seven show;
- * the rest are under More (the open tab always shows). On a phone they scroll sideways.
+ * the rest are under More (the open tab always shows). On a phone they scroll sideways, with
+ * the open tab scrolled into view and a fade at an edge with more beyond it.
+ *
+ * `variant="pills"` is for filters on a list (Waiting, Approved, Hidden): pills on a sunken
+ * track, so they don't read as the page's own tabs. Give a filter a `label` ("Filter reviews
+ * by status") for screen readers.
  */
-export function Tabs({ tabs, active }: { tabs: { key: string; label: string; href: string; count?: number }[]; active: string }) {
+export function Tabs({ tabs, active, variant = "underline", label }: { tabs: Tab[]; active: string; variant?: "underline" | "pills"; label?: string }) {
+  if (variant === "pills") return <PillTabs tabs={tabs} active={active} label={label} />;
   const at = tabs.findIndex((t) => t.key === active);
   const shown = tabs.length <= 7 ? tabs : at >= 7 ? [...tabs.slice(0, 6), tabs[at]] : tabs.slice(0, 7);
   const more = tabs.filter((t) => !shown.includes(t));
-  const count = (t: (typeof tabs)[number]) =>
+  const count = (t: Tab) =>
     t.count !== undefined && <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-sunken px-1.5 text-caption font-medium text-muted tabular-nums">{formatCount(t.count)}</span>;
   return (
     <div className="mb-6 flex items-end gap-6 shadow-[inset_0_-1px_0_var(--color-line)]">
-      <nav className="flex min-w-0 gap-6 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+      {/* 4 px of room all round (taken back by the margin), so the scrolling row can't clip a tab's focus ring. */}
+      <TabStrip active={active} label={label} className="-m-1 flex min-w-0 gap-6 overflow-x-auto p-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {shown.map((t) => {
           const on = t.key === active;
           return (
@@ -604,24 +643,64 @@ export function Tabs({ tabs, active }: { tabs: { key: string; label: string; hre
             </Link>
           );
         })}
-      </nav>
+      </TabStrip>
       {more.length > 0 && (
-        <details className="group relative shrink-0">
-          <summary className="flex h-10 cursor-pointer list-none items-center gap-1 rounded-t-chip text-body font-medium text-muted hover:text-ink [&::-webkit-details-marker]:hidden">
-            More
-            <Glyph name="chevron" className="size-4 shrink-0 transition-transform duration-150 group-open:rotate-180" />
-          </summary>
-          <div className="pop-in absolute top-full right-0 z-(--z-pop) mt-1 flex min-w-48 origin-top-right flex-col rounded-control border border-line bg-surface p-1 shadow-pop">
-            {more.map((t) => (
-              <Link key={t.key} href={t.href} className="flex h-9 items-center justify-between gap-3 rounded-chip px-3 text-body whitespace-nowrap text-ink hover:bg-canvas">
-                {t.label}
-                {count(t)}
-              </Link>
-            ))}
-          </div>
-        </details>
+        // Keyed by the open tab, so it is closed again on the page a pick leads to.
+        <Popover
+          key={active}
+          align="end"
+          className="flex h-10 shrink-0 items-center gap-1 rounded-t-chip text-body font-medium text-muted transition-colors duration-150 hover:text-ink aria-expanded:text-ink"
+          panelClassName="flex min-w-48 flex-col p-1"
+          trigger={
+            <>
+              More
+              <Glyph name="chevron" className="size-4 shrink-0 transition-transform duration-150 group-aria-expanded:rotate-180 motion-reduce:transition-none" />
+            </>
+          }
+        >
+          {more.map((t) => (
+            <Link key={t.key} href={t.href} className="flex h-9 items-center justify-between gap-3 rounded-chip px-3 text-body whitespace-nowrap text-ink transition-colors duration-150 hover:bg-canvas">
+              {t.label}
+              {count(t)}
+            </Link>
+          ))}
+        </Popover>
       )}
     </div>
+  );
+}
+
+/** Filter pills: a 32 px sunken track with the chosen pill raised on paper, like a segmented control. */
+function PillTabs({ tabs, active, label }: { tabs: Tab[]; active: string; label?: string }) {
+  return (
+    <TabStrip
+      active={active}
+      label={label}
+      className="mb-6 flex h-8 w-fit max-w-full items-center gap-0.5 overflow-x-auto rounded-full bg-sunken p-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+    >
+      {tabs.map((t) => {
+        const on = t.key === active;
+        return (
+          <Link
+            key={t.key}
+            href={t.href}
+            aria-current={on ? "page" : undefined}
+            className={cx(
+              // The ring is drawn inside the pill: the track scrolls, so it would clip one outside.
+              "flex h-7 shrink-0 items-center gap-1.5 rounded-full px-3 text-meta font-medium whitespace-nowrap transition-[background-color,color,box-shadow] duration-150 focus-visible:-outline-offset-2",
+              on ? "bg-surface text-ink shadow-card" : "text-muted hover:text-ink",
+            )}
+          >
+            {t.label}
+            {t.count !== undefined && (
+              <span className={cx("inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-caption font-medium text-muted tabular-nums", on ? "bg-sunken" : "bg-surface")}>
+                {formatCount(t.count)}
+              </span>
+            )}
+          </Link>
+        );
+      })}
+    </TabStrip>
   );
 }
 

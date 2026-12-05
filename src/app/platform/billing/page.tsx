@@ -63,6 +63,8 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
         <Stat label={`Collected in FY ${summary.financialYear}`} value={formatINRShort(summary.collectedFy)} hint="Marked paid since 1 April" />
       </div>
       <Tabs
+        variant="pills"
+        label="Filter invoices"
         active={filter}
         tabs={[
           { key: "all", label: "All", href: href("all") },

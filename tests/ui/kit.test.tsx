@@ -4,10 +4,14 @@
  * and the development-only kit page is never served in production or on an institute's
  * address.
  */
-import type { ReactElement } from "react";
+import { Children, isValidElement, type ReactElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { iconFor } from "@/components/action-icons";
+import { DateRangeFilter } from "@/components/date-range-filter";
+import { Popover } from "@/components/popover";
+import { followStart } from "@/components/popup";
+import { TabStrip } from "@/components/tab-strip";
 import { Badge, Card, CardTitle, Empty, Notice, PageHeader, Table, Tabs, Td, fieldClass, inputClass } from "@/components/ui";
 import { RESERVED_SLUGS, mapInstituteRequest, refusedOnPlatform } from "@/server/site/paths";
 
@@ -18,6 +22,20 @@ vi.mock("next/navigation", async (original) => ({
 }));
 
 const html = (node: ReactElement) => renderToStaticMarkup(node);
+
+/** Every element of a type in a tree that hasn't been rendered (children and the `trigger` prop). */
+function elements(node: ReactNode, type: unknown): ReactElement<Record<string, unknown>>[] {
+  if (Array.isArray(node)) return node.flatMap((n) => elements(n, type));
+  if (!isValidElement<Record<string, unknown>>(node)) return [];
+  const inside = [node.props.children, node.props.trigger].flatMap((n) => elements(n as ReactNode, type));
+  return node.type === type ? [node, ...inside] : inside;
+}
+
+/** The words of a tab link: its first child. */
+const labelOf = (link: ReactNode) => (isValidElement<{ children?: ReactNode }>(link) ? Children.toArray(link.props.children)[0] : null);
+
+/** The class list of the first tag in the markup that matches. */
+const classesOf = (markup: string, tag: RegExp) => (tag.exec(markup)?.[1] ?? "").split(" ");
 
 describe("Table", () => {
   const table = html(
@@ -75,6 +93,17 @@ describe("fields", () => {
     expect(fieldClass("p-2").split(" ")).not.toContain("px-3");
   });
 
+  it("follow a new default value until someone changes them, like native fields", () => {
+    // The people page's filters after "Clear filters": the page draws the form again with empty defaults.
+    const applied = { value: "2026-02-01", start: "2026-02-01", changed: false };
+    expect(followStart(applied, "")).toEqual({ value: "", start: "", changed: false });
+    // A date someone picked and hasn't applied yet stays picked.
+    const picked = { value: "2026-03-01", start: "2026-02-01", changed: true };
+    expect(followStart(picked, "")).toEqual({ value: "2026-03-01", start: "", changed: true });
+    // The same default again changes nothing.
+    expect(followStart(applied, "2026-02-01")).toBe(applied);
+  });
+
   it("are 40 px with a visible edge and a brand focus ring, never gold", () => {
     const c = inputClass.split(" ");
     expect(c).toEqual(expect.arrayContaining(["h-10", "rounded-control", "border-control", "bg-surface", "focus:border-brand", "focus:ring-brand/15", "placeholder:text-muted"]));
@@ -104,6 +133,15 @@ describe("the other restyled components", () => {
     expect(full).toContain("max-w-standard");
   });
 
+  it("PageHeader opens About in a popover that stays on the screen, not a panel hung off the button", () => {
+    const header = html(<PageHeader title="Kit" facts={["Every component", "every state"]} about={{ label: "About this page", content: "Development only." }} />);
+    // A button that opens the Popup (kept inside the viewport, closed by Escape and a click outside); the words aren't drawn until it opens.
+    expect(header).toMatch(/<button type="button" aria-expanded="false" class="group [^"]*">.*About this page<\/button>/);
+    expect(header).not.toContain("<details");
+    expect(header).not.toContain("Development only.");
+    expect(header).not.toMatch(/absolute[^"]*w-80/);
+  });
+
   it("PageHeader centres its actions on the title row, and keeps 24 px under its tabs", () => {
     const header = html(
       <PageHeader title="Data Analytics" actions={<button>Edit course</button>} tabs={<Tabs tabs={[{ key: "a", label: "Batches", href: "/a" }]} active="a" />} />,
@@ -115,6 +153,26 @@ describe("the other restyled components", () => {
     // Tabs bring their own bottom margin; inside the header it goes, so the gap stays the header's 24 px.
     expect(header).toContain('<header class="mb-6');
     expect(header).toContain("[&amp;&gt;*:last-child]:mb-0");
+  });
+
+  it("CardTitle lets a long hint wrap or drop under the title, never squeezing it", () => {
+    const card = html(<CardTitle hint="One line for each thing you're charging for, with its own GST rate">Lines</CardTitle>);
+    const row = classesOf(card, /^<div class="([^"]*)"/);
+    expect(row).toEqual(expect.arrayContaining(["flex", "flex-wrap", "justify-between"]));
+    const title = classesOf(card, /<h2 class="([^"]*)"/);
+    expect(title).toContain("wrap-break-word");
+    // The hint and its wrapper may shrink and wrap; neither keeps its one-line width.
+    const wrapper = classesOf(card, /<\/h2><div class="([^"]*)"/);
+    expect(wrapper).toContain("min-w-0");
+    expect(wrapper).not.toContain("shrink-0");
+    expect(classesOf(card, /<span class="([^"]*)">One line/)).toContain("min-w-0");
+    // Only the action keeps its size.
+    const withAction = html(
+      <CardTitle hint="Weekday morning batch, Data Analytics" action={{ href: "/x", label: "See all" }}>
+        Next live class
+      </CardTitle>,
+    );
+    expect(classesOf(withAction, /<span class="([^"]*)"><a /)).toContain("shrink-0");
   });
 
   it("CardTitle renders an action as a quiet button link", () => {
@@ -146,19 +204,96 @@ describe("the other restyled components", () => {
   it("Tabs keep up to seven and put the rest under More, always showing the open one", () => {
     const tabs = Array.from({ length: 10 }, (_, i) => ({ key: `t${i}`, label: `Tab ${i}`, href: `/t/${i}`, count: i === 1 ? 1200 : undefined }));
     const shown = (active: string) => {
-      const out = html(<Tabs tabs={tabs} active={active} />);
-      const [visible, more = ""] = out.split("<details");
-      return { visible: [...visible.matchAll(/>(Tab \d)</g)].map((m) => m[1]), more: [...more.matchAll(/>(Tab \d)</g)].map((m) => m[1]), out };
+      const tree = Tabs({ tabs, active });
+      const [strip] = elements(tree, TabStrip);
+      const [more] = elements(tree, Popover);
+      return {
+        visible: Children.toArray(strip.props.children as ReactNode).map(labelOf),
+        more: more ? Children.toArray(more.props.children as ReactNode).map(labelOf) : [],
+        // Keyed by the open tab: after a pick the menu starts closed on the new page.
+        moreKey: more?.key,
+        out: html(<Tabs tabs={tabs} active={active} />),
+      };
     };
     const first = shown("t1");
     expect(first.visible).toEqual(["Tab 0", "Tab 1", "Tab 2", "Tab 3", "Tab 4", "Tab 5", "Tab 6"]);
     expect(first.more).toEqual(["Tab 7", "Tab 8", "Tab 9"]);
+    expect(first.moreKey).toBe("t1");
     expect(first.out).toContain('aria-current="page"');
     expect(first.out).toContain("1,200");
     const late = shown("t8");
     expect(late.visible).toEqual(["Tab 0", "Tab 1", "Tab 2", "Tab 3", "Tab 4", "Tab 5", "Tab 8"]);
     expect(late.more).toEqual(["Tab 6", "Tab 7", "Tab 9"]);
-    expect(html(<Tabs tabs={tabs.slice(0, 3)} active="t0" />)).not.toContain("<details");
+    expect(late.moreKey).toBe("t8");
+    expect(shown("t0").moreKey).not.toBe(late.moreKey);
+    expect(elements(Tabs({ tabs: tabs.slice(0, 3), active: "t0" }), Popover)).toEqual([]);
+  });
+
+  it("Tabs open More from a button, through the kit's Popup (Escape and a click outside close it), with a chevron that respects reduced motion", () => {
+    const tabs = Array.from({ length: 9 }, (_, i) => ({ key: `t${i}`, label: `Tab ${i}`, href: `/t/${i}` }));
+    const out = html(<Tabs tabs={tabs} active="t0" />);
+    expect(out).not.toContain("<details");
+    expect(out).toMatch(/<button type="button" aria-expanded="false" class="group [^"]*">More<svg/);
+    expect(classesOf(out, /More<svg[^>]*class="([^"]*)"/)).toEqual(expect.arrayContaining(["group-aria-expanded:rotate-180", "motion-reduce:transition-none"]));
+    // The hidden tabs are drawn only once it opens.
+    expect(out).not.toContain("Tab 8");
+  });
+
+  it("Tabs keep the focus ring whole: room round the scrolling row, the ring inside a filter pill", () => {
+    const tabs = [
+      { key: "a", label: "Lessons", href: "/a" },
+      { key: "b", label: "Live classes", href: "/b", count: 2 },
+    ];
+    const underline = html(<Tabs tabs={tabs} active="b" />);
+    // The row scrolls sideways, so it would clip a ring drawn 2 px outside a 40 px tab: 4 px of room all round, given back by the margin.
+    const row = classesOf(underline, /<nav class="([^"]*)"/);
+    expect(row).toEqual(expect.arrayContaining(["tab-strip", "overflow-x-auto", "p-1", "-m-1"]));
+    const pills = html(<Tabs variant="pills" label="Filter reviews by status" tabs={tabs} active="b" />);
+    expect(pills).toContain('aria-label="Filter reviews by status"');
+    const links = [...pills.matchAll(/<a [^>]*class="([^"]*)"/g)].map((m) => m[1].split(" "));
+    expect(links).toHaveLength(2);
+    for (const l of links) expect(l).toContain("focus-visible:-outline-offset-2");
+  });
+
+  it("Tabs scroll sideways on a phone with the open tab brought into view", () => {
+    const tree = Tabs({ tabs: [{ key: "a", label: "Lessons", href: "/a" }, { key: "leaderboard", label: "Leaderboard", href: "/b" }], active: "leaderboard" });
+    const [strip] = elements(tree, TabStrip);
+    expect(strip.props.active).toBe("leaderboard");
+  });
+
+  it("Tabs as filters are pills on a sunken track, not a second row of page tabs", () => {
+    const tabs = [
+      { key: "pending", label: "Waiting", href: "/w", count: 4 },
+      { key: "approved", label: "Approved", href: "/a", count: 18 },
+    ];
+    const pills = html(<Tabs variant="pills" label="Filter reviews by status" tabs={tabs} active="pending" />);
+    expect(classesOf(pills, /<nav [^>]*class="([^"]*)"/)).toEqual(expect.arrayContaining(["bg-sunken", "rounded-full", "h-8"]));
+    expect(classesOf(pills, /<a [^>]*aria-current="page"[^>]*class="([^"]*)"/)).toEqual(expect.arrayContaining(["bg-surface", "shadow-card"]));
+    expect(pills).not.toContain("shadow-[inset_0_-1px_0_var(--color-line)]");
+    // The default stays the underline.
+    expect(html(<Tabs tabs={tabs} active="pending" />)).toContain("shadow-[inset_0_-1px_0_var(--color-line)]");
+  });
+});
+
+describe("the date range filter", () => {
+  const range = (key: "custom" | "this-month") => html(<DateRangeFilter basePath="/x" active={{ key, from: "2026-11-01", to: "2026-11-30" }} today="2026-12-05" />);
+
+  it("draws a preset's focus ring inside the pill, where the scrolling track can't clip it", () => {
+    const out = range("this-month");
+    const presets = [...out.matchAll(/<a [^>]*class="([^"]*)"/g)].map((m) => m[1].split(" "));
+    expect(presets.length).toBeGreaterThanOrEqual(5);
+    for (const p of presets) expect(p).toContain("focus-visible:-outline-offset-2");
+    expect(classesOf(out, /<nav [^>]*class="([^"]*)"/)).toContain("tab-strip");
+  });
+
+  it("shows when a custom range is the one applied", () => {
+    const group = (out: string) => /<div role="group" aria-label="Custom date range"([^>]*)>/.exec(out)?.[1] ?? "";
+    const custom = group(range("custom"));
+    expect(custom).toContain('aria-current="true"');
+    expect(custom).toMatch(/class="[^"]*\bring-brand\b/);
+    const preset = group(range("this-month"));
+    expect(preset).not.toContain("aria-current");
+    expect(preset).not.toMatch(/\bring-brand\b/);
   });
 });
 

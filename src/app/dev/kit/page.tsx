@@ -57,7 +57,10 @@ const TYPE: { token: string; cls: string; use: string }[] = [
   { token: "stat 24/28", cls: "text-stat font-medium tracking-stat tabular-nums", use: "Figures: ₹12,34,567" },
 ];
 
-const VARIANTS: ButtonVariant[] = ["primary", "secondary", "quiet", "ghost", "quietDanger", "danger", "gold"];
+const VARIANTS: ButtonVariant[] = ["primary", "secondary", "quiet", "ghost", "quietDanger", "danger", "dangerSolid", "gold"];
+
+/** The red variants, shown with Delete and Remove. */
+const RED = new Set<ButtonVariant>(["quietDanger", "danger", "dangerSolid"]);
 
 const ICONS: ActionIconName[] = [
   "edit", "archive", "restore", "delete", "download", "upload", "open", "view", "hide", "add", "close", "send", "resend", "print", "settings", "key",
@@ -199,6 +202,11 @@ export default async function KitPage({ searchParams }: { searchParams: Promise<
                 <span className="on-dark rounded-control bg-brand-deep p-2">
                   <span className="block rounded-full px-3 py-1 text-meta text-canvas outline-2 outline-offset-2 outline-canvas">On the board</span>
                 </span>
+                <span className="on-dark rounded-control bg-brand-deep p-2">
+                  <span className="block rounded-chip bg-surface p-1.5">
+                    <span className="block rounded-full px-3 py-1 text-meta outline-2 outline-offset-2 outline-brand">Paper on the board</span>
+                  </span>
+                </span>
               </div>
             </div>
           </div>
@@ -216,15 +224,19 @@ export default async function KitPage({ searchParams }: { searchParams: Promise<
           </Card>
         </Section>
 
-        <Section id="buttons" title="Buttons" note="md is 40 px, sm is 32 px (40 on touch screens). At most one primary button on a view. Danger is solid, for the confirming button of a destructive dialog.">
+        <Section
+          id="buttons"
+          title="Buttons"
+          note="md is 40 px, sm is 32 px (40 on touch screens). At most one primary button on a view. Danger is outlined, for a red button on a page; dangerSolid is only the confirming button of a destructive dialog, and what a solid button becomes for Delete."
+        >
           <Card>
             {VARIANTS.map((v) => (
               <Row key={v} label={v}>
                 <button type="button" className={buttonClass(v)}>
-                  <ButtonLabel>{v === "danger" || v === "quietDanger" ? "Delete batch" : v === "gold" ? "Join class" : "Add a student"}</ButtonLabel>
+                  <ButtonLabel>{RED.has(v) ? "Delete batch" : v === "gold" ? "Join class" : "Add a student"}</ButtonLabel>
                 </button>
                 <button type="button" className={buttonClass(v, "sm")}>
-                  <ButtonLabel icon={v === "gold" ? "play" : undefined}>{v === "danger" || v === "quietDanger" ? "Remove" : v === "gold" ? "Start class" : "Edit plan"}</ButtonLabel>
+                  <ButtonLabel icon={v === "gold" ? "play" : undefined}>{RED.has(v) ? "Remove" : v === "gold" ? "Start class" : "Edit plan"}</ButtonLabel>
                 </button>
                 <button type="button" disabled className={buttonClass(v, "sm")}>
                   <ButtonLabel icon="lock">Disabled</ButtonLabel>
@@ -233,8 +245,8 @@ export default async function KitPage({ searchParams }: { searchParams: Promise<
                   <Spinner className="size-3.5" />
                   Saving…
                 </button>
-                <button type="button" aria-label="Edit" title="Edit" className={iconButtonClass(v === "danger" || v === "quietDanger" ? v : "quiet", "md")}>
-                  <ActionIcon name={v === "danger" || v === "quietDanger" ? "delete" : "edit"} />
+                <button type="button" aria-label={RED.has(v) ? "Delete" : "Edit"} title={RED.has(v) ? "Delete" : "Edit"} className={iconButtonClass(RED.has(v) ? v : "quiet", "md")}>
+                  <ActionIcon name={RED.has(v) ? "delete" : "edit"} />
                 </button>
                 <button type="button" aria-label="Copy" title="Copy" className={iconButtonClass(v === "secondary" ? "secondary" : "quiet", "sm")}>
                   <ActionIcon name="copy" />
@@ -359,6 +371,18 @@ export default async function KitPage({ searchParams }: { searchParams: Promise<
               <p className="text-body text-muted">CardHeader is the same component as CardTitle.</p>
             </Card>
           </div>
+          <div className="mt-4 grid gap-4 lg:grid-cols-2">
+            <Card>
+              <CardTitle hint="One line for each thing you're charging for, with its own GST rate and quantity">Lines</CardTitle>
+              <p className="text-body text-muted">A hint too long to sit beside the title drops under it and wraps; the title is never squeezed.</p>
+            </Card>
+            <Card>
+              <CardTitle hint="Weekday morning batch, Data Analytics" action={{ href: "/dev/kit#cards", label: "See all" }}>
+                Next live class
+              </CardTitle>
+              <p className="text-body text-muted">The same with an action: it stays whole at the end of the hint.</p>
+            </Card>
+          </div>
           <div className="mt-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <Stat label="Enrolled students" value={formatCount(13)} hint="13 joined this week" />
             <Stat label="Collected this month" value={formatMoney(48_621_64)} hint="Including GST, 6 paid orders" />
@@ -387,7 +411,11 @@ export default async function KitPage({ searchParams }: { searchParams: Promise<
           </div>
         </Section>
 
-        <Section id="tabs" title="Tabs" note="Underlined, with counts in a small pill. Up to seven; the rest go under More. On a phone they scroll sideways.">
+        <Section
+          id="tabs"
+          title="Tabs"
+          note="Underlined, with counts in a small pill. Up to seven; the rest go under More. On a phone they scroll sideways, with the open tab in view and a fade where more are hidden. Pills are for filters on a list."
+        >
           <Card>
             <Tabs
               active="batches"
@@ -406,6 +434,17 @@ export default async function KitPage({ searchParams }: { searchParams: Promise<
                 href: "/dev/kit#tabs",
                 count: l === "Batches" ? 3 : undefined,
               }))}
+            />
+            <h3 className="mb-3 text-meta font-medium text-muted">Pills, for filters</h3>
+            <Tabs
+              variant="pills"
+              label="Filter reviews by status"
+              active="pending"
+              tabs={[
+                { key: "pending", label: "Waiting", href: "/dev/kit#tabs", count: 4 },
+                { key: "approved", label: "Approved", href: "/dev/kit#tabs", count: 18 },
+                { key: "hidden", label: "Hidden", href: "/dev/kit#tabs", count: 0 },
+              ]}
             />
           </Card>
         </Section>

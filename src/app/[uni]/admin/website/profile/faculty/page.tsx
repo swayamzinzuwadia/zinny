@@ -45,6 +45,8 @@ export default async function FacultyProfilesPage({ params, searchParams }: { pa
       />
       <ProfileTabs uni={uni} actor={actor} active="faculty" pendingProfiles={counts.pending} />
       <Tabs
+        variant="pills"
+        label="Filter profiles by status"
         active={filter}
         tabs={FILTERS.map((f) => ({
           key: f.key,

@@ -116,20 +116,66 @@ describe("contrast", () => {
     // Faint is for icons and separators: it is not meant to pass for words.
     expect(contrast("faint", "canvas")).toBeLessThan(4.5);
   });
+
+  it("the figures written beside the tokens are the real ratios, rounded to one place", () => {
+    // "15.8:1 on surface", "5.8:1 surface", "4.6:1 on gold-soft": each figure in a token's comment.
+    const written = [...theme.matchAll(/--color-([a-z0-9-]+):\s*#[0-9a-f]{6};\s*\/\*([^*]*)\*\//gi)].flatMap(([, name, note]) =>
+      [...note.matchAll(/(\d+\.\d):1 (?:on )?([a-z-]+)/g)].map(([, ratio, on]) => ({ name, on, ratio: Number(ratio) })),
+    );
+    expect(written.length).toBeGreaterThanOrEqual(10);
+    for (const w of written) expect(Math.round(contrast(w.name, w.on) * 10) / 10, `${w.name} on ${w.on}`).toBe(w.ratio);
+
+    // And the focus ring's: brand on canvas and on paper, cream on brand-deep.
+    const ring = css.slice(css.indexOf("The focus ring"), css.indexOf("@layer base"));
+    const figure = (re: RegExp) => Number(re.exec(ring)?.[1]);
+    expect(figure(/(\d+\.\d):1 on[\s*]+canvas/)).toBe(Math.round(contrast("brand", "canvas") * 10) / 10);
+    expect(figure(/(\d+\.\d):1 on[\s*]+surface/)).toBe(Math.round(contrast("brand", "surface") * 10) / 10);
+    expect(figure(/(\d+\.\d):1 on[\s*]+brand-deep/)).toBe(Math.round(contrast("canvas", "brand-deep") * 10) / 10);
+  });
 });
 
 describe("the focus ring", () => {
   const base = css.slice(css.indexOf("@layer base"));
 
-  it("is brand green, 2 px, outside the element", () => {
+  /** The colour each rule hands to what a surface holds: `selector > * { --focus-ring: var(--color-x) }`. */
+  const rings = [...base.matchAll(/([^{}]+?)\s*>\s*\*\s*\{\s*--focus-ring:\s*var\(--color-([a-z-]+)\);\s*\}/g)].map((m) => ({ selector: m[1].trim(), ring: m[2], at: m.index }));
+  /** The background tokens a rule names: `.bg-brand-deep` gives "brand-deep". */
+  const surfaces = (selector: string) => [...selector.matchAll(/\.bg-([a-z-]+)/g)].map((m) => m[1]);
+
+  it("is 2 px, outside the element, in the colour its surface picks: brand when none does", () => {
     const rule = /:focus-visible\s*\{([^}]*)\}/.exec(base)?.[1] ?? "";
-    expect(rule).toMatch(/outline:\s*2px solid var\(--color-brand\)/);
+    expect(rule).toMatch(/outline:\s*2px solid var\(--focus-ring,\s*var\(--color-brand\)\)/);
     expect(rule).toMatch(/outline-offset:\s*2px/);
+    // A surface sets it for what it holds, not for itself: an element's own ring falls on its parent.
+    expect(rings).toHaveLength(4);
+    // Never gold (section 6.3).
     expect(css).not.toMatch(/outline:\s*2px solid var\(--color-gold\)/);
+    expect(rings.map((r) => r.ring)).not.toContain("gold");
   });
 
-  it("turns cream on dark surfaces", () => {
-    expect(base).toMatch(/\.on-dark[^{]*:focus-visible\s*\{\s*outline-color:\s*var\(--color-canvas\)/);
+  it("turns cream on dark surfaces, and is brand again on a light one inside them", () => {
+    const dark = rings.filter((r) => r.ring === "canvas");
+    const light = rings.filter((r) => r.ring === "brand");
+    expect(dark.map((r) => r.selector)).toContain(".on-dark");
+    expect(light.map((r) => r.selector)).toContain(".on-light");
+    // The rail, the board and the marketplace's heroes are brand-deep; cards, panels and menus are surface or canvas.
+    const darkTokens = dark.flatMap((r) => surfaces(r.selector));
+    const lightTokens = light.flatMap((r) => surfaces(r.selector));
+    expect(darkTokens).toEqual(expect.arrayContaining(["brand-deep", "brand-strong", "brand"]));
+    expect(lightTokens).toEqual(expect.arrayContaining(["surface", "canvas", "sunken"]));
+    expect(darkTokens.filter((t) => lightTokens.includes(t))).toEqual([]);
+    // Whatever surface a token marks, its ring shows on it: at least 3:1.
+    for (const t of darkTokens) expect(contrast("canvas", t), `cream ring on ${t}`).toBeGreaterThanOrEqual(3);
+    for (const t of lightTokens) expect(contrast("brand", t), `brand ring on ${t}`).toBeGreaterThanOrEqual(3);
+  });
+
+  it("lets .on-dark and .on-light win over the background tokens", () => {
+    const named = rings.filter((r) => r.selector === ".on-dark" || r.selector === ".on-light");
+    const byToken = rings.filter((r) => r.selector.startsWith(":where("));
+    expect(named).toHaveLength(2);
+    expect(byToken).toHaveLength(2);
+    // Token rules have no weight (:where), the named ones a class's, and they come last too.
+    for (const n of named) for (const t of byToken) expect(n.at).toBeGreaterThan(t.at!);
   });
 
   it("lives in the base layer, so a field's own focus style wins", () => {

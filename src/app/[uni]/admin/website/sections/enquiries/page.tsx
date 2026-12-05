@@ -37,6 +37,8 @@ export default async function EnquiriesPage({ params, searchParams }: { params: 
       <SectionTabs uni={uni} active="enquiries" counts={attention} />
       <div className="flex flex-wrap items-start justify-between gap-3">
         <Tabs
+          variant="pills"
+          label="Filter enquiries by status"
           active={status}
           tabs={STATUSES.map((s) => ({ key: s, label: s === "all" ? "All" : ENQUIRY_STATUS_LABEL[s], href: q(s, assignee), count: s === "all" ? total : (counts[s] ?? 0) }))}
         />

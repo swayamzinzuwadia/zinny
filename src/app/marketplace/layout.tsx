@@ -32,7 +32,7 @@ export default async function MarketplaceLayout({ children }: { children: React.
   return (
     <div
       id="marketplace-root"
-      className={`display-headings flex min-h-dvh flex-col bg-canvas selection:bg-gold selection:text-brand-deep [&_:focus-visible]:outline-2 [&_:focus-visible]:outline-offset-2 [&_:focus-visible]:outline-gold ${display.variable}`}
+      className={`display-headings flex min-h-dvh flex-col bg-canvas selection:bg-gold selection:text-brand-deep ${display.variable}`}
     >
       <ImpersonationBanner />
       <header className="sticky top-0 z-30 bg-brand-deep text-canvas shadow-[0_1px_0_rgb(250_246_234/0.08)]">

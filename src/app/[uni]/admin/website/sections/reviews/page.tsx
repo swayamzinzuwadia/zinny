@@ -39,7 +39,7 @@ export default async function ReviewsPage({ params, searchParams }: { params: Pr
         subtitle="Visitors write reviews on your website. Nothing appears until you approve it; hide anything that is abusive, off-topic or not genuine."
       />
       <SectionTabs uni={uni} active="reviews" counts={attention} />
-      <Tabs active={status} tabs={FILTERS.map((f) => ({ key: f.key, label: f.label, href: `${base}?show=${f.key}`, count: counts[f.key] ?? 0 }))} />
+      <Tabs variant="pills" label="Filter reviews by status" active={status} tabs={FILTERS.map((f) => ({ key: f.key, label: f.label, href: `${base}?show=${f.key}`, count: counts[f.key] ?? 0 }))} />
 
       {rows.length === 0 ? (
         <Empty title={status === "pending" ? "No reviews waiting" : status === "approved" ? "No approved reviews yet" : "No hidden reviews"}>
