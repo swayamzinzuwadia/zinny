@@ -29,6 +29,8 @@ export type PeopleGroup = keyof typeof PEOPLE_GROUPS;
 export const isPeopleGroup = (v: string): v is PeopleGroup => v in PEOPLE_GROUPS;
 
 export const PEOPLE_PAGE_SIZE = 50;
+/** Page sizes the list offers (the Pagination component's 25, 50 and 100). */
+export const PEOPLE_PAGE_SIZES = [25, 50, 100] as const;
 
 export type PersonRow = {
   userId: string;
@@ -86,6 +88,8 @@ export type PeopleFilters = {
   sort?: PeopleSort;
   dir?: SortDir;
   page?: number;
+  /** Rows a page: 25, 50 or 100. Anything else is 50. */
+  pageSize?: number;
 };
 
 /**
@@ -135,9 +139,13 @@ function searchMatch(term: string, like: string) {
   );
 }
 
-export async function listPeople(actor: Actor, filters: PeopleFilters): Promise<{ rows: PersonRow[]; hasMore: boolean; page: number }> {
+export async function listPeople(
+  actor: Actor,
+  filters: PeopleFilters,
+): Promise<{ rows: PersonRow[]; hasMore: boolean; page: number; /** Rows matching across every page. */ total: number; pageSize: number }> {
   assertSuperAdmin(actor);
   const page = Math.max(1, filters.page ?? 1);
+  const size = (PEOPLE_PAGE_SIZES as readonly number[]).includes(filters.pageSize ?? 0) ? filters.pageSize! : PEOPLE_PAGE_SIZE;
   const term = (filters.q ?? "").trim().slice(0, 80);
   const universityId = filters.universityId && isUuid(filters.universityId) ? filters.universityId : undefined;
   const group = filters.group ?? "all";
@@ -154,8 +162,18 @@ export async function listPeople(actor: Actor, filters: PeopleFilters): Promise<
     joined: [dirFn(users.createdAt)],
     account: [dirFn(sql`(${users.passwordHash} is not null)`), asc(sql`lower(${users.name})`)],
   }[sort];
+  const where = and(
+    universityId ? eq(roleAssignments.universityId, universityId) : undefined,
+    roles ? inArray(roleAssignments.role, [...roles]) : undefined,
+    filters.role ? eq(roleAssignments.role, filters.role) : undefined,
+    term ? searchMatch(term, like) : undefined,
+    filters.account === "active" ? isNotNull(users.passwordHash) : filters.account === "invited" ? isNull(users.passwordHash) : undefined,
+    filters.phone === "yes" ? isNotNull(users.phone) : filters.phone === "no" ? isNull(users.phone) : undefined,
+    from ? gte(users.createdAt, sql`${from}::date`) : undefined,
+    to ? lt(users.createdAt, sql`(${to}::date + 1)`) : undefined,
+  );
 
-  const rows = await db()
+  const found = await db()
     .select({
       userId: users.id,
       name: users.name,
@@ -168,30 +186,39 @@ export async function listPeople(actor: Actor, filters: PeopleFilters): Promise<
       universitySlug: universities.slug,
       roles: sql<RoleName[]>`coalesce(array_agg(distinct ${roleAssignments.role}) filter (where ${roleAssignments.role} is not null), '{}')`,
       customRoleNames: sql<string[]>`coalesce(array_agg(distinct ${customRoles.name}) filter (where ${customRoles.name} is not null), '{}')`,
+      // Every matching row across the pages, counted with the page (one row per person per institute).
+      total: sql<number>`count(*) over ()`.mapWith(Number),
     })
     .from(users)
     .leftJoin(roleAssignments, and(eq(roleAssignments.userId, users.id), isNull(roleAssignments.revokedAt)))
     .leftJoin(universities, eq(universities.id, roleAssignments.universityId))
     .leftJoin(customRoles, eq(customRoles.id, roleAssignments.customRoleId))
-    .where(
-      and(
-        universityId ? eq(roleAssignments.universityId, universityId) : undefined,
-        roles ? inArray(roleAssignments.role, [...roles]) : undefined,
-        filters.role ? eq(roleAssignments.role, filters.role) : undefined,
-        term ? searchMatch(term, like) : undefined,
-        filters.account === "active" ? isNotNull(users.passwordHash) : filters.account === "invited" ? isNull(users.passwordHash) : undefined,
-        filters.phone === "yes" ? isNotNull(users.phone) : filters.phone === "no" ? isNull(users.phone) : undefined,
-        from ? gte(users.createdAt, sql`${from}::date`) : undefined,
-        to ? lt(users.createdAt, sql`(${to}::date + 1)`) : undefined,
-      ),
-    )
+    .where(where)
     .groupBy(users.id, universities.id)
     .orderBy(...order, asc(users.id))
-    .limit(PEOPLE_PAGE_SIZE + 1)
-    .offset((page - 1) * PEOPLE_PAGE_SIZE);
+    .limit(size)
+    .offset((page - 1) * size);
+
+  let total = found[0]?.total ?? 0;
+  if (found.length === 0 && page > 1) {
+    // Past the last page: count on its own.
+    const [c] = await db()
+      .select({ n: sql<number>`count(distinct (${users.id}, ${universities.id}))`.mapWith(Number) })
+      .from(users)
+      .leftJoin(roleAssignments, and(eq(roleAssignments.userId, users.id), isNull(roleAssignments.revokedAt)))
+      .leftJoin(universities, eq(universities.id, roleAssignments.universityId))
+      .leftJoin(customRoles, eq(customRoles.id, roleAssignments.customRoleId))
+      .where(where);
+    total = c?.n ?? 0;
+  }
+  const rows = found.map((r) => {
+    const row: Partial<typeof r> = { ...r };
+    delete row.total;
+    return row as PersonRow;
+  });
 
   await db().transaction((tx) => logAction(tx, actor, { universityId }, "plat.people.view", "user", null, { q: term, group, page, sort, dir: filters.dir ?? "asc", role: filters.role ?? null, account: filters.account ?? null }));
-  return { rows: rows.slice(0, PEOPLE_PAGE_SIZE), hasMore: rows.length > PEOPLE_PAGE_SIZE, page };
+  return { rows, hasMore: page * size < total, page, total, pageSize: size };
 }
 
 export type InstitutePerson = { userId: string; name: string; email: string; phone: string | null; canSignIn: boolean; roles: RoleName[] };

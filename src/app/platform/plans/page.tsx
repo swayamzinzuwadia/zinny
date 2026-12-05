@@ -1,10 +1,10 @@
-import Link from "next/link";
-import { ActionForm, SubmitButton } from "@/components/forms";
-import { Badge, ButtonLink, Notice, PageHeader, Td, cx, ActionLink } from "@/components/ui";
+import { DataTable, RowTitle } from "@/components/data-table";
+import { ToastProvider } from "@/components/toast";
+import { Badge, ButtonLink, Empty, Notice, PageHeader } from "@/components/ui";
 import { canPlatform } from "@/server/core";
 import { platformContext } from "@/server/context";
 import { archivePlanAction, deletePlanAction, restorePlanAction } from "@/modules/zinny-team-panel/actions";
-import { NoAccess, PanelTable, WIDE_ONLY } from "@/modules/zinny-team-panel/components/bits";
+import { NoAccess } from "@/modules/zinny-team-panel/components/bits";
 import { isSuperAdmin } from "@/modules/zinny-team-panel/lib/access";
 import { MODULE_LABEL } from "@/modules/zinny-team-panel/lib/constants";
 import { formatCount, formatINR, plural } from "@/modules/zinny-team-panel/lib/format";
@@ -25,6 +25,8 @@ export default async function PlansPage({ searchParams }: { searchParams: Promis
 
   return (
     <>
+      {/* Archive, Restore and Delete say they're done in a toast. */}
+      <ToastProvider />
       <PageHeader
         title="Plans and prices"
         subtitle="What Zinny sells and at what price. A new licence takes its plan's price and the institute is invoiced for it automatically. A price change applies to new licences and to renewals."
@@ -42,87 +44,87 @@ export default async function PlansPage({ searchParams }: { searchParams: Promis
         </div>
       )}
 
-      <PanelTable
-        head={[
-          "Plan",
-          "Price before GST",
-          { label: "GST", className: WIDE_ONLY },
-          "Caps",
-          { label: "Modules", className: WIDE_ONLY },
-          "Licences",
-          { label: <span className="sr-only">Actions</span> },
-        ]}
-      >
-        {plans.map((p) => (
-          <tr key={p.id} className={cx("hover:bg-canvas/60", p.archivedAt && "text-muted")}>
-            <Td>
-              <div className="flex flex-wrap items-center gap-2">
-                {canEdit ? (
-                  <Link href={`/platform/plans/${p.id}`} className="font-medium text-ink hover:text-brand">
-                    {p.name}
-                  </Link>
-                ) : (
-                  <span className="font-medium text-ink">{p.name}</span>
-                )}
-                {p.archivedAt && <Badge>Archived</Badge>}
-              </div>
-              {p.description && <div className="mt-0.5 max-w-[300px] text-[13px] text-muted">{p.description}</div>}
-            </Td>
-            <Td className="whitespace-nowrap">
-              <div className="tabular font-medium text-ink">{priceFor(p.pricePaise, p.billingMonths)}</div>
-              <div className="text-[13px] text-muted xl:hidden">plus {p.gstRateBp / 100}% GST</div>
-            </Td>
-            <Td className={cx(WIDE_ONLY, "tabular whitespace-nowrap")}>{p.gstRateBp / 100}%</Td>
-            <Td className="tabular whitespace-nowrap text-[13px]">
-              {formatCount(p.studentCap)} students
-              <div className="text-muted">{formatCount(p.staffCap)} staff</div>
-            </Td>
-            <Td className={cx(WIDE_ONLY, "tabular whitespace-nowrap text-[13px] text-muted")}>
-              <span title={p.modules.map((m) => MODULE_LABEL[m] ?? m).join(", ")}>
+      <DataTable
+        label="Plans"
+        rows={plans}
+        rowKey={(p) => p.id}
+        rowHref={canEdit ? (p) => `/platform/plans/${p.id}` : undefined}
+        rowLabel={(p) => p.name}
+        columns={[
+          {
+            key: "plan",
+            header: "Plan",
+            priority: 1,
+            width: "minmax(180px, 2fr)",
+            render: (p) => (
+              <RowTitle
+                title={
+                  <span className="flex min-w-0 items-center gap-2">
+                    <span className="truncate">{p.name}</span>
+                    {p.archivedAt && <Badge>Archived</Badge>}
+                  </span>
+                }
+                meta={p.description || undefined}
+              />
+            ),
+          },
+          {
+            key: "price",
+            header: "Price before GST",
+            priority: 1,
+            width: "minmax(0, 1.4fr)",
+            render: (p) => <span className="truncate font-medium text-ink tabular-nums">{priceFor(p.pricePaise, p.billingMonths)}</span>,
+          },
+          { key: "gst", header: "GST", priority: 3, width: 72, align: "right", render: (p) => `${p.gstRateBp / 100}%` },
+          {
+            key: "caps",
+            header: "Caps",
+            priority: 2,
+            width: "minmax(0, 1.2fr)",
+            render: (p) => `${formatCount(p.studentCap)} students · ${formatCount(p.staffCap)} staff`,
+          },
+          {
+            key: "modules",
+            header: "Modules",
+            priority: 3,
+            width: 96,
+            align: "right",
+            render: (p) => (
+              <span className="text-muted tabular-nums" title={p.modules.map((m) => MODULE_LABEL[m] ?? m).join(", ")}>
                 {p.modules.length} of {moduleCount}
               </span>
-            </Td>
-            <Td className="tabular whitespace-nowrap">{formatCount(p.institutes)}</Td>
-            <Td>
-              {canEdit && (
-                <div className="flex items-center justify-end gap-4 whitespace-nowrap">
-                  <ActionLink href={`/platform/plans/${p.id}`}>
-                    Edit
-                  </ActionLink>
-                  {p.archivedAt ? (
-                    <ActionForm action={restorePlanAction}>
-                      <input type="hidden" name="planId" value={p.id} />
-                      <SubmitButton size="sm" variant="quiet" pendingText="Restoring…">
-                        Restore
-                      </SubmitButton>
-                    </ActionForm>
-                  ) : (
-                    <ActionForm
-                      action={archivePlanAction}
-                      confirm={`Archive ${p.name}? It can't be chosen for new licences, and licences on it don't renew automatically. ${p.institutes ? `The ${plural(p.institutes, "institute")} on it keep${p.institutes === 1 ? "s" : ""} it.` : ""}`}
-                    >
-                      <input type="hidden" name="planId" value={p.id} />
-                      <SubmitButton size="sm" variant="quiet" pendingText="Archiving…">
-                        Archive
-                      </SubmitButton>
-                    </ActionForm>
-                  )}
-                  {p.institutes === 0 && (
-                    <ActionForm action={deletePlanAction} confirm={`Delete ${p.name}? This can't be undone.`}>
-                      <input type="hidden" name="planId" value={p.id} />
-                      <SubmitButton size="sm" variant="quiet" pendingText="Deleting…">
-                        Delete
-                      </SubmitButton>
-                    </ActionForm>
-                  )}
-                </div>
-              )}
-            </Td>
-          </tr>
-        ))}
-      </PanelTable>
+            ),
+          },
+          { key: "licences", header: "Licences", priority: 1, width: 88, align: "right", render: (p) => formatCount(p.institutes) },
+        ]}
+        actions={
+          canEdit
+            ? (p) => ({
+                primary: { label: "Edit", href: `/platform/plans/${p.id}` },
+                more: [
+                  p.archivedAt
+                    ? { label: "Restore", action: restorePlanAction, fields: { planId: p.id } }
+                    : {
+                        label: "Archive",
+                        action: archivePlanAction,
+                        fields: { planId: p.id },
+                        confirm: {
+                          title: `Archive ${p.name}?`,
+                          body: `It can't be chosen for new licences, and licences on it don't renew automatically.${p.institutes ? ` The ${plural(p.institutes, "institute")} on it keep${p.institutes === 1 ? "s" : ""} it.` : ""}`,
+                          confirmLabel: "Archive plan",
+                        },
+                      },
+                  ...(p.institutes === 0
+                    ? [{ label: "Delete", action: deletePlanAction, fields: { planId: p.id }, confirm: { title: `Delete ${p.name}?`, body: "The plan goes for good. This can't be undone.", confirmLabel: "Delete plan", destructive: true } }]
+                    : []),
+                ],
+              })
+            : undefined
+        }
+        empty={<Empty title="No plans yet">A plan is what Zinny sells: its price, caps and modules. {canEdit ? "Add the first one." : ""}</Empty>}
+      />
 
-      <p className="mt-4 text-[13px] text-muted">
+      <p className="mt-4 text-meta text-muted">
         {canEdit
           ? "Existing licences keep their price until they renew; renewals use the plan's price on the day they renew. A discount is given on the licence, not the plan."
           : "Only a Super Admin can add, change or archive plans."}

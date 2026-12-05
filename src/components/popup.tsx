@@ -11,17 +11,21 @@ const GAP = 6;
  * A floating panel pinned to the control that opened it. It is drawn on the page body, so
  * no card, table or sidebar can clip it, and it opens upward when there's no room below.
  * `onClose(true)` means the keyboard closed it, so focus should go back to the control.
+ * `align` lines its left ("start") or right ("end") edge up with the control's, and makes it
+ * grow out of that corner.
  */
 export function Popup({
   anchor,
   onClose,
   matchWidth,
+  align,
   className,
   children,
 }: {
   anchor: RefObject<HTMLElement | null>;
   onClose: (refocus: boolean) => void;
   matchWidth?: boolean;
+  align?: "start" | "end";
   className?: string;
   children: ReactNode;
 }) {
@@ -43,13 +47,15 @@ export function Popup({
       const room = up ? above : below;
       // Too tall for either side: cover the control rather than scroll the panel's own buttons away.
       const over = height > room && height <= tall - EDGE * 2;
+      const side = align === "end" ? " right" : align === "start" ? " left" : "";
+      const from = align === "end" ? a.right - el.offsetWidth : a.left;
       setPlace({
-        left: Math.max(EDGE, Math.min(a.left, wide - el.offsetWidth - EDGE)),
+        left: Math.max(EDGE, Math.min(from, wide - el.offsetWidth - EDGE)),
         ...(over
-          ? { top: tall - height - EDGE, transformOrigin: "bottom" }
+          ? { top: tall - height - EDGE, transformOrigin: `bottom${side}` }
           : up
-            ? { bottom: tall - a.top + GAP, transformOrigin: "bottom" }
-            : { top: a.bottom + GAP, transformOrigin: "top" }),
+            ? { bottom: tall - a.top + GAP, transformOrigin: `bottom${side}` }
+            : { top: a.bottom + GAP, transformOrigin: `top${side}` }),
         maxHeight: over ? height : room,
         ...(matchWidth ? { minWidth: a.width } : {}),
       });
@@ -61,7 +67,7 @@ export function Popup({
       window.removeEventListener("resize", put);
       window.removeEventListener("scroll", put, true);
     };
-  }, [anchor, matchWidth]);
+  }, [anchor, matchWidth, align]);
 
   useEffect(() => {
     const outside = (e: PointerEvent) => {

@@ -199,7 +199,38 @@ describe("the kit page", () => {
     vi.stubEnv("NODE_ENV", "development");
     const { default: KitPage } = await import("@/app/dev/kit/page");
     const out = renderToStaticMarkup(await KitPage({ searchParams: Promise.resolve({}) }));
-    for (const id of ["tokens", "type", "buttons", "badges", "status", "notices", "cards", "tabs", "tables", "empty", "fields", "formats", "icons", "header"]) {
+    for (const id of [
+      "tokens",
+      "type",
+      "buttons",
+      "badges",
+      "status",
+      "notices",
+      "cards",
+      "tabs",
+      "tables",
+      "empty",
+      "fields",
+      "formats",
+      "icons",
+      "header",
+      // The new kit (admin redesign, part 4).
+      "sections",
+      "stat-strip",
+      "timeline",
+      "meters",
+      "segmented",
+      "banners",
+      "attention",
+      "data-table",
+      "sheets",
+      "dialogs",
+      "menus",
+      "toasts",
+      "palette",
+      "charts",
+      "motion",
+    ]) {
       expect(out).toContain(`id="${id}"`);
       // The index at the top links to it.
       expect(out).toContain(`href="#${id}"`);
@@ -209,6 +240,11 @@ describe("the kit page", () => {
     // States that read with a detail show one.
     expect(out).toContain("Trial, ends 7 Dec");
     expect(out).toContain("Ends 24 Dec, in 19 days");
+    // The new kit renders on the server too: the list's first page, the charts' frames.
+    expect(out).toContain('aria-label="Batches"');
+    expect(out).toContain("1–25 of 42");
+    expect(out).toContain("Show as a table");
+    expect(out).toContain("Open the command palette");
   });
 
   it("is served on Zinny's own address only, and no institute can take /dev", () => {

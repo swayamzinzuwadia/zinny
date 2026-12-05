@@ -1,10 +1,12 @@
 import Link from "next/link";
+import { DataTable, RowTitle } from "@/components/data-table";
 import { ActionForm, SubmitButton } from "@/components/forms";
-import { Badge, Empty, PageHeader, Stat, Td, cx, ActionLink } from "@/components/ui";
+import { Meter } from "@/components/meter";
+import { Badge, Empty, PageHeader, Stat } from "@/components/ui";
 import { canPlatform } from "@/server/core";
 import { platformContext } from "@/server/context";
 import { checkLicencesAction } from "@/modules/zinny-team-panel/actions";
-import { NoAccess, PanelTable, PlanBadge, RenewalText, StatusBadge, UsageMeter, WIDE_ONLY } from "@/modules/zinny-team-panel/components/bits";
+import { NoAccess, PlanBadge, RenewalText } from "@/modules/zinny-team-panel/components/bits";
 import { MODULE_LABEL } from "@/modules/zinny-team-panel/lib/constants";
 import { formatCount, formatDate } from "@/modules/zinny-team-panel/lib/format";
 import { listAlerts, listLicences } from "@/modules/zinny-team-panel/services/licences";
@@ -53,80 +55,75 @@ export default async function LicencesPage() {
       {rows.length === 0 ? (
         <Empty title="No institutes yet">Create an institute first, then set up its licence.</Empty>
       ) : (
-        <PanelTable
-          head={[
-            "Institute",
-            { label: "Plan", className: WIDE_ONLY },
-            "Students",
-            { label: "Staff", className: WIDE_ONLY },
-            { label: "Modules", className: WIDE_ONLY },
-            "Term",
-            { label: <span className="sr-only">Actions</span> },
-          ]}
-        >
-          {rows.map((r) => (
-            <tr key={r.universityId} className="hover:bg-canvas/60">
-              <Td>
-                <Link href={`/platform/licences/${r.universityId}`} className="font-medium text-ink hover:text-brand">
-                  {r.universityName}
-                </Link>
-                {r.status !== "active" && (
-                  <div className="mt-1">
-                    <StatusBadge status={r.status} />
-                  </div>
-                )}
-                <div className="mt-1 xl:hidden">
-                  <PlanBadge name={r.planName} />
-                </div>
-              </Td>
-              <Td className={WIDE_ONLY}>
-                <PlanBadge name={r.planName} />
-              </Td>
-              <Td>
-                <UsageMeter used={r.usage.students} cap={r.licence?.studentCap ?? null} compact />
-              </Td>
-              <Td className={WIDE_ONLY}>
-                <UsageMeter used={r.usage.staff} cap={r.licence?.staffCap ?? null} compact />
-              </Td>
-              <Td className={cx(WIDE_ONLY, "text-[13px] text-muted")}>
-                {r.licence ? (
-                  <span title={r.licence.modules.map((m) => MODULE_LABEL[m] ?? m).join(", ")}>
+        <DataTable
+          label="Licences"
+          rows={rows}
+          rowKey={(r) => r.universityId}
+          rowHref={(r) => `/platform/licences/${r.universityId}`}
+          rowLabel={(r) => r.universityName}
+          columns={[
+            {
+              key: "institute",
+              header: "Institute",
+              priority: 1,
+              width: "minmax(180px, 1.6fr)",
+              render: (r) => <RowTitle title={r.universityName} meta={[r.planName ?? "No licence", r.status !== "active" ? (r.status === "suspended" ? "Suspended" : r.status) : null].filter(Boolean).join(" · ")} />,
+            },
+            { key: "plan", header: "Plan", priority: 3, width: 120, render: (r) => <PlanBadge name={r.planName} /> },
+            { key: "students", header: "Students", priority: 1, width: "minmax(120px, 1.1fr)", render: (r) => <Meter label="Students" showLabel={false} value={r.usage.students} max={r.licence?.studentCap ?? null} /> },
+            { key: "staff", header: "Staff", priority: 3, width: "minmax(112px, 1fr)", render: (r) => <Meter label="Staff" showLabel={false} value={r.usage.staff} max={r.licence?.staffCap ?? null} /> },
+            {
+              key: "modules",
+              header: "Modules",
+              priority: 3,
+              width: 96,
+              align: "right",
+              render: (r) =>
+                r.licence ? (
+                  <span className="text-muted tabular-nums" title={r.licence.modules.map((m) => MODULE_LABEL[m] ?? m).join(", ")}>
                     {r.licence.modules.length} of {Object.keys(MODULE_LABEL).length}
                   </span>
                 ) : (
                   ""
-                )}
-              </Td>
-              <Td className="whitespace-nowrap">
-                {r.licence ? (
-                  <>
-                    <div className="tabular text-[13px]">
-                      {formatDate(r.licence.startDate, { year: false })} to {formatDate(r.licence.endDate)}
-                    </div>
-                    <div className="text-[13px]">
-                      <RenewalText daysLeft={r.daysLeft} />
-                      <span className="text-muted"> · {r.licence.autoRenew ? "renews automatically" : "auto-renew off"}</span>
-                    </div>
-                  </>
+                ),
+            },
+            {
+              key: "term",
+              header: "Term",
+              priority: 2,
+              width: "minmax(0, 1.5fr)",
+              stack: "value",
+              render: (r) =>
+                r.licence ? (
+                  <span
+                    className="truncate"
+                    title={`${formatDate(r.licence.startDate)} to ${formatDate(r.licence.endDate)}, ${r.licence.autoRenew ? "renews automatically" : "auto-renew off"}`}
+                  >
+                    <RenewalText daysLeft={r.daysLeft} />
+                    <span className="text-muted"> · {r.licence.autoRenew ? "renews" : "auto-renew off"}</span>
+                  </span>
                 ) : (
-                  <span className="text-faint">Not set</span>
-                )}
-              </Td>
-              <Td>
-                <div className="flex flex-col items-end gap-1.5 whitespace-nowrap">
-                  {r.openAlerts > 0 && (
-                    <Badge tone="gold">
-                      {r.openAlerts} warning{r.openAlerts === 1 ? "" : "s"}
-                    </Badge>
-                  )}
-                  <ActionLink href={`/platform/licences/${r.universityId}`} icon="edit">
-                    {r.licence ? "Edit" : "Set up"}
-                  </ActionLink>
-                </div>
-              </Td>
-            </tr>
-          ))}
-        </PanelTable>
+                  <span className="text-muted">Not set</span>
+                ),
+            },
+            {
+              key: "warnings",
+              header: "Warnings",
+              priority: 2,
+              width: "auto",
+              stack: "status",
+              render: (r) =>
+                r.openAlerts > 0 ? (
+                  <Badge tone="warn">
+                    {r.openAlerts} warning{r.openAlerts === 1 ? "" : "s"}
+                  </Badge>
+                ) : (
+                  <span className="text-muted">None</span>
+                ),
+            },
+          ]}
+          actions={(r) => ({ primary: { label: r.licence ? "Edit" : "Set up", icon: "edit", href: `/platform/licences/${r.universityId}` } })}
+        />
       )}
     </>
   );

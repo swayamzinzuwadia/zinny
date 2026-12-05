@@ -1,10 +1,12 @@
 import Link from "next/link";
 import { ActionForm, SubmitButton } from "@/components/forms";
-import { Badge, Card, CardTitle, Empty, Field, Input, PageHeader, Select, Td, ActionAnchor } from "@/components/ui";
+import { DataTable, RowTitle } from "@/components/data-table";
+import { statusTone } from "@/components/status";
+import { Badge, Card, CardTitle, Empty, Field, Input, PageHeader, Select, ActionAnchor } from "@/components/ui";
 import { canPlatform } from "@/server/core";
 import { platformContext } from "@/server/context";
 import { forceEndSupportAction, leaveSupportAction, startSupportAction } from "@/modules/zinny-team-panel/actions";
-import { NoAccess, PanelTable } from "@/modules/zinny-team-panel/components/bits";
+import { NoAccess } from "@/modules/zinny-team-panel/components/bits";
 import { PersonActions } from "@/modules/zinny-team-panel/components/person-actions";
 import { isSuperAdmin } from "@/modules/zinny-team-panel/lib/access";
 import { institutePeople } from "@/modules/zinny-team-panel/services/people";
@@ -107,43 +109,35 @@ export default async function SupportPage({ searchParams }: { searchParams: Prom
             {recent.length === 0 ? (
               <Empty title="No support sessions yet" />
             ) : (
-              <PanelTable head={["Started", "Who and where", "Reason", "Changes", "Status"]}>
-                {recent.map((s) => {
-                  const state = sessionState(s, now);
-                  return (
-                    <tr key={s.id}>
-                      <Td className="text-muted 2xl:whitespace-nowrap">{formatDateTime(s.startedAt)}</Td>
-                      <Td>
-                        <div className="whitespace-nowrap">{s.staffName}</div>
-                        <div className="text-[12.5px] text-muted">{s.universityName}</div>
-                      </Td>
-                      <Td className="min-w-[180px] text-muted">{s.reason}</Td>
-                      <Td className="tabular">
-                        <Link
-                          href={`/platform/support/log?scope=all&university=${s.universityId}&person=${s.staffUserId}`}
-                          className="text-brand hover:underline"
-                          aria-label={`See the ${formatCount(s.actions)} changes in the activity log`}
-                        >
-                          {formatCount(s.actions)}
-                        </Link>
-                      </Td>
-                      <Td className="whitespace-nowrap">
-                        {state === "open" ? (
-                          <Badge tone="gold">Open</Badge>
-                        ) : state === "expired" ? (
-                          <Badge>Timed out</Badge>
-                        ) : s.forcedByName ? (
-                          <span title={`Ended by ${s.forcedByName}`}>
-                            <Badge tone="warn">Ended by {firstName(s.forcedByName)}</Badge>
-                          </span>
-                        ) : (
-                          <Badge tone="brand">Left</Badge>
-                        )}
-                      </Td>
-                    </tr>
-                  );
-                })}
-              </PanelTable>
+              <DataTable
+                label="Latest sessions"
+                rows={recent}
+                rowKey={(s) => s.id}
+                rowLabel={(s) => `${s.staffName} at ${s.universityName}`}
+                columns={[
+                  { key: "who", header: "Who and where", priority: 1, width: "minmax(180px, 1.6fr)", render: (s) => <RowTitle title={s.staffName} meta={s.universityName} /> },
+                  { key: "started", header: "Started", priority: 2, width: "minmax(0, 1.2fr)", render: (s) => <span className="truncate text-muted">{formatDateTime(s.startedAt)}</span> },
+                  { key: "reason", header: "Reason", priority: 3, width: "minmax(0, 2fr)", render: (s) => <span className="truncate text-muted">{s.reason}</span> },
+                  { key: "changes", header: "Changes", priority: 1, width: 96, align: "right", render: (s) => formatCount(s.actions) },
+                  {
+                    key: "status",
+                    header: "Status",
+                    priority: 1,
+                    width: "auto",
+                    stack: "status",
+                    render: (s) => {
+                      const state = sessionState(s, now);
+                      const shown = statusTone("support", state === "open" ? "open" : state === "expired" ? "timed_out" : "ended");
+                      return (
+                        <span title={s.forcedByName ? `Ended by ${s.forcedByName}` : undefined}>
+                          <Badge tone={shown.tone}>{state !== "open" && state !== "expired" && s.forcedByName ? `${shown.word} by ${firstName(s.forcedByName)}` : shown.word}</Badge>
+                        </span>
+                      );
+                    },
+                  },
+                ]}
+                actions={(s) => ({ primary: { label: "See changes", href: `/platform/support/log?scope=all&university=${s.universityId}&person=${s.staffUserId}` } })}
+              />
             )}
           </div>
         </div>

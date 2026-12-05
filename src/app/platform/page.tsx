@@ -8,7 +8,7 @@ import { canPlatform } from "@/server/core";
 import { platformContext } from "@/server/context";
 import { acknowledgeAlertAction, startSupportAction } from "@/modules/zinny-team-panel/actions";
 import { canSeeContentFlags } from "@/modules/zinny-team-panel/lib/access";
-import { BarChart } from "@/modules/zinny-team-panel/components/bar-chart";
+import { BarChart } from "@/components/charts";
 import { RangeStat } from "@/modules/zinny-team-panel/components/range-stat";
 import { daysLeftText } from "@/modules/zinny-team-panel/components/licence-reminder";
 import { formatCount, formatDate, formatINR, formatINRShort, formatRupees, plural, timeAgo, timeUntil, todayIST, ZINNY_TZ } from "@/modules/zinny-team-panel/lib/format";
@@ -111,23 +111,24 @@ export default async function PlatformHome({ searchParams }: { searchParams: Pro
               hint={`${formatCount(stats.current.sales)} sale${stats.current.sales === 1 ? "" : "s"}, was ${formatINRShort(stats.previous.collectedPaise)}`}
             />
           </div>
-          <div className="mt-4 grid gap-4 lg:grid-cols-2">
-            <Card>
-              <CardTitle hint={`By ${stats.granularity}`}>Enrolments</CardTitle>
-              <BarChart
-                title={`Enrolments by ${stats.granularity}, ${asOf}`}
-                emptyText="No enrolments in these dates."
-                bars={stats.series.map((b, i) => ({ key: b.key, label: b.label, value: b.enrolments, display: formatCount(b.enrolments), current: i === stats.series.length - 1 && range.to === today }))}
-              />
-            </Card>
-            <Card>
-              <CardTitle hint={`By ${stats.granularity}`}>Student fees collected</CardTitle>
-              <BarChart
-                title={`Student fees by ${stats.granularity}, ${asOf}`}
-                emptyText="No payments in these dates."
-                bars={stats.series.map((b, i) => ({ key: b.key, label: b.label, value: b.paise, display: formatINRShort(b.paise), current: i === stats.series.length - 1 && range.to === today }))}
-              />
-            </Card>
+          <div className="mt-4 grid items-start gap-4 lg:grid-cols-2">
+            <BarChart
+              title="Enrolments"
+              hint={`By ${stats.granularity}, ${asOf}`}
+              valueLabel="Enrolments"
+              empty="No enrolments in these dates."
+              currentKey={range.to === today ? stats.series[stats.series.length - 1]?.key : undefined}
+              data={stats.series.map((b) => ({ key: b.key, label: b.label, value: b.enrolments }))}
+            />
+            <BarChart
+              title="Student fees collected"
+              hint={`By ${stats.granularity}, ${asOf}`}
+              valueLabel="Student fees"
+              unit="money"
+              empty="No payments in these dates."
+              currentKey={range.to === today ? stats.series[stats.series.length - 1]?.key : undefined}
+              data={stats.series.map((b) => ({ key: b.key, label: b.label, value: b.paise }))}
+            />
           </div>
           <div className="mt-4 grid gap-4 sm:grid-cols-3">
             <Stat label="Active institutes" value={formatCount(stats.now.activeInstitutes)} hint={stats.now.suspended ? `${stats.now.suspended} suspended` : "None suspended"} />

@@ -1,16 +1,23 @@
 import Link from "next/link";
+import { DataTable, RowTitle, type Column } from "@/components/data-table";
+import { FilterBar } from "@/components/filter-bar";
+import { formatDate } from "@/components/format";
+import { morphName } from "@/components/motion";
+import { Pagination, pageSizeFrom } from "@/components/pagination";
 import { statusTone } from "@/components/status";
-import { Avatar, Badge, ButtonLabel, Card, DateField, Empty, Field, Input, PageHeader, Select, Tabs, Td, buttonClass, cx, ActionLink } from "@/components/ui";
+import { ToastProvider } from "@/components/toast";
+import { ActionLink, Avatar, Badge, Empty, PageHeader, Tabs } from "@/components/ui";
 import { ROLE_LABELS } from "@/server/authz/roles";
 import { platformContext } from "@/server/context";
-import { NoAccess, PanelTable, WIDE_ONLY } from "@/modules/zinny-team-panel/components/bits";
-import { PersonActions } from "@/modules/zinny-team-panel/components/person-actions";
+import { signInAsAction } from "@/modules/zinny-team-panel/actions";
+import { NoAccess } from "@/modules/zinny-team-panel/components/bits";
+import { EDIT_PERSON, EditPersonSheet, SET_PASSWORD, SetPasswordSheet } from "@/modules/zinny-team-panel/components/person-sheets";
 import { isSuperAdmin } from "@/modules/zinny-team-panel/lib/access";
-import { formatDate } from "@/modules/zinny-team-panel/lib/format";
 import {
   ACCOUNT_STATES,
   FILTER_ROLES,
   PEOPLE_GROUPS,
+  PEOPLE_PAGE_SIZE,
   PEOPLE_SORTS,
   isAccountState,
   isFilterRole,
@@ -18,6 +25,7 @@ import {
   isPeopleSort,
   listPeople,
   peopleCounts,
+  personDetail,
   type PeopleGroup,
   type PeopleSort,
   type PersonRow,
@@ -27,7 +35,23 @@ import { universityOptions } from "@/modules/zinny-team-panel/services/universit
 
 export const metadata = { title: "Users" };
 
-type Search = { q?: string; university?: string; group?: string; role?: string; account?: string; phone?: string; from?: string; to?: string; sort?: string; dir?: string; page?: string };
+/** The address. The filters keep the names they always had, so old links still work. */
+type Search = {
+  q?: string;
+  university?: string;
+  group?: string;
+  role?: string;
+  account?: string;
+  phone?: string;
+  from?: string;
+  to?: string;
+  sort?: string;
+  dir?: string;
+  page?: string;
+  size?: string;
+  sheet?: string;
+  person?: string;
+};
 
 const CUSTOM = new Set<string>(["custom_institute", "custom_department", "custom_platform"]);
 
@@ -38,6 +62,17 @@ function roleNames(p: PersonRow): string[] {
   return [...new Set([...builtIn, ...custom])];
 }
 
+/** "+91 98200 11041" for an Indian mobile number; anything else as it was saved. */
+function phoneText(phone: string): string {
+  const m = /^\+91(\d{5})(\d{5})$/.exec(phone);
+  return m ? `+91 ${m[1]} ${m[2]}` : phone;
+}
+
+function AccountBadge({ state }: { state: "active" | "invited" }) {
+  const s = statusTone("account", state);
+  return <Badge tone={s.tone}>{s.word}</Badge>;
+}
+
 export default async function UsersPage({ searchParams }: { searchParams: Promise<Search> }) {
   const actor = await platformContext();
   if (!isSuperAdmin(actor)) return <NoAccess section="Users" who="Only Super Admins" />;
@@ -46,6 +81,7 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
   const universityId = sp.university ?? "";
   const group: PeopleGroup = sp.group && isPeopleGroup(sp.group) ? sp.group : "all";
   const pageNo = Math.max(1, Number(sp.page) || 1);
+  const pageSize = pageSizeFrom(sp.size, PEOPLE_PAGE_SIZE);
   const role = sp.role && isFilterRole(sp.role) ? sp.role : undefined;
   const account = sp.account && isAccountState(sp.account) ? sp.account : undefined;
   const phone = sp.phone === "yes" || sp.phone === "no" ? sp.phone : undefined;
@@ -54,56 +90,110 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
   const sort: PeopleSort = sp.sort && isPeopleSort(sp.sort) ? sp.sort : "name";
   const dir: SortDir = sp.dir === "desc" ? "desc" : "asc";
 
-  const [{ rows, hasMore, page }, counts, institutes] = await Promise.all([
-    listPeople(actor, { q, universityId, group, role, account, phone, joinedFrom, joinedTo, sort, dir, page: pageNo }),
+  const [{ rows, total, page }, counts, institutes] = await Promise.all([
+    listPeople(actor, { q, universityId, group, role, account, phone, joinedFrom, joinedTo, sort, dir, page: pageNo, pageSize }),
     peopleCounts(actor, universityId),
     universityOptions(actor),
   ]);
+
+  // A sheet asked for in the address: the person from this page, or looked up (a shared link).
+  const sheet = sp.sheet === EDIT_PERSON || sp.sheet === SET_PASSWORD ? sp.sheet : null;
+  const sheetPerson = sheet && sp.person ? (rows.find((r) => r.userId === sp.person) ?? (await personDetail(actor, sp.person).then((d) => ({ userId: d.person.id, ...d.person })).catch(() => null))) : null;
+
+  /** The same list with other filters; the page starts again. */
   const href = (over: Partial<Record<keyof Search, string>>) => {
     const p = new URLSearchParams();
-    const next = {
-      q,
-      university: universityId,
-      group: group === "all" ? "" : group,
-      role: role ?? "",
-      account: account ?? "",
-      phone: phone ?? "",
-      from: joinedFrom,
-      to: joinedTo,
-      sort: sort === "name" ? "" : sort,
-      dir: dir === "asc" ? "" : dir,
-      page: "",
-      ...over,
-    };
+    const next = { q, university: universityId, group: group === "all" ? "" : group, role: role ?? "", account: account ?? "", phone: phone ?? "", from: joinedFrom, to: joinedTo, sort: sort === "name" ? "" : sort, dir: dir === "asc" ? "" : dir, size: pageSize === PEOPLE_PAGE_SIZE ? "" : String(pageSize), ...over };
     for (const [k, v] of Object.entries(next)) if (v) p.set(k, v);
     const s = p.toString();
     return `/platform/people${s ? `?${s}` : ""}`;
   };
   const filtered = !!(q || universityId || role || account || phone || joinedFrom || joinedTo);
-  const reset = { q: "", university: "", role: "", account: "", phone: "", from: "", to: "", sort: "", dir: "" };
+  // A person at two institutes has two rows; only the first grows into their page.
+  const firstRow = new Set<PersonRow>();
+  const seen = new Set<string>();
+  for (const r of rows) {
+    if (seen.has(r.userId)) continue;
+    seen.add(r.userId);
+    firstRow.add(r);
+  }
 
-  /** A column header that sorts by that column, and flips the direction when it already is the sort. */
-  const sortHead = (key: PeopleSort, className?: string) => ({
-    className,
-    label: (
-      <Link
-        href={href({ sort: key === "name" ? "" : key, dir: sort === key && dir === "asc" ? "desc" : "" })}
-        aria-label={`Sort by ${PEOPLE_SORTS[key].toLowerCase()}${sort === key ? (dir === "asc" ? ", now ascending" : ", now descending") : ""}`}
-        className={cx("inline-flex items-center gap-1 hover:text-ink", sort === key && "font-medium text-ink")}
-      >
-        {PEOPLE_SORTS[key]}
-        <span aria-hidden className="text-caption">
-          {sort === key ? (dir === "asc" ? "▲" : "▼") : ""}
-        </span>
-      </Link>
-    ),
-  });
+  const columns: Column<PersonRow>[] = [
+    {
+      key: "name",
+      header: "Name",
+      priority: 1,
+      sortable: true,
+      width: "minmax(176px, 1.6fr)",
+      render: (p) => <RowTitle lead={<Avatar name={p.name} size={32} />} title={p.name} meta={p.email} />,
+    },
+    {
+      key: "institute",
+      header: "Institute",
+      priority: 1,
+      sortable: true,
+      width: "minmax(0, 1.2fr)",
+      stack: "value",
+      render: (p) =>
+        p.universityId ? (
+          <Link href={`/platform/institutes/${p.universityId}`} title={p.universityName ?? undefined} className="min-w-0 truncate rounded-chip hover:text-brand">
+            {p.universityName}
+          </Link>
+        ) : (
+          <span className="truncate text-muted">{p.roles.length ? "Zinny team" : "No institute"}</span>
+        ),
+    },
+    {
+      key: "role",
+      header: "Role",
+      priority: 2,
+      width: "minmax(0, 1.2fr)",
+      stack: "value",
+      render: (p) => (p.roles.length === 0 ? <span className="truncate text-muted">Marketplace account</span> : roleNames(p).join(", ")),
+    },
+    {
+      key: "phone",
+      header: "Mobile",
+      priority: 3,
+      // A whole number fits: "+91 98200 11041".
+      width: 136,
+      render: (p) => (p.phone ? <span className="truncate tabular-nums">{phoneText(p.phone)}</span> : <span className="text-muted">Not set</span>),
+    },
+    {
+      key: "account",
+      header: "Account",
+      priority: 2,
+      sortable: true,
+      width: 92,
+      stack: "status",
+      render: (p) => <AccountBadge state={p.canSignIn ? "active" : "invited"} />,
+    },
+    {
+      key: "joined",
+      header: "Joined",
+      priority: 3,
+      sortable: true,
+      // A date from another year fits: "28 Nov 2025".
+      width: 108,
+      render: (p) => (
+        <time dateTime={p.joinedAt.toISOString()} className="truncate tabular-nums" title={formatDate(p.joinedAt)}>
+          {formatDate(p.joinedAt, { year: "auto" })}
+        </time>
+      ),
+    },
+  ];
 
   return (
     <>
+      <ToastProvider />
       <PageHeader
         title="Users"
-        subtitle="Every account on Zinny: institute admins, staff, students, parents, marketplace learners and the Zinny team. Edit anyone's details, set their password or sign in as them from their row, or open them for more. Only Super Admins can open this page, and each view is kept in the activity log."
+        subtitle="Every account on Zinny, at every institute and on the Zinny team."
+        about={{
+          label: "About this page",
+          content:
+            "Institute admins, staff, students, parents, marketplace learners and the Zinny team. A person at two institutes has a row for each. Edit anyone's details, set their password or sign in as them from their row, or open them for more. Only Super Admins can open this page, and each view is kept in the activity log.",
+        }}
       />
 
       <Tabs
@@ -111,157 +201,75 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
         tabs={(Object.keys(PEOPLE_GROUPS) as PeopleGroup[]).map((g) => ({ key: g, label: PEOPLE_GROUPS[g].label, href: href({ group: g === "all" ? "" : g }), count: counts[g] }))}
       />
 
-      <Card className="mb-6">
-        <form className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4" role="search" aria-label="Filter users">
-          {group !== "all" && <input type="hidden" name="group" value={group} />}
-          <div className="xl:col-span-2">
-            <Field label="Search">
-              <Input name="q" type="search" defaultValue={q} placeholder="Name, email, phone, role or institute" />
-            </Field>
-          </div>
-          <Field label="Institute">
-            <Select name="university" defaultValue={universityId}>
-              <option value="">All institutes</option>
-              {institutes.map((u) => (
-                <option key={u.id} value={u.id}>
-                  {u.name}
-                </option>
-              ))}
-            </Select>
-          </Field>
-          <Field label="Role">
-            <Select name="role" defaultValue={role ?? ""}>
-              <option value="">Any role</option>
-              {FILTER_ROLES.map((r) => (
-                <option key={r} value={r}>
-                  {ROLE_LABELS[r]}
-                </option>
-              ))}
-            </Select>
-          </Field>
-          <Field label="Account">
-            <Select name="account" defaultValue={account ?? ""}>
-              <option value="">Any account</option>
-              {(Object.keys(ACCOUNT_STATES) as (keyof typeof ACCOUNT_STATES)[]).map((a) => (
-                <option key={a} value={a}>
-                  {ACCOUNT_STATES[a]}
-                </option>
-              ))}
-            </Select>
-          </Field>
-          <Field label="Mobile number">
-            <Select name="phone" defaultValue={phone ?? ""}>
-              <option value="">Either</option>
-              <option value="yes">Has a mobile number</option>
-              <option value="no">No mobile number</option>
-            </Select>
-          </Field>
-          <Field label="Joined from">
-            <DateField name="from" defaultValue={joinedFrom} max={joinedTo || undefined} />
-          </Field>
-          <Field label="Joined to">
-            <DateField name="to" defaultValue={joinedTo} min={joinedFrom || undefined} />
-          </Field>
-          <Field label="Sort by">
-            <Select name="sort" defaultValue={sort}>
-              {(Object.keys(PEOPLE_SORTS) as PeopleSort[]).map((k) => (
-                <option key={k} value={k}>
-                  {PEOPLE_SORTS[k]}
-                </option>
-              ))}
-            </Select>
-          </Field>
-          <Field label="Order">
-            <Select name="dir" defaultValue={dir}>
-              <option value="asc">Ascending (A to Z, oldest first)</option>
-              <option value="desc">Descending (Z to A, newest first)</option>
-            </Select>
-          </Field>
-          <div className="flex flex-wrap items-center gap-3 sm:col-span-2 xl:col-span-4">
-            <button type="submit" className={buttonClass("primary")}>
-              <ButtonLabel icon="check">Apply filters</ButtonLabel>
-            </button>
-            {(filtered || sort !== "name" || dir !== "asc") && <ActionLink href={href(reset)}>Clear filters</ActionLink>}
-          </div>
-        </form>
-      </Card>
+      <FilterBar
+        search={{ label: "Search users", placeholder: "Name, email, phone or role" }}
+        filters={[
+          { key: "university", label: "Institute", anyLabel: "All institutes", options: institutes.map((u) => ({ value: u.id, label: u.name })) },
+          { key: "role", label: "Role", anyLabel: "Any role", options: FILTER_ROLES.map((r) => ({ value: r, label: ROLE_LABELS[r] })) },
+          { key: "account", label: "Account", anyLabel: "Any account", options: (Object.keys(ACCOUNT_STATES) as (keyof typeof ACCOUNT_STATES)[]).map((a) => ({ value: a, label: ACCOUNT_STATES[a] })) },
+          {
+            key: "phone",
+            label: "Mobile number",
+            anyLabel: "Either",
+            more: true,
+            options: [
+              { value: "yes", label: "Has a mobile number" },
+              { value: "no", label: "No mobile number" },
+            ],
+          },
+          { kind: "dates", label: "Joined", fromKey: "from", toKey: "to", more: true },
+        ]}
+        sort={{ options: (Object.keys(PEOPLE_SORTS) as PeopleSort[]).map((k) => ({ value: k, label: PEOPLE_SORTS[k] })), defaultKey: "name" }}
+        count={total}
+        noun={["user", "users"]}
+      />
 
-      {rows.length === 0 ? (
-        <Empty title="No users match">Try another search, or clear the filters.</Empty>
-      ) : (
-        <PanelTable
-          head={[
-            sortHead("name"),
-            sortHead("institute"),
-            "Role",
-            { label: "Phone", className: WIDE_ONLY },
-            sortHead("account"),
-            sortHead("joined", WIDE_ONLY),
-            { label: <span className="sr-only">Actions</span> },
-          ]}
-        >
-          {rows.map((p) => (
-            <tr key={`${p.userId}-${p.universityId ?? "none"}`} className="hover:bg-canvas/60">
-              <Td>
-                <Link href={`/platform/people/${p.userId}`} className="flex items-center gap-3">
-                  <Avatar name={p.name} size={34} />
-                  <span className="min-w-0">
-                    <span className="block truncate font-medium text-ink hover:text-brand">{p.name}</span>
-                    <span className="block truncate text-meta text-muted">{p.email}</span>
-                  </span>
-                </Link>
-              </Td>
-              <Td>
-                {p.universityId ? (
-                  <Link href={`/platform/institutes/${p.universityId}`} className="hover:text-brand">
-                    {p.universityName}
-                  </Link>
-                ) : p.roles.length ? (
-                  <span className="text-muted">Zinny team</span>
-                ) : (
-                  <span className="text-muted">No institute</span>
-                )}
-              </Td>
-              <Td>
-                <span className="text-meta">{p.roles.length === 0 ? <span className="text-muted">Marketplace account</span> : roleNames(p).join(", ")}</span>
-              </Td>
-              <Td className={cx(WIDE_ONLY, "whitespace-nowrap tabular")}>{p.phone ?? <span className="text-muted">Not set</span>}</Td>
-              <Td className="whitespace-nowrap">
-                <AccountBadge state={p.canSignIn ? "active" : "invited"} />
-              </Td>
-              <Td className={cx(WIDE_ONLY, "whitespace-nowrap tabular")}>{formatDate(p.joinedAt.toISOString().slice(0, 10))}</Td>
-              <Td className="text-right">
-                <PersonActions userId={p.userId} name={p.name} email={p.email} phone={p.phone} universityId={p.universityId} self={p.userId === actor.userId} />
-              </Td>
-            </tr>
-          ))}
-        </PanelTable>
-      )}
+      <DataTable
+        label="Users"
+        columns={columns}
+        rows={rows}
+        rowKey={(p) => `${p.userId}-${p.universityId ?? "none"}`}
+        rowHref={(p) => `/platform/people/${p.userId}`}
+        rowMorph={(p) => (firstRow.has(p) ? morphName("person", p.userId) : undefined)}
+        rowLabel={(p) => p.name}
+        sort={{ key: sort, dir }}
+        defaultSort={{ key: "name", dir: "asc" }}
+        actions={(p) => ({
+          primary:
+            p.userId === actor.userId
+              ? null
+              : {
+                  label: "Sign in as",
+                  icon: "place",
+                  action: signInAsAction,
+                  fields: { userId: p.userId, ...(p.universityId ? { universityId: p.universityId } : {}) },
+                  confirm: {
+                    title: `Sign in as ${p.name}?`,
+                    body: "You can do anything they can, for up to 2 hours. Everything is recorded as them, with your name alongside.",
+                    confirmLabel: "Sign in as them",
+                  },
+                },
+          more: [
+            { label: "Edit details", sheet: { sheet: EDIT_PERSON, params: { person: p.userId } } },
+            { label: "Set password", icon: "key", sheet: { sheet: SET_PASSWORD, params: { person: p.userId } } },
+          ],
+        })}
+        empty={
+          <Empty title={q ? `No users match “${q}”` : filtered ? "No users match these filters" : "No users here yet"}>
+            {filtered ? "Search by name, email, mobile number, role or institute, or clear the filters." : "People appear here as soon as an institute adds them or they sign up."}
+            {filtered && (
+              <div className="mt-4">
+                <ActionLink href={href({ q: "", university: "", role: "", account: "", phone: "", from: "", to: "" })}>Clear filters</ActionLink>
+              </div>
+            )}
+          </Empty>
+        }
+      />
 
-      {(page > 1 || hasMore) && (
-        <div className="mt-5 flex items-center justify-between text-body">
-          {page > 1 ? (
-            <ActionLink href={href({ page: String(page - 1) })} icon="back">
-              Previous page
-            </ActionLink>
-          ) : (
-            <span />
-          )}
-          <span className="text-muted">Page {page}</span>
-          {hasMore ? (
-            <ActionLink href={href({ page: String(page + 1) })} icon="forward">
-              Next page
-            </ActionLink>
-          ) : (
-            <span />
-          )}
-        </div>
-      )}
+      <Pagination page={page} pageSize={pageSize} total={total} defaultSize={PEOPLE_PAGE_SIZE} noun={["user", "users"]} />
+
+      {sheetPerson && sheet === EDIT_PERSON && <EditPersonSheet person={sheetPerson} />}
+      {sheetPerson && sheet === SET_PASSWORD && <SetPasswordSheet person={sheetPerson} />}
     </>
   );
-}
-
-function AccountBadge({ state }: { state: "active" | "invited" }) {
-  const s = statusTone("account", state);
-  return <Badge tone={s.tone}>{s.word}</Badge>;
 }

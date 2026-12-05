@@ -1,9 +1,10 @@
-import Link from "next/link";
-import { Card, CardTitle, PageHeader, Select, Stat, Td, buttonClass, cx } from "@/components/ui";
+import { BarChart } from "@/components/charts";
+import { DataTable } from "@/components/data-table";
+import { Section } from "@/components/section";
+import { PageHeader, Select, Stat, buttonClass } from "@/components/ui";
 import { canPlatform } from "@/server/core";
 import { platformContext } from "@/server/context";
-import { BarChart } from "@/modules/zinny-team-panel/components/bar-chart";
-import { NoAccess, PanelTable, StatusBadge, WIDE_ONLY } from "@/modules/zinny-team-panel/components/bits";
+import { NoAccess, StatusBadge } from "@/modules/zinny-team-panel/components/bits";
 import { formatCount, formatDate, formatINRShort, formatMonth, formatRupees } from "@/modules/zinny-team-panel/lib/format";
 import { analytics } from "@/modules/zinny-team-panel/services/analytics";
 
@@ -48,54 +49,43 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
         <Stat label="Enrolments this week" value={formatCount(a.weeks[lastWeek]?.enrolments ?? 0)} hint={`${formatCount(a.weeks.reduce((s, w) => s + w.enrolments, 0))} in 12 weeks`} />
         <Stat label="Student fees this month" value={formatINRShort(a.months[lastMonth]?.paise ?? 0)} hint={`${formatINRShort(a.months.reduce((s, m) => s + m.paise, 0))} in 12 months`} />
       </div>
-      <div className="mb-6 grid gap-6 xl:grid-cols-2">
-        <Card>
-          <CardTitle hint={scopeName}>Enrolments per week</CardTitle>
-          <BarChart
-            title={`Enrolments per week, ${scopeName}`}
-            emptyText="No enrolments in the last 12 weeks"
-            bars={a.weeks.map((w, i) => ({ key: w.week, label: formatDate(w.week, { year: false }), value: w.enrolments, display: formatCount(w.enrolments), current: i === lastWeek }))}
-          />
-        </Card>
-        <Card>
-          <CardTitle hint={scopeName}>Student fees per month</CardTitle>
-          <BarChart
-            title={`Student fees per month, ${scopeName}`}
-            emptyText="No payments in the last 12 months"
-            bars={a.months.map((m, i) => ({ key: m.month, label: formatMonth(m.month, { year: false }), value: m.paise, display: formatINRShort(m.paise), current: i === lastMonth }))}
-          />
-        </Card>
+      <div className="mb-8 grid items-start gap-6 xl:grid-cols-2">
+        <BarChart
+          title="Enrolments per week"
+          hint={scopeName}
+          valueLabel="Enrolments"
+          empty="No enrolments in the last 12 weeks"
+          currentKey={a.weeks[lastWeek]?.week}
+          data={a.weeks.map((w) => ({ key: w.week, label: formatDate(w.week, { year: false }), value: w.enrolments }))}
+        />
+        <BarChart
+          title="Student fees per month"
+          hint={scopeName}
+          valueLabel="Student fees"
+          unit="money"
+          empty="No payments in the last 12 months"
+          currentKey={a.months[lastMonth]?.month}
+          data={a.months.map((m) => ({ key: m.month, label: formatMonth(m.month, { year: false }), value: m.paise }))}
+        />
       </div>
-      <h2 className="mb-3 text-[17px] font-medium">By institute</h2>
-      <PanelTable
-        head={[
-          "Institute",
-          { label: "Status", className: WIDE_ONLY },
-          "Students",
-          "Active students",
-          "Enrolments, 12 weeks",
-          "Fees this month",
-          { label: "Fees, 12 months", className: WIDE_ONLY },
-        ]}
-      >
-        {a.perUniversity.map((u) => (
-          <tr key={u.id} className={u.id === a.universityId ? "bg-brand-soft/40" : "hover:bg-canvas/60"}>
-            <Td>
-              <Link href={`/platform/analytics?university=${u.id}`} className="font-medium text-ink hover:text-brand" aria-current={u.id === a.universityId ? "true" : undefined}>
-                {u.name}
-              </Link>
-            </Td>
-            <Td className={WIDE_ONLY}>
-              <StatusBadge status={u.status} />
-            </Td>
-            <Td className="tabular">{formatCount(u.students)}</Td>
-            <Td className="tabular">{formatCount(u.activeStudents)}</Td>
-            <Td className="tabular">{formatCount(u.enrolments12w)}</Td>
-            <Td className="tabular whitespace-nowrap">{formatRupees(u.collectedMonth)}</Td>
-            <Td className={cx(WIDE_ONLY, "tabular whitespace-nowrap")}>{formatRupees(u.collected12m)}</Td>
-          </tr>
-        ))}
-      </PanelTable>
+      <Section title="By institute" description={one ? `${one.name} is chosen; pick another, or all institutes, above.` : undefined}>
+        <DataTable
+          label="By institute"
+          rows={a.perUniversity}
+          rowKey={(u) => u.id}
+          rowHref={(u) => `/platform/analytics?university=${u.id}`}
+          rowLabel={(u) => u.name}
+          columns={[
+            { key: "institute", header: "Institute", priority: 1, width: "minmax(180px, 2fr)", render: (u) => <span className="truncate">{u.name}</span> },
+            { key: "status", header: "Status", priority: 3, width: 112, stack: "status", render: (u) => <StatusBadge status={u.status} /> },
+            { key: "students", header: "Students", priority: 1, width: 104, align: "right", render: (u) => formatCount(u.students) },
+            { key: "active", header: "Active students", priority: 2, width: 136, align: "right", render: (u) => formatCount(u.activeStudents) },
+            { key: "enrolments", header: "Enrolments, 12 weeks", priority: 2, width: 168, align: "right", render: (u) => formatCount(u.enrolments12w) },
+            { key: "month", header: "Fees this month", priority: 1, width: 136, align: "right", render: (u) => formatRupees(u.collectedMonth) },
+            { key: "year", header: "Fees, 12 months", priority: 3, width: 136, align: "right", render: (u) => formatRupees(u.collected12m) },
+          ]}
+        />
+      </Section>
     </>
   );
 }
