@@ -22,7 +22,22 @@ const DECISIONS: Record<Exclude<SellerMove, "apply" | "withdraw">, { to: SellerS
   turn_on: { to: "approved", label: "Turn on selling", lead: "They can sell without applying. Their admins are told by email and in Zinny.", variant: "primary" },
 };
 
-function DecisionForm({ universityId, from, move, children }: { universityId: string; from: SellerState; move: keyof typeof DECISIONS; children: ReactNode }) {
+/** The application waiting for Zinny as the page showed it: approving or declining is made on these answers. */
+export type WaitingApplication = { id: string; updatedAt: Date } | null;
+
+function DecisionForm({
+  universityId,
+  from,
+  move,
+  waiting,
+  children,
+}: {
+  universityId: string;
+  from: SellerState;
+  move: keyof typeof DECISIONS;
+  waiting: WaitingApplication;
+  children: ReactNode;
+}) {
   const d = DECISIONS[move];
   const negative = move === "decline" || move === "pause" || move === "end";
   return (
@@ -33,6 +48,13 @@ function DecisionForm({ universityId, from, move, children }: { universityId: st
         <input type="hidden" name="universityId" value={universityId} />
         <input type="hidden" name="from" value={from} />
         <input type="hidden" name="to" value={d.to} />
+        {(move === "approve" || move === "decline") && (
+          <>
+            {/* Empty when no answers were waiting; decideSeller refuses if that has changed. */}
+            <input type="hidden" name="applicationId" value={waiting?.id ?? ""} />
+            <input type="hidden" name="applicationAt" value={waiting?.updatedAt.toISOString() ?? ""} />
+          </>
+        )}
         {children}
         <div className="flex flex-wrap items-center gap-2 border-t border-line pt-5">
           <SubmitButton variant={negative ? "danger" : "primary"} pendingText="Saving…">
@@ -119,7 +141,7 @@ function MayReapplyField() {
 }
 
 /** The decisions Zinny can make for an institute in this state, as buttons that open their forms. */
-export function SellerDecisions({ universityId, slug, state }: { universityId: string; slug: string; state: SellerState }) {
+export function SellerDecisions({ universityId, slug, state, waiting }: { universityId: string; slug: string; state: SellerState; waiting: WaitingApplication }) {
   const moves = zinnyMovesFrom(state).filter((m): m is keyof typeof DECISIONS => m in DECISIONS);
   const resume = moves.includes("resume");
   const fields: Partial<Record<keyof typeof DECISIONS, ReactNode>> = {
@@ -155,7 +177,7 @@ export function SellerDecisions({ universityId, slug, state }: { universityId: s
           // One primary action: approving or turning on. Pausing and ending sit beside Resume.
           variant: resume ? "secondary" : DECISIONS[m].variant,
           panel: (
-            <DecisionForm universityId={universityId} from={state} move={m}>
+            <DecisionForm universityId={universityId} from={state} move={m} waiting={waiting}>
               {fields[m]}
             </DecisionForm>
           ),

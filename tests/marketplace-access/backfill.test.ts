@@ -15,7 +15,7 @@ import payments from "@/modules/payments";
 import zinnyTeamPanel from "@/modules/zinny-team-panel";
 import { mktListings } from "@/modules/marketplace/schema";
 import { applyBackfill } from "../../scripts/db-push";
-import { makeDepartment, makeUniversity, setupCourse, uniqueCode } from "../fixtures";
+import { makeDepartment, makeUniversity, person, setupCourse, uniqueCode } from "../fixtures";
 import { addVideo, sellerRow, setSeller } from "./helpers";
 import { approveSeller } from "../fixtures";
 import { createListing } from "@/modules/marketplace/listings";
@@ -63,6 +63,41 @@ describe("institutes already selling", () => {
     await backfill();
     expect(await sellerRow(removed.uni.id)).toBeNull();
     expect(await sellerRow(never.id)).toBeNull();
+  });
+
+  it("sell since their first listing, not since the day the backfill ran", async () => {
+    // Its first listing, from March, has since been removed; the one it still has is from June. It has sold since March.
+    const a = await sellingBeforeApprovals("Backfill Since");
+    await systemDb().update(mktListings).set({ createdAt: new Date("2026-06-20T04:00:00Z") }).where(eq(mktListings.id, a.listing.id));
+    const lesson = await addVideo(a.uni.id, a.course.id, "Lecture two");
+    await approveSeller(a.uni.id);
+    const first = await createListing(a.hod, { kind: "lecture", sourceId: lesson.id, title: "Lecture two", description: "", pricePaise: 20_000 });
+    await systemDb().delete(sellerAccess).where(eq(sellerAccess.universityId, a.uni.id));
+    await systemDb().update(mktListings).set({ createdAt: new Date("2026-03-12T09:30:00Z"), status: "removed" }).where(eq(mktListings.id, first.id));
+    await backfill();
+    expect(await sellerRow(a.uni.id)).toMatchObject({ state: "approved", changedAt: new Date("2026-03-12T09:30:00Z"), changedBy: null });
+  });
+
+  it("move a row an earlier run dated with the day it ran back to the first listing, and leave rows Zinny changed alone", async () => {
+    const early = await sellingBeforeApprovals("Backfill Early");
+    const touched = await sellingBeforeApprovals("Backfill Touched");
+    const firstListed = new Date("2026-02-01T05:00:00Z");
+    await systemDb().update(mktListings).set({ createdAt: firstListed }).where(inArray(mktListings.universityId, [early.uni.id, touched.uni.id]));
+    const ranOn = new Date("2026-12-04T10:00:00Z");
+    // As the earlier run left it: its note, no person, and the day it ran.
+    await systemDb().insert(sellerAccess).values({ universityId: early.uni.id, state: "approved", note: "Approved when approvals began", review: "none", changedAt: ranOn });
+    // Ended and turned on again by Zinny since, with the same note typed: its date is Zinny's.
+    const zinnyDay = new Date("2026-12-05T08:00:00Z");
+    const zara = await person("Zara Zinny", "super_admin", {});
+    await systemDb()
+      .insert(sellerAccess)
+      .values({ universityId: touched.uni.id, state: "approved", note: "Approved when approvals began", review: "none", changedAt: zinnyDay, changedBy: zara.user.id });
+    await backfill();
+    await backfill();
+    expect((await sellerRow(early.uni.id))?.changedAt).toEqual(firstListed);
+    expect((await sellerRow(touched.uni.id))?.changedAt).toEqual(zinnyDay);
+    // The repair adds nothing to their logs.
+    expect(await systemDb().select().from(auditLog).where(and(inArray(auditLog.universityId, [early.uni.id, touched.uni.id]), eq(auditLog.action, "marketplace.access")))).toEqual([]);
   });
 
   it("never undo a later decision, and add nothing when run again", async () => {

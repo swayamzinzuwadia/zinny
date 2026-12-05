@@ -16,6 +16,7 @@ import {
   createCode,
   createCombo,
   createListing,
+  getListing,
   removeBatchListing,
   setCodeStatus,
   setListingStatus,
@@ -35,6 +36,17 @@ beforeAll(async () => {
   s = await shop("Paused College");
   zara = await (await person("Zara Zinny", "super_admin", {})).actor();
 });
+
+let unlisted: { id: string } | null = null;
+
+/** A second course with a ready video lesson and no listing yet: its whole recordings could be sold. */
+async function wholeCourse() {
+  if (!unlisted) {
+    unlisted = await createCourse(s.hod, { departmentId: s.dept.id, title: `Statistics ${uniqueCode()}`, pricePaise: 0 });
+    await addVideo(s.uni.id, unlisted.id, "Averages");
+  }
+  return unlisted;
+}
 
 async function pay(orderId: string) {
   const [order] = await systemDb().select().from(orders).where(eq(orders.id, orderId));
@@ -95,6 +107,14 @@ describe("the seller while paused", () => {
     await expect(setListingStatus(s.hod, s.recorded.id, "live")).rejects.toMatchObject({ status: 409, code: "selling_paused" });
   });
 
+  it("can't put a whole course's recordings on sale either (the course's Publish on the marketplace)", async () => {
+    const course = await wholeCourse();
+    await expect(createListing(s.hod, { kind: "course", sourceId: course.id, title: "Statistics, recorded", description: "", pricePaise: 50_000 })).rejects.toMatchObject({
+      status: 409,
+      code: "selling_paused",
+    });
+  });
+
   it("can still edit listings and codes, pause, and remove a live batch", async () => {
     await expect(updateListing(s.hod, s.recorded.id, { title: "Data Analytics, every lesson", description: "Fixed.", pricePaise: 120_000 })).resolves.toBeUndefined();
     const code = await createCode(s.hod, { code: `FIX${uniqueCode("")}`, kind: "amount", value: 10_000, listingId: s.recorded.id });
@@ -107,6 +127,7 @@ describe("the seller while paused", () => {
 
 describe("the seller in other states", () => {
   it("can't list at all unless approved, whatever its role allows", async () => {
+    const course = await wholeCourse();
     for (const state of ["off", "applied", "declined"] as const) {
       await setSeller(s.uni.id, state);
       const lesson = await addVideo(s.uni.id, s.course.id, `Lecture ${state}`);
@@ -114,7 +135,35 @@ describe("the seller in other states", () => {
         status: 409,
         code: "not_selling",
       });
+      // A whole course's recordings too.
+      await expect(createListing(s.admin, { kind: "course", sourceId: course.id, title: "Statistics, recorded", description: "", pricePaise: 50_000 }), state).rejects.toMatchObject({
+        status: 409,
+        code: "not_selling",
+      });
     }
+    await setSeller(s.uni.id, "approved");
+    await expect(createListing(s.admin, { kind: "course", sourceId: course.id, title: "Statistics, recorded", description: "", pricePaise: 50_000 })).resolves.toMatchObject({ kind: "course" });
+  });
+
+  it("can't put a live batch back on sale while live seats aren't allowed, and can once they are", async () => {
+    await setSeller(s.uni.id, "approved");
+    const batch = await createBatch(s.hod, {
+      courseId: s.course.id,
+      name: `Saturday afternoon ${uniqueCode()}`,
+      startDate: "2030-11-09",
+      endDate: "2031-01-31",
+      seatLimit: 20,
+      slots: slots([6], "15:00", "17:00"),
+      faculty: [{ userId: s.facultyUserId, role: "permanent_faculty" }],
+    });
+    const listing = await createBatchListing(s.hod, { batchId: batch.id, description: "", pricePaise: 300_000 });
+    await setListingStatus(s.hod, listing.id, "paused");
+    await setSeller(s.uni.id, "approved", { liveAllowed: false });
+    await expect(setListingStatus(s.hod, listing.id, "live")).rejects.toMatchObject({ status: 409, code: "live_not_allowed" });
+    expect((await getListing(s.hod, listing.id)).status).toBe("paused");
+    await setSeller(s.uni.id, "approved", { liveAllowed: true });
+    await expect(setListingStatus(s.hod, listing.id, "live")).resolves.toBeUndefined();
+    expect((await getListing(s.hod, listing.id)).status).toBe("live");
   });
 
   it("needs live seats allowed for a live batch, but not for recordings", async () => {

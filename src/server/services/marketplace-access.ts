@@ -65,7 +65,14 @@ function shape(row: typeof sellerAccess.$inferSelect | undefined): MarketplaceAc
   };
 }
 
-/** An institute's seller state, read once per request. No row means Not selling. */
+/**
+ * An institute's seller state, read once per request. No row means Not selling.
+ *
+ * It checks no permission: it decides what to show and allow (the menu, the setup checklist,
+ * the New course form, the gates). Zinny's note is for the people who see the institute's
+ * marketplace area, so a page shows it only from the marketplace's sellerGate, sellerBanner or
+ * sellerStatus, which check that first.
+ */
 export const marketplaceAccessOf = cache(async (universityId: string): Promise<MarketplaceAccess> => {
   if (!/^[0-9a-f-]{36}$/i.test(universityId)) return NOT_SELLING;
   const [row] = await systemDb().select().from(sellerAccess).where(eq(sellerAccess.universityId, universityId));
@@ -187,20 +194,37 @@ async function changeAccess(actor: Actor, universityId: string, change: Change):
 }
 
 /**
- * The institute's side: apply to sell ("applied") or withdraw the application ("off"). Needs
- * marketplace.manage across the whole institute, which means the Institute Admin. Refused for
- * the website connection's keys and their dry runs, and while viewing as someone.
+ * Why this person can't apply to sell, change the application or withdraw it; null when they
+ * can. Applying is the institute's own decision and accepts the Zinny seller terms on its
+ * behalf, so only its Institute Admin (marketplace.manage across the whole institute) does it,
+ * signed in as themselves. Never the website connection's keys or their dry runs, never while
+ * viewing as someone, and never the Zinny team: not in support mode, not signed in as the
+ * admin (final plan 7.4: platform roles never decide for an institute).
+ */
+export function marketplaceRequestRefusal(actor: Actor): string | null {
+  const universityId = actor.universityId;
+  if (!universityId) return "No institute selected.";
+  if (actor.apiKey || actor.dryRun) return "Applying to sell on the marketplace is done in the admin panel, not through your website connection.";
+  if (actor.viewedBy) return "You're viewing as someone else, so nothing can be changed.";
+  if (actor.supportSessionId) {
+    return "In support mode you can't apply to sell, change the application or withdraw it. Applying accepts the Zinny seller terms, so ask the institute's Institute Admin to do it.";
+  }
+  if (actor.impersonatedBy) {
+    return `You're signed in as ${actor.name} from the Zinny panel. Applying accepts the Zinny seller terms, so only they can apply to sell, change the application or withdraw it.`;
+  }
+  if (!reach(actor, "marketplace.manage", universityId).all) return "Only an Institute Admin can apply to sell on the marketplace, change the application or withdraw it.";
+  return null;
+}
+
+/**
+ * The institute's side: apply to sell ("applied") or withdraw the application ("off"), for the
+ * people marketplaceRequestRefusal allows: the Institute Admin, as themselves.
  */
 export async function requestMarketplaceAccess(actor: Actor, input: { to: "applied" | "off" }): Promise<MarketplaceAccessChange> {
-  const universityId = actor.universityId;
-  if (!universityId) throw new ForbiddenError("No institute selected.");
-  if (actor.apiKey || actor.dryRun) throw new ForbiddenError("Applying to sell on the marketplace is done in the admin panel, not through your website connection.");
-  if (actor.viewedBy) throw new ForbiddenError("You're viewing as someone else, so nothing can be changed.");
-  if (!reach(actor, "marketplace.manage", universityId).all) {
-    throw new ForbiddenError("Only an Institute Admin can apply to sell on the marketplace or withdraw an application.");
-  }
+  const refusal = marketplaceRequestRefusal(actor);
+  if (refusal) throw new ForbiddenError(refusal);
   if (input.to !== "applied" && input.to !== "off") throw new ValidationError("An institute can apply, or withdraw its application.");
-  return changeAccess(actor, universityId, { by: "institute", move: input.to === "applied" ? "apply" : "withdraw" });
+  return changeAccess(actor, actor.universityId!, { by: "institute", move: input.to === "applied" ? "apply" : "withdraw" });
 }
 
 /**

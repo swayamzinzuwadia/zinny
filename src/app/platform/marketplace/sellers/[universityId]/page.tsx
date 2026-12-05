@@ -71,7 +71,12 @@ export default async function SellerPage({ params, searchParams }: { params: Pro
         <SellerHeader eyebrow="Seller" title={u.name} badge={<SellerBadge state={access.state} forZinny />} meta={meta.join(" · ")} />
       </SellerMorph>
       <div className="mb-8">
-        <SellerDecisions universityId={u.id} slug={u.slug} state={access.state} />
+        <SellerDecisions
+          universityId={u.id}
+          slug={u.slug}
+          state={access.state}
+          waiting={application?.status === "submitted" ? { id: application.id, updatedAt: application.updatedAt } : null}
+        />
       </div>
 
       <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_340px]">

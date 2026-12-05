@@ -20,7 +20,9 @@ import {
   withdrawApplication,
   type ApplicationInput,
 } from "@/modules/marketplace/seller";
+import { loadActor } from "@/server/actor";
 import { marketplaceAccessOf } from "@/server/core";
+import { enterSupportMode, exitSupportMode } from "@/server/services/support";
 import { cast, sellerRow, setSeller } from "./helpers";
 
 afterAll(closeDb);
@@ -65,6 +67,30 @@ describe("the answers", () => {
     expect(bad({ contactPhone: "12345" })).toThrow(/mobile number/);
     expect(bad({ contactEmail: "not an email" })).toThrow(/email address/);
     expect(bad({ agreed: false })).toThrow(/seller terms/);
+  });
+
+  it("count characters as the table does, so an emoji is one", () => {
+    const smile = "\u{1F600}";
+    expect(smile.length).toBe(2);
+    const bad = (over: Partial<ApplicationInput>) => () => cleanApplication({ ...ANSWERS, ...over });
+    // 118 letters and an emoji: 120 for String.length, 119 characters for char_length.
+    expect(bad({ about: `${"x".repeat(118)}${smile}` })).toThrow(/This has 119\./);
+    expect(cleanApplication({ ...ANSWERS, about: `${"x".repeat(119)}${smile}` }).about).toHaveLength(121);
+    // 600 emoji are 600 characters, though String.length says 1,200.
+    expect(() => cleanApplication({ ...ANSWERS, about: smile.repeat(600) })).not.toThrow();
+    expect(bad({ about: smile.repeat(601) })).toThrow(/This has 601\./);
+    expect(bad({ storefrontName: `A${smile}` })).toThrow(/3 to 60 characters/);
+    expect(bad({ storefrontName: smile.repeat(61) })).toThrow(/3 to 60 characters/);
+    expect(cleanApplication({ ...ANSWERS, storefrontName: `AB${smile}` }).storefrontName).toBe(`AB${smile}`);
+  });
+
+  it("that fit the form always fit the table: the longest and shortest in emoji are saved", async () => {
+    const x = await cast("Emoji U");
+    const smile = "\u{1F600}";
+    const app = await applyToSell(x.admin, { ...ANSWERS, storefrontName: smile.repeat(60), about: smile.repeat(600) });
+    expect(app).toMatchObject({ status: "submitted", storefrontName: smile.repeat(60), about: smile.repeat(600) });
+    await updateApplication(x.admin, { ...ANSWERS, storefrontName: `AB${smile}`, about: `${"x".repeat(119)}${smile}` });
+    expect((await applications(x.uni.id)).map((a) => a.storefrontName)).toEqual([`AB${smile}`]);
   });
 });
 
@@ -172,6 +198,41 @@ describe("Zinny's decisions that stop an institute selling", () => {
       code: "seller_state_changed",
     });
     expect(await sellerRow(c.uni.id)).toMatchObject({ state: "approved" });
+  });
+});
+
+describe("the Zinny team inside the institute", () => {
+  // Applying accepts the Zinny seller terms on the institute's behalf: the institute does it itself (final plan 7.4).
+  it("can read Seller status in support mode, but not apply, change the answers or withdraw", async () => {
+    const x = await cast("Support Seller U");
+    const session = await enterSupportMode(x.supportAgent, x.uni.id, "Helping them get ready to sell");
+    const inside = await loadActor(x.supportAgent.userId, x.uni.id, { session: null });
+    expect(inside.supportSessionId).toBe(session.id);
+    expect(canApplyToSell(inside)).toBe(false);
+    expect(await sellerStatus(inside)).toMatchObject({ access: { state: "off" }, canApply: false });
+    await expect(applyToSell(inside, ANSWERS)).rejects.toMatchObject({ status: 403, message: expect.stringContaining("support mode") });
+    expect(await applications(x.uni.id)).toEqual([]);
+
+    // The institute's own admin applies; support mode can't change or take back their answers.
+    await applyToSell(x.admin, ANSWERS);
+    await expect(updateApplication(inside, { ...ANSWERS, storefrontName: "Changed in support mode" })).rejects.toMatchObject({ status: 403 });
+    await expect(withdrawApplication(inside)).rejects.toMatchObject({ status: 403 });
+    expect(await applications(x.uni.id)).toEqual([expect.objectContaining({ status: "submitted", storefrontName: "Riverside College", submittedBy: x.admin.userId })]);
+    expect((await marketplaceAccessOf(x.uni.id)).state).toBe("applied");
+    await exitSupportMode(x.supportAgent, session.id);
+  });
+
+  it("can't apply as the admin while signed in as them, and a Super Admin can't apply and approve alone", async () => {
+    const x = await cast("Signed In Seller U");
+    const asAdmin = await loadActor(x.admin.userId, x.uni.id, { session: { userId: x.admin.userId, impersonatorUserId: x.superAdmin.userId } });
+    expect(canApplyToSell(asAdmin)).toBe(false);
+    await expect(applyToSell(asAdmin, ANSWERS)).rejects.toMatchObject({ status: 403, message: expect.stringContaining("signed in as") });
+    const session = await enterSupportMode(x.superAdmin, x.uni.id, "Setting them up to sell");
+    const superInside = await loadActor(x.superAdmin.userId, x.uni.id, { session: null });
+    await expect(applyToSell(superInside, ANSWERS)).rejects.toMatchObject({ status: 403 });
+    await exitSupportMode(x.superAdmin, session.id);
+    expect(await sellerRow(x.uni.id)).toBeNull();
+    expect(await applications(x.uni.id)).toEqual([]);
   });
 });
 

@@ -19,6 +19,7 @@ import {
   assertPlatform,
   audit,
   marketplaceAccessOf,
+  marketplaceRequestRefusal,
   peopleLite,
   reach,
   requestMarketplaceAccess,
@@ -31,7 +32,7 @@ import {
   type SellerReview,
   type SellerState,
 } from "@/server/core";
-import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "@/server/errors";
+import { ConflictError, ForbiddenError, NotFoundError, ValidationError, isUniqueViolation } from "@/server/errors";
 import { BUYERS } from "./listings";
 import { mktListings, mktSellerApplications, type SellerApplicationStatus, type SellsWhat } from "./schema";
 
@@ -73,24 +74,34 @@ type CleanApplication = {
 
 const fieldError = (message: string, field: keyof ApplicationInput) => new ValidationError(message, "invalid", { field });
 
+/**
+ * Characters as Postgres counts them (char_length, which the table's checks use): an emoji is
+ * one character, where String.length counts two. Counting the same way means answers that pass
+ * here always fit the table.
+ */
+export const characters = (s: string) => [...s].length;
+
 /** Every answer checked and tidied, with what to fix when one isn't right. */
 export function cleanApplication(input: ApplicationInput): CleanApplication {
   const storefrontName = input.storefrontName.trim().replace(/\s+/g, " ");
-  if (storefrontName.length < 3 || storefrontName.length > 60) throw fieldError("Give your storefront a name of 3 to 60 characters.", "storefrontName");
+  const nameLength = characters(storefrontName);
+  if (nameLength < 3 || nameLength > 60) throw fieldError("Give your storefront a name of 3 to 60 characters.", "storefrontName");
   const about = input.about.trim();
-  if (about.length < 120 || about.length > 600) {
-    throw fieldError(`Tell learners about your institute in 120 to 600 characters. This has ${about.length}.`, "about");
+  const aboutLength = characters(about);
+  if (aboutLength < 120 || aboutLength > 600) {
+    throw fieldError(`Tell learners about your institute in 120 to 600 characters. This has ${aboutLength}.`, "about");
   }
   if (input.sells !== "recorded" && input.sells !== "live" && input.sells !== "both") throw fieldError("Choose what you'll sell.", "sells");
   const raw = typeof input.subjects === "string" ? input.subjects.split(",") : input.subjects;
   const subjects: string[] = [];
   for (const s of raw.map((x) => x.trim().replace(/\s+/g, " ")).filter(Boolean)) {
-    if (s.length > 40) throw fieldError(`Keep each subject under 40 characters. "${s.slice(0, 40)}…" is longer.`, "subjects");
+    if (characters(s) > 40) throw fieldError(`Keep each subject under 40 characters. "${[...s].slice(0, 40).join("")}…" is longer.`, "subjects");
     if (!subjects.some((t) => t.toLowerCase() === s.toLowerCase())) subjects.push(s);
   }
   if (subjects.length > 10) throw fieldError("List up to 10 subjects, separated by commas.", "subjects");
   const contactName = input.contactName.trim().replace(/\s+/g, " ");
-  if (contactName.length < 2 || contactName.length > 80) throw fieldError("Enter the name of the person Zinny should contact.", "contactName");
+  const contactLength = characters(contactName);
+  if (contactLength < 2 || contactLength > 80) throw fieldError("Enter the name of the person Zinny should contact.", "contactName");
   const contactPhone = input.contactPhone.trim().replace(/\s+/g, " ");
   const digits = contactPhone.replace(/\D/g, "");
   if (!/^\+?[\d\s()-]+$/.test(contactPhone) || digits.length < 10 || digits.length > 13) {
@@ -103,51 +114,71 @@ export function cleanApplication(input: ApplicationInput): CleanApplication {
 }
 
 /** Whoever may see the marketplace area: its sales, or selling, anywhere in the institute. */
-function seesMarketplace(actor: Actor, universityId: string) {
+export function seesMarketplace(actor: Actor, universityId: string) {
   return (["marketplace.view", "marketplace.manage"] as const).some((a) => {
     const r = reach(actor, a, universityId);
     return r.all || r.departmentIds.size > 0;
   });
 }
 
-/** Applying and withdrawing need "Sell on the marketplace" across the whole institute: the Institute Admin. */
+/**
+ * Applying, changing the application and withdrawing it: the Institute Admin, as themselves
+ * (core's marketplaceRequestRefusal). Never the Zinny team in support mode or signed in as the
+ * admin, because applying accepts the Zinny seller terms on the institute's behalf.
+ */
 export function canApplyToSell(actor: Actor) {
-  return !!actor.universityId && reach(actor, "marketplace.manage", actor.universityId).all && !actor.apiKey && !actor.dryRun && !actor.viewedBy;
+  return marketplaceRequestRefusal(actor) === null;
 }
 
 function assertCanApply(actor: Actor) {
-  if (!canApplyToSell(actor)) throw new ForbiddenError("Only an Institute Admin can apply to sell on the marketplace or change the application.");
+  const refusal = marketplaceRequestRefusal(actor);
+  if (refusal) throw new ForbiddenError(refusal);
 }
 
 /**
- * Applies to sell, or applies again after "Not approved" when Zinny allows it. The state moves
- * to Applied first (core checks the move and the permission), then the answers are saved; if
- * they can't be, the request is taken back so the institute is never Applied with no answers.
+ * One institute's application in a line: applying, changing the answers, withdrawing and
+ * Zinny's decision on them each hold this lock for their whole transaction. So Zinny decides
+ * on answers the institute has finished sending, and never on answers changed in the meantime.
+ */
+async function lockApplication(tx: Tx, universityId: string) {
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`mkt_seller_application:${universityId}`}, 0))`);
+}
+
+/**
+ * Applies to sell, or applies again after "Not approved" when Zinny allows it. In one
+ * transaction under the institute's row-level security, the answers are saved and then, last,
+ * core moves the institute to Applied (on the owner connection, checking the move under its own
+ * lock). If core refuses, or anything before it fails, the answers are rolled back: nothing is
+ * kept, nothing is logged, and the state stays as it was. So an answer the table can't hold
+ * never moves the state, and the institute is only Applied with its answers saved (short of a
+ * failure in the final commit itself, which Seller status then asks to fill in).
  */
 export async function applyToSell(actor: Actor, input: ApplicationInput) {
   const fields = cleanApplication(input);
   assertCanApply(actor);
-  const change = await requestMarketplaceAccess(actor, { to: "applied" });
-  try {
-    return await withTenant(actor, async (tx) => {
-      // At most one application waits for Zinny: an earlier one still marked waiting gives way.
-      await tx.update(mktSellerApplications).set({ status: "withdrawn", updatedAt: new Date() }).where(eq(mktSellerApplications.status, "submitted"));
-      const [app] = await tx
-        .insert(mktSellerApplications)
-        .values({ universityId: actor.universityId!, submittedBy: actor.userId || null, termsVersion: SELLER_TERMS_VERSION, ...fields })
-        .returning();
-      await audit(tx, actor, "marketplace.application_send", "mkt_seller_application", app.id, {
-        storefrontName: fields.storefrontName,
-        sells: fields.sells,
-        again: change.from === "declined",
-        termsVersion: SELLER_TERMS_VERSION,
-      });
-      return app;
+  return withTenant(actor, async (tx) => {
+    await lockApplication(tx, actor.universityId!);
+    const [before] = await tx.select({ state: sellerAccess.state }).from(sellerAccess);
+    // At most one application waits for Zinny: one left waiting by an attempt that never reached Applied gives way.
+    await tx.update(mktSellerApplications).set({ status: "withdrawn", updatedAt: new Date() }).where(eq(mktSellerApplications.status, "submitted"));
+    const [app] = await tx
+      .insert(mktSellerApplications)
+      .values({ universityId: actor.universityId!, submittedBy: actor.userId || null, termsVersion: SELLER_TERMS_VERSION, ...fields })
+      .returning();
+    await audit(tx, actor, "marketplace.application_send", "mkt_seller_application", app.id, {
+      storefrontName: fields.storefrontName,
+      sells: fields.sells,
+      again: before?.state === "declined",
+      termsVersion: SELLER_TERMS_VERSION,
     });
-  } catch (e) {
-    await requestMarketplaceAccess(actor, { to: "off" }).catch(() => undefined);
+    // Last, so a refusal (already applied, selling, paused, or not allowed to apply again) rolls all of the above back.
+    await requestMarketplaceAccess(actor, { to: "applied" });
+    return app;
+  }).catch((e) => {
+    // Two sends at the same moment: the second finds the first's answers already waiting.
+    if (isUniqueViolation(e)) throw new ConflictError("Your application is already with Zinny. Edit your answers instead.", "seller_state");
     throw e;
-  }
+  });
 }
 
 /** Changes the answers while Zinny is still reviewing them. */
@@ -155,6 +186,7 @@ export async function updateApplication(actor: Actor, input: ApplicationInput) {
   const fields = cleanApplication(input);
   assertCanApply(actor);
   return withTenant(actor, async (tx) => {
+    await lockApplication(tx, actor.universityId!);
     const [access] = await tx.select({ state: sellerAccess.state }).from(sellerAccess);
     if (access?.state !== "applied") throw new ConflictError("You can change your answers only while Zinny is reviewing your application.", "seller_state");
     const [waiting] = await tx.select({ id: mktSellerApplications.id }).from(mktSellerApplications).where(eq(mktSellerApplications.status, "submitted"));
@@ -162,30 +194,34 @@ export async function updateApplication(actor: Actor, input: ApplicationInput) {
       ? await tx
           .update(mktSellerApplications)
           .set({ ...fields, termsVersion: SELLER_TERMS_VERSION, updatedAt: new Date() })
-          .where(eq(mktSellerApplications.id, waiting.id))
+          .where(and(eq(mktSellerApplications.id, waiting.id), eq(mktSellerApplications.status, "submitted")))
           .returning()
       : await tx
           .insert(mktSellerApplications)
           .values({ universityId: actor.universityId!, submittedBy: actor.userId || null, termsVersion: SELLER_TERMS_VERSION, ...fields })
           .returning();
+    if (!app) throw new ConflictError("Zinny decided on your application while you were changing it. Reload the page to see the decision.", "seller_state");
     await audit(tx, actor, "marketplace.application_update", "mkt_seller_application", app.id, { storefrontName: fields.storefrontName, sells: fields.sells });
     return app;
   });
 }
 
-/** Takes the application back: Zinny stops reviewing it, and the institute can apply again any time. */
+/**
+ * Takes the application back: Zinny stops reviewing it, and the institute can apply again any
+ * time. One transaction, with core's move last, so a refused withdrawal changes nothing.
+ */
 export async function withdrawApplication(actor: Actor): Promise<MarketplaceAccessChange> {
   assertCanApply(actor);
-  const change = await requestMarketplaceAccess(actor, { to: "off" });
-  await withTenant(actor, async (tx) => {
+  return withTenant(actor, async (tx) => {
+    await lockApplication(tx, actor.universityId!);
     const done = await tx
       .update(mktSellerApplications)
       .set({ status: "withdrawn", updatedAt: new Date() })
       .where(eq(mktSellerApplications.status, "submitted"))
       .returning({ id: mktSellerApplications.id });
     await audit(tx, actor, "marketplace.application_withdraw", "mkt_seller_application", done[0]?.id ?? null);
+    return requestMarketplaceAccess(actor, { to: "off" });
   });
-  return change;
 }
 
 /* ───────────────────────────── What both sides read ───────────────────────────── */
@@ -483,41 +519,84 @@ async function numbersTx(tx: Tx): Promise<SellerNumbers> {
 }
 
 /**
- * Zinny's decision (core setMarketplaceAccess, which checks the move), then the application it
- * answered takes the decision's word, under the institute's own row-level security.
+ * The application Zinny read before deciding, as its decision form sends it back: the waiting
+ * application's id (null when none was waiting) and when its answers last changed.
+ */
+export type SeenApplication = { applicationId: string | null; updatedAt?: string | null };
+
+function sameApplication(waiting: { id: string; updatedAt: Date } | null, seen: SeenApplication): boolean {
+  if ((waiting?.id ?? null) !== (seen.applicationId || null)) return false;
+  if (!waiting || !seen.updatedAt) return true;
+  return new Date(seen.updatedAt).getTime() === waiting.updatedAt.getTime();
+}
+
+/** A decision, with the institute's web address, so the pages that show its marketplace can be refreshed. */
+export type SellerDecision = MarketplaceAccessChange & { slug: string };
+
+/**
+ * Zinny's decision (core setMarketplaceAccess, which checks the move), run as the Zinny team
+ * member pointed at the institute, under its row-level security.
  *
  * The decision is made on the state the deciding person saw (`from`, else the state now), so
  * one made on a state the institute has since left is refused rather than turned into another
- * move. Pausing and ending stop a whole institute selling, so they also need its web address
- * typed in `confirm` ("demo" or "zinny.app/demo"), checked here on the server.
+ * move. Approving and declining answer an application, so they are also made on the answers
+ * the person read (`seen`, else whatever waits now): if the institute changed, withdrew or sent
+ * them again since, the decision is refused, and only that application takes its word. Pausing
+ * and ending stop a whole institute selling, so they also need its web address typed in
+ * `confirm` ("demo" or "zinny.app/demo"), checked here on the server.
  */
 export async function decideSeller(
   actor: Actor,
   universityId: string,
-  input: { to: SellerState; from?: SellerState; note?: string | null; review?: SellerReview; liveAllowed?: boolean; mayReapply?: boolean; confirm?: string | null },
-): Promise<MarketplaceAccessChange> {
+  input: {
+    to: SellerState;
+    from?: SellerState;
+    note?: string | null;
+    review?: SellerReview;
+    liveAllowed?: boolean;
+    mayReapply?: boolean;
+    confirm?: string | null;
+    seen?: SeenApplication;
+  },
+): Promise<SellerDecision> {
   assertPlatform(actor, "platform.marketplace");
   if (!UUID.test(universityId)) throw new NotFoundError("Institute");
-  const { confirm, ...decision } = input;
+  const { confirm, seen, ...decision } = input;
+  const pointed: Actor = { ...actor, universityId, supportSessionId: null };
+  const [u] = await withTenant(pointed, (tx) => tx.select({ slug: universities.slug }).from(universities).where(eq(universities.id, universityId)));
+  if (!u) throw new NotFoundError("Institute");
   const from = decision.from ?? (await marketplaceAccessOf(universityId)).state;
   if (stopsSelling(from, decision.to)) {
-    const [u] = await withTenant({ ...actor, universityId, supportSessionId: null }, (tx) =>
-      tx.select({ slug: universities.slug }).from(universities).where(eq(universities.id, universityId)),
-    );
-    if (!u) throw new NotFoundError("Institute");
     const typed = (confirm ?? "").trim().toLowerCase().replace(/^.*\//, "");
     if (typed !== u.slug.toLowerCase()) throw new ValidationError(`Type the institute's web address, ${u.slug}, to confirm.`, "confirm");
   }
-  const change = await setMarketplaceAccess(actor, universityId, { ...decision, from });
-  if (change.move === "approve" || change.move === "decline") {
-    await withTenant({ ...actor, universityId, supportSessionId: null }, (tx) =>
-      tx
-        .update(mktSellerApplications)
-        .set({ status: change.move === "approve" ? "approved" : "declined", updatedAt: new Date() })
-        .where(eq(mktSellerApplications.status, "submitted")),
-    );
+  if (!(from === "applied" && (decision.to === "approved" || decision.to === "declined"))) {
+    return { ...(await setMarketplaceAccess(actor, universityId, { ...decision, from })), slug: u.slug };
   }
-  return change;
+  return withTenant(pointed, async (tx) => {
+    // Waits for an application being sent, changed or withdrawn right now, then reads it as it is.
+    await lockApplication(tx, universityId);
+    const [now] = await tx.select({ state: sellerAccess.state }).from(sellerAccess);
+    const [waiting] = await tx
+      .select({ id: mktSellerApplications.id, updatedAt: mktSellerApplications.updatedAt })
+      .from(mktSellerApplications)
+      .where(eq(mktSellerApplications.status, "submitted"));
+    // When the state itself moved on, core says so below, which says more.
+    if (seen && (now?.state ?? "off") === from && !sameApplication(waiting ?? null, seen)) {
+      throw new ConflictError("The institute changed its application after you opened this page. Reload the page to read its answers as they are now, then decide.", "seller_application_changed");
+    }
+    // Only the application Zinny read takes the decision's word.
+    if (waiting) {
+      const status = decision.to === "approved" ? "approved" : "declined";
+      await tx
+        .update(mktSellerApplications)
+        .set({ status, updatedAt: new Date() })
+        .where(and(eq(mktSellerApplications.id, waiting.id), eq(mktSellerApplications.status, "submitted")));
+      await audit(tx, pointed, "marketplace.application_decide", "mkt_seller_application", waiting.id, { status });
+    }
+    // Last, so a refused decision (a stale state, a missing reason) leaves the application waiting.
+    return { ...(await setMarketplaceAccess(actor, universityId, { ...decision, from })), slug: u.slug };
+  });
 }
 
 /** Pause selling, or End selling (from Selling or Paused): the decisions that need the web address typed. */

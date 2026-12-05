@@ -88,6 +88,7 @@ const CONTRACT_EXPORTS = [
       "marketplaceVisible",
       // Admin redesign, part 1: who may sell on the marketplace.
       "marketplaceAccessOf",
+      "marketplaceRequestRefusal",
       "requestMarketplaceAccess",
       "setMarketplaceAccess",
       "zinnyMovesFrom",

@@ -16,6 +16,7 @@ import { ROLE_GRANTS } from "@/server/authz/roles";
 import { loadActor } from "@/server/actor";
 import { courseNextSteps, setupChecklist } from "@/server/services/setup";
 import { createCourseQuickly, marketplaceFor } from "@/server/services/quick-course";
+import { enterSupportMode, exitSupportMode } from "@/server/services/support";
 import { grant, makeUser, person, uniqueCode } from "../fixtures";
 import { cast, setSeller } from "./helpers";
 
@@ -163,5 +164,34 @@ describe("the setup checklist and the New course form", () => {
     expect((await courseNextSteps(c.hod, c.uni.slug, course.courseId, { canInvite: false })).find((s) => s.key === "marketplace")).toMatchObject({
       label: "Sell the recordings on the marketplace",
     });
+  });
+
+  it("suggests selling a new course's recordings only to someone who may sell it", async () => {
+    await setSeller(c.uni.id, "approved");
+    // A role saved after this part, with "Create and edit courses" but not "Sell on the marketplace":
+    // the course's Marketplace tab isn't there for it, so neither is the step that leads to it.
+    const [role] = await systemDb()
+      .insert(customRoles)
+      .values({ universityId: c.uni.id, kind: "custom_department", name: `Course editor ${uniqueCode()}`, actions: actionsForAbilities("custom_department", ["courses.view", "courses.edit"]) })
+      .returning();
+    const u = await makeUser("Course Editor");
+    await grant(u.id, "custom_department", { universityId: c.uni.id, departmentId: c.dept.id });
+    await systemDb().update(roleAssignments).set({ customRoleId: role.id }).where(eq(roleAssignments.userId, u.id));
+    const editor = await loadActor(u.id, c.uni.id);
+    const course = await createCourseQuickly(editor, { title: `Edited ${uniqueCode()}`, departmentId: c.dept.id, pricePaise: 0 });
+    const step = async (who: Parameters<typeof courseNextSteps>[0]) => (await courseNextSteps(who, c.uni.slug, course.courseId, { canInvite: false })).find((s) => s.key === "marketplace");
+    expect(await step(editor)).toBeUndefined();
+    expect(await step(c.hod)).toMatchObject({ label: "Sell the recordings on the marketplace", href: `/${c.uni.slug}/admin/products/courses/${course.courseId}?tab=marketplace` });
+  });
+
+  it("doesn't suggest applying to the Zinny team in support mode, who can't apply for the institute", async () => {
+    await setSeller(c.uni.id, "off");
+    const course = await createCourseQuickly(c.hod, { title: `Support ${uniqueCode()}`, departmentId: c.dept.id, pricePaise: 0 });
+    const session = await enterSupportMode(c.supportAgent, c.uni.id, "Helping them set up a course");
+    const inside = await loadActor(c.supportAgent.userId, c.uni.id, { session: null });
+    expect(inside.supportSessionId).toBe(session.id);
+    expect((await courseNextSteps(inside, c.uni.slug, course.courseId, { canInvite: true })).find((s) => s.key === "marketplace")).toBeUndefined();
+    expect((await courseNextSteps(c.admin, c.uni.slug, course.courseId, { canInvite: true })).find((s) => s.key === "marketplace")).toMatchObject({ label: "Apply to sell on the marketplace" });
+    await exitSupportMode(c.supportAgent, session.id);
   });
 });

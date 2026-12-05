@@ -122,6 +122,10 @@ on conflict do nothing;
 -- marketplace (a listing that isn't removed) keeps selling: it becomes "approved", with no
 -- review of new listings and seats in live batches allowed, and its own log says so. An
 -- institute that already has a row keeps it, so Zinny's later decisions are never undone.
+-- It has sold since its first listing, so that is the row's date ("Selling since" on its
+-- Seller status, "Since" on Zinny's Sellers page), not the day this ran. Rows an earlier run
+-- dated with the day it ran, and that nobody has changed since (no person on them, the
+-- backfill's own note), move back to the first listing too.
 -- The listings are the marketplace module's table, read only where it exists.
 do $$
 begin
@@ -130,9 +134,10 @@ begin
   end if;
   with selling as (
     insert into seller_access (university_id, state, note, review, live_allowed, may_reapply, changed_at)
-    select distinct l.university_id, 'approved'::seller_state, 'Approved when approvals began', 'none', true, true, now()
+    select l.university_id, 'approved'::seller_state, 'Approved when approvals began', 'none', true, true, min(l.created_at)
       from mkt_listings l
-     where l.status <> 'removed'
+     group by l.university_id
+    having bool_or(l.status <> 'removed')
     on conflict (university_id) do nothing
     returning university_id
   )
@@ -140,6 +145,14 @@ begin
   select s.university_id, 'marketplace.access', 'seller_access', s.university_id::text,
          jsonb_build_object('from', 'off', 'to', 'approved', 'action', 'backfill', 'note', 'Approved when approvals began', 'review', 'none', 'liveAllowed', true)
     from selling s;
+  update seller_access a
+     set changed_at = f.first_listed
+    from (select university_id, min(created_at) as first_listed from mkt_listings group by university_id) f
+   where f.university_id = a.university_id
+     and a.state = 'approved'
+     and a.changed_by is null
+     and a.note = 'Approved when approvals began'
+     and a.changed_at > f.first_listed;
 end $$;
 
 -- Saved roles that edit courses keep selling on the marketplace (admin redesign, part 1).

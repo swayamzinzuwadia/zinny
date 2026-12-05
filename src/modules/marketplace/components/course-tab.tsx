@@ -68,7 +68,8 @@ function ListedRow({ uni, l, paused = false }: { uni: string; l: Listed; paused?
 /** Course editor → Marketplace (adminCourseTabs.marketplace): sell this course's recordings, single lectures from it, or seats in its live batches, to anyone on Zinny. */
 export async function MarketplaceCourseTab({ uni, actor, course, href }: CourseTabProps) {
   // Selling needs Zinny's approval first (admin redesign, part 1): until then the tab says so, and where to apply.
-  const gate = await sellerGate(actor, actor.universityId!);
+  // The tab is only offered with "Sell on the marketplace" on the course, so the gate lets its people in.
+  const gate = await sellerGate(actor);
   if (gate.locked) return <SellingLocked sellerHref={href("/admin/marketplace/seller")} state={gate.locked} note={gate.access.note} canApply={gate.canApply} />;
   const paused = gate.paused;
   const [m, batches] = await Promise.all([courseMarketplace(actor, course.id), listableBatches(actor, course.id)]);

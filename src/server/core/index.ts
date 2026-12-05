@@ -129,7 +129,15 @@ export { links, originFor, platformOrigin, type Links } from "../site/links";
 // Whether Zinny's marketplace shows inside an institute's portal (not a white-label one's).
 export { marketplaceVisible } from "../context";
 // Who may sell on the marketplace (admin redesign, part 1): the institute applies and withdraws, Zinny decides.
-export { marketplaceAccessOf, requestMarketplaceAccess, setMarketplaceAccess, zinnyMovesFrom, SELLER_STATE_LABEL, NEEDS_REASON } from "../services/marketplace-access";
+export {
+  marketplaceAccessOf,
+  marketplaceRequestRefusal,
+  requestMarketplaceAccess,
+  setMarketplaceAccess,
+  zinnyMovesFrom,
+  SELLER_STATE_LABEL,
+  NEEDS_REASON,
+} from "../services/marketplace-access";
 export type { MarketplaceAccess, MarketplaceAccessChange, SellerMove, SellerReview, SellerState } from "../services/marketplace-access";
 // Web addresses no institute can take (top-level pages, and the short paths on its own address).
 export { RESERVED_SLUGS, isInstitutePage } from "../site/paths";

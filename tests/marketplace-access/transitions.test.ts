@@ -1,14 +1,17 @@
 /**
  * Who moves an institute between seller states (admin redesign, part 1, spec 3.1 and 3.3):
- * the institute applies and withdraws (its Institute Admin only); Zinny approves, declines,
- * pauses, resumes, ends and turns on (Super Admin only, for now). Every move is checked
- * against where the institute stands, locked, logged in its own audit log and announced.
+ * the institute applies and withdraws (its Institute Admin only, as themselves: never the Zinny
+ * team in support mode or signed in as the admin); Zinny approves, declines, pauses, resumes,
+ * ends and turns on (Super Admin only, for now). Every move is checked against where the
+ * institute stands, locked, logged in its own audit log and announced.
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { and, eq } from "drizzle-orm";
 import { closeDb, systemDb } from "@/db/client";
 import { auditLog, type SellerState } from "@/db/schema";
-import { marketplaceAccessOf, requestMarketplaceAccess, setMarketplaceAccess, type Actor } from "@/server/core";
+import { loadActor } from "@/server/actor";
+import { marketplaceAccessOf, marketplaceRequestRefusal, reach, requestMarketplaceAccess, setMarketplaceAccess, type Actor } from "@/server/core";
+import { enterSupportMode, exitSupportMode } from "@/server/services/support";
 import { eventsOfType } from "../helpers/events";
 import { cast, sellerRow, setSeller } from "./helpers";
 
@@ -67,6 +70,30 @@ describe("the institute applies", () => {
     await expect(requestMarketplaceAccess({ ...c.admin, dryRun: true }, { to: "applied" })).rejects.toMatchObject({ status: 403 });
     await expect(requestMarketplaceAccess({ ...c.admin, viewedBy: { userId: c.superAdmin.userId, name: "Zara" } }, { to: "applied" })).rejects.toMatchObject({ status: 403 });
     expect((await marketplaceAccessOf(c.uni.id)).state).toBe("off");
+  });
+
+  it("is refused to the Zinny team inside the institute: in support mode, or signed in as its admin", async () => {
+    // Applying accepts the Zinny seller terms for the institute, so the institute does it itself (final plan 7.4).
+    await setSeller(c.uni.id, "off");
+    for (const [who, staff] of [
+      ["Support Agent", c.supportAgent],
+      ["Super Admin", c.superAdmin],
+    ] as const) {
+      const session = await enterSupportMode(staff, c.uni.id, "Helping them get ready to sell");
+      // Support mode acts as an Institute Admin there, so only this rule stands in the way.
+      const inside = await loadActor(staff.userId, c.uni.id, { session: null });
+      expect(inside.supportSessionId, who).toBe(session.id);
+      expect(reach(inside, "marketplace.manage", c.uni.id).all, who).toBe(true);
+      for (const to of ["applied", "off"] as const) {
+        await expect(requestMarketplaceAccess(inside, { to }), who).rejects.toMatchObject({ status: 403, message: expect.stringContaining("support mode") });
+      }
+      await exitSupportMode(staff, session.id);
+    }
+    const signedInAs = await loadActor(c.admin.userId, c.uni.id, { session: { userId: c.admin.userId, impersonatorUserId: c.superAdmin.userId } });
+    expect(signedInAs.impersonatedBy?.userId).toBe(c.superAdmin.userId);
+    await expect(requestMarketplaceAccess(signedInAs, { to: "applied" })).rejects.toMatchObject({ status: 403, message: expect.stringContaining("signed in as") });
+    expect((await marketplaceAccessOf(c.uni.id)).state).toBe("off");
+    expect(marketplaceRequestRefusal(c.admin)).toBeNull();
   });
 
   it("again after Not approved only when Zinny allowed it", async () => {

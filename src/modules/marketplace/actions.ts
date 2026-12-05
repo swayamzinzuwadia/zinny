@@ -264,7 +264,8 @@ export async function withdrawApplicationAction(_: ActionState, data: FormData):
  * Zinny's decision on one institute: Approve seller, Decline application, Pause selling, Resume
  * selling, End selling or Turn on selling. Each form says where it moves the institute (`to`);
  * the service works out the move from where the institute stands. Tick boxes carry a marker
- * field, so an unticked box is told apart from one the form doesn't have.
+ * field, so an unticked box is told apart from one the form doesn't have. Approve and Decline
+ * also send back the application the page showed, so the decision is made on those answers.
  */
 export async function decideSellerAction(_: ActionState, data: FormData): Promise<ActionState> {
   const universityId = str(data, "universityId");
@@ -280,9 +281,12 @@ export async function decideSellerAction(_: ActionState, data: FormData): Promis
       liveAllowed: data.has("hasLiveAllowed") ? data.get("liveAllowed") === "on" : undefined,
       mayReapply: data.has("hasMayReapply") ? data.get("mayReapply") === "on" : undefined,
       confirm: str(data, "confirm") || null,
+      seen: data.has("applicationId") ? { applicationId: str(data, "applicationId") || null, updatedAt: str(data, "applicationAt") || null } : undefined,
     });
     revalidatePath("/platform", "layout");
     revalidatePath("/marketplace", "layout");
+    // The institute's own website shows its shelf from the marketplace, and is cached for minutes (site/[uni]/page.tsx).
+    revalidatePath(`/site/${change.slug}`);
     move = change.move;
   });
   if (move) redirect(`/platform/marketplace/sellers/${universityId}?done=${move}`);

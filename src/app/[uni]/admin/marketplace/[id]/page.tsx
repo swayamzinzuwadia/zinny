@@ -8,7 +8,8 @@ import { NotFoundError } from "@/server/errors";
 import { removeListingAction, setListingStatusAction, updateListingAction } from "@/modules/marketplace/actions";
 import { BatchStateBadge, LateJoinInput, ListingFieldsInputs, STATE_NOTE, batchLine } from "@/modules/marketplace/components/admin";
 import { LockedButton, PAUSED_REASON, SellingLocked } from "@/modules/marketplace/components/seller";
-import { sellerGate } from "@/modules/marketplace/gate";
+import { MarketplaceNoAccess } from "@/modules/marketplace/components/no-access";
+import { nullIfForbidden, sellerGate } from "@/modules/marketplace/gate";
 import { getListing } from "@/modules/marketplace/listings";
 import { can } from "@/server/core";
 
@@ -18,7 +19,8 @@ export default async function EditListing({ params }: { params: Promise<{ uni: s
   const { uni, id } = await params;
   const { actor, university } = await spaceContext(uni);
   // Until Zinny lets the institute sell, the page is there but locked, saying why (admin redesign, part 1).
-  const gate = await sellerGate(actor, university.id);
+  const gate = await sellerGate(actor).catch(nullIfForbidden);
+  if (!gate) return <MarketplaceNoAccess title="Listing" />;
   if (gate.locked) {
     return (
       <>

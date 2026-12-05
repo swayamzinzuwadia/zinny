@@ -6,7 +6,8 @@ import { hrefs } from "@/server/site/context";
 import { formatINR } from "@/server/services/finance";
 import { createCodeAction, setCodeStatusAction } from "@/modules/marketplace/actions";
 import { SellingLocked } from "@/modules/marketplace/components/seller";
-import { sellerGate } from "@/modules/marketplace/gate";
+import { MarketplaceNoAccess } from "@/modules/marketplace/components/no-access";
+import { nullIfForbidden, sellerGate } from "@/modules/marketplace/gate";
 import { listCodes, listListings } from "@/modules/marketplace/listings";
 
 export const metadata = { title: "Discount codes" };
@@ -27,7 +28,8 @@ export default async function Codes({ params }: { params: Promise<{ uni: string 
   const subtitle = "Codes buyers type on a listing before they pay. They come off the price before GST, and the price never drops below ₹1.";
   // Until Zinny lets the institute sell, the page is there but locked, saying why (admin redesign, part 1).
   // While paused, codes still work: the institute can fix its deals.
-  const gate = await sellerGate(actor, university.id);
+  const gate = await sellerGate(actor).catch(nullIfForbidden);
+  if (!gate) return <MarketplaceNoAccess title="Discount codes" />;
   if (gate.locked) {
     return (
       <>

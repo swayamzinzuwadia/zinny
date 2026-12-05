@@ -64,6 +64,9 @@ export default async function SellerStatusPage({ params, searchParams }: { param
   const prefill = application ?? { contactName: actor.name, contactEmail: actor.email };
   const fix = { courses: `${base}/products/courses`, profile: here.app("/profile"), contact };
   const historyCard = <SellerHistory entries={history} timezone={tz} />;
+  // The Zinny team inside the institute (support mode, signed in as its admin) never applies for it.
+  const zinnyTeam = !!actor.supportSessionId || !!actor.impersonatedBy;
+  const institutesOwn = "The institute's Institute Admin applies from their own account, because applying accepts the Zinny seller terms.";
 
   if (access.state === "off") {
     return (
@@ -83,7 +86,7 @@ export default async function SellerStatusPage({ params, searchParams }: { param
               panel={<ApplicationForm uni={uni} mode="apply" initial={prefill} termsUrl={terms} institute={university.name} />}
             />
           ) : (
-            <p className="text-[14px] text-muted">Only an Institute Admin can apply to sell. Ask yours when you&apos;re ready.</p>
+            <p className="text-[14px] text-muted">{zinnyTeam ? institutesOwn : "Only an Institute Admin can apply to sell. Ask yours when you're ready."}</p>
           )}
           {historyCard}
         </div>
@@ -165,7 +168,7 @@ export default async function SellerStatusPage({ params, searchParams }: { param
               panel={<ApplicationForm uni={uni} mode="again" initial={prefill} termsUrl={terms} institute={university.name} />}
             />
           ) : (
-            <p className="text-[14px] text-muted">An Institute Admin can apply again.</p>
+            <p className="text-[14px] text-muted">{zinnyTeam ? institutesOwn : "An Institute Admin can apply again."}</p>
           )}
           {historyCard}
         </div>
