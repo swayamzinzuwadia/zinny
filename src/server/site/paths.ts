@@ -14,8 +14,9 @@
  *   /suspended                                 rewrite to /suspended/institute (Zinny's
  *                                              /suspended names Zinny; both are prerendered)
  *   /platform, /marketplace, /book-a-demo,
- *   /signup/institute, /api/jobs,
- *   /api/payments, another institute           the institute's own not-found page
+ *   /dev (the kit page), /signup/institute,
+ *   /api/jobs, /api/payments,
+ *   another institute                          the institute's own not-found page
  *   /<own-slug>/…, /site/<own-slug>/…          GET and HEAD: 308 to the short path;
  *                                              any other method is served as it is, so a
  *                                              form or upload posting there never loses its body
@@ -78,8 +79,8 @@ export function refusedOnPlatform(pathname: string): boolean {
   return /^\/+suspended\/+institute\/*$/i.test(path);
 }
 
-/** Zinny's own pages, never shown on an institute's address. */
-export const REFUSED_SEGMENTS: ReadonlySet<string> = new Set(["platform", "marketplace", "book-a-demo", "sample-website"]);
+/** Zinny's own pages, never shown on an institute's address. `dev` is the development-only kit page. */
+export const REFUSED_SEGMENTS: ReadonlySet<string> = new Set(["platform", "marketplace", "book-a-demo", "sample-website", "dev"]);
 
 /** Top-level entries of public/: served as files on every address (logos, images). */
 export const PUBLIC_FILES: ReadonlySet<string> = new Set(["brand", "file.svg", "globe.svg", "next.svg", "vercel.svg", "window.svg"]);
@@ -95,6 +96,8 @@ export const RESERVED_SLUGS: ReadonlySet<string> = new Set([
   // Every other top-level page, so no institute's address can shadow it (tests/security/auth-reserved-slugs).
   "privacy", "frozen", "suspended", "book-a-demo", "sample-website", "kyc", "terms", "legal", "grievance", "security", "status",
   "pricing", "about", "contact", "blog", "docs", "onboarding", "account", "settings",
+  // The development-only kit page (src/app/dev/kit), not found in production.
+  "dev",
   // One-time sign-in links from an institute's own website: /enter/<token>.
   "enter",
   // Short paths on an institute's own address (white label).

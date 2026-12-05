@@ -2,7 +2,7 @@
 
 import { startTransition, useActionState, useEffect, useState } from "react";
 import type { ActionState, FormAction } from "./forms";
-import { Select, buttonClass, cx } from "./ui";
+import { ButtonLabel, Select, Spinner, buttonClass, cx } from "./ui";
 
 const FORM_ID = "bulk-place";
 
@@ -13,8 +13,15 @@ export function BulkTick({ userId, name }: { userId: string; name: string }) {
 
 function Submit({ count, pending }: { count: number; pending: boolean }) {
   return (
-    <button type="submit" disabled={pending || count === 0} className={buttonClass("primary", "sm")}>
-      {pending ? "Adding…" : `Add ${count} student${count === 1 ? "" : "s"} to batch`}
+    <button type="submit" disabled={pending || count === 0} data-pending={pending || undefined} aria-busy={pending || undefined} className={buttonClass("primary", "sm")}>
+      {pending ? (
+        <>
+          <Spinner className="size-3.5" />
+          Adding…
+        </>
+      ) : (
+        <ButtonLabel>{`Add ${count} student${count === 1 ? "" : "s"} to batch`}</ButtonLabel>
+      )}
     </button>
   );
 }
@@ -55,7 +62,7 @@ export function BulkPlaceBar({ uni, batches, action }: { uni: string; batches: {
       className={cx("mb-4", count > 0 && "rounded-2xl border border-line bg-surface p-3")}>
       <input type="hidden" name="uni" value={uni} />
       <div className={cx("flex flex-wrap items-center gap-3", count === 0 && "px-1")}>
-        <label className="flex items-center gap-2 text-[14px]">
+        <label className="flex items-center gap-2 text-body">
           <input
             type="checkbox"
             checked={all}
@@ -68,9 +75,9 @@ export function BulkPlaceBar({ uni, batches, action }: { uni: string; batches: {
           Select all
         </label>
         {count === 0 ? (
-          <span className="text-[13px] text-muted">Tick students to add them to a batch</span>
+          <span className="text-meta text-muted">Tick students to add them to a batch</span>
         ) : (
-          <span className="tabular text-[13px] text-ink">{count} selected</span>
+          <span className="tabular text-meta text-ink">{count} selected</span>
         )}
         {/* Kept mounted while hidden, so the chosen batch survives unticking. */}
         <div className={cx("min-w-0 flex-1 basis-56", count === 0 && "hidden")}>

@@ -24,9 +24,9 @@ export function TodayBoard({ data, base, actions }: { data: DashboardData; base:
   const header = (
     <div className="relative flex flex-wrap items-center justify-between gap-x-6 gap-y-4 px-6 pt-6 sm:px-8">
       <div className="min-w-0">
-        <h1 className="text-[28px] font-semibold leading-tight">{data.todayLabel}</h1>
+        <h1 className="text-display font-semibold tracking-display">{data.todayLabel}</h1>
         {empty && (
-          <p className="mt-1 text-[14px] text-canvas/70">
+          <p className="mt-1 text-body text-canvas/70">
             {data.nextDay
               ? `No classes today. Next up: ${data.nextDay.count} class${data.nextDay.count === 1 ? "" : "es"} on ${data.nextDay.label}.`
               : "No classes today."}
@@ -38,7 +38,7 @@ export function TodayBoard({ data, base, actions }: { data: DashboardData; base:
   );
 
   return (
-    <section className="relative overflow-hidden rounded-[var(--radius-board)] bg-brand-deep text-canvas">
+    <section className="on-dark relative overflow-hidden rounded-board bg-brand-deep text-canvas">
       {header}
       {data.canSeeBatches ? (
         empty ? (
@@ -77,7 +77,7 @@ function Timeline({ data, base }: { data: DashboardData; base: string }) {
       {/* Fits a tablet beside the sidebar; only phones scroll the day sideways. */}
       <div className="relative min-w-[560px]">
         {/* hour rail */}
-        <div className="relative h-5 text-[12px] text-canvas/50">
+        <div className="relative h-5 text-caption text-canvas/50">
           {hours.map((h, i) =>
             i % 2 === 0 || hours.length <= 10 ? (
               <span
@@ -103,7 +103,7 @@ function Timeline({ data, base }: { data: DashboardData; base: string }) {
                 key={i}
                 href={`${base}/products/batches/${s.batchId}`}
                 className={cx(
-                  "absolute rounded-xl px-3 py-2 text-[13px] leading-snug transition-colors",
+                  "absolute rounded-xl px-3 py-2 text-meta leading-snug transition-colors",
                   s.state === "live" && "bg-gold text-brand-deep",
                   s.state === "next" && "border border-canvas/40 bg-canvas/[0.12] hover:bg-canvas/[0.18]",
                   s.state === "later" && "border border-canvas/15 bg-canvas/[0.08] hover:bg-canvas/[0.14]",
@@ -112,7 +112,7 @@ function Timeline({ data, base }: { data: DashboardData; base: string }) {
                 style={{ left, width, top: 6 + s.lane * LANE_H, height: LANE_H - 8 }}
               >
                 {s.state === "live" && (
-                  <span className="absolute -top-2.5 left-3 rounded-full bg-brand-deep px-2 py-px text-[11px] font-medium text-gold">Now</span>
+                  <span className="absolute -top-2.5 left-3 rounded-full bg-brand-deep px-2 py-px text-caption font-medium text-gold">Now</span>
                 )}
                 <div className="truncate font-medium">{s.courseTitle}</div>
                 <div className={cx("tabular truncate", s.state === "live" ? "text-brand-deep/75" : "text-canvas/65", s.state === "past" && "text-canvas/35")}>
@@ -142,9 +142,9 @@ function MoneyStrip({ money }: { money: NonNullable<DashboardData["money"]> }) {
   return (
     <div className="relative mt-5 grid gap-8 px-6 pb-6 sm:grid-cols-[auto_1fr] sm:px-8">
       <div>
-        <div className="text-[13px] text-canvas/65">Collected this month</div>
-        <div className="tabular mt-1.5 text-[32px] font-medium leading-none">{rupees(money.monthPaise)}</div>
-        <div className="mt-2 text-[13px] text-canvas/65">{money.monthOrders} paid orders</div>
+        <div className="text-meta text-canvas/65">Collected this month</div>
+        <div className="tabular mt-1.5 text-display font-semibold leading-none tracking-display">{rupees(money.monthPaise)}</div>
+        <div className="mt-2 text-meta text-canvas/65">{money.monthOrders} paid orders</div>
       </div>
       <div>
         <div className="flex h-20 items-end gap-1.5" role="img" aria-label="Collections over the last 14 days">
@@ -157,7 +157,7 @@ function MoneyStrip({ money }: { money: NonNullable<DashboardData["money"]> }) {
             />
           ))}
         </div>
-        <div className="mt-2 flex justify-between text-[12px] text-canvas/55">
+        <div className="mt-2 flex justify-between text-caption text-canvas/55">
           <span>{formatDate(money.days[0].date, { year: false })}</span>
           <span>Today</span>
         </div>

@@ -1,11 +1,12 @@
 import Link from "next/link";
-import { Avatar, Empty, PageHeader, Select, Td, cx, ActionLink } from "@/components/ui";
+import { statusTone } from "@/components/status";
+import { Avatar, Badge, ButtonLabel, Card, DateField, Empty, Field, Input, PageHeader, Select, Tabs, Td, buttonClass, cx, ActionLink } from "@/components/ui";
 import { ROLE_LABELS } from "@/server/authz/roles";
 import { platformContext } from "@/server/context";
 import { NoAccess, PanelTable, WIDE_ONLY } from "@/modules/zinny-team-panel/components/bits";
 import { PersonActions } from "@/modules/zinny-team-panel/components/person-actions";
 import { isSuperAdmin } from "@/modules/zinny-team-panel/lib/access";
-import { formatCount, formatDate } from "@/modules/zinny-team-panel/lib/format";
+import { formatDate } from "@/modules/zinny-team-panel/lib/format";
 import {
   ACCOUNT_STATES,
   FILTER_ROLES,
@@ -29,7 +30,6 @@ export const metadata = { title: "Users" };
 type Search = { q?: string; university?: string; group?: string; role?: string; account?: string; phone?: string; from?: string; to?: string; sort?: string; dir?: string; page?: string };
 
 const CUSTOM = new Set<string>(["custom_institute", "custom_department", "custom_platform"]);
-const FIELD = "mt-1 h-10 w-full rounded-full border border-line bg-surface px-4 text-[14px] text-ink outline-none focus:border-brand focus:ring-4 focus:ring-gold-soft";
 
 /** Role labels for a row, with custom roles by their own names. */
 function roleNames(p: PersonRow): string[] {
@@ -92,7 +92,7 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
         className={cx("inline-flex items-center gap-1 hover:text-ink", sort === key && "font-medium text-ink")}
       >
         {PEOPLE_SORTS[key]}
-        <span aria-hidden className="text-[11px]">
+        <span aria-hidden className="text-caption">
           {sort === key ? (dir === "asc" ? "▲" : "▼") : ""}
         </span>
       </Link>
@@ -106,100 +106,85 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
         subtitle="Every account on Zinny: institute admins, staff, students, parents, marketplace learners and the Zinny team. Edit anyone's details, set their password or sign in as them from their row, or open them for more. Only Super Admins can open this page, and each view is kept in the activity log."
       />
 
-      <nav className="mb-5 flex flex-wrap gap-1 rounded-full border border-line bg-surface p-1 sm:w-fit" aria-label="Filter users by group">
-        {(Object.keys(PEOPLE_GROUPS) as PeopleGroup[]).map((g) => (
-          <Link
-            key={g}
-            href={href({ group: g === "all" ? "" : g })}
-            aria-current={group === g ? "page" : undefined}
-            className={group === g ? "rounded-full bg-brand px-4 py-1.5 text-[14px] font-medium text-canvas" : "rounded-full px-4 py-1.5 text-[14px] text-muted hover:text-ink"}
-          >
-            {PEOPLE_GROUPS[g].label} <span className={group === g ? "text-gold" : "text-faint"}>{formatCount(counts[g])}</span>
-          </Link>
-        ))}
-      </nav>
+      <Tabs
+        active={group}
+        tabs={(Object.keys(PEOPLE_GROUPS) as PeopleGroup[]).map((g) => ({ key: g, label: PEOPLE_GROUPS[g].label, href: href({ group: g === "all" ? "" : g }), count: counts[g] }))}
+      />
 
-      <form className="mb-5 grid gap-3 rounded-[22px] border border-line bg-surface p-4 sm:grid-cols-2 xl:grid-cols-4" role="search">
-        {group !== "all" && <input type="hidden" name="group" value={group} />}
-        <label className="block text-[13px] text-muted xl:col-span-2">
-          Search
-          <input name="q" defaultValue={q} placeholder="Name, email, phone, role or institute" className={FIELD} />
-        </label>
-        <label className="block text-[13px] text-muted">
-          Institute
-          <Select name="university" defaultValue={universityId} className="mt-1 h-10 w-full rounded-full">
-            <option value="">All institutes</option>
-            {institutes.map((u) => (
-              <option key={u.id} value={u.id}>
-                {u.name}
-              </option>
-            ))}
-          </Select>
-        </label>
-        <label className="block text-[13px] text-muted">
-          Role
-          <Select name="role" defaultValue={role ?? ""} className="mt-1 h-10 w-full rounded-full">
-            <option value="">Any role</option>
-            {FILTER_ROLES.map((r) => (
-              <option key={r} value={r}>
-                {ROLE_LABELS[r]}
-              </option>
-            ))}
-          </Select>
-        </label>
-        <label className="block text-[13px] text-muted">
-          Account
-          <Select name="account" defaultValue={account ?? ""} className="mt-1 h-10 w-full rounded-full">
-            <option value="">Any account</option>
-            {(Object.keys(ACCOUNT_STATES) as (keyof typeof ACCOUNT_STATES)[]).map((a) => (
-              <option key={a} value={a}>
-                {ACCOUNT_STATES[a]}
-              </option>
-            ))}
-          </Select>
-        </label>
-        <label className="block text-[13px] text-muted">
-          Mobile number
-          <Select name="phone" defaultValue={phone ?? ""} className="mt-1 h-10 w-full rounded-full">
-            <option value="">Either</option>
-            <option value="yes">Has a mobile number</option>
-            <option value="no">No mobile number</option>
-          </Select>
-        </label>
-        <label className="block text-[13px] text-muted">
-          Joined from
-          <input type="date" name="from" defaultValue={joinedFrom} className={FIELD} />
-        </label>
-        <label className="block text-[13px] text-muted">
-          Joined to
-          <input type="date" name="to" defaultValue={joinedTo} className={FIELD} />
-        </label>
-        <label className="block text-[13px] text-muted">
-          Sort by
-          <Select name="sort" defaultValue={sort} className="mt-1 h-10 w-full rounded-full">
-            {(Object.keys(PEOPLE_SORTS) as PeopleSort[]).map((k) => (
-              <option key={k} value={k}>
-                {PEOPLE_SORTS[k]}
-              </option>
-            ))}
-          </Select>
-        </label>
-        <label className="block text-[13px] text-muted">
-          Order
-          <Select name="dir" defaultValue={dir} className="mt-1 h-10 w-full rounded-full">
-            <option value="asc">Ascending (A to Z, oldest first)</option>
-            <option value="desc">Descending (Z to A, newest first)</option>
-          </Select>
-        </label>
-        <div className="flex items-end gap-4 sm:col-span-2">
-          <button className="h-10 rounded-full bg-brand px-5 text-[14px] font-medium text-canvas hover:bg-brand-strong">Apply filters</button>
-          {(filtered || sort !== "name" || dir !== "asc") && (
-            <ActionLink href={href(reset)}>
-              Clear filters
-            </ActionLink>
-          )}
-        </div>
-      </form>
+      <Card className="mb-6">
+        <form className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4" role="search" aria-label="Filter users">
+          {group !== "all" && <input type="hidden" name="group" value={group} />}
+          <div className="xl:col-span-2">
+            <Field label="Search">
+              <Input name="q" type="search" defaultValue={q} placeholder="Name, email, phone, role or institute" />
+            </Field>
+          </div>
+          <Field label="Institute">
+            <Select name="university" defaultValue={universityId}>
+              <option value="">All institutes</option>
+              {institutes.map((u) => (
+                <option key={u.id} value={u.id}>
+                  {u.name}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          <Field label="Role">
+            <Select name="role" defaultValue={role ?? ""}>
+              <option value="">Any role</option>
+              {FILTER_ROLES.map((r) => (
+                <option key={r} value={r}>
+                  {ROLE_LABELS[r]}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          <Field label="Account">
+            <Select name="account" defaultValue={account ?? ""}>
+              <option value="">Any account</option>
+              {(Object.keys(ACCOUNT_STATES) as (keyof typeof ACCOUNT_STATES)[]).map((a) => (
+                <option key={a} value={a}>
+                  {ACCOUNT_STATES[a]}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          <Field label="Mobile number">
+            <Select name="phone" defaultValue={phone ?? ""}>
+              <option value="">Either</option>
+              <option value="yes">Has a mobile number</option>
+              <option value="no">No mobile number</option>
+            </Select>
+          </Field>
+          <Field label="Joined from">
+            <DateField name="from" defaultValue={joinedFrom} max={joinedTo || undefined} />
+          </Field>
+          <Field label="Joined to">
+            <DateField name="to" defaultValue={joinedTo} min={joinedFrom || undefined} />
+          </Field>
+          <Field label="Sort by">
+            <Select name="sort" defaultValue={sort}>
+              {(Object.keys(PEOPLE_SORTS) as PeopleSort[]).map((k) => (
+                <option key={k} value={k}>
+                  {PEOPLE_SORTS[k]}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          <Field label="Order">
+            <Select name="dir" defaultValue={dir}>
+              <option value="asc">Ascending (A to Z, oldest first)</option>
+              <option value="desc">Descending (Z to A, newest first)</option>
+            </Select>
+          </Field>
+          <div className="flex flex-wrap items-center gap-3 sm:col-span-2 xl:col-span-4">
+            <button type="submit" className={buttonClass("primary")}>
+              <ButtonLabel icon="check">Apply filters</ButtonLabel>
+            </button>
+            {(filtered || sort !== "name" || dir !== "asc") && <ActionLink href={href(reset)}>Clear filters</ActionLink>}
+          </div>
+        </form>
+      </Card>
 
       {rows.length === 0 ? (
         <Empty title="No users match">Try another search, or clear the filters.</Empty>
@@ -222,7 +207,7 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
                   <Avatar name={p.name} size={34} />
                   <span className="min-w-0">
                     <span className="block truncate font-medium text-ink hover:text-brand">{p.name}</span>
-                    <span className="block truncate text-[12.5px] text-muted">{p.email}</span>
+                    <span className="block truncate text-meta text-muted">{p.email}</span>
                   </span>
                 </Link>
               </Td>
@@ -234,14 +219,16 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
                 ) : p.roles.length ? (
                   <span className="text-muted">Zinny team</span>
                 ) : (
-                  <span className="text-faint">No institute</span>
+                  <span className="text-muted">No institute</span>
                 )}
               </Td>
               <Td>
-                <span className="text-[13px]">{p.roles.length === 0 ? <span className="text-muted">Marketplace account</span> : roleNames(p).join(", ")}</span>
+                <span className="text-meta">{p.roles.length === 0 ? <span className="text-muted">Marketplace account</span> : roleNames(p).join(", ")}</span>
               </Td>
-              <Td className={cx(WIDE_ONLY, "whitespace-nowrap tabular")}>{p.phone ?? <span className="text-faint">Not set</span>}</Td>
-              <Td className="whitespace-nowrap">{p.canSignIn ? "Active" : <span className="text-gold-strong">Invited</span>}</Td>
+              <Td className={cx(WIDE_ONLY, "whitespace-nowrap tabular")}>{p.phone ?? <span className="text-muted">Not set</span>}</Td>
+              <Td className="whitespace-nowrap">
+                <AccountBadge state={p.canSignIn ? "active" : "invited"} />
+              </Td>
               <Td className={cx(WIDE_ONLY, "whitespace-nowrap tabular")}>{formatDate(p.joinedAt.toISOString().slice(0, 10))}</Td>
               <Td className="text-right">
                 <PersonActions userId={p.userId} name={p.name} email={p.email} phone={p.phone} universityId={p.universityId} self={p.userId === actor.userId} />
@@ -252,7 +239,7 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
       )}
 
       {(page > 1 || hasMore) && (
-        <div className="mt-5 flex items-center justify-between text-[14px]">
+        <div className="mt-5 flex items-center justify-between text-body">
           {page > 1 ? (
             <ActionLink href={href({ page: String(page - 1) })} icon="back">
               Previous page
@@ -272,4 +259,9 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
       )}
     </>
   );
+}
+
+function AccountBadge({ state }: { state: "active" | "invited" }) {
+  const s = statusTone("account", state);
+  return <Badge tone={s.tone}>{s.word}</Badge>;
 }

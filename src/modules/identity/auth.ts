@@ -46,7 +46,7 @@ export type LoginUniversity = { id: string; slug: string; name: string; phoneSig
  * every name new institutes are refused (RESERVED_SLUGS): an institute made before a name was
  * reserved keeps its slug, and must still find its sign-in page (tests/identity/signin.test.ts).
  */
-const ROUTES = new Set(["login", "signup", "join", "invite", "reset", "platform", "marketplace", "api", "verify", "site", "_next", "brand", "favicon.ico", "privacy", "frozen", "suspended", "book-a-demo", "enter", "sample-website"]);
+const ROUTES = new Set(["login", "signup", "join", "invite", "reset", "platform", "marketplace", "api", "verify", "site", "_next", "brand", "favicon.ico", "privacy", "frozen", "suspended", "book-a-demo", "enter", "sample-website", "dev"]);
 
 /** The university slug at the start of a `next` path ("/demo/learn" → "demo"), if any. */
 export function slugFromNext(next: string | null | undefined): string | null {

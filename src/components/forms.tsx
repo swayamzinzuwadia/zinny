@@ -3,10 +3,16 @@
 import { useActionState, useEffect, useRef, type ReactNode } from "react";
 import { useFormStatus } from "react-dom";
 import { isDestructive, type ActionIconName } from "./action-icons";
-import { ButtonLabel, buttonClass, cx, type ButtonVariant } from "./ui";
+import { ButtonLabel, Notice, Spinner, buttonClass, destructiveVariant, type ButtonVariant } from "./ui";
 
 export type ActionState = { ok?: string; error?: string; at?: number } | null;
 export type FormAction = (prev: ActionState, data: FormData) => Promise<ActionState>;
+
+/** The variant a submit button shows in: Delete and Remove are red in every variant. */
+export function submitVariant(variant: ButtonVariant, label: ReactNode): ButtonVariant {
+  return isDestructive(label) ? destructiveVariant(variant) : variant;
+}
+
 export function SubmitButton({
   children,
   variant = "primary",
@@ -22,13 +28,11 @@ export function SubmitButton({
   icon?: ActionIconName | false;
 }) {
   const { pending } = useFormStatus();
-  // A quiet Delete or Remove is shown in red.
-  const v = variant === "quiet" && isDestructive(children) ? "quietDanger" : variant;
   return (
-    <button type="submit" disabled={pending} className={buttonClass(v, size)}>
+    <button type="submit" disabled={pending} data-pending={pending || undefined} aria-busy={pending || undefined} className={buttonClass(submitVariant(variant, children), size)}>
       {pending ? (
         <>
-          <span aria-hidden className="size-3.5 shrink-0 animate-spin rounded-full border-[1.5px] border-current border-t-transparent" />
+          <Spinner className={size === "md" ? "size-4" : "size-3.5"} />
           {pendingText ?? "Saving…"}
         </>
       ) : (
@@ -81,8 +85,16 @@ export function ActionForm({
       }}
     >
       {children}
-      {state?.error && <p className="mt-3 rounded-xl bg-danger-soft px-3 py-2 text-sm text-danger">{state.error}</p>}
-      {state?.ok && <p className={cx("mt-3 rounded-xl bg-brand-soft px-3 py-2 text-sm text-brand-strong")}>{state.ok}</p>}
+      {state?.error && (
+        <div role="alert" className="pop-in mt-3" key={`error-${state.at ?? ""}`}>
+          <Notice tone="danger">{state.error}</Notice>
+        </div>
+      )}
+      {state?.ok && (
+        <div role="status" className="pop-in mt-3" key={`ok-${state.at ?? ""}`}>
+          <Notice tone="brand">{state.ok}</Notice>
+        </div>
+      )}
     </form>
   );
 }

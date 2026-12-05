@@ -1,14 +1,17 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type ComponentProps, type KeyboardEvent, type ReactNode } from "react";
-import { MONTHS, WEEKDAYS, addDays, addMonths, clockValue, deviceToday, longDay, minuteSteps, monthCells, parseClock, parseDay, showClock, showDay, startOfWeek, ymd } from "./calendar";
+import { MONTHS, WEEKDAYS, addDays, addMonths, clockValue, deviceToday, longDay, minuteSteps, monthCells, parseClock, parseDay, startOfWeek, ymd } from "./calendar";
+import { formatDate, formatTime } from "./format";
 import { Popup, useFormValue, useSyncField } from "./popup";
-import { buttonClass, cx, inputClass } from "./ui";
+import { ButtonLabel, buttonClass, cx, fieldClass } from "./ui";
 
 /*
- * Zinny's date and time pickers. Each keeps a real <input type="date|time|datetime-local">
- * hidden behind it, so form posts, `required`, `min`, `max` and onChange work as before.
- * <Input type="date"> in ui.tsx renders these, so pages don't need to know about them.
+ * Zinny's date and time fields: DateField shows "7 Dec 2026", TimeField "9:30 am", the same
+ * words as src/components/format.ts. Each keeps a real <input type="date|time|datetime-local">
+ * hidden behind it, so the form still posts "YYYY-MM-DD" (or "HH:mm"), and `required`, `min`,
+ * `max` and onChange work as before. Use them instead of a native date input; <Input
+ * type="date"> in ui.tsx renders them too.
  */
 
 type NativeProps = ComponentProps<"input">;
@@ -80,14 +83,14 @@ function PickerField({
           }
         }}
         className={cx(
-          inputClass,
-          "flex items-center gap-2 text-left disabled:cursor-not-allowed disabled:opacity-60",
-          open && "border-brand ring-4 ring-gold-soft",
-          !shown && "text-faint",
+          fieldClass(className),
+          "flex items-center gap-2 text-left disabled:cursor-not-allowed",
+          open && "border-brand ring-3 ring-brand/15",
+          !shown && "text-muted",
           className,
         )}
       >
-        <svg aria-hidden viewBox="0 0 20 20" className="size-4 shrink-0 text-muted" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+        <svg aria-hidden viewBox="0 0 20 20" className="size-4 shrink-0 text-faint" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
           {ICONS[icon]}
         </svg>
         <span className="tabular min-w-0 truncate">{shown || placeholder}</span>
@@ -121,12 +124,13 @@ function PickerField({
   );
 }
 
-const footerButton = "h-8 rounded-full px-3 text-[13px] font-medium text-brand hover:bg-brand-soft disabled:cursor-not-allowed disabled:text-faint disabled:hover:bg-transparent";
+/** The panel's quiet footer buttons (Today, Clear). A function: ui.tsx imports this file, so it can't run on load. */
+const footerButton = () => buttonClass("quiet", "sm");
 
 function Arrow({ label, flip, onClick }: { label: string; flip?: boolean; onClick: () => void }) {
   return (
-    <button type="button" aria-label={label} onClick={onClick} className="flex size-9 items-center justify-center rounded-full text-muted hover:bg-brand-soft hover:text-ink">
-      <svg aria-hidden viewBox="0 0 16 16" className={cx("size-3.5", flip && "rotate-180")} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+    <button type="button" aria-label={label} title={label} onClick={onClick} className="flex size-9 items-center justify-center rounded-full text-muted transition-colors duration-150 hover:bg-sunken hover:text-ink">
+      <svg aria-hidden viewBox="0 0 16 16" className={cx("size-4", flip && "rotate-180")} fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
         <path d="M6 3.5 10.5 8 6 12.5" />
       </svg>
     </button>
@@ -170,10 +174,10 @@ function Calendar({ value, min, max, autoFocus, onPick }: { value: string; min?:
 
   if (choosingMonth) {
     return (
-      <div className="w-[292px]">
+      <div className="w-73">
         <div className="mb-2 flex items-center justify-between">
           <Arrow label="Previous year" flip onClick={() => setCursor(addMonths(cursor, -12))} />
-          <span className="tabular text-[14px] font-medium">{at.year}</span>
+          <span className="tabular text-body font-medium">{at.year}</span>
           <Arrow label="Next year" onClick={() => setCursor(addMonths(cursor, 12))} />
         </div>
         <div className="grid grid-cols-3 gap-1">
@@ -185,7 +189,7 @@ function Calendar({ value, min, max, autoFocus, onPick }: { value: string; min?:
                 setCursor(ymd(at.year, i, 1));
                 setChoosingMonth(false);
               }}
-              className={cx("h-11 rounded-xl text-[14px]", i === at.month ? "bg-brand font-medium text-canvas" : "hover:bg-brand-soft")}
+              className={cx("h-11 rounded-chip text-body transition-colors duration-150", i === at.month ? "bg-brand font-medium text-canvas" : "hover:bg-sunken")}
             >
               {m.slice(0, 3)}
             </button>
@@ -196,15 +200,15 @@ function Calendar({ value, min, max, autoFocus, onPick }: { value: string; min?:
   }
 
   return (
-    <div className="w-[292px]">
+    <div className="w-73">
       <div className="mb-1 flex items-center justify-between">
         <Arrow label="Previous month" flip onClick={() => setCursor(addMonths(cursor, -1))} />
-        <button type="button" onClick={() => setChoosingMonth(true)} className="tabular h-9 rounded-full px-3 text-[14px] font-medium hover:bg-brand-soft">
+        <button type="button" onClick={() => setChoosingMonth(true)} className="tabular h-9 rounded-full px-3 text-body font-medium transition-colors duration-150 hover:bg-sunken">
           {MONTHS[at.month]} {at.year}
         </button>
         <Arrow label="Next month" onClick={() => setCursor(addMonths(cursor, 1))} />
       </div>
-      <div aria-hidden className="grid grid-cols-7 text-center text-[12px] text-muted">
+      <div aria-hidden className="grid grid-cols-7 text-center text-caption text-muted">
         {WEEKDAYS.map((d) => (
           <span key={d} className="py-1.5">
             {d.slice(0, 2)}
@@ -228,8 +232,8 @@ function Calendar({ value, min, max, autoFocus, onPick }: { value: string; min?:
               aria-current={day === today ? "date" : undefined}
               onClick={() => !closed && onPick(day)}
               className={cx(
-                "tabular relative flex size-10 items-center justify-center rounded-xl text-[14px]",
-                picked ? "bg-brand font-medium text-canvas" : closed ? "cursor-not-allowed text-faint/60" : "hover:bg-brand-soft",
+                "tabular relative flex size-10 items-center justify-center rounded-chip text-body transition-colors duration-150",
+                picked ? "bg-brand font-medium text-canvas" : closed ? "cursor-not-allowed text-faint" : "hover:bg-sunken",
               )}
             >
               {parseDay(day)?.day}
@@ -281,9 +285,9 @@ function Column<T extends number | boolean>({
   }
 
   return (
-    <div className="w-[68px]">
-      <div className="pb-1.5 text-center text-[12px] text-muted">{label}</div>
-      <div ref={list} role="listbox" aria-label={label} onKeyDown={onKeyDown} className="relative h-[220px] space-y-0.5 overflow-y-auto overscroll-contain px-0.5 [scrollbar-width:none]">
+    <div className="w-17">
+      <div className="pb-1.5 text-center text-caption text-muted">{label}</div>
+      <div ref={list} role="listbox" aria-label={label} onKeyDown={onKeyDown} className="relative h-55 space-y-0.5 overflow-y-auto overscroll-contain px-0.5 [scrollbar-width:none]">
         {items.map((item, i) => (
           <button
             key={String(item)}
@@ -292,7 +296,7 @@ function Column<T extends number | boolean>({
             aria-selected={item === selected}
             tabIndex={i === Math.max(at, 0) ? 0 : -1}
             onClick={() => onPick(item)}
-            className={cx("tabular h-9 w-full rounded-xl text-[14px]", item === selected ? "bg-brand font-medium text-canvas" : "hover:bg-brand-soft")}
+            className={cx("tabular h-9 w-full rounded-chip text-body transition-colors duration-150", item === selected ? "bg-brand font-medium text-canvas" : "hover:bg-sunken")}
           >
             {show(item)}
           </button>
@@ -314,11 +318,12 @@ function TimeColumns({ value, autoFocus, onPick }: { value: string; autoFocus: b
     <div className="flex gap-1">
       <Column label="Hour" items={HOURS} selected={clock?.hour} show={String} autoFocus={autoFocus} onPick={(hour) => onPick(clockValue({ ...from, hour }))} />
       <Column label="Minute" items={minuteSteps(clock?.minute)} selected={clock?.minute} show={(m) => String(m).padStart(2, "0")} onPick={(minute) => onPick(clockValue({ ...from, minute }))} />
-      <Column label="Period" items={[false, true]} selected={clock?.pm} show={(pm) => (pm ? "PM" : "AM")} onPick={(pm) => onPick(clockValue({ ...from, pm }))} />
+      <Column label="Period" items={[false, true]} selected={clock?.pm} show={(pm) => (pm ? "pm" : "am")} onPick={(pm) => onPick(clockValue({ ...from, pm }))} />
     </div>
   );
 }
 
+/** A date: shows "7 Dec 2026", posts "YYYY-MM-DD". */
 export function DateField(props: NativeProps) {
   const min = props.min === undefined ? undefined : String(props.min);
   const max = props.max === undefined ? undefined : String(props.max);
@@ -326,8 +331,9 @@ export function DateField(props: NativeProps) {
   return (
     <PickerField
       {...props}
+      type="date"
       icon="date"
-      text={showDay}
+      text={(v) => formatDate(v)}
       placeholder="Pick a date"
       panel={({ value, commit, close }) => (
         <div className="p-3">
@@ -349,7 +355,7 @@ export function DateField(props: NativeProps) {
                 commit(today);
                 close(true);
               }}
-              className={footerButton}
+              className={footerButton()}
             >
               Today
             </button>
@@ -361,7 +367,7 @@ export function DateField(props: NativeProps) {
                   commit("");
                   close(true);
                 }}
-                className={footerButton}
+                className={footerButton()}
               >
                 Clear
               </button>
@@ -373,12 +379,14 @@ export function DateField(props: NativeProps) {
   );
 }
 
+/** A time of day: shows "9:30 am", posts "HH:mm". */
 export function TimeField(props: NativeProps) {
   return (
     <PickerField
       {...props}
+      type="time"
       icon="time"
-      text={showClock}
+      text={(v) => formatTime(v)}
       placeholder="Pick a time"
       panel={({ value, commit, close }) => (
         <div className="p-3">
@@ -390,12 +398,14 @@ export function TimeField(props: NativeProps) {
   );
 }
 
+/** A date and a time: shows "7 Dec 2026, 9:30 am", posts "YYYY-MM-DDTHH:mm". */
 export function DateTimeField(props: NativeProps) {
   return (
     <PickerField
       {...props}
+      type="datetime-local"
       icon="date"
-      text={(v) => (v ? `${showDay(v)}, ${showClock(v.slice(11, 16))}` : "")}
+      text={(v) => (v ? `${formatDate(v.slice(0, 10))}, ${formatTime(v.slice(11, 16))}` : "")}
       placeholder="Pick a date and time"
       panel={({ value, commit, close }) => {
         const day = value.slice(0, 10);
@@ -418,14 +428,14 @@ function PanelEnd({ clearable, onClear, onDone }: { clearable: boolean; onClear:
   return (
     <div className="mt-2 flex items-center justify-between gap-2 border-t border-line pt-2">
       {clearable ? (
-        <button type="button" onClick={onClear} className={footerButton}>
+        <button type="button" onClick={onClear} className={footerButton()}>
           Clear
         </button>
       ) : (
         <span />
       )}
       <button type="button" onClick={onDone} className={buttonClass("primary", "sm")}>
-        Done
+        <ButtonLabel icon="check">Done</ButtonLabel>
       </button>
     </div>
   );
