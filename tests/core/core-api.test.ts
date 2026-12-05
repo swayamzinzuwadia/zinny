@@ -92,6 +92,8 @@ const CONTRACT_EXPORTS = [
       "requestMarketplaceAccess",
       "setMarketplaceAccess",
       "zinnyMovesFrom",
+      // Admin redesign, part 2: reading across institutes for the Zinny team.
+      "withPlatformRead",
 ];
 
 describe("contracts section 8: the core API facade", () => {

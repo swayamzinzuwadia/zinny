@@ -9,7 +9,9 @@ export { emit } from "../events";
 export { systemActorFor } from "../actor";
 export { assertCan, can, reach, hasRole } from "../authz/engine";
 export type { Actor, Target } from "../authz/engine";
-export type { Action } from "../authz/roles";
+export type { Action, ZinnyTeamAction } from "../authz/roles";
+// Reading across institutes for the Zinny team: the platform action checked, read only (admin redesign, part 2)
+export { withPlatformRead } from "../platform-read";
 
 // Context
 export { universityLite, todayFor, peopleLite } from "../services/lite";

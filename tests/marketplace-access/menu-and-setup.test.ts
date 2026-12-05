@@ -104,12 +104,16 @@ describe("abilities", () => {
     expect(board.sections.find((s) => s.key === "marketplace")).toMatchObject({ access: "view" });
   });
 
-  it("keep deciding on sellers with the Super Admin: no other Zinny role can be given it", async () => {
+  // Flipped on purpose in the admin redesign, part 2 (7.2 and appendix B, decision 9): part 1 kept
+  // this with the Super Admin alone; now the ability is no longer locked, so a team role can be
+  // given it (the seeded Marketplace Manager). No other built-in team role holds it by default.
+  it("keep deciding on sellers with the Super Admin by default, and let a team role be given it", async () => {
     expect(ROLE_GRANTS.super_admin).toContain("platform.marketplace");
-    expect(PLATFORM_ABILITIES.find((a) => a.key === "platform.marketplace")).toMatchObject({ locked: true });
+    expect(PLATFORM_ABILITIES.find((a) => a.key === "platform.marketplace")?.locked).toBeFalsy();
     for (const role of ["account_manager", "support_agent", "content_qa", "finance_admin", "custom_platform"] as const) {
-      expect(abilitiesFor(role).map((a) => a.key), role).not.toContain("platform.marketplace");
-      expect(effectiveGrants(role, ["platform.marketplace", "platform.view_analytics"]) ?? ROLE_GRANTS[role], role).not.toContain("platform.marketplace");
+      expect(ROLE_GRANTS[role], role).not.toContain("platform.marketplace");
+      expect(abilitiesFor(role).map((a) => a.key), role).toContain("platform.marketplace");
+      expect(effectiveGrants(role, ["platform.marketplace", "platform.view_analytics"]) ?? ROLE_GRANTS[role], role).toContain("platform.marketplace");
     }
     expect(canPlatform(c.superAdmin, "platform.marketplace")).toBe(true);
     expect(canPlatform(c.accountManager, "platform.marketplace")).toBe(false);

@@ -108,11 +108,20 @@ export const ACTIONS = [
   "platform.view_analytics",
   // seats: seat pack prices and sizes, and a licence's user caps set by hand
   "platform.seat_pricing",
-  // who may sell on the marketplace: approve, decline, pause, resume and end sellers (Super Admin only for now)
+  // who may sell on the marketplace: approve, decline, pause, resume and end sellers; listing
+  // review and the marketplace figures (Super Admin, and any team role given it: the seeded
+  // Marketplace Manager)
   "platform.marketplace",
+  // Admin redesign, part 2 (docs/v2/admin-redesign.md 7.2)
+  "platform.inspect", // read only: the institute control room's module sections, Look inside, Live now
+  "platform.activity", // read only: the whole activity log, across institutes
+  "platform.monitor", // jobs and events, errors, messages, the payments monitor, with their retries and resends
 ] as const;
 
 export type Action = (typeof ACTIONS)[number];
+
+/** What the Zinny team does: the platform.* actions. Checked with canPlatform, never against an institute. */
+export type ZinnyTeamAction = Extract<Action, `platform.${string}`>;
 
 /**
  * Actions that only ever apply to the actor's own records: the target must carry
@@ -164,9 +173,12 @@ export const ROLE_GRANTS: Record<RoleName, readonly Action[]> = {
     "platform.view_analytics",
     "platform.seat_pricing",
     "platform.marketplace",
+    "platform.inspect",
+    "platform.activity",
+    "platform.monitor",
   ],
-  support_agent: ["platform.support_mode", "platform.view_analytics"],
-  account_manager: ["platform.manage_universities", "platform.licences", "platform.view_analytics"],
+  support_agent: ["platform.support_mode", "platform.view_analytics", "platform.inspect", "platform.activity"],
+  account_manager: ["platform.manage_universities", "platform.licences", "platform.view_analytics", "platform.inspect"],
   content_qa: ["platform.content_review"],
   finance_admin: ["platform.finance", "platform.licences"],
   partnerships: ["platform.partners"],
