@@ -1,7 +1,8 @@
 /**
  * What the marketplace pages say in each seller state (admin redesign, part 1, the review's
  * screen and copy findings). Nothing reads as on sale that buyers can't see: not while Zinny has
- * paused the institute, and not a seat in a live batch Zinny hasn't allowed. A locked page gives
+ * paused the institute, not a seat in a live batch Zinny hasn't allowed, and not a listing the
+ * institute paused itself, which says when it can go back on sale. A locked page gives
  * Zinny's whole reason and says whether Zinny declined the application or ended selling. Seller
  * status keeps the application, the terms agreed to and the live seats once Zinny has decided,
  * in the institute's own words, and the paused screen says it once; Zinny's page says "they" and
@@ -17,10 +18,10 @@ import { closeDb, systemDb } from "@/db/client";
 import { batches } from "@/db/schema";
 import { marketplaceAccessOf, type Actor } from "@/server/core";
 import { todayIn } from "@/server/lib/dates";
-import { NO_LIVE_SEATS_REASON, STATE_NOTE, offSaleBecause, putOnSaleRefusal } from "@/modules/marketplace/components/admin";
+import { NO_LIVE_SEATS_REASON, OFF_SALE_NOTE, STATE_NOTE, offSaleBecause, putOnSaleRefusal, whereListingStands } from "@/modules/marketplace/components/admin";
 import { marketplaceMonthLines } from "@/modules/marketplace/components/dashboard-card";
 import { PAUSED_REASON, RadioRows } from "@/modules/marketplace/components/seller";
-import { salesSummary } from "@/modules/marketplace/listings";
+import { salesSummary, setListingStatus } from "@/modules/marketplace/listings";
 import { applyToSell, decideSeller, type ApplicationInput } from "@/modules/marketplace/seller";
 import { person } from "../fixtures";
 import { cast, setSeller, shop } from "./helpers";
@@ -198,6 +199,73 @@ describe("while Zinny doesn't allow seats in live batches", () => {
     expect(offSaleBecause(selling, { kind: "course", status: "live" })).toBeNull();
     expect(putOnSaleRefusal(selling, "batch")).toBe(NO_LIVE_SEATS_REASON);
     expect(putOnSaleRefusal(selling, "lecture")).toBeNull();
+  });
+});
+
+describe("a listing the institute paused itself", () => {
+  const STRAIGHT_AWAY = "Changes show on the marketplace straight away";
+  let p: Shop;
+  let pUni: UniversityLite;
+  const listingPage = (id: string) => as(p.hod, pUni, () => ListingPage({ params: Promise.resolve({ uni: p.uni.slug, id }) }));
+
+  beforeAll(async () => {
+    p = await shop("Self Paused College");
+    pUni = (await universityBySlug(p.uni.slug))!;
+    for (const l of [p.recorded, p.live]) await setListingStatus(p.hod, l.id, "paused");
+  });
+
+  it("says when it can go back on sale while Zinny's decision keeps it off, never that changes show straight away", async () => {
+    await setSeller(p.uni.id, "paused", { note: PAUSE });
+    for (const id of [p.recorded.id, p.live.id]) {
+      const page = await listingPage(id);
+      expect(page, id).not.toContain(STRAIGHT_AWAY);
+      expect(page, id).toContain("Paused by you. It can go back on sale once Zinny resumes your selling.");
+    }
+    expect(disabledButtons(await listingPage(p.live.id)).join()).toContain("Relist on the marketplace");
+
+    // Selling again, without seats in live batches: the batch can't go back on sale, a recording can.
+    await setSeller(p.uni.id, "approved", { liveAllowed: false });
+    const batch = await listingPage(p.live.id);
+    expect(batch).not.toContain(STRAIGHT_AWAY);
+    expect(batch).toContain("Paused by you. It can't go back on sale: Zinny hasn't allowed seats in live batches for your institute.");
+    expect(disabledButtons(batch).join()).toContain("Relist on the marketplace");
+    const recording = await listingPage(p.recorded.id);
+    expect(recording).not.toContain(STRAIGHT_AWAY);
+    expect(recording).toContain("Paused by you, so buyers can't see it. Changes show on the marketplace once it's back on sale.");
+  });
+
+  it("says changes show straight away only once it is back on sale", async () => {
+    await setSeller(p.uni.id, "approved");
+    const paused = await listingPage(p.live.id);
+    expect(paused).toContain("Paused by you, so buyers can't see it.");
+    expect(disabledButtons(paused)).toEqual([]);
+    await setListingStatus(p.hod, p.live.id, "live");
+    expect(await listingPage(p.live.id)).toContain(`${STRAIGHT_AWAY}. People who already bought a seat keep it.`);
+
+    // Live, but its batch closed, so it left the marketplace on its own: the note says why.
+    await systemDb().update(batches).set({ status: "closed" }).where(eq(batches.id, p.batch.id));
+    try {
+      const closed = await listingPage(p.live.id);
+      expect(closed).not.toContain(STRAIGHT_AWAY);
+      expect(closed).toContain("Changes show on the marketplace once it's back on sale.");
+      expect(closed).toContain(STATE_NOTE.closed);
+    } finally {
+      await systemDb().update(batches).set({ status: "open" }).where(eq(batches.id, p.batch.id));
+    }
+  });
+
+  it("in words, for each seller state", () => {
+    const selling = (paused: boolean, liveAllowed = true) => ({ paused, access: { liveAllowed } });
+    const pausedBatch = { kind: "batch" as const, status: "paused" as const, batch: { state: "paused" as const } };
+    expect(whereListingStands(selling(true), pausedBatch)).toMatch(/^Paused by you\. It can go back on sale once Zinny resumes/);
+    expect(whereListingStands(selling(false, false), pausedBatch)).toMatch(/^Paused by you\. It can't go back on sale: Zinny hasn't allowed seats/);
+    expect(whereListingStands(selling(false), pausedBatch)).toMatch(/^Paused by you, so buyers can't see it\./);
+    expect(whereListingStands(selling(false, false), { kind: "course", status: "paused" })).toMatch(/^Paused by you, so buyers can't see it\./);
+    expect(whereListingStands(selling(true), { kind: "course", status: "live" })).toBe(OFF_SALE_NOTE.paused);
+    expect(whereListingStands(selling(false, false), { kind: "batch", status: "live", batch: { state: "on_sale" } })).toBe(OFF_SALE_NOTE.no_live_seats);
+    expect(whereListingStands(selling(false, false), { kind: "combo", status: "live" })).toBe(`${STRAIGHT_AWAY}.`);
+    expect(whereListingStands(selling(false), { kind: "batch", status: "live", batch: { state: "full" } })).toBe(`${STRAIGHT_AWAY}.`);
+    expect(whereListingStands(selling(false), { kind: "batch", status: "live", batch: { state: "ended" } })).toBe("Changes show on the marketplace once it's back on sale.");
   });
 });
 

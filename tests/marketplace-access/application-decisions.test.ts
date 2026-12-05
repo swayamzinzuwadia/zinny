@@ -4,10 +4,12 @@
  * withdrew them or sent new ones after Zinny opened the page, and only the application Zinny
  * read takes the decision's word. Applying saves the answers and moves the institute to Applied
  * together: a refused application leaves nothing behind, and answers the table can't hold never
- * move the state, so an institute applying again after Not approved keeps Zinny's reason.
+ * move the state, so an institute applying again after Not approved keeps Zinny's reason. That
+ * holds even when the database refuses answers every check here passed.
  */
+import { randomUUID } from "node:crypto";
 import { afterAll, describe, expect, it } from "vitest";
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { closeDb, systemDb } from "@/db/client";
 import { auditLog } from "@/db/schema";
 import { mktSellerApplications } from "@/modules/marketplace/schema";
@@ -39,6 +41,33 @@ const logged = async (universityId: string, action: string) =>
     .select()
     .from(auditLog)
     .where(and(eq(auditLog.universityId, universityId), eq(auditLog.action, action)));
+
+/**
+ * Until the returned undo runs, the table refuses this institute's answers after every check
+ * here has passed, the way Postgres refuses a character it can't store (22021).
+ */
+async function refuseAnswersOf(universityId: string) {
+  expect(universityId).toMatch(/^[0-9a-f-]{36}$/);
+  const name = `test_refuse_answers_${randomUUID().replaceAll("-", "")}`;
+  await systemDb().execute(
+    sql.raw(
+      `create function ${name}() returns trigger language plpgsql as $$ begin ` +
+        `if new.university_id = '${universityId}' then raise exception using errcode = '22021', message = 'invalid byte sequence for encoding "UTF8": 0x00'; end if; ` +
+        `return new; end $$`,
+    ),
+  );
+  await systemDb().execute(sql.raw(`create trigger ${name} before insert on mkt_seller_applications for each row execute function ${name}()`));
+  return async () => {
+    await systemDb().execute(sql.raw(`drop trigger if exists ${name} on mkt_seller_applications`));
+    await systemDb().execute(sql.raw(`drop function if exists ${name}()`));
+  };
+}
+
+/** The database's error code, which Drizzle keeps in `cause`. */
+const pgCode = (e: unknown) => {
+  const err = e as { code?: string; cause?: { code?: string } } | null;
+  return err?.cause?.code ?? err?.code;
+};
 
 describe("a decision is made on the answers Zinny read", () => {
   it("is refused once the institute changed its answers, and goes through on a fresh read", async () => {
@@ -170,6 +199,50 @@ describe("applying is one step", () => {
     // With 120 characters it goes through, and says it is a second try.
     const app = await applyToSell(x.admin, { ...ANSWERS, about: `${"x".repeat(119)}${smile}` });
     expect((await sellerRow(x.uni.id))?.state).toBe("applied");
+    expect(await logged(x.uni.id, "marketplace.application_send")).toEqual([expect.objectContaining({ entityId: app.id, data: expect.objectContaining({ again: true }) })]);
+  });
+
+  it("an answer with a character the table can't store says which answer to fix, and moves nothing", async () => {
+    const x = await cast("Hidden Character U");
+    await setSeller(x.uni.id, "declined", { note: "Please add a few recorded lessons first.", mayReapply: true });
+    await expect(applyToSell(x.admin, { ...ANSWERS, about: `${ANSWERS.about}\u0000` })).rejects.toMatchObject({
+      status: 422,
+      details: { field: "about" },
+      message: expect.stringContaining("hidden character"),
+    });
+    expect(await sellerRow(x.uni.id)).toMatchObject({ state: "declined", note: "Please add a few recorded lessons first.", mayReapply: true });
+    expect(await applications(x.uni.id)).toEqual([]);
+  });
+
+  it("answers the database refuses after every check passed never move the state: Not approved keeps Zinny's reason", async () => {
+    const x = await cast("Refused Answers U");
+    await setSeller(x.uni.id, "declined", { note: "Please add a few recorded lessons first.", mayReapply: true });
+    const before = await sellerRow(x.uni.id);
+    const events = (await eventsOfType("marketplace.access_changed", x.uni.id)).length;
+
+    const undo = await refuseAnswersOf(x.uni.id);
+    let refusal: unknown = null;
+    try {
+      await applyToSell(x.admin, ANSWERS).catch((e: unknown) => {
+        refusal = e;
+      });
+    } finally {
+      await undo();
+    }
+    expect(pgCode(refusal)).toBe("22021");
+    // The answers and the move to Applied are one step, so there was nothing to take back:
+    // Zinny's reason stays, and the log and the admins hear of no application and no withdrawal.
+    expect(await sellerRow(x.uni.id)).toEqual(before);
+    expect(before).toMatchObject({ state: "declined", note: "Please add a few recorded lessons first.", mayReapply: true });
+    expect(await logged(x.uni.id, "marketplace.access")).toEqual([]);
+    expect(await logged(x.uni.id, "marketplace.application_send")).toEqual([]);
+    expect(await logged(x.uni.id, "marketplace.application_withdraw")).toEqual([]);
+    expect(await applications(x.uni.id)).toEqual([]);
+    expect((await eventsOfType("marketplace.access_changed", x.uni.id)).length).toBe(events);
+
+    // Once the table takes them, the same answers go through as a second try.
+    const app = await applyToSell(x.admin, ANSWERS);
+    expect(await sellerRow(x.uni.id)).toMatchObject({ state: "applied", note: null });
     expect(await logged(x.uni.id, "marketplace.application_send")).toEqual([expect.objectContaining({ entityId: app.id, data: expect.objectContaining({ again: true }) })]);
   });
 });

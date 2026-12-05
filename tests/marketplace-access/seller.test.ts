@@ -84,6 +84,33 @@ describe("the answers", () => {
     expect(cleanApplication({ ...ANSWERS, storefrontName: `AB${smile}` }).storefrontName).toBe(`AB${smile}`);
   });
 
+  it("refuse a hidden character, saying which answer has it, and keep the line breaks and tabs people type", () => {
+    const refusal = (over: Partial<ApplicationInput>) => {
+      try {
+        cleanApplication({ ...ANSWERS, ...over });
+        return null;
+      } catch (e) {
+        return e;
+      }
+    };
+    const cases: [keyof ApplicationInput, Partial<ApplicationInput>][] = [
+      ["storefrontName", { storefrontName: "Riverside\u0000College" }],
+      ["about", { about: `${ANSWERS.about}\u0000` }],
+      ["about", { about: `${ANSWERS.about}\u000bA vertical tab, from a pasted document.` }],
+      ["subjects", { subjects: "GST, Tal\u0000ly" }],
+      ["subjects", { subjects: ["GST", "Tally\u0085"] }],
+      ["contactName", { contactName: "Kavita\u0007Menon" }],
+      ["contactPhone", { contactPhone: "98200\u000055555" }],
+      ["contactEmail", { contactEmail: "kavita\u0000@riverside.edu" }],
+    ];
+    for (const [field, over] of cases) {
+      expect(refusal(over), field).toMatchObject({ status: 422, details: { field }, message: expect.stringMatching(/has a hidden character that can't be saved\. Type it again rather than pasting it\.$/) });
+    }
+    const typed = cleanApplication({ ...ANSWERS, storefrontName: "Riverside\tCollege", about: `${ANSWERS.about.trim()}\r\n\n\tFees include GST.` });
+    expect(typed.storefrontName).toBe("Riverside College");
+    expect(typed.about.endsWith("\r\n\n\tFees include GST.")).toBe(true);
+  });
+
   it("that fit the form always fit the table: the longest and shortest in emoji are saved", async () => {
     const x = await cast("Emoji U");
     const smile = "\u{1F600}";

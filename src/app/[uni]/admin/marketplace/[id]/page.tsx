@@ -9,11 +9,11 @@ import {
   LateJoinInput,
   ListingBadge,
   ListingFieldsInputs,
-  OFF_SALE_NOTE,
   STATE_NOTE,
   batchLine,
   offSaleBecause,
   putOnSaleRefusal,
+  whereListingStands,
 } from "@/modules/marketplace/components/admin";
 import { LockedButton, SellingLocked } from "@/modules/marketplace/components/seller";
 import { MarketplaceNoAccess } from "@/modules/marketplace/components/no-access";
@@ -54,7 +54,8 @@ export default async function EditListing({ params }: { params: Promise<{ uni: s
   // People who only see marketplace sales read the listing; selling it needs "Sell on the marketplace" on its course.
   const sells = gate.canSell && can(actor, "marketplace.manage", { universityId: university.id, departmentIds: [listing.departmentId] });
   const relistLocked = listing.status !== "live" ? putOnSaleRefusal(gate, listing.kind) : null;
-  const where = offSale ? OFF_SALE_NOTE[offSale] : "Changes show on the marketplace straight away.";
+  // Changes show "straight away" only while buyers can see the listing; otherwise it says why not, and until when.
+  const where = whereListingStands(gate, listing);
 
   return (
     <>

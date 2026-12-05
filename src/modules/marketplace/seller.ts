@@ -81,12 +81,39 @@ const fieldError = (message: string, field: keyof ApplicationInput) => new Valid
  */
 export const characters = (s: string) => [...s].length;
 
+/**
+ * A control character other than a tab or a line break: nobody can see or type one, and it
+ * usually comes in with pasted text. Postgres can't store U+0000 at all.
+ */
+const HIDDEN = /(?![\t\n\r])\p{Cc}/u;
+
+type TextField = "storefrontName" | "about" | "subjects" | "contactName" | "contactPhone" | "contactEmail";
+
+const TEXT_FIELD: Record<TextField, string> = {
+  storefrontName: "The storefront name",
+  about: "The text about your institute",
+  subjects: "The list of subjects",
+  contactName: "The contact's name",
+  contactPhone: "The mobile number",
+  contactEmail: "The email address",
+};
+
+/**
+ * The tidied answer, refused with what to fix when it holds a hidden character: the institute
+ * hears which answer to type again, instead of the database failing to save it.
+ */
+function plainText(value: string, field: TextField): string {
+  if (HIDDEN.test(value)) throw fieldError(`${TEXT_FIELD[field]} has a hidden character that can't be saved. Type it again rather than pasting it.`, field);
+  return value;
+}
+
 /** Every answer checked and tidied, with what to fix when one isn't right. */
 export function cleanApplication(input: ApplicationInput): CleanApplication {
-  const storefrontName = input.storefrontName.trim().replace(/\s+/g, " ");
+  const storefrontName = plainText(input.storefrontName.trim().replace(/\s+/g, " "), "storefrontName");
   const nameLength = characters(storefrontName);
   if (nameLength < 3 || nameLength > 60) throw fieldError("Give your storefront a name of 3 to 60 characters.", "storefrontName");
-  const about = input.about.trim();
+  // Line breaks and tabs stay: the text is a few paragraphs.
+  const about = plainText(input.about.trim(), "about");
   const aboutLength = characters(about);
   if (aboutLength < 120 || aboutLength > 600) {
     throw fieldError(`Tell learners about your institute in 120 to 600 characters. This has ${aboutLength}.`, "about");
@@ -94,20 +121,20 @@ export function cleanApplication(input: ApplicationInput): CleanApplication {
   if (input.sells !== "recorded" && input.sells !== "live" && input.sells !== "both") throw fieldError("Choose what you'll sell.", "sells");
   const raw = typeof input.subjects === "string" ? input.subjects.split(",") : input.subjects;
   const subjects: string[] = [];
-  for (const s of raw.map((x) => x.trim().replace(/\s+/g, " ")).filter(Boolean)) {
+  for (const s of raw.map((x) => plainText(x.trim().replace(/\s+/g, " "), "subjects")).filter(Boolean)) {
     if (characters(s) > 40) throw fieldError(`Keep each subject under 40 characters. "${[...s].slice(0, 40).join("")}…" is longer.`, "subjects");
     if (!subjects.some((t) => t.toLowerCase() === s.toLowerCase())) subjects.push(s);
   }
   if (subjects.length > 10) throw fieldError("List up to 10 subjects, separated by commas.", "subjects");
-  const contactName = input.contactName.trim().replace(/\s+/g, " ");
+  const contactName = plainText(input.contactName.trim().replace(/\s+/g, " "), "contactName");
   const contactLength = characters(contactName);
   if (contactLength < 2 || contactLength > 80) throw fieldError("Enter the name of the person Zinny should contact.", "contactName");
-  const contactPhone = input.contactPhone.trim().replace(/\s+/g, " ");
+  const contactPhone = plainText(input.contactPhone.trim().replace(/\s+/g, " "), "contactPhone");
   const digits = contactPhone.replace(/\D/g, "");
   if (!/^\+?[\d\s()-]+$/.test(contactPhone) || digits.length < 10 || digits.length > 13) {
     throw fieldError("Enter a mobile number Zinny can call, like 98765 43210.", "contactPhone");
   }
-  const contactEmail = input.contactEmail.trim().toLowerCase();
+  const contactEmail = plainText(input.contactEmail.trim().toLowerCase(), "contactEmail");
   if (!EMAIL.test(contactEmail) || contactEmail.length > 200) throw fieldError("Enter an email address Zinny can write to.", "contactEmail");
   if (!input.agreed) throw fieldError("Tick that you agree to the Zinny seller terms.", "agreed");
   return { storefrontName, about, sells: input.sells, subjects, contactName, contactPhone, contactEmail };

@@ -117,6 +117,26 @@ export function putOnSaleRefusal(selling: Selling, kind: ListingKind): string | 
 }
 
 /**
+ * Where a listing stands, for the line under its title on its page: changes show straight
+ * away only while buyers can see it. Off sale because of Zinny's decision, it says why; paused
+ * by the institute, it says when it can go back on sale, as its Relist button does. A live
+ * batch that left the marketplace on its own has the reason in its note (STATE_NOTE).
+ */
+export function whereListingStands(
+  selling: Selling,
+  l: { kind: ListingKind; status: ListingStatus; batch?: Pick<BatchListingInfo, "state"> | null },
+): string {
+  const offSale = offSaleBecause(selling, l);
+  if (offSale) return OFF_SALE_NOTE[offSale];
+  const seen = l.batch ? l.batch.state === "on_sale" || l.batch.state === "full" : l.status === "live";
+  if (seen) return "Changes show on the marketplace straight away.";
+  if (l.status === "live") return "Changes show on the marketplace once it's back on sale.";
+  if (selling.paused) return "Paused by you. It can go back on sale once Zinny resumes your selling.";
+  if (l.kind === "batch" && !selling.access.liveAllowed) return "Paused by you. It can't go back on sale: Zinny hasn't allowed seats in live batches for your institute.";
+  return "Paused by you, so buyers can't see it. Changes show on the marketplace once it's back on sale.";
+}
+
+/**
  * A listing's status in its words: "Off sale" when Zinny's decision keeps it off the
  * marketplace, otherwise its batch's state (a live batch) or its own (On sale, Paused).
  */

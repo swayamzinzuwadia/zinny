@@ -7,7 +7,9 @@
  *
  * Order (contracts.md section 6): the core seed below, then every module's
  * `seed(ctx)` in alphabetical order of module id (gamification last, because its demo only
- * fills in event types the other seeds didn't produce), then pending events are delivered.
+ * fills in event types the other seeds didn't produce), then the white-label institute, then
+ * every module's `lateSeed(ctx)` in the same order, for demo data at institutes other modules'
+ * seeds make. Pending events are delivered after each module's step.
  */
 import "./load-env";
 import bcrypt from "bcryptjs";
@@ -16,7 +18,7 @@ import type { SeedContext, SeedIds } from "../contracts/module";
 import { closeDb, systemDb } from "./client";
 import { batches, courses, departments, enrolments, roleAssignments, studentDepartments, students as studentRecords, universities, users } from "./schema";
 import { drainEvents } from "../server/events-drain";
-import { seeds } from "../server/registry";
+import { lateSeeds, seeds } from "../server/registry";
 import { loadActor, systemActorFor } from "../server/actor";
 import type { Actor } from "../server/authz/engine";
 import { addDays, todayIn, weekStart } from "../server/lib/dates";
@@ -381,6 +383,13 @@ export async function seedDemo(): Promise<SeedContext> {
     .where(and(like(users.email, "%@zinny.demo"), isNull(users.passwordHash)));
 
   await seedWhiteLabel(zaraActor);
+
+  // Demo data at the institutes the module seeds made (the marketplace's other sellers): once they all exist.
+  for (const { id, seed } of lateSeeds()) {
+    console.log(`Module seed, after the others: ${id}…`);
+    await seed(ctx);
+    await drainEvents({ retryNow: true });
+  }
 
   return ctx;
 }

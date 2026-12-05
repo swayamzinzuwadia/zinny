@@ -146,6 +146,8 @@ export type Job = { id: string; every: "minute" | "hour" | "day"; run(actor: Act
 
 `npm run db:seed` runs the core seed (Demo University, people, courses, batches, enrolments), then each module's `seed(ctx)` in alphabetical order of module id, delivering pending events after each one. **Exception (wave 1 integration):** `gamification` seeds last, because its demo only fills in event types that no other module's seed produced. Module seeds may only write their own tables (or go through the core API).
 
+**Added in the admin redesign, part 1:** a module may also register `lateSeed?: (ctx: SeedContext) => Promise<void>` (read by core through `lateSeeds()` in `@/server/registry`). Late seeds run once every module's `seed` and the white-label institute are done, in the same order, with pending events delivered after each one. They are for demo data at institutes other modules' seeds make, so a fresh `db:seed` needs only one run: the marketplace's late seed turns on Riverside College's selling (the Zinny team panel makes it) and sends Sunrise Academy's application (the onboarding seed makes it). The same rules apply as to `seed`.
+
 ```ts
 type SeedContext = {
   universityId: string; universitySlug: "demo"; today: string;

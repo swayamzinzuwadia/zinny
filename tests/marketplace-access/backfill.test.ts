@@ -163,8 +163,7 @@ describe("saved roles that edit courses", () => {
 describe("the seeded selling institutes", () => {
   beforeAll(async () => {
     setTestModules([contentProgress, marketplace, payments, zinnyTeamPanel], { only: true });
-    // Twice: Riverside, made by the Zinny team panel's seed, gets its listings on the second run.
-    await quietSeed();
+    // Once is enough: Riverside, made by the Zinny team panel's seed, gets its listings in the marketplace's late seed.
     await quietSeed();
   });
 

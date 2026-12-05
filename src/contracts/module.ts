@@ -287,6 +287,12 @@ export type ZinnyModule = {
   /** Routes under /api/v1 for the institute's own website, called with an API key. */
   apiRoutes?: ApiRoute[];
   seed?: (ctx: SeedContext) => Promise<void>;
+  /**
+   * Demo data that needs every module's seed done first, such as records at institutes other
+   * modules' seeds make (the marketplace's second seller and the application waiting for
+   * Zinny). Runs after all of them and the white-label institute (contracts.md section 6).
+   */
+  lateSeed?: (ctx: SeedContext) => Promise<void>;
   /** notifications-delivery only. */
   mailTransport?: MailTransport;
   /** notifications-delivery only. */

@@ -2,10 +2,13 @@
  * Demo data: a course on a deal with a code, a lecture, a combo, live batches (starting soon,
  * running, nearly full and full), and a marketplace learner who bought the lecture and a seat.
  * Selling needs Zinny's approval (admin redesign, part 1): the Demo Institute applies and Zinny's
- * Super Admin approves it before anything is listed. When the second demo institute exists (the
- * Zinny team panel's seed creates it, so from the second seed run on), Zinny turns on its selling
- * and it gets two live batches of its own, so the directory has more than one seller; and when
- * the onboarding seed's Sunrise Academy exists, it applies, so Zinny has an application to review.
+ * Super Admin approves it before anything is listed.
+ *
+ * Then, in the late seed, once every module's seed has run (other modules make these institutes):
+ * Zinny turns on selling for Riverside College of Commerce (the Zinny team panel's), which gets
+ * two live batches of its own, so the directory has more than one seller; and Sunrise Academy
+ * (the onboarding seed's sign-up) applies, so Zinny has an application to review. Both are there
+ * after the first seed run.
  */
 import { and, eq } from "drizzle-orm";
 import type { SeedContext } from "@/contracts/module";
@@ -129,6 +132,14 @@ export async function seed(ctx: SeedContext) {
   }
 
   await seedLiveBatches(ctx, neha.id);
+}
+
+/**
+ * After every module's seed (contracts.md section 6): the Zinny team panel makes Riverside and
+ * the onboarding seed makes Sunrise Academy, both after this module's own seed has run.
+ */
+export async function lateSeed(ctx: SeedContext) {
+  const zinny = await zinnySuperAdmin();
   await seedSecondInstitute(ctx.today, zinny).catch((e) => console.log(`  marketplace: skipped the second institute's listings (${e instanceof Error ? e.message : e}).`));
   await seedApplicant().catch((e) => console.log(`  marketplace: skipped Sunrise Academy's application (${e instanceof Error ? e.message : e}).`));
 }

@@ -121,6 +121,16 @@ export function seeds(): { id: ModuleId; seed: (ctx: SeedContext) => Promise<voi
   return [...all.filter((s) => !last(s.id)), ...all.filter((s) => last(s.id))];
 }
 
+/**
+ * Modules' late seeds, in the same order as their seeds. They run after every module's seed and
+ * the white-label institute, for demo data at institutes other modules' seeds make.
+ */
+export function lateSeeds(): { id: ModuleId; seed: (ctx: SeedContext) => Promise<void> }[] {
+  const all = modules().flatMap((m) => (m.lateSeed ? [{ id: m.id, seed: m.lateSeed }] : []));
+  const last = (id: ModuleId) => SEED_LAST.includes(id);
+  return [...all.filter((s) => !last(s.id)), ...all.filter((s) => last(s.id))];
+}
+
 /** The registered email transport, or null (core then uses the console transport). */
 export function mailTransport(): MailTransport | null {
   return modules().find((m) => m.mailTransport)?.mailTransport ?? null;
