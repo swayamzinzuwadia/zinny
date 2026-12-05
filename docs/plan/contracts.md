@@ -17,8 +17,17 @@ export type ZinnyModule = {
   learnerHubSections?: HubSection[];
   learnerHomeCards?: HomeCard[];
   dashboardCards?: DashboardCard[];
+  adminBanners?: AdminBanner[];                   // section 3, added in the admin redesign, part 2
+  admissionsQueues?: AdmissionsQueue[];
+  adminStudentTabs?: StudentTab[];
+  adminCourseSummary?: CourseSummary[];
+  platformPanels?: PlatformPanel[];               // the Zinny team panel's slots
+  platformAttention?: PlatformAttention[];
+  adminSearch?: (actor: Actor, q: string) => Promise<SearchHit[]>;   // section 3, "Module fields"
+  entitlements?: (universityId: string) => Promise<Entitlements>;   // zinny-team-panel only
   reports?: ReportDefinition[];                   // section 4
   jobs?: Job[];                                   // section 5
+  apiRoutes?: ApiRoute[];                         // section 11
   seed?: (ctx: SeedContext) => Promise<void>;     // section 6
   mailTransport?: MailTransport;                  // section 7 (notifications-delivery only)
   smsTransport?: SmsTransport;                    // section 7 (notifications-delivery only)
@@ -28,7 +37,7 @@ export type ZinnyModule = {
 
 `index.ts` **default-exports** the module (`const m: ZinnyModule = { id: "assessments", … }; export default m;`). `npm run gen` scans `src/modules/*/index.ts` and writes `src/generated/registry.ts` (gitignored). It runs automatically before `dev`, `build`, `test`, `typecheck` and `db:seed`. Nobody edits a shared list by hand, so modules never conflict.
 
-Core reads the registry through `@/server/registry`: `slot(name)`, `visibleSlots(name, actor, target)`, `reports()`, `jobs()`, `eventHandlers()`, `seeds()`, `mailTransport()`, `smsTransport()`, `paymentGateway()`. Tests can add a module with `setTestModules([…])`.
+Core reads the registry through `@/server/registry`: `slot(name)`, `visibleSlots(name, actor, target)`, `slotsInReach(name, actor, universityId)`, `platformSlots(name, staff)`, the readers of the admin redesign's slots (section 3), `adminSearches()`, `entitlementsProvider()`, `reports()`, `jobs()`, `eventHandlers()`, `seeds()`, `mailTransport()`, `smsTransport()`, `paymentGateway()`. Tests can add a module with `setTestModules([…])`.
 
 The slot, report, job, seed and transport types are in `src/contracts/module.ts`; event types in `src/contracts/events.ts`; the shapes the core API returns in `src/contracts/core.ts`.
 
@@ -90,6 +99,7 @@ export const handlers: EventHandler[] = [
 | `enquiry.received` | website-builder | `{ enquiryId, name, email, phone }` (`phone` may be null) |
 | `student.created` | core (`ensureStudentRecordTx`: wherever a person becomes a student) | `{ studentId, userId, studentNo, source: "website" \| "staff" \| "import" \| "joining_code" \| "marketplace" }` |
 | `student.updated` | core (`updateStudent`, graduation) | `{ studentId, userId, changed }` (`changed` names the fields, never their values) |
+| `marketplace.access_changed` | core (`requestMarketplaceAccess`, `setMarketplaceAccess`; admin redesign, part 1), in the transaction that changes the institute's seller state | `{ from, to, note }`: seller states (`off`, `applied`, `approved`, `paused`, `declined`) and Zinny's note, or null. The marketplace tells the Institute Admins of Zinny's decisions (notification kind `marketplace.access_changed`); the institute's own apply and withdraw tell nobody |
 
 `payment.confirmed` and `enrolment.ended` have no consumer in this wave; they exist for later modules.
 
@@ -116,6 +126,57 @@ Core pages render whatever the registry provides, ordered by `order`, and only f
 | `learnerHubSections` | `/[uni]/learn/my` below the course list | `assignment-grades` 300 · `test-results` 400 · `certificates` 500 · `xp` 600 · `fees` 690 payments (v2 fees) · `invoices` 700 payments |
 | `learnerHomeCards` | Learner home, below "Today" | `continue-learning` 100 · `join-next` 200 · `fees-due` 250 payments (v2 fees) · `due-soon` 300 · `upcoming-tests` 400 · `xp` 600 |
 | `dashboardCards` | Admin dashboard, below "Seats by batch" | `arrivals` 50 connect · `marketplace-sales` 150 marketplace · `attendance-today` 200 · `to-grade-assignments` 300 · `to-grade-tests` 400 · `certificates-issued` 500 · `top-learners` 600 · `refunds-due` 700 payments · `fees-overdue` 705 payments (v2 fees) · `website` 700 website-builder · `my-profile-page` 710 website-builder |
+
+### Added in the admin redesign, part 2
+
+The admin redesign (`docs/v2/admin-redesign.md`) froze six more slots, two module fields and the institute's areas before its parallel parts start. The types are in `src/contracts/module.ts`. Each part that renders a slot builds its page; until then nothing reads it.
+
+`AdminArea` names the institute admin panel's areas, in rail order: `home`, `live`, `people`, `courses`, `finance`, `marketplace`, `website`, `insights`, `settings`. `DashboardRow` and `DashboardCard` gain `area?: AdminArea`: the area the row or card belongs to, for its icon in Needs you and the Needs you page's filter. A row without one takes its card's.
+
+| Slot | Entry | Props ("slot context" is `{ uni, href, actor, university }`) | Who sees it, and its reader in `@/server/registry` |
+|---|---|---|---|
+| `adminBanners` | `{ key, order, action, where, component }`. `where` is `"everywhere"`, `"home"`, `"settings"` or a list of areas | slot context, `area`, `path` (the page as a path inside the institute's app, e.g. `/admin/settings/seats`), `today`. A banner for one page checks `path` itself and returns null elsewhere | whoever holds `action` in any scope, on pages of the areas in `where`: `adminBanners(actor, universityId, area)` |
+| `admissionsQueues` | `{ key, label, order, action, count, component }` | slot context and `searchParams`. `count(ctx)` gets the slot context only, because the People rail badge asks on every page | whoever holds `action` in any scope; count and component narrow with `reach`: `admissionsQueues(actor, universityId)` |
+| `adminStudentTabs` | `{ key, label, order, action, component }` | slot context, `student: StudentRecord`, `target`, `searchParams`. Tab URL: `?tab=<key>` | `can(actor, action, target)`, the target being the student: the institute and the student's departments and batches: `adminStudentTabs(actor, target)` |
+| `adminCourseSummary` | `{ key, order, action, lines }`, no component | `lines(props)` gets the slot context, `course` and `target`, and returns `{ key, label, value, hint?, href?, link? }[]`, already formatted | `can` against the course: its department and every batch: `adminCourseSummary(actor, target)` |
+| `platformPanels` | `{ key, label, order, place, action, component }`, `place` being `"institute"`, `"monitor"` or `"analytics"` | `{ staff, inspect?, university?, searchParams }`, no slot context. In a control room, `inspect` is a read-only actor for the institute (core `inspectActorFor`, part 9) and `university` the institute | Zinny team members who hold `action` (`canPlatform`): `platformPanels(staff, place)` |
+| `platformAttention` | `{ key, order, action, rows }`, no component | `rows({ actor, universityId? })` returns `{ key, text, detail?, count, tone, href, link }[]`, `tone` being `"attention"`, `"warn"` or `"danger"`. With `universityId`, only that institute's (the control room) | Zinny team members who hold `action`: `platformAttention(staff)` |
+
+Rules for these slots:
+
+- **The Zinny team's slots take a platform action** (`ZinnyTeamAction`, any `platform.*`), checked with `canPlatform`; `visibleSlots` and `slotsInReach` refuse them by type, and `platformSlots(name, staff)` reads them. Whatever a panel or a rows function reads across institutes goes through `withPlatformRead` (section 8) with that action, never `systemDb()`. A panel inside an institute calls the module's normal services with `inspect`.
+- **One row per kind of thing.** An attention row says one kind ("3 seller applications"), its `count` equals what its link opens lists, and its `href` is a team panel page. Rows sort danger, then attention, then warn; the Home badge counts attention rows only.
+- **`adminCourseTabs` keeps `live` and `marketplace` for now.** The course page loses them later in the redesign (parts 7 and 8), when their summary lines replace them.
+
+| Slot | Shows up on | Keys and order reserved per module |
+|---|---|---|
+| `adminBanners` | Every admin page, above its content | `licence` 100 zinny-team-panel · `trial` 200 onboarding. Both show on Home and Settings › Plan and usage; the licence's slim bar in its last 7 days shows everywhere, so that entry takes `where: "everywhere"` and decides from `area` and `path` |
+| `admissionsQueues` | People › Admissions (`/admin/users/admissions?queue=<key>`) | `paid` 100 connect (Paid, no seat yet) · `join` 200 identity (Asked to join) · `enquiries` 500 website-builder. Core keeps `seat` 300 (Asked for a seat) and `switch` 400 (Asked to switch batch) on the page itself |
+| `adminStudentTabs` | Admin student page tabs (core keeps Overview first and Activity last) | `attendance` 200 live-classes · `results` 300 assessments · `assignments` 350 assignments-polls · `progress` 400 content-progress · `fees` 500 payments · `certificates` 600 certificates |
+| `adminCourseSummary` | Admin course page › Overview | `live` 100 live-classes · `marketplace` 200 marketplace · `progress` 300 content-progress · `fees` 400 payments |
+| `platformPanels` | `"institute"`: a control room section, `/platform/institutes/[id]/<key>` · `"monitor"`: `/platform/monitor/<key>` · `"analytics"`: Analytics › Usage | institute: `classes` 300 live-classes · `money` 500 payments · `marketplace` 600 marketplace · `website-connection` 700 connect · `website` 710 website-builder. monitor: `live` 100 live-classes · `payments` 300 payments · `messages` 400 notifications-delivery |
+| `platformAttention` | Team panel Home › Needs attention, and a control room's Overview | `marketplace` 100 marketplace · `signups` 200 onboarding · `team` 300 zinny-team-panel · `payments` 400 payments · `messages` 500 notifications-delivery · `privacy` 600 privacy. Core's own rows (jobs, deliveries, server errors) are built in |
+
+**Module fields** (not slots: one function per module):
+
+```ts
+// The admin panel's search (admin redesign 4.2): listings, tests, enquiries. At most 5 hits, best first,
+// only what the actor may open (narrow with reach). Runs under the actor's row-level security.
+adminSearch?: (actor: Actor, q: string) => Promise<SearchHit[]>
+type SearchHit = { group: string; id: string; title: string; detail?: string; path: string; tag?: string }
+// `path` is a page inside the institute's app ("/admin/marketplace/listings/<id>"); core makes it a link
+// for the address the request came to. Read with adminSearches().
+
+// zinny-team-panel only (admin redesign, part 15): what an institute's licence and Zinny's switches allow.
+entitlements?: (universityId: string) => Promise<Entitlements>
+type Entitlements = {
+  modules: Partial<Record<ModuleId, { on: boolean; by: "plan" | "zinny"; reason?: string | null }>>;   // a module not listed is on
+  caps: { students: number | null; staff: number | null };    // null: nothing caps it. Marketplace buyers never count
+  enforcement: "warn" | "enforce";                             // every institute today: "warn"
+  graceEndsOn: string | null;                                  // "YYYY-MM-DD"
+}
+// Read with entitlementsProvider(), which takes it from zinny-team-panel only.
+```
 
 ## 4. Reports
 
@@ -467,6 +528,47 @@ Rules that bind everyone:
 
 Slots, jobs, events and reports added (payments): `adminCourseTabs` `fees` 600; `learnerHomeCards` `fees-due` 250; `learnerHubSections` `fees` 690; `dashboardCards` `fees-overdue` 705 (a "Needs you" row only); daily job `payments.fee-dues`; handlers `payments.fee-dues` (`enrolment.confirmed`) and `payments.fee-dues-end` (`enrolment.ended`); report `payments.fee-collection`. `studentFeeStates` now also counts instalments that have fallen due, and returns `upcomingPaise` and `nextDueDate`.
 
+### Added in the admin redesign, part 1 (Zinny decides who sells on the marketplace)
+
+Every institute has a seller state, in the core table `seller_access` (one row per institute; enum `seller_state`: `off` Not selling, `applied` Applied, `approved` Selling, `paused` Paused by Zinny, `declined` Not approved; no row means `off`). The app role may only read it (`policies.sql`), so an institute can never change its own row: every change goes through these functions, on the owner connection, after their own permission check. Exported from `@/server/core` (`src/server/services/marketplace-access.ts`):
+
+```ts
+marketplaceAccessOf(universityId) → MarketplaceAccess   // { state, note, review, liveAllowed, mayReapply, changedAt, changedBy }; read once per
+                                                        // request, no permission check (the buyer gates, the setup checklist, the New
+                                                        // course form and the marketplace area read it)
+requestMarketplaceAccess(actor, { to: "applied" | "off" }) → MarketplaceAccessChange   // the institute applies or withdraws: needs
+                                                        // marketplace.manage across the whole institute (the Institute Admin); refused to API
+                                                        // keys and their dry runs, and while viewing as someone
+setMarketplaceAccess(actor, universityId, { to, from?, note?, review?, liveAllowed?, mayReapply? }) → MarketplaceAccessChange
+                                                        // Zinny's decision: needs platform.marketplace. approve and decline (from applied), pause
+                                                        // (from approved), resume (from paused), end (from approved or paused), turn_on (from off or
+                                                        // declined). decline, pause and end need a reason of 10 to 500 characters, which the
+                                                        // institute reads. `from`, when given, is the state the decision was made on: if the
+                                                        // institute has moved since, it is refused (ConflictError "seller_state_changed")
+zinnyMovesFrom(state) → SellerMove[]                    // Zinny's possible moves from a state, in button order
+SELLER_STATE_LABEL, NEEDS_REASON                        // the status words; the moves that need a reason
+// types: MarketplaceAccess, MarketplaceAccessChange, SellerMove, SellerReview ("first" | "every" | "none"), SellerState
+```
+
+- Each change locks the institute's row, checks the move from where it stands now (an impossible one is ConflictError `"seller_state"`), writes it, logs `marketplace.access` in the institute's own audit log (Zinny's decisions as the Zinny team member pointed at that institute) and emits `marketplace.access_changed` (section 2), all in one transaction.
+- Only an institute in `approved` appears anywhere on the marketplace or can put something new on sale. Buyers keep what they bought, and checkouts already started complete while it is paused.
+- `src/db/backfill.sql` keeps today's sellers selling (every institute with a listing that isn't removed becomes `approved`, review none, logged) and gives every saved role that grants `course.update` the two new marketplace actions, once.
+- The marketplace module owns the application (`mkt_seller_applications`), the buyer gates and Zinny's Sellers pages; its Zinny pages read across institutes as rule 3 of `CLAUDE.md` says, until part 7 moves those reads into `withPlatformRead`.
+
+### Added in the admin redesign, part 2 (the platform reader)
+
+```ts
+// src/server/platform-read.ts, exported from @/server/core
+withPlatformRead(actor, action: ZinnyTeamAction, { universityId? }, (tx) => …) → the result of fn
+```
+
+The one way module code reads across institutes for the Zinny team (`CLAUDE.md` rule 3): every `platformAttention` and `platformPanels` reader, and every Zinny page that reads more than one institute.
+
+- **Checks first.** It throws `ForbiddenError` unless `canPlatform(actor, action)`, and refuses an actor that is signed in as someone (`impersonatedBy`), in a limited session (`limitedSession`), viewing as someone (`viewedBy`) or using an API key (`apiKey`, `dryRun`), whatever it holds.
+- **Read only, enforced by Postgres.** `fn` runs in a `READ ONLY` transaction: an insert, update or delete inside it fails, whatever the code asks for. So it writes nothing, not even an audit entry; a page that shows people across institutes logs its view itself (`plat.<page>.view`), outside it.
+- **Where it reads.** With `universityId`, on the app connection under that institute's row-level security, as the institute's own pages read (anything else is invisible); without one, on the system connection, which sees every institute. An id that isn't a uuid is `NotFoundError`.
+- `ZinnyTeamAction` (type, from `@/server/core`) is any `platform.*` action.
+
 ## 9. Permissions
 
 All actions for every module are registered up front in `src/server/authz/roles.ts` by foundation-lock. Use exactly these names. Faculty powers always come from batch assignments (scope = batch). Every `self.*` action needs `ownerUserId: actor.userId` in the target, and passes for any active role in the university that grants it, whatever that role's scope.
@@ -496,7 +598,16 @@ All actions for every module are registered up front in `src/server/authz/roles.
 | identity | `self.profile`, uses `user.manage_roles` for resending invites | every university role |
 | core (website connection, v2 step 1) | `connection.manage`: make, list and revoke API keys | Institute Admin only. It is in no ability, so a custom role can't be given it |
 | connect (v2 step 2) | uses `connection.manage` (the four API calls, the settings page, matching website courses), `finance.manage` (recording an order), `user.admit` (Arrivals: admins see all, a HOD their department's) and `finance.view` (amounts in Arrivals) | as above |
-| zinny-team-panel | `platform.manage_universities`, `platform.support_mode`, `platform.licences`, `platform.content_review`, `platform.partners`, `platform.finance`, `platform.view_analytics` | Super Admin (all); Account Manager (universities, licences, analytics); Support Agent (support mode, analytics); Content QA (content review); Finance Admin (finance, licences); Partnerships (partners) |
+| marketplace (admin redesign, part 1) | `marketplace.view`: listings, figures, buyers and orders. `marketplace.manage`: list, price, pause, remove, codes, the storefront and the application to sell; applying and withdrawing need it across the whole institute | Institute Admin (both); HOD (both, their department's courses; can't apply); Board / Owner and Accounts & Fees (`marketplace.view`). Abilities "See marketplace sales" and "Sell on the marketplace", section `marketplace`, department reach. The Marketplace menu follows these two actions, not course editing |
+| zinny-team-panel | `platform.manage_universities`, `platform.support_mode`, `platform.licences`, `platform.content_review`, `platform.partners`, `platform.finance`, `platform.view_analytics`, `platform.seat_pricing` | Super Admin (all); Account Manager (universities, licences, analytics); Support Agent (support mode, analytics); Content QA (content review); Finance Admin (finance, licences); Partnerships (partners) |
+| Zinny: who sells (admin redesign, part 1; a team role can hold it from part 2) | `platform.marketplace`: seller decisions, listing review and take-down, the marketplace figures | Super Admin; any team role it is given ("Decide who sells on the marketplace"), such as the seeded Marketplace Manager |
+| Zinny: seeing across institutes (admin redesign, part 2) | `platform.inspect`: the control room's module sections, Look inside and Live now, read only. `platform.activity`: the whole activity log across institutes, read only. `platform.monitor`: jobs and events, errors, messages and the payments monitor, with their retries and resends | `platform.inspect`: Super Admin, Account Manager, Support Agent, Marketplace Manager. `platform.activity`: Super Admin, Support Agent. `platform.monitor`: Super Admin. Any team role can be given each: abilities "Look inside institutes" (section `institutes`), "See all activity" and "Watch jobs, errors and messages" (section `monitor`) |
+
+**The Zinny team (admin redesign, part 2).** Every `platform.*` action that opens part of the panel is in `PLATFORM_ACTIONS` (`src/modules/zinny-team-panel/lib/access.ts`), so whoever holds one opens `/platform`. Read across institutes for any of them with `withPlatformRead` (section 8).
+
+- **Marketplace Manager** is a custom team role (`custom_platform`), not a new `role_name`: the zinny-team-panel seed makes it through `saveRole` with "Decide who sells on the marketplace", "View analytics" and "Look inside institutes", and gives it to Manav (`manav@zinny.demo`). A Super Admin can make the same role on Roles and permissions.
+- **Check the action, never the role.** The seller pages and services check `platform.marketplace` (`assertPlatform`, `canPlatform`), so whoever holds it decides on sellers. Only these are Super Admin only, by code (`isSuperAdmin`), whatever actions a role holds: Accounts, Sign in as, View as, Set password, the Data console, Team, Roles and permissions, editing plans and Run billing now; and, as the redesign adds them, Sessions, Lock account, Zinny's details and deleting an institute.
+- A team role edited and saved before part 2 keeps exactly what was saved: it gains a new action only when a Super Admin ticks it.
 
 ## 10. Table prefixes
 

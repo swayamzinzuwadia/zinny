@@ -4,13 +4,24 @@
  * Everything is sorted: slots by `order` (then key), reports by label, the rest by id.
  */
 import type {
+  AdminArea,
+  AdminBanner,
+  AdmissionsQueue,
   ApiRoute,
+  BannerPlace,
+  CourseSummary,
+  InstituteSlotName,
   Job,
   ModuleId,
+  PlatformAttention,
+  PlatformPanel,
+  PlatformPanelPlace,
+  PlatformSlotName,
   ReportDefinition,
   SeedContext,
   SlotMap,
   SlotName,
+  StudentTab,
   ZinnyModule,
 } from "@/contracts/module";
 import type { EventHandler } from "@/contracts/events";
@@ -19,7 +30,7 @@ import type { PaymentGateway } from "@/contracts/payments";
 import type { SmsTransport } from "@/contracts/sms";
 import { generatedModules } from "@/generated/registry";
 import { CORE_API_ROUTES } from "./api/routes";
-import { can, reach, type Actor, type Target } from "./authz/engine";
+import { can, canPlatform, reach, type Actor, type Target } from "./authz/engine";
 
 let testModules: ZinnyModule[] = [];
 let replaceGenerated = false;
@@ -53,7 +64,7 @@ export function slot<N extends SlotName>(name: N): SlotMap[N][] {
 }
 
 /** Slot entries this actor may see on a page about `target` (can(actor, entry.action, target)). */
-export function visibleSlots<N extends SlotName>(name: N, actor: Actor, target: Target): SlotMap[N][] {
+export function visibleSlots<N extends InstituteSlotName>(name: N, actor: Actor, target: Target): SlotMap[N][] {
   return slot(name).filter((s) => can(actor, s.action, target));
 }
 
@@ -62,11 +73,69 @@ export function visibleSlots<N extends SlotName>(name: N, actor: Actor, target: 
  * Used by the admin dashboard, where a HOD or faculty member has no single target;
  * the card itself narrows what it shows with reach().
  */
-export function slotsInReach<N extends SlotName>(name: N, actor: Actor, universityId: string): SlotMap[N][] {
+export function slotsInReach<N extends InstituteSlotName>(name: N, actor: Actor, universityId: string): SlotMap[N][] {
   return slot(name).filter((s) => {
     const r = reach(actor, s.action, universityId);
     return r.all || r.departmentIds.size > 0 || r.batchIds.size > 0;
   });
+}
+
+/**
+ * Entries of a Zinny team panel slot whose platform action this team member holds
+ * (canPlatform). Platform actions never pass against an institute, so these slots have no
+ * target; what an entry shows across institutes it reads through withPlatformRead.
+ */
+export function platformSlots<N extends PlatformSlotName>(name: N, staff: Actor): SlotMap[N][] {
+  return slot(name).filter((s) => canPlatform(staff, s.action));
+}
+
+/* ───────────── The slots added in the admin redesign, part 2 (contracts.md section 3) ───────────── */
+
+/** Whether a banner placed at `where` shows on a page of `area`. */
+export function bannerShowsIn(where: BannerPlace, area: AdminArea): boolean {
+  if (where === "everywhere") return true;
+  if (where === "home" || where === "settings") return where === area;
+  return where.includes(area);
+}
+
+/** The banners for one admin page: those placed in its area, whose action the viewer holds anywhere in the institute. */
+export function adminBanners(actor: Actor, universityId: string, area: AdminArea): AdminBanner[] {
+  return slotsInReach("adminBanners", actor, universityId).filter((b) => bannerShowsIn(b.where, area));
+}
+
+/** People › Admissions: the queues this viewer works in, at whatever reach they have. */
+export function admissionsQueues(actor: Actor, universityId: string): AdmissionsQueue[] {
+  return slotsInReach("admissionsQueues", actor, universityId);
+}
+
+/** The student page's module tabs. `target`: the institute, and the student's departments and batches. */
+export function adminStudentTabs(actor: Actor, target: Target): StudentTab[] {
+  return visibleSlots("adminStudentTabs", actor, target);
+}
+
+/** The course page's Overview lines, from each module this viewer may see for the course (`target`: its department and batches). */
+export function adminCourseSummary(actor: Actor, target: Target): CourseSummary[] {
+  return visibleSlots("adminCourseSummary", actor, target);
+}
+
+/** The module panels for one place on the Zinny team panel: an institute's control room, Monitor or Analytics. */
+export function platformPanels(staff: Actor, place: PlatformPanelPlace): PlatformPanel[] {
+  return platformSlots("platformPanels", staff).filter((p) => p.place === place);
+}
+
+/** The Needs attention sources this team member may see. Each source's rows run through withPlatformRead. */
+export function platformAttention(staff: Actor): PlatformAttention[] {
+  return platformSlots("platformAttention", staff);
+}
+
+/** Every module's search for the admin panel (admin redesign 4.2), by module id. */
+export function adminSearches(): { id: ModuleId; search: NonNullable<ZinnyModule["adminSearch"]> }[] {
+  return modules().flatMap((m) => (m.adminSearch ? [{ id: m.id, search: m.adminSearch }] : []));
+}
+
+/** What institutes may use, from the zinny-team-panel (the only module that may provide it), or null. */
+export function entitlementsProvider(): NonNullable<ZinnyModule["entitlements"]> | null {
+  return modules().find((m) => m.id === "zinny-team-panel")?.entitlements ?? null;
 }
 
 export function reports(): ReportDefinition[] {
