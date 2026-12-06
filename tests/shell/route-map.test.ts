@@ -3,7 +3,7 @@
  * exactly one area and page, so the shell always knows what to light up and which crumbs to
  * show. The test lists the page.tsx files when it runs, so a new page can't be forgotten.
  */
-import { readdirSync, statSync } from "node:fs";
+import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
@@ -52,13 +52,15 @@ function owners(areas: readonly Locatable[], rel: string): string[] {
 }
 
 describe.each([
-  { panel: "institute admin panel", dir: "src/app/[uni]/admin", areas: AREAS as readonly Locatable[], count: 82 },
-  { panel: "Zinny team panel", dir: "src/app/platform", areas: PLATFORM_AREAS as readonly Locatable[], count: 37 },
+  { panel: "institute admin panel", dir: "src/app/[uni]/admin", areas: AREAS as readonly Locatable[], count: 88 },
+  { panel: "Zinny team panel", dir: "src/app/platform", areas: PLATFORM_AREAS as readonly Locatable[], count: 39 },
 ])("the $panel", ({ dir, areas, count }) => {
   const found = pages(join(ROOT, dir));
 
   it("has the pages the route map was written for (update this count with the map)", () => {
-    // 81 admin pages before part 5, plus Live classes › Today; 37 team pages.
+    // 81 admin pages before part 5, plus Live classes › Today, plus part 7's six new Marketplace
+    // pages (Listings, a listing, Orders, Buyers, Analytics, Storefront); 37 team pages, plus
+    // part 7's Orders and Buyers.
     expect(found.length).toBe(count);
   });
 
@@ -75,7 +77,7 @@ describe.each([
 });
 
 describe("the map itself", () => {
-  it("keeps batch pages with All courses, and the old marketplace pages with Listings", () => {
+  it("keeps batch pages with All courses, and the old marketplace pages in the Marketplace", () => {
     const at = (rel: string) => {
       const hit = locate(AREAS, rel)!;
       return `${hit.area.key}/${hit.page.key}`;
@@ -83,8 +85,14 @@ describe("the map itself", () => {
     expect(at(`/products/batches/${UUID}`)).toBe("courses/all");
     expect(at(`/products/batches/${UUID}/attendance/2026-12-07`)).toBe("courses/all");
     expect(at(`/products/marketplace/${UUID}`)).toBe("marketplace/listings");
-    expect(at(`/marketplace/${UUID}`)).toBe("marketplace/listings");
+    expect(at("/products/marketplace")).toBe("marketplace/listings");
+    expect(at("/marketplace/combos")).toBe("marketplace/listings");
+    expect(at(`/marketplace/listings/${UUID}`)).toBe("marketplace/listings");
+    // A listing's old address redirects to its new one before anything is drawn.
+    expect(at(`/marketplace/${UUID}`)).toBe("marketplace/overview");
+    expect(at("/marketplace")).toBe("marketplace/overview");
     expect(at("/marketplace/codes")).toBe("marketplace/codes");
+    expect(at("/marketplace/seller")).toBe("marketplace/seller");
     expect(at("/choose-plan")).toBe("settings/plan");
     expect(at("/users/teaching")).toBe("people/teaching");
     expect(at("/users/administration")).toBe("people/administration");
@@ -92,5 +100,18 @@ describe("the map itself", () => {
     expect(at("/finance/reports")).toBe("insights/reports");
     expect(at("")).toBe("home/overview");
     expect(locate(AREAS, "/nowhere")).toBeNull();
+  });
+});
+
+describe("one trail per page", () => {
+  it("a page that names its records in PageHeader's crumbs draws no trail of its own above them", () => {
+    const admin = join(ROOT, "src/app/[uni]/admin");
+    for (const pattern of pages(admin)) {
+      const file = join(admin, pattern, "page.tsx");
+      const src = readFileSync(file, "utf8");
+      if (!src.includes("crumbs={")) continue;
+      // The old hand-made trail: links with " / " between them ("Course / Batch").
+      expect(src, file).not.toMatch(/<\/Link>\{" "\}\s*\/\{" "\}/);
+    }
   });
 });

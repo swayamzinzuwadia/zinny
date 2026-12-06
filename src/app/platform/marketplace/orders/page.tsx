@@ -13,7 +13,7 @@ import { ZINNY_TZ } from "@/modules/marketplace/analytics";
 import { ORDER_STATES } from "@/modules/marketplace/area";
 import { OrderStatusBadge } from "@/modules/marketplace/components/area";
 import { SELL_LABEL } from "@/modules/marketplace/components/listing-sheets";
-import { ZinnyMarketplaceNav, ZinnyNoAccess } from "@/modules/marketplace/components/zinny-nav";
+import { ZinnyNoAccess } from "@/modules/marketplace/components/zinny-nav";
 import { ordersAction, zinnyMarketplaceOrder, zinnyMarketplaceOrders, type ZinnyOrderRow } from "@/modules/marketplace/zinny";
 
 export const metadata = { title: "Marketplace orders" };
@@ -64,7 +64,6 @@ export default async function ZinnyMarketplaceOrders({ searchParams }: { searchP
 
   return (
     <>
-      <ZinnyMarketplaceNav actor={actor} active="orders" />
       <PageHeader
         title="Orders"
         subtitle="Marketplace orders at every institute, by the day they were paid, or started if never paid, in India time."

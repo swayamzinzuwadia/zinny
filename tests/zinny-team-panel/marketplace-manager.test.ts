@@ -90,7 +90,7 @@ describe("the seeded role", () => {
   it("opens the panel on Home, Marketplace and Analytics only", () => {
     expect(isZinnyTeam(manager)).toBe(true);
     expect(platformAreasFor(manager).map((s) => s.key)).toEqual(["home", "marketplace", "analytics"]);
-    expect(platformAreasFor(manager).find((s) => s.key === "marketplace")!.pages.map((p) => [p.label, p.href])).toEqual([["Sellers", "/marketplace/sellers"]]);
+    expect(platformAreasFor(manager).find((s) => s.key === "marketplace")!.pages.map((p) => [p.label, p.href])).toEqual([["Overview", "/marketplace"], ["Sellers", "/marketplace/sellers"], ["Orders", "/marketplace/orders"], ["Buyers", "/marketplace/buyers"]]);
   });
 });
 

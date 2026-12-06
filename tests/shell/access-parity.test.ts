@@ -1,15 +1,18 @@
 /**
  * Access parity (admin redesign 6.13, part 5): the shell's areas come from actions, and for
- * each demo role and a custom one:
- *  - every page the menus before the shell opened (menuFor, navFor) is still in the menus;
- *  - every page the shell shows is one the person's actions allow, at the reach its page checks;
+ * each demo role and some custom ones:
+ *  - every page the menu before the shell opened is still in the menus, apart from a written
+ *    list of excused pages, each with its reason (OLD_MENU and EXCUSED are fixed lists, so the
+ *    shell can't quietly drop a page);
+ *  - every page the shell shows passes that page's own guard: what the page or its service
+ *    really checks (GUARDS), written out separately from AREAS, so a page shown to someone
+ *    its page refuses fails here;
  *  - the areas and their reach are the table in 4.1.
  */
 import { describe, expect, it } from "vitest";
 import type { RoleName } from "@/db/schema";
 import { canPlatform, reach, type Actor, type Assignment } from "@/server/authz/engine";
-import { AREAS, actionsOf, areasFor, menuFor, type AreaPageDef } from "@/server/authz/menu";
-import { locate } from "@/server/authz/area-map";
+import { AREAS, areasFor, menuFor } from "@/server/authz/menu";
 import type { Action } from "@/server/authz/roles";
 import { platformAreasFor } from "@/modules/zinny-team-panel/lib/access";
 
@@ -35,7 +38,7 @@ function actor(universityId: string | null, ...assignments: Partial<Assignment>[
   };
 }
 
-const ROLES: Record<string, Actor> = {
+const ROLES = {
   "Institute Admin": actor(U, { role: "institute_admin" }),
   "Board or owner": actor(U, { role: "board_owner" }),
   "Accounts and fees": actor(U, { role: "accounts_fees" }),
@@ -47,36 +50,165 @@ const ROLES: Record<string, Actor> = {
   "Custom role (institute)": actor(U, { role: "custom_institute", label: "Coordinator", grants: ["university.view", "department.view", "course.view", "batch.view", "enrolment.view", "assess.view_results", "finance.view", "self.profile"] }),
   // A department's own role: people and courses in one department.
   "Custom role (department)": actor(U, { role: "custom_department", scopeType: "department", departmentId: "cs", label: "Dept coordinator", grants: ["university.view", "department.view", "user.view", "course.view", "batch.view", "enrolment.view", "self.profile"] }),
+  // Only the privacy desk: the old menu opened all of Settings from it.
+  "Custom role (privacy only)": actor(U, { role: "custom_institute", label: "Privacy desk", grants: ["university.view", "privacy.manage", "self.profile"] }),
+  // Only the institute's details (university.update): the old menu opened all of Settings from it too.
+  "Custom role (institute details only)": actor(U, { role: "custom_institute", label: "Details editor", grants: ["university.view", "university.update", "self.profile"] }),
+} satisfies Record<string, Actor>;
+type Who = keyof typeof ROLES;
+
+/*
+ * The menu before the shell (menuFor as it stood when part 5 began), role by role. Written out,
+ * not worked out, so a change to the shell's areas can't move both sides of the comparison.
+ */
+const OLD_MENU: Record<Who, string[]> = {
+  "Institute Admin": ["", "/arrivals", "/products/courses", "/products/tests", "/products/assignments", "/products/content", "/products/certificates", "/marketplace/seller", "/marketplace", "/marketplace/combos", "/marketplace/codes", "/users/administration", "/users/teaching", "/users/students", "/users/requests", "/users/departments", "/users/invites", "/users/import", "/users/roles", "/leaderboards/xp-rules", "/leaderboards/badges", "/leaderboards/challenges", "/leaderboards", "/finance/sales", "/finance/invoices", "/finance/fees", "/finance/reports", "/website/profile", "/website/sections", "/insights", "/settings", "/settings/notifications", "/settings/website", "/settings/seats", "/settings/privacy", "/choose-plan/documents"],
+  "Board or owner": ["", "/products/courses", "/products/tests", "/products/assignments", "/products/content", "/products/certificates", "/marketplace/seller", "/marketplace", "/marketplace/combos", "/marketplace/codes", "/users/administration", "/users/teaching", "/users/students", "/users/departments", "/finance/sales", "/finance/invoices", "/finance/fees", "/finance/reports", "/insights"],
+  "Accounts and fees": ["", "/marketplace/seller", "/marketplace", "/marketplace/combos", "/marketplace/codes", "/finance/sales", "/finance/invoices", "/finance/fees", "/finance/reports"],
+  HOD: ["", "/arrivals", "/products/courses", "/products/tests", "/products/assignments", "/products/content", "/products/certificates", "/marketplace/seller", "/marketplace", "/marketplace/combos", "/marketplace/codes", "/users/teaching", "/users/students", "/users/requests", "/users/departments", "/users/invites", "/leaderboards/xp-rules", "/leaderboards/badges", "/leaderboards/challenges", "/leaderboards", "/insights", "/finance/reports"],
+  Faculty: ["", "/products/courses", "/products/timetable", "/products/tests", "/products/assignments", "/products/content", "/leaderboards/xp-rules", "/leaderboards/badges", "/leaderboards/challenges", "/leaderboards"],
+  "Visiting faculty": ["", "/products/courses", "/products/timetable", "/products/tests", "/products/assignments", "/products/content"],
+  "HOD who also teaches a batch": ["", "/arrivals", "/products/courses", "/products/timetable", "/products/tests", "/products/assignments", "/products/content", "/products/certificates", "/marketplace/seller", "/marketplace", "/marketplace/combos", "/marketplace/codes", "/users/teaching", "/users/students", "/users/requests", "/users/departments", "/users/invites", "/leaderboards/xp-rules", "/leaderboards/badges", "/leaderboards/challenges", "/leaderboards", "/insights", "/finance/reports"],
+  "Custom role (institute)": ["", "/products/courses", "/products/tests", "/products/assignments", "/products/content", "/products/certificates", "/finance/sales", "/finance/invoices", "/finance/fees", "/finance/reports"],
+  "Custom role (department)": ["", "/products/courses", "/products/tests", "/products/assignments", "/products/content", "/products/certificates", "/users/teaching", "/users/students", "/users/requests", "/users/departments", "/users/invites"],
+  "Custom role (privacy only)": ["", "/settings", "/settings/notifications", "/settings/seats", "/settings/privacy", "/choose-plan/documents"],
+  "Custom role (institute details only)": ["", "/settings", "/settings/notifications", "/settings/seats", "/settings/privacy", "/choose-plan/documents"],
+};
+
+/*
+ * Old pages a role no longer finds in the menus, and why. `refused`: the page's own guard
+ * turns this person away (GUARDS below), so the old menu offered a dead end. Nothing else
+ * may go missing, and an excuse that no longer applies fails too.
+ */
+const COMBOS = { "/marketplace/combos": { refused: false, why: "Combos are a kind of listing now: the old address redirects to Listings (kind Combo), which they have" } };
+const OWN_NOTIFICATIONS = { refused: false, why: "the institute's notification settings need settings.manage; their own choices are under My notifications in the account menu" };
+const SEATS = { refused: true, why: "seatAccess needs settings.manage or finance.view across the institute (it 404s)" };
+const DOCUMENTS = { refused: true, why: "the documents page needs settings.manage (it sends them Home)" };
+const EXCUSED: Record<Who, Record<string, { refused: boolean; why: string }>> = {
+  "Institute Admin": COMBOS,
+  "Board or owner": COMBOS,
+  "Accounts and fees": COMBOS,
+  HOD: COMBOS,
+  Faculty: {},
+  "Visiting faculty": {},
+  "HOD who also teaches a batch": COMBOS,
+  // The old menu opened a whole section from one ability: "View courses" brought Assignments,
+  // Progress and Certificates along, whose pages check actions this role doesn't have.
+  "Custom role (institute)": {
+    "/products/assignments": { refused: true, why: "listStaffAssignments needs assignment.view" },
+    "/products/content": { refused: true, why: "progressOverview needs content.view_progress" },
+    "/products/certificates": { refused: true, why: "canSeeTemplates needs cert.view or cert.manage" },
+  },
+  "Custom role (department)": {
+    "/products/tests": { refused: true, why: "listTests needs assess.view_results" },
+    "/products/assignments": { refused: true, why: "listStaffAssignments needs assignment.view" },
+    "/products/content": { refused: true, why: "progressOverview needs content.view_progress" },
+    "/products/certificates": { refused: true, why: "canSeeTemplates needs cert.view or cert.manage" },
+    "/users/requests": { refused: true, why: "canAdmit needs user.admit across the institute or a department" },
+    "/users/invites": { refused: true, why: "canSeeInvites needs user.manage_roles across the institute or a department" },
+  },
+  // Settings opened whole from any one of its abilities.
+  "Custom role (privacy only)": { "/settings/notifications": OWN_NOTIFICATIONS, "/settings/seats": SEATS, "/choose-plan/documents": DOCUMENTS },
+  "Custom role (institute details only)": {
+    "/settings/notifications": OWN_NOTIFICATIONS,
+    "/settings/seats": SEATS,
+    "/settings/privacy": { refused: true, why: "the privacy desk needs privacy.manage (it 404s)" },
+    "/choose-plan/documents": DOCUMENTS,
+  },
+};
+
+/* What each page, or the service it calls, really checks. Kept apart from AREAS on purpose. */
+const R = (who: Actor, a: Action) => reach(who, a, U);
+const any = (a: Action) => (who: Actor) => {
+  const r = R(who, a);
+  return r.all || r.departmentIds.size > 0 || r.batchIds.size > 0;
+};
+const dept = (a: Action) => (who: Actor) => {
+  const r = R(who, a);
+  return r.all || r.departmentIds.size > 0;
+};
+const all = (a: Action) => (who: Actor) => R(who, a).all;
+const either =
+  (...checks: ((who: Actor) => boolean)[]) =>
+  (who: Actor) =>
+    checks.some((c) => c(who));
+const sellerGate = either(dept("marketplace.view"), dept("marketplace.manage"));
+
+const GUARDS: Record<string, (who: Actor) => boolean> = {
+  // Home: anyone in the panel.
+  "": () => true,
+  // Today reads the dashboard (open to the panel) and today's classes in attendance.view's reach.
+  "/live": () => true,
+  // facultyTimetable lists the batches they teach as a batch's own faculty.
+  "/products/timetable": (who) => R(who, "batch.teach").batchIds.size > 0,
+  "/users/students": any("user.view"), // notFound without user.view
+  "/arrivals": dept("user.admit"), // notFound otherwise
+  "/users/requests": dept("user.admit"), // canAdmit
+  "/users/import": all("user.import"), // assertCan on the institute
+  "/users/administration": any("user.view"), // listPeople
+  "/users/teaching": any("user.view"), // listPeople
+  "/users/departments": dept("department.view"), // listDepartments
+  "/users/invites": dept("user.manage_roles"), // canSeeInvites
+  "/users/roles": all("role.manage"),
+  "/products/courses": any("course.view"), // listCourses
+  "/products/content": any("content.view_progress"), // progressOverview
+  "/products/tests": any("assess.view_results"), // listTests throws without it
+  "/products/tests/pool": any("assess.manage"), // poolsFor
+  "/products/tests/grading": any("assess.grade"), // gradingQueue
+  "/products/assignments": any("assignment.view"), // listStaffAssignments
+  "/products/certificates": either(any("cert.view"), any("cert.manage")), // canSeeTemplates
+  "/leaderboards": any("leaderboard.view"), // the gamification services' holdsAnywhere
+  "/leaderboards/xp-rules": any("leaderboard.view"),
+  "/leaderboards/badges": any("leaderboard.view"),
+  "/leaderboards/challenges": any("leaderboard.view"),
+  "/finance/sales": all("finance.view"),
+  "/finance/invoices": all("finance.view"),
+  "/finance/fees": all("finance.view"),
+  // The marketplace module's sellerGate (seesMarketplace) on every page.
+  "/marketplace": sellerGate,
+  "/marketplace/listings": sellerGate,
+  "/marketplace/codes": sellerGate,
+  "/marketplace/orders": sellerGate,
+  "/marketplace/buyers": sellerGate,
+  "/marketplace/analytics": sellerGate,
+  "/marketplace/storefront": sellerGate,
+  "/marketplace/seller": sellerGate,
+  "/website/profile": all("website.manage"), // canManageSite
+  "/website/profile/builder": all("website.manage"),
+  "/website/sections": all("website.manage"),
+  "/website/profile/faculty": all("website.manage"),
+  "/settings/website": all("connection.manage"),
+  "/insights": any("insights.view"), // canOpenInsights
+  "/finance/reports": either(any("finance.view"), any("insights.view")), // canOpenReports
+  // The hub 404s unless the menu before the shell had a Settings section for them.
+  "/settings": (who) => menuFor(who, U).some((s) => s.key === "settings"),
+  // The institute's settings, or your own choices (self.profile).
+  "/settings/notifications": (who) => all("settings.manage")(who) || any("self.profile")(who),
+  "/settings/seats": either(all("settings.manage"), all("finance.view")), // seatAccess
+  "/settings/privacy": all("privacy.manage"),
+  "/choose-plan/documents": all("settings.manage"),
 };
 
 const menuHrefs = (a: Actor) => new Set(areasFor(a, U).flatMap((x) => x.pages.filter((p) => !p.hidden).map((p) => p.href)));
-const defs: { area: string; page: AreaPageDef }[] = AREAS.flatMap((a) => a.pages.map((page) => ({ area: a.key, page })));
-/** Whether the person holds one of the actions the page's own service checks, anywhere. */
-const holds = (who: Actor, page: AreaPageDef) => {
-  const list = actionsOf(page.action);
-  return list.length === 0 || list.some((x) => {
-    const r = reach(who, x, U);
-    return r.all || r.departmentIds.size > 0 || r.batchIds.size > 0;
-  });
-};
 
-describe.each(Object.entries(ROLES))("%s", (_name, who) => {
-  it("still reaches every page the old menu opened (unless that page's own service refuses them)", () => {
-    const before = menuFor(who, U).flatMap((s) => s.items.map((i) => i.href));
+describe("the guards table", () => {
+  it("names every page the menus can show", () => {
+    const pages = AREAS.flatMap((a) => a.pages.filter((p) => !p.hidden).map((p) => p.href));
+    expect(pages.filter((h) => !(h in GUARDS))).toEqual([]);
+  });
+});
+
+describe.each(Object.keys(ROLES) as Who[])("%s", (name) => {
+  const who = ROLES[name];
+
+  it("still reaches every page the old menu opened, but for the excused ones", () => {
     const now = menuHrefs(who);
-    // The old menu opened a whole section from one ability: a custom role with "View courses"
-    // got Assignments and Tests too, whose pages refused it. Those stay out; nothing else may.
-    const refused = (href: string) => !holds(who, locate(AREAS, href)!.page);
-    expect(before.filter((h) => !now.has(h) && !refused(h))).toEqual([]);
+    expect(OLD_MENU[name].filter((h) => !now.has(h)).sort()).toEqual(Object.keys(EXCUSED[name]).sort());
+    for (const [href, e] of Object.entries(EXCUSED[name])) if (e.refused) expect(GUARDS[href](who), `${href}: ${e.why}`).toBe(false);
   });
 
-  it("sees only pages its actions allow, at the reach each page checks", () => {
-    for (const area of areasFor(who, U)) {
-      for (const page of area.pages) {
-        const def = defs.find((d) => d.area === area.key && d.page.key === page.key)!.page;
-        expect(holds(who, def), `${area.key}/${page.key} needs ${actionsOf(def.action).join(" or ")}`).toBe(true);
-      }
-    }
+  it("is shown only pages whose own guard lets them in", () => {
+    for (const href of menuHrefs(who)) expect(GUARDS[href]?.(who), `${href} for ${name}`).toBe(true);
   });
 });
 
@@ -104,10 +236,12 @@ describe("the areas and their reach (4.1)", () => {
   const table = (a: Actor) => Object.fromEntries(areasFor(a, U).map((x) => [x.key, x.reach ?? "full"]));
   it("follow the table, role by role", () => {
     expect(table(ROLES["Institute Admin"])).toEqual({ home: "full", live: "full", people: "full", courses: "full", finance: "full", marketplace: "full", website: "full", insights: "full", settings: "full" });
-    expect(table(ROLES["Board or owner"])).toEqual({ home: "View only", live: "View only", people: "View only", courses: "View only", finance: "View only", marketplace: "View only", insights: "View only" });
+    // Board and Accounts and fees read Settings › Plan and usage (the plan and Zinny's bills), as its page allows (seatAccess).
+    expect(table(ROLES["Board or owner"])).toEqual({ home: "View only", live: "View only", people: "View only", courses: "View only", finance: "View only", marketplace: "View only", insights: "View only", settings: "View only" });
     // Accounts and fees: Finance in full, the marketplace's figures, and Insights for money reports only.
-    expect(table(ROLES["Accounts and fees"])).toEqual({ home: "full", finance: "full", marketplace: "View only", insights: "full" });
+    expect(table(ROLES["Accounts and fees"])).toEqual({ home: "full", finance: "full", marketplace: "View only", insights: "full", settings: "View only" });
     expect(areasFor(ROLES["Accounts and fees"], U).find((a) => a.key === "insights")!.pages.map((p) => p.label)).toEqual(["Reports"]);
+    expect(areasFor(ROLES["Accounts and fees"], U).find((a) => a.key === "settings")!.pages.map((p) => p.label)).toEqual(["Plan and usage"]);
     expect(table(ROLES.HOD)).toEqual({ home: "Own department", live: "Own department", people: "Own department", courses: "Own department", marketplace: "Own department", insights: "Own department" });
     // Faculty: their own batches, and no People, Finance, Marketplace, Website, Insights or Settings.
     expect(table(ROLES.Faculty)).toEqual({ home: "Own batches", live: "Own batches", courses: "Own batches" });
@@ -125,9 +259,17 @@ describe("the areas and their reach (4.1)", () => {
   });
 
   it("come from actions, so a custom role gets exactly what it grants", () => {
-    expect(table(ROLES["Custom role (institute)"])).toEqual({ home: "View only", live: "View only", courses: "View only", finance: "View only", insights: "View only" });
+    expect(table(ROLES["Custom role (institute)"])).toEqual({ home: "View only", live: "View only", courses: "View only", finance: "View only", insights: "View only", settings: "View only" });
     expect(table(ROLES["Custom role (department)"])).toEqual({ home: "Own department", live: "Own department", people: "Own department", courses: "Own department" });
     expect(areasFor(ROLES["Custom role (department)"], U).find((a) => a.key === "people")!.pages.map((p) => p.label)).toEqual(["Students", "Teaching", "Departments"]);
+  });
+
+  it("give Settings page by page: a privacy-only role gets the hub and Privacy, a details-only role the hub", () => {
+    const settings = (a: Actor) => areasFor(a, U).find((x) => x.key === "settings")?.pages.map((p) => p.label);
+    expect(settings(ROLES["Institute Admin"])).toEqual(["All settings", "Notifications", "Plan and usage", "Privacy", "Documents"]);
+    expect(settings(ROLES["Custom role (privacy only)"])).toEqual(["All settings", "Privacy"]);
+    expect(settings(ROLES["Custom role (institute details only)"])).toEqual(["All settings"]);
+    expect(settings(ROLES["Board or owner"])).toEqual(["Plan and usage"]);
   });
 });
 
@@ -135,22 +277,31 @@ describe("the areas and their reach (4.1)", () => {
 
 const team = (role: RoleName, grants?: Action[]) => actor(null, { role, scopeType: "platform", universityId: null, ...(grants ? { grants } : {}) });
 
-/** The team panel's menu before the shell (navFor with Sign-ups), role by role. */
+/** Part 7's Marketplace pages on Zinny's side, by the action each page checks (3.2). */
+const MARKETPLACE_FOR = {
+  manager: ["/marketplace", "/marketplace/sellers", "/marketplace/orders", "/marketplace/buyers"],
+  analytics: ["/marketplace"],
+  finance: ["/marketplace/orders"],
+};
+
+/** The team panel's menu before the shell (navFor with Sign-ups), role by role, plus part 7's Marketplace pages. */
 const BEFORE: [string, Actor, string[]][] = [
   [
     "Super Admin",
     team("super_admin"),
-    ["", "/institutes", "/signups", "/marketplace/sellers", "/plans", "/licences", "/billing", "/billing/settings", "/fees", "/people", "/support", "/support/log", "/content", "/privacy", "/privacy/breaches", "/analytics", "/data", "/team", "/roles"],
+    ["", "/institutes", "/signups", ...MARKETPLACE_FOR.manager, "/plans", "/licences", "/billing", "/billing/settings", "/fees", "/people", "/support", "/support/log", "/content", "/privacy", "/privacy/breaches", "/analytics", "/data", "/team", "/roles"],
   ],
-  ["Support Agent", team("support_agent"), ["", "/support", "/support/log", "/analytics"]],
-  ["Account Manager", team("account_manager"), ["", "/institutes", "/signups", "/plans", "/licences", "/content", "/privacy", "/privacy/breaches", "/analytics"]],
+  // Support Agents and Account Managers read the marketplace's figures (platform.view_analytics).
+  ["Support Agent", team("support_agent"), ["", "/support", "/support/log", "/analytics", ...MARKETPLACE_FOR.analytics]],
+  ["Account Manager", team("account_manager"), ["", "/institutes", "/signups", "/plans", "/licences", "/content", "/privacy", "/privacy/breaches", "/analytics", ...MARKETPLACE_FOR.analytics]],
   ["Content QA", team("content_qa"), ["", "/content"]],
-  ["Finance Admin", team("finance_admin"), ["", "/plans", "/licences", "/billing", "/billing/settings", "/fees"]],
-  ["Marketplace Manager", team("custom_platform", ["platform.marketplace", "platform.inspect", "platform.view_analytics"]), ["", "/marketplace/sellers", "/analytics"]],
+  // Finance reads every marketplace order.
+  ["Finance Admin", team("finance_admin"), ["", "/plans", "/licences", "/billing", "/billing/settings", "/fees", ...MARKETPLACE_FOR.finance]],
+  ["Marketplace Manager", team("custom_platform", ["platform.marketplace", "platform.inspect", "platform.view_analytics"]), ["", ...MARKETPLACE_FOR.manager, "/analytics"]],
 ];
 
 describe.each(BEFORE)("the team panel for a %s", (_name, who, before) => {
-  it("opens exactly the pages it opened before the shell, over today's addresses", () => {
+  it("opens exactly the pages it opened before the shell, over today's addresses, and part 7's by their actions", () => {
     const now = platformAreasFor(who).flatMap((a) => a.pages.map((p) => p.href));
     expect([...now].sort()).toEqual([...before].sort());
     // And every area it shows rests on a platform action the person holds (or the Super Admin role).

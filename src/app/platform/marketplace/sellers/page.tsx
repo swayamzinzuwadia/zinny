@@ -7,7 +7,6 @@ import { platformContext } from "@/server/context";
 import { SellerBadge, dayText } from "@/modules/marketplace/components/seller";
 import { SellerMorph, SellerRowMotion } from "@/modules/marketplace/components/seller-motion";
 import { SellerSearch } from "@/modules/marketplace/components/seller-search";
-import { ZinnyMarketplaceNav } from "@/modules/marketplace/components/zinny-nav";
 import { SELLS_LABEL, filterSellerRows, sellerQueue, type SellerRow } from "@/modules/marketplace/seller";
 
 export const metadata = { title: "Sellers" };
@@ -33,7 +32,8 @@ const WIDE = "hidden lg:block";
  * card: the dot, the institute, its storefront (a column of its own from 1280 px, under the
  * name below that), when it applied, the badge and Review.
  */
-const REVIEW_GRID = "grid items-center gap-x-5 gap-y-1 grid-cols-[8px_minmax(0,1fr)_140px_88px_88px] xl:grid-cols-[8px_minmax(0,1fr)_minmax(0,1fr)_140px_88px_88px]";
+// On a phone a row is the dot, the institute (with when it applied) and Review; the date and badge get columns from 640 px.
+const REVIEW_GRID = "grid items-center gap-x-4 gap-y-1 grid-cols-[8px_minmax(0,1fr)_auto] sm:gap-x-5 sm:grid-cols-[8px_minmax(0,1fr)_140px_88px_88px] xl:grid-cols-[8px_minmax(0,1fr)_minmax(0,1fr)_140px_88px_88px]";
 
 /** Whole rupees, Indian grouping (6.11). */
 const rupees = (paise: number) => formatMoney(paise);
@@ -70,7 +70,6 @@ export default async function SellersPage({ searchParams }: { searchParams: Prom
 
   return (
     <>
-      <ZinnyMarketplaceNav actor={actor} active="sellers" />
       <PageHeader title="Sellers" subtitle="Who may sell on the Zinny marketplace. Applications to review come first, the oldest first." />
 
       <section aria-labelledby="to-review" className="mb-10">
@@ -116,12 +115,13 @@ export default async function SellersPage({ searchParams }: { searchParams: Prom
                             zinny.app/{r.slug}
                             {r.trial && " · Trial"}
                           </div>
-                          {/* Below 1280 px the storefront has no column of its own. */}
+                          {/* Below 1280 px the storefront has no column of its own; on a phone neither has the date. */}
                           <div className="mt-1 text-meta xl:hidden">{storefront}</div>
+                          <div className="tabular mt-1 text-meta text-muted sm:hidden">{applied}</div>
                         </div>
                         <div className="hidden min-w-0 text-meta xl:block">{storefront}</div>
-                        <div className="tabular whitespace-nowrap text-meta text-muted">{applied}</div>
-                        <div>
+                        <div className="tabular hidden whitespace-nowrap text-meta text-muted sm:block">{applied}</div>
+                        <div className="hidden sm:block">
                           <SellerBadge state="applied" forZinny />
                         </div>
                         <div className="flex justify-end">
@@ -166,7 +166,8 @@ export default async function SellersPage({ searchParams }: { searchParams: Prom
         {shown.length === 0 ? (
           <Empty title="No institutes match">Nothing fits{q ? ` “${q}”` : " this filter"}. Check the spelling, or clear the filters.</Empty>
         ) : (
-          <div role="table" aria-label="Seller state of every institute" className="rounded-card border border-line bg-surface">
+          // On a narrow phone the columns can be wider than the screen: the table scrolls inside its card, never the page.
+          <div role="table" aria-label="Seller state of every institute" className="overflow-x-auto rounded-card border border-line bg-surface max-sm:[&>*]:min-w-[340px]">
             <div role="rowgroup" className="border-b border-line">
               <div role="row" className={cx(GRID, "py-3 text-meta text-muted")}>
                 <div role="columnheader">Institute</div>

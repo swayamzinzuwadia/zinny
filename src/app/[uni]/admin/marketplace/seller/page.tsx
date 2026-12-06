@@ -20,7 +20,6 @@ import { OpenInPlace, Toast } from "@/modules/marketplace/components/seller-moti
 import { contactZinnyHref, sellerTermsUrl } from "@/modules/marketplace/config";
 import { salesSummary } from "@/modules/marketplace/listings";
 import { METRICS, marketplaceAnalytics } from "@/modules/marketplace/analytics";
-import { MarketplaceAreaNav } from "@/modules/marketplace/components/area";
 import { sellerStatus, type SellerApplication } from "@/modules/marketplace/seller";
 import { marketplaceLinks } from "@/modules/marketplace/public-links";
 
@@ -57,7 +56,6 @@ export default async function SellerStatusPage({ params, searchParams }: { param
   }
 
   const { access, application, readiness, history, canApply, ended } = status;
-  const nav = <MarketplaceAreaNav uni={uni} active="seller" />;
   const tz = university.timezone;
   const contact = contactZinnyHref(university.name);
   const terms = sellerTermsUrl();
@@ -77,7 +75,6 @@ export default async function SellerStatusPage({ params, searchParams }: { param
   if (access.state === "off") {
     return (
       <>
-        {nav}
         <SellerHeader eyebrow="Seller status" title="Sell on the Zinny marketplace" badge={<SellerBadge state="off" />}>
           Learners across Zinny can buy your recorded courses, single lectures, combos and seats in your live batches. Zinny reviews each institute before it can sell.
         </SellerHeader>
@@ -111,7 +108,6 @@ export default async function SellerStatusPage({ params, searchParams }: { param
     );
     return (
       <>
-        {nav}
         <SellerHeader
           eyebrow="Seller status"
           title="Your application is with Zinny"
@@ -151,7 +147,6 @@ export default async function SellerStatusPage({ params, searchParams }: { param
   if (access.state === "declined") {
     return (
       <>
-        {nav}
         <SellerHeader
           eyebrow="Seller status"
           title={ended ? "Zinny ended your selling" : "Zinny didn't approve your application"}
@@ -198,7 +193,6 @@ export default async function SellerStatusPage({ params, searchParams }: { param
     .join(" · ");
   return (
     <>
-      {nav}
       <SellerHeader
         eyebrow="Seller status"
         title={paused ? `Paused since ${since}` : `Selling since ${since}`}

@@ -45,12 +45,11 @@ export type AppShellProps = {
   orgName: string;
   /** The bars above the top bar, rendered on the server. */
   bars?: ReactNode;
-  /** The page's banners (the adminBanners slot) as the layout drew them: a full banner above the page, or a bar above the top bar. */
+  /**
+   * The banners (the adminBanners slot), drawn once by the layout: each picks, in the browser,
+   * its full form above the page or its bar above the top bar for the page on screen.
+   */
   banners?: ReactNode;
-  /** The page those banners are for, below the panel's root. */
-  bannersRel?: string;
-  /** The banners for another page, when the browser moves there (a server action). */
-  loadBanners?: (rel: string) => Promise<ReactNode>;
   create: CreateLink[];
   updates?: UpdateItem[];
   help: HelpInfo;
@@ -129,7 +128,7 @@ export function AppShell(p: AppShellProps) {
           {p.bars}
           <TopBar create={p.create} updates={p.updates} help={p.help} account={p.account} onMenu={() => setMenuOpen(true)} />
           {/* Banners: a page's full banner sits above it; a bar moves above the top bar (CSS order). */}
-          <ShellBanners initial={p.banners} initialRel={p.bannersRel ?? ""} load={p.loadBanners} />
+          <ShellBanners>{p.banners}</ShellBanners>
           <main id="main" className="shell-main">
             <div className="shell-main-inner">
               <ShellCrumbs />

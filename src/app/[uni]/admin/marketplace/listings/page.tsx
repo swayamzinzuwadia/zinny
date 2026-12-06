@@ -11,7 +11,7 @@ import { hrefs } from "@/server/site/context";
 import { removeListingAction, setListingStatusAction } from "@/modules/marketplace/actions";
 import { gstPercentOf, listingRows, newListingOptions, standOf, type StandKey } from "@/modules/marketplace/area";
 import { putOnSaleRefusal } from "@/modules/marketplace/components/admin";
-import { ListingStatusBadge, LockedAreaPage, MarketplaceAreaNav } from "@/modules/marketplace/components/area";
+import { ListingStatusBadge, LockedAreaPage } from "@/modules/marketplace/components/area";
 import { NEW_LISTING, NewListingSheet, SELL_KINDS, SELL_LABEL, sourceCourseId } from "@/modules/marketplace/components/listing-sheets";
 import { MarketplaceNoAccess } from "@/modules/marketplace/components/no-access";
 import { nullIfForbidden, sellerGate } from "@/modules/marketplace/gate";
@@ -50,7 +50,7 @@ export default async function Listings({ params, searchParams }: { params: Promi
   const { actor, university } = await spaceContext(uni);
   const gate = await sellerGate(actor).catch(nullIfForbidden);
   if (!gate) return <MarketplaceNoAccess title="Listings" />;
-  if (gate.locked) return <LockedAreaPage uni={uni} active="listings" title="Listings" subtitle={SUBTITLE} gate={gate} />;
+  if (gate.locked) return <LockedAreaPage uni={uni} title="Listings" subtitle={SUBTITLE} gate={gate} />;
   const here = await hrefs(uni);
   const market = await marketplaceLinks();
   const listingsHref = here.app("/admin/marketplace/listings");
@@ -160,7 +160,6 @@ export default async function Listings({ params, searchParams }: { params: Promi
 
   return (
     <>
-      <MarketplaceAreaNav uni={uni} active="listings" />
       <PageHeader
         title="Listings"
         subtitle={SUBTITLE}

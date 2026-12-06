@@ -1,7 +1,9 @@
 /**
- * Global search for the top bar of the Zinny team panel. One call returns grouped,
- * ranked results, and each group is only looked up when this person may open that kind of
- * thing (the same checks as the pages). Read-only; every group is capped.
+ * The records the Zinny team panel's command palette finds as you type. One call returns
+ * grouped, ranked results, and each group is only looked up when this person may open that
+ * kind of thing (the same checks as the pages). Read-only; every group is capped. Pages and
+ * actions are the palette's own commands (the shell's areas and `platformActionsFor`), filtered
+ * in the browser, so nothing here looks pages up.
  */
 import { and, asc, desc, eq, ilike, inArray, isNull, or, sql } from "drizzle-orm";
 import { courses, roleAssignments, universities, users } from "@/db/schema";
@@ -9,13 +11,11 @@ import { ROLE_LABELS } from "@/server/authz/roles";
 import { canPlatform, type Actor } from "@/server/core";
 import { ForbiddenError } from "@/server/errors";
 import { canSeeContentFlags, isSuperAdmin, isZinnyTeam } from "../lib/access";
-import { pageScore, pagesFor, searchPages, suggestedPages } from "../lib/search-index";
 import { platInvoices, platPlans } from "../schema";
 import { db } from "./shared";
 import { searchUniversities } from "./universities";
 
 export const SEARCH_GROUPS = [
-  { kind: "page", label: "Pages and features" },
   { kind: "institute", label: "Institutes" },
   { kind: "person", label: "People" },
   { kind: "plan", label: "Plans" },
@@ -51,15 +51,10 @@ function rankBy<T>(rows: T[], term: string, text: (r: T) => string, limit = GROU
 export async function globalSearch(actor: Actor, query: string): Promise<SearchGroup[]> {
   if (!isZinnyTeam(actor)) throw new ForbiddenError("Only the Zinny team can search the panel.");
   const term = query.trim().slice(0, MAX_TERM);
-  if (!term) {
-    // Nothing typed yet: a few pages worth opening.
-    const picks = suggestedPages(pagesFor(actor)).map<SearchHit>((p) => ({ kind: "page", id: p.href, title: p.label, detail: p.hint || p.section, href: p.href, tag: p.section }));
-    return picks.length ? [{ kind: "page", label: "Suggested pages", hits: picks }] : [];
-  }
+  // Nothing typed yet: the palette shows its pages and actions.
+  if (!term) return [];
   const like = likeOf(term);
   const conn = db();
-
-  const pages = searchPages(pagesFor(actor), term, 6).map<SearchHit>((p) => ({ kind: "page", id: p.href, title: p.label, detail: p.hint || p.section, href: p.href, tag: p.section }));
 
   const institutes = canPlatform(actor, "platform.manage_universities")
     ? searchUniversities(actor, term, GROUP_CAP).then((rows) =>
@@ -151,9 +146,6 @@ export async function globalSearch(actor: Actor, query: string): Promise<SearchG
       : Promise.resolve([]);
 
   const [inst, ppl, pl, inv, crs] = await Promise.all([institutes, people, plans, invoices, coursesFound]);
-  const byKind: Record<SearchKind, SearchHit[]> = { page: pages, institute: inst, person: ppl, plan: pl, invoice: inv, course: crs };
-  const groups = SEARCH_GROUPS.map((g) => ({ kind: g.kind, label: g.label, hits: byKind[g.kind].slice(0, GROUP_CAP + (g.kind === "page" ? 1 : 0)) })).filter((g) => g.hits.length > 0);
-  // Pages lead when the word is really about a page; a weak page match ("contains") drops below the records.
-  const best = Math.min(...searchPages(pagesFor(actor), term, 1).map((p) => pageScore(p, term) ?? 9), 9);
-  return best > 2 ? [...groups.filter((g) => g.kind !== "page"), ...groups.filter((g) => g.kind === "page")] : groups;
+  const byKind: Record<SearchKind, SearchHit[]> = { institute: inst, person: ppl, plan: pl, invoice: inv, course: crs };
+  return SEARCH_GROUPS.map((g) => ({ kind: g.kind, label: g.label, hits: byKind[g.kind].slice(0, GROUP_CAP) })).filter((g) => g.hits.length > 0);
 }

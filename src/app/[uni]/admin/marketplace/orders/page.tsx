@@ -8,7 +8,7 @@ import { spaceContext } from "@/server/context";
 import { NotFoundError } from "@/server/errors";
 import { hrefs } from "@/server/site/context";
 import { ORDER_STATES, marketplaceOrder, marketplaceOrders, type MarketOrderRow } from "@/modules/marketplace/area";
-import { LockedAreaPage, MarketplaceAreaNav, OrderStatusBadge } from "@/modules/marketplace/components/area";
+import { LockedAreaPage, OrderStatusBadge } from "@/modules/marketplace/components/area";
 import { OrderSheet, SELL_LABEL } from "@/modules/marketplace/components/listing-sheets";
 import { MarketplaceNoAccess } from "@/modules/marketplace/components/no-access";
 import { nullIfForbidden, sellerGate } from "@/modules/marketplace/gate";
@@ -31,7 +31,7 @@ export default async function MarketplaceOrders({ params, searchParams }: { para
   const { actor } = await spaceContext(uni);
   const gate = await sellerGate(actor).catch(nullIfForbidden);
   if (!gate) return <MarketplaceNoAccess title="Orders" />;
-  if (gate.locked) return <LockedAreaPage uni={uni} active="orders" title="Orders" subtitle={SUBTITLE} gate={gate} />;
+  if (gate.locked) return <LockedAreaPage uni={uni} title="Orders" subtitle={SUBTITLE} gate={gate} />;
   const here = await hrefs(uni);
   const size = pageSizeFrom(one(sp.size), 50);
   const data = await marketplaceOrders(actor, { q: one(sp.q), state: one(sp.state), from: one(sp.from), to: one(sp.to), listing: one(sp.listing), page: Number(one(sp.page)) || 1, size });
@@ -72,7 +72,6 @@ export default async function MarketplaceOrders({ params, searchParams }: { para
 
   return (
     <>
-      <MarketplaceAreaNav uni={uni} active="orders" />
       <PageHeader
         title="Orders"
         subtitle={SUBTITLE}

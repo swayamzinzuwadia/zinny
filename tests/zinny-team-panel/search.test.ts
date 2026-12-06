@@ -1,13 +1,17 @@
 /**
- * Global search in the Zinny team panel: page and keyword lookup, ranking, and what each
- * role gets. Pages are pure; the grouped search runs against a real database.
+ * Search in the Zinny team panel: the palette's own commands (the shell's pages, with old names
+ * and everyday words as keywords, and the team's actions), ranking, what each role gets, and
+ * the records the grouped search finds against a real database.
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { closeDb } from "@/db/client";
 import type { Actor } from "@/server/authz/engine";
 import { ForbiddenError } from "@/server/errors";
 import { rankInstitutes } from "@/modules/zinny-team-panel/components/institute-rank";
-import { pagesFor, searchPages, suggestedPages } from "@/modules/zinny-team-panel/lib/search-index";
+import { shellCommands } from "@/components/app-shell/commands";
+import { filterCommands } from "@/components/command-palette";
+import { platformAreasFor } from "@/modules/zinny-team-panel/lib/access";
+import { platformActionsFor } from "@/modules/zinny-team-panel/lib/search-index";
 import { createInvoice } from "@/modules/zinny-team-panel/services/billing";
 import { globalSearch } from "@/modules/zinny-team-panel/services/search";
 import { person, setupCourse } from "../fixtures";
@@ -20,6 +24,12 @@ let uniName: string;
 let courseTitle: string;
 
 const kinds = (g: { kind: string }[]) => g.map((x) => x.kind);
+
+/** The palette's commands for this person, exactly as the panel's layout builds them. */
+const commands = (who: Actor) => shellCommands("/platform", platformAreasFor(who), platformActionsFor(who), "Actions");
+/** What the palette offers for `q`, best first: Go to, then the actions. */
+const found = (who: Actor, q: string) => filterCommands(commands(who), q).flatMap((g) => g.commands);
+const labelsFor = (who: Actor) => commands(who).flatMap((g) => g.commands.map((c) => c.label));
 
 beforeAll(async () => {
   [sa, qa, fin, am] = await Promise.all([team("Srch Super", "super_admin"), team("Srch QA", "content_qa"), team("Srch Finance", "finance_admin"), team("Srch Manager", "account_manager")]);
@@ -39,9 +49,8 @@ beforeAll(async () => {
   });
 });
 
-describe("keyword lookup", () => {
-  const pages = () => pagesFor(sa);
-  const top = (q: string) => searchPages(pages(), q).map((p) => p.href);
+describe("keyword lookup in the palette", () => {
+  const top = (q: string) => found(sa, q).map((c) => c.href);
 
   it("finds Billing settings for gst and seat packs", () => {
     expect(top("gst")).toContain("/platform/billing/settings");
@@ -58,18 +67,24 @@ describe("keyword lookup", () => {
     expect(top("consent")).toContain("/platform/privacy");
     expect(top("dpdp")).toEqual(expect.arrayContaining(["/platform/privacy", "/platform/privacy/breaches"]));
     expect(top("permission")).toContain("/platform/roles");
-    // Old names still find their pages (3.7).
+    expect(top("suspend")).toContain("/platform/institutes");
+  });
+  it("finds pages by their old names (3.7)", () => {
     expect(top("users")).toContain("/platform/people");
     expect(top("activity log")).toContain("/platform/support/log");
     expect(top("data")).toContain("/platform/data");
-    expect(top("suspend")).toContain("/platform/institutes");
+    expect(top("content review")).toContain("/platform/content");
+  });
+  it("finds the Marketplace's pages and New plan", () => {
+    expect(top("marketplace orders")).toContain("/platform/marketplace/orders");
+    expect(top("sellers")).toContain("/platform/marketplace/sellers");
+    expect(top("new plan")[0]).toBe("/platform/plans/new");
   });
   it("puts a label that starts with the word first", () => {
-    expect(searchPages(pages(), "inv")[0].label).toBe("Invoices");
+    expect(found(sa, "inv")[0].label).toBe("Invoices");
   });
-  it("returns nothing for an empty query or nonsense", () => {
-    expect(searchPages(pages(), "  ")).toEqual([]);
-    expect(searchPages(pages(), "qqzzxx")).toEqual([]);
+  it("returns nothing for nonsense", () => {
+    expect(found(sa, "qqzzxx")).toEqual([]);
   });
 });
 
@@ -86,28 +101,28 @@ describe("ranking", () => {
 
 describe("promises only what exists (3.7)", () => {
   it("finds nothing for bank details, refunds, exports or MRR", () => {
-    for (const q of ["bank details", "refund", "export", "mrr"]) expect(searchPages(pagesFor(sa), q), q).toEqual([]);
+    for (const q of ["bank details", "refund", "export", "mrr"]) expect(found(sa, q), q).toEqual([]);
   });
 });
 
 describe("what each role is offered", () => {
   it("gives content QA content review but no invoices, people or institutes", () => {
-    const labels = pagesFor(qa).map((p) => p.label);
+    const labels = labelsFor(qa);
     expect(labels).toContain("Course review");
     expect(labels).not.toContain("Invoices");
-    expect(labels).not.toContain("Users");
-    expect(labels).not.toContain("Institutes");
-    expect(searchPages(pagesFor(qa), "gst").map((p) => p.href)).not.toContain("/platform/billing");
+    expect(labels).not.toContain("Accounts");
+    expect(labels).not.toContain("All institutes");
+    expect(found(qa, "gst").map((c) => c.href)).not.toContain("/platform/billing");
   });
-  it("gives finance invoices and billing settings", () => {
-    const labels = pagesFor(fin).map((p) => p.label);
-    expect(labels).toEqual(expect.arrayContaining(["Invoices", "Billing settings", "New invoice"]));
-    expect(labels).not.toContain("Users");
+  it("gives finance invoices, billing settings, New invoice and the marketplace's orders, but no New plan", () => {
+    const labels = labelsFor(fin);
+    expect(labels).toEqual(expect.arrayContaining(["Invoices", "Billing settings", "New invoice", "Orders"]));
+    expect(labels).not.toContain("Accounts");
+    expect(labels).not.toContain("New plan");
   });
-  it("suggests only pages the person can open", () => {
-    const hrefs = suggestedPages(pagesFor(qa)).map((p) => p.href);
-    expect(hrefs).toContain("/platform/content");
-    expect(hrefs).not.toContain("/platform/billing");
+  it("gives New plan to Super Admins only", () => {
+    expect(platformActionsFor(sa).map((a) => a.label)).toContain("New plan");
+    for (const who of [qa, fin, am]) expect(platformActionsFor(who).map((a) => a.label)).not.toContain("New plan");
   });
 });
 
@@ -139,10 +154,9 @@ describe("grouped search", () => {
     expect(kinds(g)).toContain("institute");
     expect(kinds(g)).not.toContain("invoice");
   });
-  it("with nothing typed, offers suggested pages", async () => {
-    const g = await globalSearch(sa, "");
-    expect(g[0].label).toBe("Suggested pages");
-    expect(g[0].hits.length).toBeGreaterThan(0);
+  it("looks up records only: with nothing typed nothing, and never a page group (the palette has its own pages)", async () => {
+    expect(await globalSearch(sa, "")).toEqual([]);
+    expect(kinds(await globalSearch(sa, "invoices"))).not.toContain("page");
   });
   it("refuses someone who is not on the Zinny team", async () => {
     await expect(globalSearch(student, "zebra")).rejects.toBeInstanceOf(ForbiddenError);

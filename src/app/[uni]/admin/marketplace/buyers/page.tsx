@@ -6,7 +6,7 @@ import { PageHeader } from "@/components/ui";
 import { spaceContext } from "@/server/context";
 import { hrefs } from "@/server/site/context";
 import { marketplaceBuyers, type BuyerRow } from "@/modules/marketplace/area";
-import { LockedAreaPage, MarketplaceAreaNav } from "@/modules/marketplace/components/area";
+import { LockedAreaPage } from "@/modules/marketplace/components/area";
 import { MarketplaceNoAccess } from "@/modules/marketplace/components/no-access";
 import { nullIfForbidden, sellerGate } from "@/modules/marketplace/gate";
 
@@ -28,7 +28,7 @@ export default async function MarketplaceBuyers({ params, searchParams }: { para
   const { actor, university } = await spaceContext(uni);
   const gate = await sellerGate(actor).catch(nullIfForbidden);
   if (!gate) return <MarketplaceNoAccess title="Buyers" />;
-  if (gate.locked) return <LockedAreaPage uni={uni} active="buyers" title="Buyers" subtitle={SUBTITLE} gate={gate} />;
+  if (gate.locked) return <LockedAreaPage uni={uni} title="Buyers" subtitle={SUBTITLE} gate={gate} />;
   const here = await hrefs(uni);
   const kind = one(sp.came) === "new" ? "new" : one(sp.came) === "existing" ? "existing" : undefined;
   const data = await marketplaceBuyers(actor, { q: one(sp.q), kind, page: Number(one(sp.page)) || 1, size: pageSizeFrom(one(sp.size), 50) });
@@ -63,7 +63,6 @@ export default async function MarketplaceBuyers({ params, searchParams }: { para
 
   return (
     <>
-      <MarketplaceAreaNav uni={uni} active="buyers" />
       <PageHeader
         title="Buyers"
         subtitle={SUBTITLE}

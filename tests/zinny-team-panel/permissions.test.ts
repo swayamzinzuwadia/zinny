@@ -97,16 +97,19 @@ describe("the shell shows only the areas a person's roles allow", () => {
   const keys = (a: Actor) => platformAreasFor(a).map((s) => s.key);
   const labels = (a: Actor, area: string) => platformAreasFor(a).find((s) => s.key === area)!.pages.map((i) => i.label);
   it("per role", () => {
-    // Marketplace (admin redesign, part 1): who sells is the Super Admin's decision for now.
+    // Marketplace (admin redesign, parts 1 and 7): each page by the action it checks.
     expect(keys(sa)).toEqual(["home", "institutes", "marketplace", "monitor", "people", "billing", "content", "analytics", "system", "team"]);
-    expect(platformAreasFor(sa).find((s) => s.key === "marketplace")!.pages.map((p) => [p.label, p.href])).toEqual([["Sellers", "/marketplace/sellers"]]);
-    expect(keys(sup)).toEqual(["home", "institutes", "monitor", "analytics"]);
+    expect(platformAreasFor(sa).find((s) => s.key === "marketplace")!.pages.map((p) => [p.label, p.href])).toEqual([["Overview", "/marketplace"], ["Sellers", "/marketplace/sellers"], ["Orders", "/marketplace/orders"], ["Buyers", "/marketplace/buyers"]]);
+    // Support Agents and Account Managers read the Marketplace's Overview (platform.view_analytics); Finance its Orders.
+    expect(keys(sup)).toEqual(["home", "institutes", "marketplace", "monitor", "analytics"]);
+    expect(labels(sup, "marketplace")).toEqual(["Overview"]);
     expect(labels(sup, "institutes")).toEqual(["Support sessions"]);
     expect(keys(qa)).toEqual(["home", "content"]);
     // Plans, licences and invoices live together under Billing.
-    expect(keys(fin)).toEqual(["home", "billing"]);
+    expect(keys(fin)).toEqual(["home", "marketplace", "billing"]);
+    expect(labels(fin, "marketplace")).toEqual(["Orders"]);
     expect(labels(fin, "billing")).toEqual(["Plans and prices", "Licences", "Invoices", "Fee rules", "Billing settings"]);
-    expect(keys(am)).toEqual(["home", "institutes", "people", "billing", "content", "analytics"]);
+    expect(keys(am)).toEqual(["home", "institutes", "marketplace", "people", "billing", "content", "analytics"]);
     expect(labels(am, "billing")).toEqual(["Plans and prices", "Licences"]);
     expect(labels(am, "institutes")).toEqual(["All institutes", "Sign-ups"]);
     expect(labels(am, "people")).toEqual(["Privacy requests", "Breach register"]);

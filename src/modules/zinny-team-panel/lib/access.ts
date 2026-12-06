@@ -64,6 +64,10 @@ type PageDef = Omit<ShellPage, "count"> & { allowed: (actor: Actor) => boolean }
 type AreaDef = { key: string; label: string; icon: string; foot?: boolean; pages: PageDef[]; reach?: (actor: Actor) => string | undefined };
 
 const can = (action: PlatformAction) => (actor: Actor) => canPlatform(actor, action);
+const canAny =
+  (...actions: PlatformAction[]) =>
+  (actor: Actor) =>
+    actions.some((a) => canPlatform(actor, a));
 
 /**
  * The Zinny team panel's areas in rail order, over today's addresses. Each page opens for
@@ -82,12 +86,19 @@ export const PLATFORM_AREAS: readonly AreaDef[] = [
       { key: "support", label: "Support sessions", href: "/support", icon: "support", keywords: ["Support mode", "Help an institute"], allowed: can("platform.support_mode") },
     ],
   },
-  // Who sells on the marketplace (the marketplace module's pages): whoever holds the action, never a role check.
+  // The marketplace module's pages (part 7, 3.2): whoever holds the action each page checks, never a role check.
   {
     key: "marketplace",
     label: "Marketplace",
     icon: "store",
-    pages: [{ key: "sellers", label: "Sellers", href: "/marketplace/sellers", icon: "shield", keywords: ["Selling requests", "Review sellers", "Applications"], match: ["/marketplace"], allowed: can("platform.marketplace") }],
+    pages: [
+      // The figures read with platform.view_analytics too.
+      { key: "overview", label: "Overview", href: "/marketplace", icon: "store", keywords: ["Marketplace", "Marketplace sales", "Top sellers"], allowed: canAny("platform.marketplace", "platform.view_analytics") },
+      { key: "sellers", label: "Sellers", href: "/marketplace/sellers", icon: "shield", keywords: ["Selling requests", "Review sellers", "Applications"], allowed: can("platform.marketplace") },
+      // Finance reads every marketplace order.
+      { key: "orders", label: "Orders", href: "/marketplace/orders", icon: "cart", keywords: ["Marketplace orders", "Marketplace sales"], allowed: canAny("platform.marketplace", "platform.finance") },
+      { key: "buyers", label: "Buyers", href: "/marketplace/buyers", icon: "people", keywords: ["Marketplace learners", "Buyers"], allowed: can("platform.marketplace") },
+    ],
   },
   {
     key: "monitor",
@@ -142,11 +153,37 @@ export const PLATFORM_AREAS: readonly AreaDef[] = [
   },
 ];
 
+/**
+ * The words people use for each page, beyond its label and old names (keywords above), so the
+ * command palette finds Billing settings for "gst" and Sign-ups for "kyc". By address under
+ * /platform.
+ */
+const SEARCH_WORDS: Record<string, string[]> = {
+  "": ["summary", "today", "alerts"],
+  "/institutes": ["university", "universities", "college", "school", "tenant", "customer", "client", "suspend", "trial", "status"],
+  "/signups": ["signup", "sign up", "kyc", "pan", "tax number", "documents", "verify", "verification", "extend trial", "approve", "reject", "onboarding"],
+  "/plans": ["plan", "tier", "pilot", "standard", "enterprise", "gst rate", "seat price"],
+  "/licences": ["licence", "license", "renewal", "expiry", "expire", "modules", "students cap", "staff cap"],
+  "/billing": ["invoice", "gst", "tax", "payment", "paid", "unpaid", "overdue", "receipt", "collect"],
+  "/billing/settings": ["gst", "gstin", "tax", "seat", "pack", "seat pack", "seller", "invoice prefix", "numbering", "terms", "extra seats"],
+  "/fees": ["fee", "instalment", "installment", "template", "concession", "scholarship", "sibling", "late fee", "fine", "penalty", "reminder", "dues", "grace"],
+  "/people": ["person", "student", "teacher", "admin", "account", "email", "phone", "role", "invite"],
+  "/support": ["help", "impersonate", "view as", "debug", "session", "ticket"],
+  "/support/log": ["audit", "log", "trail", "who did", "changes"],
+  "/content": ["review", "flag", "moderation", "qa", "copyright", "abuse", "report"],
+  "/privacy": ["consent", "request", "erase", "erasure", "delete my data", "access request", "data principal"],
+  "/privacy/breaches": ["incident", "leak", "dpdp", "notify", "security", "data board"],
+  "/analytics": ["stats", "metrics", "charts", "report", "reports"],
+  "/data": ["data console", "sql", "records", "edit data"],
+  "/team": ["staff", "members", "super admin", "access", "employees"],
+  "/roles": ["permission", "permissions", "access", "rbac"],
+};
+
 /** The areas this team member sees, with the pages their actions open; an area with none is left out. */
 export function platformAreasFor(actor: Actor): ShellArea[] {
   const out: ShellArea[] = [];
   for (const a of PLATFORM_AREAS) {
-    const pages = a.pages.filter((p) => p.allowed(actor)).map<ShellPage>((p) => ({ key: p.key, label: p.label, href: p.href, group: p.group, icon: p.icon, keywords: p.keywords, match: p.match, hidden: p.hidden }));
+    const pages = a.pages.filter((p) => p.allowed(actor)).map<ShellPage>((p) => ({ key: p.key, label: p.label, href: p.href, group: p.group, icon: p.icon, keywords: [...(p.keywords ?? []), ...(SEARCH_WORDS[p.href] ?? [])], match: p.match, hidden: p.hidden }));
     const first = pages.find((p) => !p.hidden);
     if (!first) continue;
     out.push({ key: a.key, label: a.label, icon: a.icon, foot: a.foot, href: first.href, reach: a.reach?.(actor), pages });
