@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useActionState, useEffect, useRef, useState, type ReactNode } from "react";
 import { SubmitButton } from "@/components/forms";
-import { Card, Field, Input, Notice, Select, buttonClass, cx, actionClass, ButtonLabel } from "@/components/ui";
+import { ButtonLabel, ButtonLink, Card, DateField, Field, Input, Notice, Select, actionClass, cx } from "@/components/ui";
 import type { NotSellingReason, QuickCourseOptions, QuickSection } from "@/server/services/quick-course";
 import { quickCourseAction, type QuickCourseState } from "../../../actions";
 
@@ -17,10 +17,10 @@ function Section({ id, n, title, hint, error, children }: { id: QuickSection; n:
   return (
     <Card id={`section-${id}`} className={cx("scroll-mt-6 p-5 sm:p-6", error && "border-danger/50")}>
       <div className="mb-4 flex items-start gap-3">
-        <span className="mt-0.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-brand-soft text-[12px] font-semibold text-brand-strong">{n}</span>
+        <span className="mt-0.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-brand-soft text-caption font-semibold text-brand-strong">{n}</span>
         <div className="min-w-0">
-          <h2 className="text-[17px] font-medium">{title}</h2>
-          {hint && <p className="mt-0.5 text-[13px] text-muted">{hint}</p>}
+          <h2 className="text-lead font-medium">{title}</h2>
+          {hint && <p className="mt-0.5 text-meta text-muted">{hint}</p>}
         </div>
       </div>
       {error && (
@@ -35,14 +35,14 @@ function Section({ id, n, title, hint, error, children }: { id: QuickSection; n:
 
 function Check({ checked, onChange, disabled, children }: { checked: boolean; onChange: (v: boolean) => void; disabled?: boolean; children: ReactNode }) {
   return (
-    <label className={cx("flex items-start gap-2.5 text-[14px]", disabled ? "opacity-60" : "cursor-pointer")}>
+    <label className={cx("flex items-start gap-2.5 text-body", disabled ? "opacity-60" : "cursor-pointer")}>
       <input type="checkbox" checked={checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)} className="mt-0.5 h-4 w-4 shrink-0 accent-brand" />
       <span className="min-w-0">{children}</span>
     </label>
   );
 }
 
-const linkClass = "text-[13px] font-medium text-brand hover:underline";
+const linkClass = "text-meta font-medium text-brand hover:underline";
 
 /** Step 5's line when a seat can't go on the marketplace from here, saying why (admin redesign, part 1). */
 const NOT_SELLING_LINE: Record<NotSellingReason, string> = {
@@ -256,14 +256,14 @@ export function NewCourseForm({
             </Field>
             <div className="grid gap-3 sm:grid-cols-2">
               <Field label="Starts on">
-                <Input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} />
+                <DateField value={startDate} onChange={(e) => setStartDate(e.target.value)} />
               </Field>
               <Field label="Ends on" hint="12 weeks after the start, unless you change it.">
-                <Input type="date" value={endDate} min={startDate} onChange={(e) => setEndDate(e.target.value)} />
+                <DateField value={endDate} min={startDate} onChange={(e) => setEndDate(e.target.value)} />
               </Field>
             </div>
             <div>
-              <span className="mb-1.5 block text-[13px] font-medium">Class days</span>
+              <span className="mb-1.5 block text-meta font-medium">Class days</span>
               <div className="flex flex-wrap gap-1.5">
                 {DAYS.map((d, i) => {
                   const on = days.includes(i + 1);
@@ -274,7 +274,7 @@ export function NewCourseForm({
                       aria-pressed={on}
                       onClick={() => toggleDay(i + 1)}
                       className={cx(
-                        "inline-flex h-9 w-12 items-center justify-center rounded-lg border text-[13px] focus-visible:ring-2 focus-visible:ring-brand focus-visible:outline-none",
+                        "inline-flex h-9 w-12 items-center justify-center rounded-chip border text-meta focus-visible:ring-2 focus-visible:ring-brand focus-visible:outline-none",
                         on ? "border-brand bg-brand-soft font-medium text-brand-strong" : "border-line bg-surface hover:border-brand/40",
                       )}
                     >
@@ -295,12 +295,12 @@ export function NewCourseForm({
               </div>
             ) : (
               <div className="space-y-2">
-                {days.length === 0 && <p className="text-[13px] text-muted">Pick the class days first.</p>}
+                {days.length === 0 && <p className="text-meta text-muted">Pick the class days first.</p>}
                 {days.map((d) => {
                   const t = dayTimes[d] ?? times;
                   return (
                     <div key={d} className="grid grid-cols-[3rem_1fr_1fr] items-center gap-2">
-                      <span className="text-[13px] font-medium">{DAYS[d - 1]}</span>
+                      <span className="text-meta font-medium">{DAYS[d - 1]}</span>
                       <Input type="time" aria-label={`${DAYS[d - 1]} starts at`} value={t.start} onChange={(e) => setDayTimes({ ...dayTimes, [d]: { ...t, start: e.target.value } })} />
                       <Input type="time" aria-label={`${DAYS[d - 1]} ends at`} value={t.end} onChange={(e) => setDayTimes({ ...dayTimes, [d]: { ...t, end: e.target.value } })} />
                     </div>
@@ -339,7 +339,7 @@ export function NewCourseForm({
                 onChange={(on) => setTeacherIds((cur) => (on ? [...cur, s.id] : cur.filter((x) => x !== s.id)))}
               >
                 {s.id === me ? `${s.name} (you)` : s.name}
-                {s.visiting && <span className="text-faint"> · Visiting faculty</span>}
+                {s.visiting && <span className="text-muted"> · Visiting faculty</span>}
               </Check>
             ))}
           </div>
@@ -353,7 +353,7 @@ export function NewCourseForm({
               </Check>
             )}
             {newTeachers.map((t, i) => (
-              <div key={i} className="rounded-2xl border border-line p-3 sm:p-4">
+              <div key={i} className="rounded-card border border-line p-3 sm:p-4">
                 <div className="grid gap-3 sm:grid-cols-2">
                   <Field label="New teacher's name">
                     <Input value={t.name} onChange={(e) => setNewTeachers(newTeachers.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)))} placeholder="Priya Nair" />
@@ -363,19 +363,19 @@ export function NewCourseForm({
                   </Field>
                 </div>
                 <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-[12px] text-muted">They get an email invitation to set a password.</span>
+                  <span className="text-caption text-muted">They get an email invitation to set a password.</span>
                   <button type="button" className={actionClass("Remove")} onClick={() => setNewTeachers(newTeachers.filter((_, j) => j !== i))}>
                     <ButtonLabel>Remove</ButtonLabel>
                   </button>
                 </div>
               </div>
             ))}
-            <button type="button" className={buttonClass("secondary", "sm")} onClick={() => setNewTeachers([...newTeachers, { name: "", email: "" }])}>
-              {newTeachers.length ? "Add another teacher" : "Add a new teacher"}
+            <button type="button" className={actionClass("Add")} onClick={() => setNewTeachers([...newTeachers, { name: "", email: "" }])}>
+              <ButtonLabel icon="add">{newTeachers.length ? "Add another teacher" : "Add a new teacher"}</ButtonLabel>
             </button>
           </>
         ) : (
-          staff.length === 0 && <p className="text-[14px] text-muted">Nobody teaches in this department yet. Ask an institute admin to add teaching staff.</p>
+          staff.length === 0 && <p className="text-body text-muted">Nobody teaches in this department yet. Ask an institute admin to add teaching staff.</p>
         )}
         {batchOn && inchargeOptions.length > 1 && (
           <Field label="Batch incharge" hint="Runs the batch: its subjects, day plan and timetable. Change it later on the batch page.">
@@ -396,7 +396,7 @@ export function NewCourseForm({
           <span className="block text-muted">{batchOn ? "Untick to keep it as a draft only staff can see." : "Students enrol in a batch, so add the first batch to publish now."}</span>
         </Check>
         {marketplace !== "selling" && marketplace !== "none" && (
-          <p className="text-[13px] text-muted">
+          <p className="text-meta text-muted">
             {NOT_SELLING_LINE[marketplace]}{" "}
             <Link href={sellerHref} className={linkClass}>
               See seller status
@@ -421,17 +421,17 @@ export function NewCourseForm({
                 </Check>
               </div>
             )}
-            <p className="text-[13px] text-muted">To sell recordings instead, add video lessons first, then list the course from its Marketplace tab.</p>
+            <p className="text-meta text-muted">To sell recordings instead, add video lessons first, then list the course from its Marketplace tab.</p>
           </>
         )}
       </Section>
 
       <div className="flex flex-wrap items-center gap-3 pb-6">
         <SubmitButton pendingText="Creating…">{!batchOn ? "Create course" : sells && sell ? "Create course, batch and listing" : "Create course and batch"}</SubmitButton>
-        <Link href={cancelHref} className={buttonClass("ghost")}>
+        <ButtonLink href={cancelHref} variant="ghost" icon="close">
           Cancel
-        </Link>
-        {shownError && state?.section && <span className="text-[13px] text-danger">Nothing was saved. Fix the part marked above and try again.</span>}
+        </ButtonLink>
+        {shownError && state?.section && <span className="text-meta text-danger">Nothing was saved. Fix the part marked above and try again.</span>}
       </div>
     </form>
   );

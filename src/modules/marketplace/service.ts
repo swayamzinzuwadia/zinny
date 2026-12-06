@@ -25,7 +25,8 @@ import { daysBetween, minutesNowIn, toMinutes } from "@/server/lib/dates";
 import { joinWindowOpen } from "@/server/lib/links";
 import { describeSlots } from "@/server/services/schedule";
 import { normaliseCode } from "./listings";
-import { mktCodes, mktComboCourses, mktLearners, mktListings, mktRedemptions, mktSeatSales, type ListingKind, type RecordedKind } from "./schema";
+import { storage } from "@/server/core";
+import { mktCodes, mktComboCourses, mktLearners, mktListings, mktRedemptions, mktSeatSales, mktStorefronts, type ListingKind, type RecordedKind } from "./schema";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -300,6 +301,11 @@ export type CatalogFilter = {
   phase?: LivePhase;
   sort?: CatalogSort;
   limit?: number;
+  /**
+   * For the institute's own website (its shelf, with `institute`): nothing when the institute
+   * turned off "Show my recordings on my website" on its storefront (admin redesign, part 7).
+   */
+  onWebsite?: boolean;
 };
 
 /**
@@ -312,6 +318,7 @@ export async function browseMarketplace(filter: CatalogFilter = {}): Promise<Cat
   const q = filter.q?.trim().slice(0, 80);
   const like = q ? `%${q.replace(/[\\%_]/g, "\\$&")}%` : null;
   const format = filter.format ?? "recorded";
+  if (filter.onWebsite && filter.institute && !(await showsOnWebsite(filter.institute))) return [];
   const listed = await liveListings(
     and(
       filter.kind ? eq(mktListings.kind, filter.kind) : undefined,
@@ -330,6 +337,29 @@ export async function browseMarketplace(filter: CatalogFilter = {}): Promise<Cat
   if (filter.phase) items = items.filter((i) => i.live?.phase === filter.phase);
   if (filter.sort && filter.sort !== "new") items.sort(SORTS[filter.sort]);
   return filter.limit ? items.slice(0, filter.limit) : items;
+}
+
+/** Whether the institute's website shows its recordings from the marketplace: on unless its storefront turned it off. */
+export async function showsOnWebsite(slug: string): Promise<boolean> {
+  const [row] = await systemDb()
+    .select({ on: mktStorefronts.showRecordingsOnWebsite })
+    .from(mktStorefronts)
+    .innerJoin(universities, eq(universities.id, mktStorefronts.universityId))
+    .where(eq(universities.slug, slug));
+  return row?.on ?? true;
+}
+
+/** What buyers see of each institute's storefront: its name, about and logo, when it has one (admin redesign, part 7). */
+export type StorefrontFace = { name: string; about: string; logoUrl: string | null };
+
+export async function storefrontsFor(universityIds: string[]): Promise<Map<string, StorefrontFace>> {
+  const ids = [...new Set(universityIds)].filter((id) => UUID.test(id));
+  if (ids.length === 0) return new Map();
+  const rows = await systemDb().select().from(mktStorefronts).where(inArray(mktStorefronts.universityId, ids));
+  const faces = await Promise.all(
+    rows.map(async (r) => [r.universityId, { name: r.name, about: r.about, logoUrl: r.logoKey ? await storage().signedUrl(r.logoKey, 3600).catch(() => null) : null }] as const),
+  );
+  return new Map(faces);
 }
 
 /** Both halves of the catalogue for one search or one institute: recordings newest first, live batches soonest first. */
@@ -369,6 +399,8 @@ export type DirectoryInstitute = {
   live: number;
   /** Everything on sale: recorded plus live. */
   listings: number;
+  /** Its storefront, which buyer pages read before the website profile. */
+  storefront: StorefrontFace | null;
 };
 
 const brandColorOf = (branding: { primaryColor?: string } | null) => (branding?.primaryColor && /^#[0-9a-f]{6}$/i.test(branding.primaryColor) ? branding.primaryColor : null);
@@ -388,11 +420,13 @@ export async function marketplaceDirectory(filter: { q?: string } = {}): Promise
       .where(and(eq(universities.status, "active"), SELLS, like ? ilike(universities.name, like) : undefined)),
     liveListings(like ? ilike(universities.name, like) : undefined),
   ]);
+  const fronts = await storefrontsFor(unis.map((u) => u.id));
   return unis
     .map((u) => {
       const mine = items.filter((i) => i.universityId === u.id);
       const live = mine.filter((i) => i.live).length;
-      return { id: u.id, name: u.name, slug: u.slug, brandColor: brandColorOf(u.branding), recorded: mine.length - live, live, listings: mine.length };
+      const storefront = fronts.get(u.id) ?? null;
+      return { id: u.id, name: storefront?.name ?? u.name, slug: u.slug, brandColor: brandColorOf(u.branding), recorded: mine.length - live, live, listings: mine.length, storefront };
     })
     .sort((a, b) => Number(b.listings > 0) - Number(a.listings > 0) || b.listings - a.listings || a.name.localeCompare(b.name));
 }
@@ -422,7 +456,8 @@ export async function marketplaceInstitute(slug: string) {
     .where(and(eq(universities.slug, slug), eq(universities.status, "active"), SELLS));
   if (!row) return null;
   const { branding, ...institute } = row;
-  return { ...institute, brandColor: brandColorOf(branding) };
+  const storefront = (await storefrontsFor([row.id])).get(row.id) ?? null;
+  return { ...institute, name: storefront?.name ?? institute.name, brandColor: brandColorOf(branding), storefront };
 }
 
 /**

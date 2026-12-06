@@ -16,10 +16,10 @@ export function CountedTextarea({ name, label, hint, min, max, defaultValue = ""
   return (
     <div>
       <div className="mb-1.5 flex items-baseline justify-between gap-3">
-        <label htmlFor={id} className="text-[13px] font-medium">
+        <label htmlFor={id} className="text-meta font-medium">
           {label}
         </label>
-        <span className={cx("tabular text-[12px]", outside ? "text-danger" : "text-muted")} aria-live="polite">
+        <span className={cx("tabular text-caption", outside ? "text-danger" : "text-muted")} aria-live="polite">
           {n} of {max}
         </span>
       </div>
@@ -35,9 +35,9 @@ export function CountedTextarea({ name, label, hint, min, max, defaultValue = ""
         value={text}
         onChange={(e) => setText(e.target.value)}
         aria-describedby={`${id}-hint`}
-        className={cx(inputClass, "h-auto min-h-28 py-2.5 text-[14px] leading-relaxed")}
+        className={cx(inputClass, "h-auto min-h-28 py-2.5 text-body leading-relaxed")}
       />
-      <span id={`${id}-hint`} className="mt-1 block text-[12px] text-muted">
+      <span id={`${id}-hint`} className="mt-1 block text-caption text-muted">
         {hint}
       </span>
     </div>

@@ -1,3 +1,4 @@
+import { formatMoney } from "@/components/format";
 import Link from "next/link";
 import { Suspense, type ReactNode } from "react";
 import { ActionLink, Empty, PageHeader, cx } from "@/components/ui";
@@ -6,6 +7,7 @@ import { platformContext } from "@/server/context";
 import { SellerBadge, dayText } from "@/modules/marketplace/components/seller";
 import { SellerMorph, SellerRowMotion } from "@/modules/marketplace/components/seller-motion";
 import { SellerSearch } from "@/modules/marketplace/components/seller-search";
+import { ZinnyMarketplaceNav } from "@/modules/marketplace/components/zinny-nav";
 import { SELLS_LABEL, filterSellerRows, sellerQueue, type SellerRow } from "@/modules/marketplace/seller";
 
 export const metadata = { title: "Sellers" };
@@ -33,7 +35,8 @@ const WIDE = "hidden lg:block";
  */
 const REVIEW_GRID = "grid items-center gap-x-5 gap-y-1 grid-cols-[8px_minmax(0,1fr)_140px_88px_88px] xl:grid-cols-[8px_minmax(0,1fr)_minmax(0,1fr)_140px_88px_88px]";
 
-const rupees = (paise: number) => `₹${Math.round(paise / 100).toLocaleString("en-IN")}`;
+/** Whole rupees, Indian grouping (6.11). */
+const rupees = (paise: number) => formatMoney(paise);
 
 function href(state: string, q: string) {
   const p = new URLSearchParams();
@@ -67,17 +70,18 @@ export default async function SellersPage({ searchParams }: { searchParams: Prom
 
   return (
     <>
+      <ZinnyMarketplaceNav actor={actor} active="sellers" />
       <PageHeader title="Sellers" subtitle="Who may sell on the Zinny marketplace. Applications to review come first, the oldest first." />
 
       <section aria-labelledby="to-review" className="mb-10">
         <div className="mb-3 flex items-baseline gap-2">
-          <h2 id="to-review" className="text-[18px] font-semibold">
+          <h2 id="to-review" className="text-heading font-semibold">
             To review
           </h2>
           <span className="tabular text-meta text-muted">{toReview.length}</span>
         </div>
         {toReview.length === 0 ? (
-          <p className="rounded-2xl border border-dashed border-line px-5 py-5 text-[14px] text-muted">No applications to review. New ones show here first.</p>
+          <p className="rounded-card border border-dashed border-line px-5 py-5 text-body text-muted">No applications to review. New ones show here first.</p>
         ) : (
           <ul className="space-y-3">
             {toReview.map((r) => {
@@ -97,14 +101,14 @@ export default async function SellersPage({ searchParams }: { searchParams: Prom
                       <div
                         className={cx(
                           REVIEW_GRID,
-                          "relative rounded-2xl border border-line bg-surface px-5 py-4 [transition-property:border-color,box-shadow] duration-150 hover:border-brand/40 hover:shadow-[0_4px_12px_-4px_rgb(20_38_31/0.12)] focus-within:border-brand/40",
+                          "relative rounded-card border border-line bg-surface px-5 py-4 [transition-property:border-color,box-shadow] duration-150 hover:border-brand/40 hover:shadow-[0_4px_12px_-4px_rgb(20_38_31/0.12)] focus-within:border-brand/40",
                         )}
                       >
                         <span aria-hidden className="h-2 w-2 rounded-full bg-gold" />
                         <div className="min-w-0">
                           <Link
                             href={`/platform/marketplace/sellers/${r.id}`}
-                            className="block truncate text-[15px] font-medium text-ink after:absolute after:inset-0 after:rounded-2xl after:content-[''] hover:text-brand focus-visible:outline-none"
+                            className="block truncate text-body font-medium text-ink after:absolute after:inset-0 after:rounded-card after:content-[''] hover:text-brand focus-visible:outline-none"
                           >
                             {r.name}
                           </Link>
@@ -136,11 +140,11 @@ export default async function SellersPage({ searchParams }: { searchParams: Prom
       </section>
 
       <section aria-labelledby="every">
-        <h2 id="every" className="mb-3 text-[18px] font-semibold">
+        <h2 id="every" className="mb-3 text-heading font-semibold">
           Every institute
         </h2>
         <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-3">
-          <Suspense fallback={<div className="h-10 w-full rounded-xl border border-line bg-surface sm:w-[288px]" />}>
+          <Suspense fallback={<div className="h-10 w-full rounded-control border border-line bg-surface sm:w-[288px]" />}>
             <SellerSearch initial={q} />
           </Suspense>
           <nav className="flex flex-wrap gap-1" aria-label="Filter by seller state">
@@ -162,7 +166,7 @@ export default async function SellersPage({ searchParams }: { searchParams: Prom
         {shown.length === 0 ? (
           <Empty title="No institutes match">Nothing fits{q ? ` “${q}”` : " this filter"}. Check the spelling, or clear the filters.</Empty>
         ) : (
-          <div role="table" aria-label="Seller state of every institute" className="rounded-2xl border border-line bg-surface">
+          <div role="table" aria-label="Seller state of every institute" className="rounded-card border border-line bg-surface">
             <div role="rowgroup" className="border-b border-line">
               <div role="row" className={cx(GRID, "py-3 text-meta text-muted")}>
                 <div role="columnheader">Institute</div>
@@ -201,7 +205,7 @@ function Row({ r }: { r: SellerRow }) {
       <div role="cell" className="min-w-0">
         <Link
           href={`/platform/marketplace/sellers/${r.id}`}
-          className="block truncate text-[14px] font-medium text-ink after:absolute after:inset-0 after:content-[''] hover:text-brand focus-visible:outline-none"
+          className="block truncate text-body font-medium text-ink after:absolute after:inset-0 after:content-[''] hover:text-brand focus-visible:outline-none"
         >
           {r.name}
         </Link>
@@ -216,11 +220,11 @@ function Row({ r }: { r: SellerRow }) {
       <div role="cell" className={cx(WIDE, "tabular text-meta text-muted")}>
         {r.changedAt ? dayText(r.changedAt, TZ) : "Never applied"}
       </div>
-      <div role="cell" className={cx(WIDE, "tabular text-right text-[14px]")}>
+      <div role="cell" className={cx(WIDE, "tabular text-right text-body")}>
         {r.listings}
-        {r.listings > 0 && r.state !== "approved" && <span className="block text-[12px] text-muted">off sale</span>}
+        {r.listings > 0 && r.state !== "approved" && <span className="block text-caption text-muted">off sale</span>}
       </div>
-      <div role="cell" className={cx(WIDE, "tabular text-right text-[14px]")}>
+      <div role="cell" className={cx(WIDE, "tabular text-right text-body")}>
         {r.sales30Paise ? rupees(r.sales30Paise) : <span className="text-muted">None</span>}
       </div>
       <div role="cell" className="relative z-10 flex justify-end">
@@ -239,12 +243,12 @@ function Chip({ href, on, count, gold, children }: { href: string; on: boolean; 
       scroll={false}
       aria-current={on ? "true" : undefined}
       className={cx(
-        "inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 py-1.5 text-[13.5px] [transition-property:background-color,color,border-color] duration-150",
+        "inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 py-1.5 text-meta [transition-property:background-color,color,border-color] duration-150",
         on ? "bg-brand font-medium text-canvas" : "border border-line bg-surface text-muted hover:border-faint hover:text-ink",
       )}
     >
       {children}
-      <span className={cx("tabular", on ? "text-gold" : gold && count > 0 ? "font-medium text-gold-strong" : "text-faint")}>{count}</span>
+      <span className={cx("tabular", on ? "text-gold" : gold && count > 0 ? "font-medium text-gold-strong" : "text-muted")}>{count}</span>
     </Link>
   );
 }

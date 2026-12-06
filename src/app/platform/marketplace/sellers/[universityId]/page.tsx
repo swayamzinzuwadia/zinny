@@ -1,3 +1,4 @@
+import { formatMoney } from "@/components/format";
 import { notFound } from "next/navigation";
 import { ActionLink, Card, Empty, PageHeader } from "@/components/ui";
 import { SELLER_STATE_LABEL, canPlatform } from "@/server/core";
@@ -23,7 +24,8 @@ export const metadata = { title: "Seller" };
 /** The Zinny team works in India's time. */
 const TZ = "Asia/Kolkata";
 
-const rupees = (paise: number) => `₹${Math.round(paise / 100).toLocaleString("en-IN")}`;
+/** Whole rupees, Indian grouping (6.11). */
+const rupees = (paise: number) => formatMoney(paise);
 
 /** What just happened, after a decision brought Zinny back here. */
 const DONE: Record<string, string> = {
@@ -87,9 +89,9 @@ export default async function SellerPage({ params, searchParams }: { params: Pro
         <div className="min-w-0 space-y-6">
           <Card>
             <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
-              <h2 className="text-[16px] font-medium">Application</h2>
+              <h2 className="text-lead font-medium">Application</h2>
               {application && (
-                <span className="text-[13px] text-muted">
+                <span className="text-meta text-muted">
                   {APPLICATION_STATUS[application.status]} · sent {dayText(application.submittedAt, TZ)}
                 </span>
               )}
@@ -97,7 +99,7 @@ export default async function SellerPage({ params, searchParams }: { params: Pro
             {application ? (
               <ApplicationAnswers app={application} forZinny />
             ) : (
-              <p className="text-[14px] text-muted">No application. Zinny can turn on selling without one.</p>
+              <p className="text-body text-muted">No application. Zinny can turn on selling without one.</p>
             )}
           </Card>
           <SellerHistory entries={history} timezone={TZ} forZinny />
@@ -105,7 +107,7 @@ export default async function SellerPage({ params, searchParams }: { params: Pro
 
         <aside className="min-w-0 space-y-6">
           <Card>
-            <h2 className="mb-4 text-[16px] font-medium">Decision</h2>
+            <h2 className="mb-4 text-lead font-medium">Decision</h2>
             <Facts
               rows={[
                 { label: "Seller state", value: sellerStateWord(access.state, true) },
@@ -122,11 +124,11 @@ export default async function SellerPage({ params, searchParams }: { params: Pro
             />
           </Card>
           <Card>
-            <h2 className="mb-4 text-[16px] font-medium">Ready to sell</h2>
+            <h2 className="mb-4 text-lead font-medium">Ready to sell</h2>
             <ReadinessList readiness={readiness} />
           </Card>
           <Card>
-            <h2 className="mb-4 text-[16px] font-medium">On the marketplace</h2>
+            <h2 className="mb-4 text-lead font-medium">On the marketplace</h2>
             <Facts
               rows={[
                 { label: "Listings live", value: <span className="tabular">{numbers.live}{numbers.live > 0 && access.state !== "approved" ? ", off sale" : ""}</span> },
@@ -137,7 +139,7 @@ export default async function SellerPage({ params, searchParams }: { params: Pro
               ]}
               stacked
             />
-            <p className="mt-3 text-[12px] text-muted">Before GST, from payments the gateway confirmed.</p>
+            <p className="mt-3 text-caption text-muted">Before GST, from payments the gateway confirmed.</p>
             <div className="mt-4 flex flex-wrap gap-x-2 gap-y-1 border-t border-line pt-3">
               {access.state === "approved" && (
                 <ActionLink href={`/marketplace/institutes/${u.slug}`} icon="view">

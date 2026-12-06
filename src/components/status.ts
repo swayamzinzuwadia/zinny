@@ -92,6 +92,7 @@ export const STATUS = {
   /** order_status, plus part refunds. */
   order: {
     pending: { word: "Waiting for payment", tone: "neutral" },
+    abandoned: { word: "Abandoned", tone: "neutral" },
     paid: { word: "Paid", tone: "brand" },
     failed: { word: "Failed", tone: "neutral" },
     expired: { word: "Expired", tone: "neutral" },

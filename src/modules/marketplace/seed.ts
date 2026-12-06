@@ -10,10 +10,10 @@
  * (the onboarding seed's sign-up) applies, so Zinny has an application to review. Both are there
  * after the first seed run.
  */
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, ne, sql } from "drizzle-orm";
 import type { SeedContext } from "@/contracts/module";
 import { systemDb } from "@/db/client";
-import { courses, departments, roleAssignments, universities, users } from "@/db/schema";
+import { courses, departments, orders, roleAssignments, students, universities, users } from "@/db/schema";
 import { hashPassword } from "@/server/auth/passwords";
 import { confirmPayment, loadActor, marketplaceAccessOf, type Actor } from "@/server/core";
 import { addDays } from "@/server/lib/dates";
@@ -132,6 +132,74 @@ export async function seed(ctx: SeedContext) {
   }
 
   await seedLiveBatches(ctx, neha.id);
+  await seedSalesHistory(ctx);
+}
+
+/**
+ * Three months of marketplace sales (admin redesign, part 7), so Analytics, the Overview and
+ * Zinny's Marketplace overview have something to show: six learners who signed up on their
+ * own buy recordings on different days, two with the WELCOME10 code, and two checkouts are
+ * left unpaid (one abandoned, one still in its first hour). Once: it stops if the learners exist.
+ */
+const SALES_BUYERS = [
+  { email: "kabir@learner.demo", name: "Kabir Shah", daysAgo: [3, 41], code: true },
+  { email: "meera@learner.demo", name: "Meera Iyer", daysAgo: [9], code: false },
+  { email: "arjun@learner.demo", name: "Arjun Reddy", daysAgo: [17, 62], code: false },
+  { email: "sana@learner.demo", name: "Sana Qureshi", daysAgo: [26], code: true },
+  { email: "dev@learner.demo", name: "Dev Malhotra", daysAgo: [48, 75], code: false },
+  { email: "ritu@learner.demo", name: "Ritu Bansal", daysAgo: [1], code: false },
+];
+
+async function seedSalesHistory(ctx: SeedContext) {
+  const db = systemDb();
+  const [done] = await db.select({ id: users.id }).from(users).where(eq(users.email, SALES_BUYERS[0].email));
+  if (done) return;
+  const recorded = await db
+    .select({ id: mktListings.id, title: mktListings.title })
+    .from(mktListings)
+    .where(and(eq(mktListings.universityId, ctx.universityId), ne(mktListings.kind, "batch"), eq(mktListings.status, "live")));
+  if (recorded.length === 0) return;
+  const now = Date.now();
+  const at = (daysAgo: number, hour = 11) => new Date(now - daysAgo * 86_400_000 - (hour % 5) * 3_600_000);
+  let n = 0;
+  // One hash for all six: bcrypt is slow on purpose.
+  const passwordHash = await hashPassword("zinny123");
+  for (const b of SALES_BUYERS) {
+    const [u] = await db.insert(users).values({ email: b.email, name: b.name, passwordHash }).onConflictDoNothing().returning({ id: users.id });
+    if (!u) continue;
+    await db.insert(mktLearners).values({ userId: u.id }).onConflictDoNothing();
+    for (const daysAgo of b.daysAgo) {
+      const listing = recorded[n++ % recorded.length];
+      const { orderId } = await startPurchase(u.id, listing.id, b.code ? "WELCOME10" : undefined, { skipCodeThatDoesNotFit: true }).catch(() => ({ orderId: null as string | null }));
+      if (!orderId) continue;
+      await confirmPayment(ctx.universityId, { orderId, gatewayPaymentId: `mock_pay_seed_${orderId.slice(0, 8)}` });
+      const when = at(daysAgo, n);
+      await db.update(orders).set({ createdAt: new Date(when.getTime() - 4 * 60_000), paidAt: when }).where(eq(orders.id, orderId));
+    }
+    // They signed up just before their first purchase, and became the institute's students with
+    // it, so "New to you" in Analytics and Buyers' first purchase tell the same story.
+    const [first] = await db
+      .select({ at: sql<Date | null>`min(${orders.paidAt})` })
+      .from(orders)
+      .where(and(eq(orders.userId, u.id), eq(orders.universityId, ctx.universityId), eq(orders.channel, "marketplace"), isNotNull(orders.paidAt)));
+    if (first?.at) {
+      const firstPaid = new Date(first.at);
+      const signedUp = new Date(firstPaid.getTime() - 10 * 60_000);
+      await db.update(students).set({ createdAt: firstPaid }).where(and(eq(students.userId, u.id), eq(students.universityId, ctx.universityId)));
+      await db.update(mktLearners).set({ createdAt: signedUp }).where(eq(mktLearners.userId, u.id));
+    }
+  }
+  // A checkout left unpaid a day ago (abandoned), and one started minutes ago (still in its first hour).
+  const [ritu, meera] = await db.select({ id: users.id }).from(users).where(inArray(users.email, [SALES_BUYERS[5].email, SALES_BUYERS[1].email]));
+  for (const [who, minutesAgo] of [
+    [ritu, 26 * 60],
+    [meera, 12],
+  ] as const) {
+    if (!who) continue;
+    const listing = recorded[(n++ + 1) % recorded.length];
+    const started = await startPurchase(who.id, listing.id).catch(() => null);
+    if (started) await db.update(orders).set({ createdAt: new Date(now - minutesAgo * 60_000) }).where(eq(orders.id, started.orderId));
+  }
 }
 
 /**

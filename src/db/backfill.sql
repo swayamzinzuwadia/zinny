@@ -179,3 +179,35 @@ begin
   insert into audit_log (university_id, action, entity, entity_id, data)
   values (null, 'backfill.marketplace_abilities', 'custom_roles', null, '{}'::jsonb);
 end $$;
+
+-- Marketplace refunds (admin redesign, part 7). The marketplace keeps one row per refunded
+-- marketplace order: everything processed on it so far, and its part before GST (the amount
+-- × the order's base ÷ its total, rounded down), so its net sales before GST are exact. New
+-- refunds write it as they are processed (the payment.refunded handler); this fills in the
+-- orders refunded before. An order that already has its row keeps it.
+insert into mkt_refunds (university_id, listing_id, order_id, amount_paise, base_paise, refunded_at)
+select o.university_id, l.listing_id, o.id, least(r.amount, o.total_paise),
+       case when o.total_paise > 0 then floor(least(r.amount, o.total_paise)::numeric * o.base_paise / o.total_paise)::bigint else 0 end,
+       coalesce(r.at, now())
+  from orders o
+  join (select order_id, sum(amount_paise)::bigint as amount, max(processed_at) as at
+          from pay_refunds where status = 'processed' group by order_id) r on r.order_id = o.id
+  join lateral (
+    select coalesce(
+      (select s.listing_id from mkt_seat_sales s where s.order_id = o.id),
+      (select ml.id from mkt_listings ml where ml.batch_id = o.batch_id and ml.kind <> 'batch' order by ml.created_at desc limit 1)
+    ) as listing_id
+  ) l on l.listing_id is not null
+ where o.channel = 'marketplace'
+   and r.amount > 0
+on conflict (order_id) do nothing;
+
+-- Storefronts (admin redesign, part 7). An institute Zinny lets sell, or has paused, starts
+-- with its storefront made from its latest application's name and about, as a new approval
+-- makes it. One that already has a storefront keeps it.
+insert into mkt_storefronts (university_id, name, about)
+select distinct on (a.university_id) a.university_id, a.storefront_name, a.about
+  from mkt_seller_applications a
+  join seller_access sa on sa.university_id = a.university_id and sa.state in ('approved', 'paused')
+ order by a.university_id, a.submitted_at desc
+on conflict (university_id) do nothing;

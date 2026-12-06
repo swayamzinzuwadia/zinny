@@ -1,7 +1,7 @@
 import { afterAll, describe, expect, it } from "vitest";
-import { and, eq, inArray, ne, sql } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, ne, sql } from "drizzle-orm";
 import { closeDb, systemDb } from "@/db/client";
-import { universities, users } from "@/db/schema";
+import { orders, students, universities, users } from "@/db/schema";
 import { setTestModules } from "@/server/registry";
 import { marketplaceAccessOf } from "@/server/core";
 import { seedDemo } from "@/db/seed";
@@ -28,7 +28,7 @@ async function quietSeed() {
 }
 
 describe("marketplace seed", () => {
-  it("stocks the recorded shelf with every course that has recordings, from both department heads", async () => {
+  it("stocks the recorded shelf with every course that has recordings, from both department heads", { timeout: 120_000 }, async () => {
     setTestModules([contentProgress, marketplace, payments], { only: true });
     const ctx = await quietSeed();
     const recorded = await systemDb()
@@ -47,6 +47,18 @@ describe("marketplace seed", () => {
       ].sort(),
     );
     expect(recorded.every((l) => l.status === "live")).toBe(true);
+
+    // The learners who bought over three months became students with their first purchase, not today.
+    const buyers = await systemDb()
+      .select({ email: users.email, studentSince: students.createdAt, firstPaid: sql<string>`min(${orders.paidAt})` })
+      .from(users)
+      .innerJoin(students, and(eq(students.userId, users.id), eq(students.universityId, ctx.universityId)))
+      .innerJoin(orders, and(eq(orders.userId, users.id), eq(orders.universityId, ctx.universityId), eq(orders.channel, "marketplace"), isNotNull(orders.paidAt)))
+      .where(sql`${users.email} like '%@learner.demo'`)
+      .groupBy(users.email, students.createdAt);
+    expect(buyers.length).toBe(6);
+    for (const b of buyers) expect(b.studentSince.getTime(), b.email).toBe(new Date(b.firstPaid).getTime());
+    expect(buyers.some((b) => Date.now() - b.studentSince.getTime() > 30 * 86_400_000)).toBe(true);
   });
 
   it("on a fresh demo, one run gives Zinny a second seller and an application to review", { timeout: 180_000 }, async () => {

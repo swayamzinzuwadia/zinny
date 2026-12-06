@@ -27,7 +27,7 @@ export function ClashNote({
   if (!clashes || clashes.length === 0) return null;
   const weekly = clashes.filter((c) => !c.date);
   return (
-    <p role="status" className={cx("rounded-2xl bg-gold-soft px-4 py-3 text-[14px] leading-relaxed text-brand-deep", className)}>
+    <p role="status" className={cx("rounded-card bg-warn-soft px-4 py-3 text-[14px] leading-relaxed text-ink", className)}>
       <span className="font-semibold">Timetable clash. </span>
       {weekly.length > 0
         ? `${clashSentence(weekly, subject)} ${blocked ?? "You can't be in two classes at once, so this seat can't be bought."}`

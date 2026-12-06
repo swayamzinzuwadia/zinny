@@ -14,6 +14,7 @@ import { inr } from "@/modules/payments/money";
 import { startBundle } from "@/modules/payments/bundles";
 import { createBatchListing, createCode, createCombo, createListing, removeBatchListing, setCodeStatus, setListingStatus, updateListing } from "./listings";
 import { addToCart, cartCount, removeFromCart } from "./cart";
+import { removeStorefrontLogo, setShowRecordingsOnWebsite, setStorefrontLogo, updateStorefront } from "./storefront";
 import { applyToSell, decideSeller, updateApplication, withdrawApplication, type ApplicationInput } from "./seller";
 import { quoteCode, startPurchase } from "./service";
 
@@ -93,7 +94,36 @@ export async function createBatchListingAction(_: ActionState, data: FormData): 
   });
 }
 
-/** "Remove from the marketplace", for a live batch. Goes back to the listings once it is gone. */
+/**
+ * "Put on sale", the last step of the New listing sheet (admin redesign, part 7): one action for
+ * every kind. A recorded course or a lecture names its source (`source`), a combo its courses
+ * (`courseIds`), and a seat in a live batch its batch (`batchId`).
+ */
+export async function newListingAction(_: ActionState, data: FormData): Promise<ActionState> {
+  const uni = str(data, "uni");
+  return attempt(async () => {
+    const { actor } = await spaceContext(uni);
+    const kind = str(data, "kind");
+    if (kind === "course" || kind === "lecture") {
+      const sourceId = str(data, "source");
+      if (!sourceId) throw new ValidationError(kind === "course" ? "Choose the course to sell." : "Choose the lecture to sell.");
+      await createListing(actor, { kind, sourceId, ...fieldsOf(data) });
+    } else if (kind === "combo") {
+      const courseIds = data.getAll("courseIds").map(String).filter(Boolean);
+      await createCombo(actor, { courseIds, ...fieldsOf(data) });
+    } else if (kind === "batch") {
+      const batchId = str(data, "batchId");
+      if (!batchId) throw new ValidationError("Choose the batch to sell seats in.");
+      await createBatchListing(actor, { batchId, ...fieldsOf(data), lateJoin: data.get("lateJoin") === "on" });
+    } else {
+      throw new ValidationError("Choose what to sell.");
+    }
+    refresh(uni);
+    return kind === "batch" ? "On sale. Seats in this batch are on the marketplace now." : "On sale. It's on the marketplace now.";
+  });
+}
+
+/** "Remove", for a live batch. Goes back to the listings once it is gone. */
 export async function removeListingAction(_: ActionState, data: FormData): Promise<ActionState> {
   const uni = str(data, "uni");
   let done = false;
@@ -103,7 +133,8 @@ export async function removeListingAction(_: ActionState, data: FormData): Promi
     refresh(uni);
     done = true;
   });
-  if (done) redirect(`/${uni}/admin/marketplace`);
+  if (done && data.get("stay") === "1") return { ok: "Removed. People who bought a seat keep it.", at: Date.now() };
+  if (done) redirect((await hrefs(uni)).app("/admin/marketplace/listings?tab=removed"));
   return res;
 }
 
@@ -169,6 +200,52 @@ export async function setCodeStatusAction(_: ActionState, data: FormData): Promi
     await setCodeStatus(actor, str(data, "codeId"), status);
     refresh(uni);
     return status === "active" ? "Code switched back on." : "Code paused. Nobody can use it until you switch it back on.";
+  });
+}
+
+/* ───────────────────────────── Storefront (admin redesign, part 7) ───────────────────────────── */
+
+export async function updateStorefrontAction(_: ActionState, data: FormData): Promise<ActionState> {
+  const uni = str(data, "uni");
+  return attempt(async () => {
+    const { actor } = await spaceContext(uni);
+    await updateStorefront(actor, { name: str(data, "name"), about: str(data, "about") });
+    refresh(uni);
+    return "Storefront saved. Buyers see it on the marketplace now.";
+  });
+}
+
+/** "Show my recordings on my website", switched on or off. */
+export async function storefrontWebsiteAction(_: ActionState, data: FormData): Promise<ActionState> {
+  const uni = str(data, "uni");
+  const on = str(data, "show") === "on";
+  return attempt(async () => {
+    const { actor } = await spaceContext(uni);
+    await setShowRecordingsOnWebsite(actor, on);
+    refresh(uni);
+    return on ? "Your website shows your recordings again." : "Your website no longer shows your recordings. They stay on the marketplace.";
+  });
+}
+
+export async function storefrontLogoAction(_: ActionState, data: FormData): Promise<ActionState> {
+  const uni = str(data, "uni");
+  return attempt(async () => {
+    const { actor } = await spaceContext(uni);
+    const file = data.get("logo");
+    if (!(file instanceof File) || file.size === 0) throw new ValidationError("Choose a PNG or JPEG image for the logo.");
+    await setStorefrontLogo(actor, { bytes: new Uint8Array(await file.arrayBuffer()), size: file.size });
+    refresh(uni);
+    return "Logo uploaded. Buyers see it on your storefront.";
+  });
+}
+
+export async function removeStorefrontLogoAction(_: ActionState, data: FormData): Promise<ActionState> {
+  const uni = str(data, "uni");
+  return attempt(async () => {
+    const { actor } = await spaceContext(uni);
+    await removeStorefrontLogo(actor);
+    refresh(uni);
+    return "Logo removed. Your website's logo shows instead.";
   });
 }
 

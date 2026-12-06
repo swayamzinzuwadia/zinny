@@ -2,7 +2,8 @@
  * Finance → Sales (PRD page 8: orders, payments, GST invoices; page 2: finance reports).
  *
  *  - Filters: date (the day the order was paid, or created if never paid, in the
- *    university's time zone), status, course, batch, and a student search.
+ *    university's time zone), status, channel (portal, desk, marketplace, website: admin
+ *    redesign, part 7), course, batch, and a student search.
  *  - Totals over everything the filters match: gross collected, GST, refunds, net.
  *  - Order detail: amounts, gateway ids, invoice, refund history, webhook log.
  *  - CSV export of the filtered orders.
@@ -34,10 +35,17 @@ export const STATUS_LABEL: Record<SalesStatus, string> = {
   expired: "Expired",
 };
 
+/** Where an order was placed (core's order_channel). */
+export const SALES_CHANNELS = ["portal", "desk", "marketplace", "website"] as const;
+export type SalesChannel = (typeof SALES_CHANNELS)[number];
+
+export const CHANNEL_LABEL: Record<SalesChannel, string> = { portal: "Student app", desk: "At the desk", marketplace: "Marketplace", website: "Your website" };
+
 export type SalesFilters = {
   from?: string;
   to?: string;
   status?: SalesStatus;
+  channel?: SalesChannel;
   courseId?: string;
   batchId?: string;
   q?: string;
@@ -58,6 +66,7 @@ export function parseFilters(sp: Record<string, string | string[] | undefined>):
   if (DATE.test(one("from"))) f.from = one("from");
   if (DATE.test(one("to"))) f.to = one("to");
   if ((SALES_STATUSES as readonly string[]).includes(one("status"))) f.status = one("status") as SalesStatus;
+  if ((SALES_CHANNELS as readonly string[]).includes(one("channel"))) f.channel = one("channel") as SalesChannel;
   if (ID.test(one("course"))) f.courseId = one("course");
   if (ID.test(one("batch"))) f.batchId = one("batch");
   if (one("q")) f.q = one("q").slice(0, 80);
@@ -82,6 +91,7 @@ function where(f: SalesFilters, timezone: string): SQL | undefined {
   const conds: (SQL | undefined)[] = [
     f.from ? sql`${day} >= ${f.from}::date` : undefined,
     f.to ? sql`${day} <= ${f.to}::date` : undefined,
+    f.channel ? eq(orders.channel, f.channel) : undefined,
     f.courseId ? eq(orders.courseId, f.courseId) : undefined,
     f.batchId ? eq(orders.batchId, f.batchId) : undefined,
   ];
@@ -125,6 +135,7 @@ function base(tx: Parameters<Parameters<typeof withTenant>[1]>[0]) {
       totalPaise: orders.totalPaise,
       createdAt: orders.createdAt,
       paidAt: orders.paidAt,
+      channel: orders.channel,
       gateway: orders.gateway,
       gatewayOrderId: orders.gatewayOrderId,
       gatewayPaymentId: orders.gatewayPaymentId,
@@ -280,6 +291,7 @@ export async function salesCsv(actor: Actor, f: SalesFilters): Promise<{ csv: st
       "Email",
       "Course",
       "Batch",
+      "Channel",
       "Status",
       "Taxable value (INR)",
       "GST (INR)",
@@ -302,6 +314,7 @@ export async function salesCsv(actor: Actor, f: SalesFilters): Promise<{ csv: st
           r.studentEmail,
           r.course,
           r.batch ?? "",
+          CHANNEL_LABEL[r.channel as SalesChannel] ?? r.channel,
           STATUS_LABEL[displayStatus(r.status, r.refundedPaise)],
           decimal(r.basePaise),
           decimal(r.gstPaise),

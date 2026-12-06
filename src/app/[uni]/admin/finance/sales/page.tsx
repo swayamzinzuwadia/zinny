@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { Card, DateField, Empty, Field, Input, Notice, PageHeader, Select, Stat, Table, Td, buttonClass, cx } from "@/components/ui";
+import { SubmitButton } from "@/components/forms";
+import { ActionAnchor, ButtonLink, Card, DateField, Empty, Field, Input, Notice, PageHeader, Select, Stat, Table, Td, cx } from "@/components/ui";
 import { spaceContext } from "@/server/context";
 import { can } from "@/server/core";
 import { NotFoundError } from "@/server/errors";
@@ -7,7 +8,7 @@ import { OrderPanel } from "@/modules/payments/components/order-panel";
 import { SalesStatusBadge } from "@/modules/payments/components/status-badge";
 import { inr } from "@/modules/payments/money";
 import { invoiceDate } from "@/modules/payments/pdf/invoice-pdf";
-import { SALES_STATUSES, STATUS_LABEL, orderDetail, parseFilters, salesOverview, type SalesFilters } from "@/modules/payments/sales";
+import { CHANNEL_LABEL, SALES_CHANNELS, SALES_STATUSES, STATUS_LABEL, orderDetail, parseFilters, salesOverview, type SalesFilters } from "@/modules/payments/sales";
 import { batchLabel } from "@/server/lib/recorded-batch";
 import { OrderPanelFrame, OrderRow } from "./order-row";
 
@@ -21,6 +22,7 @@ function query(f: SalesFilters, extra: Record<string, string | number | undefine
   if (f.from) q.set("from", f.from);
   if (f.to) q.set("to", f.to);
   if (f.status) q.set("status", f.status);
+  if (f.channel) q.set("channel", f.channel);
   if (f.courseId) q.set("course", f.courseId);
   if (f.batchId) q.set("batch", f.batchId);
   if (f.q) q.set("q", f.q);
@@ -49,7 +51,7 @@ export default async function SalesPage({ params, searchParams }: { params: Prom
   const selected = typeof sp.order === "string" ? sp.order : "";
   const detail = selected ? await orderDetail(actor, selected).catch((e) => (e instanceof NotFoundError ? null : Promise.reject(e))) : null;
   const pageQ = data.page > 1 ? data.page : undefined;
-  const filtered = Boolean(f.from || f.to || f.status || f.courseId || f.batchId || f.q);
+  const filtered = Boolean(f.from || f.to || f.status || f.channel || f.courseId || f.batchId || f.q);
   const t = data.totals;
   // With GST off, the GST figure only shows while earlier orders in view still carry some.
   const showGst = university.gstEnabled || t.gstPaise > 0;
@@ -61,16 +63,16 @@ export default async function SalesPage({ params, searchParams }: { params: Prom
         subtitle="Every order with its payment, invoice and refunds."
         actions={
           <>
-            <Link href={`/${uni}/admin/finance/invoices`} className={buttonClass("secondary", "sm")}>
+            <ButtonLink href={`/${uni}/admin/finance/invoices`} variant="secondary" size="sm" icon="forward">
               All invoices
-            </Link>
-            <Link href={`${base}/settings`} className={buttonClass("secondary", "sm")}>
+            </ButtonLink>
+            <ButtonLink href={`${base}/settings`} variant="secondary" size="sm" icon="settings">
               Invoice settings
-            </Link>
+            </ButtonLink>
             {/* Plain link: it downloads a file. */}
-            <a href={`${base}/export${query(f)}`} className={buttonClass("secondary", "sm")}>
+            <ActionAnchor href={`${base}/export${query(f)}`} icon="download">
               Export CSV
-            </a>
+            </ActionAnchor>
           </>
         }
       />
@@ -88,6 +90,16 @@ export default async function SalesPage({ params, searchParams }: { params: Prom
             {SALES_STATUSES.map((s) => (
               <option key={s} value={s}>
                 {STATUS_LABEL[s]}
+              </option>
+            ))}
+          </Select>
+        </Field>
+        <Field label="Channel" hint="Where the order was placed.">
+          <Select name="channel" defaultValue={f.channel ?? ""}>
+            <option value="">Every channel</option>
+            {SALES_CHANNELS.map((c) => (
+              <option key={c} value={c}>
+                {CHANNEL_LABEL[c]}
               </option>
             ))}
           </Select>
@@ -123,13 +135,13 @@ export default async function SalesPage({ params, searchParams }: { params: Prom
           <Input type="search" name="q" defaultValue={f.q ?? ""} placeholder="Name, email or invoice" />
         </Field>
         <div className="flex items-end gap-2 sm:col-span-2 lg:col-span-2">
-          <button type="submit" className={buttonClass("primary")}>
-            Apply filters
-          </button>
+          <SubmitButton icon="check" pendingText="Showing…">
+            Show orders
+          </SubmitButton>
           {filtered && (
-            <Link href={base} className={buttonClass("ghost")}>
-              Clear
-            </Link>
+            <ButtonLink href={base} variant="ghost" icon="close">
+              Clear filters
+            </ButtonLink>
           )}
         </div>
       </form>
@@ -210,14 +222,14 @@ export default async function SalesPage({ params, searchParams }: { params: Prom
                 {data.pages > 1 && (
                   <span className="flex gap-2">
                     {data.page > 1 && (
-                      <Link href={`${base}${query(f, { page: data.page - 1 > 1 ? data.page - 1 : undefined })}`} className={buttonClass("secondary", "sm")}>
+                      <ButtonLink href={`${base}${query(f, { page: data.page - 1 > 1 ? data.page - 1 : undefined })}`} variant="secondary" size="sm" icon="back">
                         Previous page
-                      </Link>
+                      </ButtonLink>
                     )}
                     {data.page < data.pages && (
-                      <Link href={`${base}${query(f, { page: data.page + 1 })}`} className={buttonClass("secondary", "sm")}>
+                      <ButtonLink href={`${base}${query(f, { page: data.page + 1 })}`} variant="secondary" size="sm" icon="forward">
                         Next page
-                      </Link>
+                      </ButtonLink>
                     )}
                   </span>
                 )}

@@ -122,6 +122,7 @@ describe("the words in the redesign's table", () => {
     expect(words("register")).toEqual({ not_taken: "Not taken (warn)", taken: "Taken (brand)", locked: "Locked (neutral)" });
     expect(words("order")).toEqual({
       pending: "Waiting for payment (neutral)",
+      abandoned: "Abandoned (neutral)",
       paid: "Paid (brand)",
       failed: "Failed (neutral)",
       expired: "Expired (neutral)",

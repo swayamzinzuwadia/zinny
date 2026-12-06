@@ -540,6 +540,8 @@ export const orders = pgTable("orders", {
   index("orders_uni_created_idx").on(t.universityId, t.createdAt),
   index("orders_enrolment_idx").on(t.enrolmentId),
   index("orders_batch_idx").on(t.batchId),
+  // Marketplace analytics and Finance's channel filter: one channel's paid orders over a period (admin redesign, part 7).
+  index("orders_uni_channel_paid_idx").on(t.universityId, t.channel, t.paidAt),
 ]);
 
 export const invoiceCounters = pgTable("invoice_counters", {
