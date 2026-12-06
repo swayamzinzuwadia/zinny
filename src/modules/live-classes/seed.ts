@@ -9,9 +9,10 @@
  * - Python Basics / Weekend and Digital Marketing / Evening (no batch link): faculty take
  *   attendance in the register. Neil ends up below 75%. Upcoming classes get their own links.
  * - Recording links on a few past classes, and the weekly alerts sent for this week.
+ * - A holiday ("Founders' day") on the Friday three weeks ahead, for every batch.
  */
 import type { SeedContext } from "@/contracts/module";
-import { batchStudentIds, scheduledBatches, withTenant, type Actor } from "@/server/core";
+import { addHoliday, batchStudentIds, scheduledBatches, withTenant, type Actor } from "@/server/core";
 import { clockFor, sessionsOf, type ClassSession } from "./engine";
 import { joinClass } from "./join";
 import { sendWeeklyAlerts } from "./jobs";
@@ -82,6 +83,12 @@ export async function seed(ctx: SeedContext): Promise<void> {
   }
 
   await sendWeeklyAlerts(ctx.systemActor, { now });
+
+  // A holiday three weeks ahead, as the Institute Admin adds one from Changes and holidays:
+  // every batch's classes that Friday are called off, and each batch's students told once.
+  const asha = ctx.ids.users["asha@demo.edu"] ? await actor("asha@demo.edu") : null;
+  const friday = addDays(weekStart(ctx.today), 25);
+  if (asha) await addHoliday(asha, { startsOn: friday, endsOn: friday, note: "Founders' day", scope: { kind: "all" } }).catch(() => undefined);
 }
 
 const at = (s: ClassSession, minutes: number) => new Date(s.window.startsAt.getTime() + minutes * MINUTE);

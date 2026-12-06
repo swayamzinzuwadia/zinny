@@ -4,7 +4,7 @@ import { formatDate } from "@/components/format";
 import { ButtonLink, Empty } from "@/components/ui";
 import { reach } from "@/server/authz/engine";
 import { spaceContext } from "@/server/context";
-import { instituteBatches, instituteTimetable } from "@/server/core";
+import { instituteBatches, instituteTimetable, teacherClashes } from "@/server/core";
 import { minutesNowIn } from "@/server/lib/dates";
 import { hrefs } from "@/server/site/context";
 import { RefreshEvery } from "@/modules/live-classes/components/client";
@@ -35,7 +35,7 @@ export default async function LiveToday({ params, searchParams }: { params: Prom
   if (!r.all && r.departmentIds.size === 0 && r.batchIds.size === 0)
     return <Empty title="No live classes for you here">Live classes are for people who teach or look after batches. Ask your Institute Admin if you need them.</Empty>;
 
-  const [day, attention, week, batches] = await Promise.all([todaysClasses(actor), liveAttention(actor), instituteTimetable(actor), instituteBatches(actor)]);
+  const [day, attention, week, batches, clashes] = await Promise.all([todaysClasses(actor), liveAttention(actor), instituteTimetable(actor), instituteBatches(actor), teacherClashes(actor)]);
   const { today, tz } = day;
   const nowMin = minutesNowIn(tz);
   const changes = reach(actor, "batch.update", university.id);
@@ -63,14 +63,14 @@ export default async function LiveToday({ params, searchParams }: { params: Prom
     href: s.opens ? classHref(base, s) : null,
   }));
   const ending = endingAccess(batches.batches, today);
-  const needs = attention.items.length + ending.length;
+  const needs = attention.items.length + ending.length + clashes.length;
   const nextDay = week.sessions.find((s) => s.date > week.today);
 
   const now = day.classes.filter((s) => s.state === "live");
   const later = day.classes.filter((s) => s.state === "upcoming" || s.state === "open");
   const ended = day.classes.filter((s) => s.state === "ended");
   // At most one primary button on the page: the most urgent class's.
-  const group = { uni, actor, day: day.classes, today, tz, cancelAction: cancelClassAction, moveAction: moveClassAction, lead: leadClass(day.classes) };
+  const group = { uni, at: base, actor, day: day.classes, today, tz, cancelAction: cancelClassAction, moveAction: moveClassAction, lead: leadClass(day.classes) };
 
   return (
     <div className="space-y-8">
@@ -112,7 +112,7 @@ export default async function LiveToday({ params, searchParams }: { params: Prom
       )}
 
       <Section title="Needs attention">
-        <NeedsAttention uni={uni} base={base} items={attention.items} ending={ending} threshold={attention.threshold} powers={powers} />
+        <NeedsAttention uni={uni} base={base} items={attention.items} ending={ending} threshold={attention.threshold} powers={powers} clashes={clashes} />
       </Section>
       {extra && (
         <ExtraClassSheet

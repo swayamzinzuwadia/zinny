@@ -3,11 +3,14 @@
  * student's %, students below the threshold), the course's Live classes tab, today's
  * classes for faculty, and the dashboard card. Lists are narrowed with `reach`.
  */
-import { assertCan, batchLite, can, courseTarget, getCourseLite, peopleLite, scheduledBatches, withTenant, type Actor, type BatchLite, type PersonLite } from "@/server/core";
+import { assertCan, batchLite, can, courseTarget, getCourseLite, peopleLite, reach, scheduledBatches, withTenant, type Actor, type BatchLite, type PersonLite } from "@/server/core";
 import { NotFoundError } from "@/server/errors";
 import { clockFor, evaluateBatches, liveRowFor, meetingLinkFor, sessionKey, tallyStudents, thresholdFor, rowsFor, type EvaluatedSession, type StudentTally } from "./engine";
 import { batchesInReach, reachesAboveBatch, reachesAny, uniOf, type ScopedBatch } from "./scope";
-import { addDays, isUuid, MIN_CLASSES_FOR_ALERT, minDate, startable } from "./time";
+import { addDays, isUuid, MIN_CLASSES_FOR_ALERT, minDate, startable, weekStart } from "./time";
+import { eq } from "drizzle-orm";
+import { departments } from "@/db/schema";
+import { liveAlerts } from "./schema";
 
 /* ─────────────── One batch ─────────────── */
 
@@ -328,5 +331,166 @@ export async function batchRates(actor: Actor, now = new Date()): Promise<{ thre
       rates.set(b.id, { overall: marked ? Math.round((attended / marked) * 100) : null, below });
     }
     return { threshold, rates };
+  });
+}
+
+/* ─────────────── Live classes › Attendance (admin redesign, part 8) ─────────────── */
+
+export type LowStudent = { userId: string; name: string; batchId: string; label: string; percent: number; held: number; attended: number };
+export type RankedBatch = { batchId: string; label: string; departmentId: string; overall: number | null; recorded: number; below: number; students: number };
+export type AlertSent = { kind: "student" | "hod"; userId: string; name: string; scope: string; scopeLabel: string; sentAt: Date };
+
+export type InstituteAttendance = {
+  today: string;
+  threshold: number;
+  /** Present and late over everything recorded, across the batches running now. */
+  overall: number | null;
+  recorded: number;
+  /** Ended classes nobody started, joined or marked in Zinny. */
+  notRecorded: number;
+  /** Ended classes of the last 30 days whose register isn't locked. */
+  unlocked: number;
+  /** Current students below the threshold after the 3 counted classes the weekly alert waits for. */
+  below: LowStudent[];
+  batches: RankedBatch[];
+  /** The latest registers (ended classes of the last 14 days), newest first: a past register is one click from here. */
+  recent: { key: string; batchId: string; label: string; date: string; startTime: string; endTime: string; register: RegisterState; percent: number | null }[];
+  /** This week's low-attendance alerts (the weekly job, or Send alerts now). */
+  week: string;
+  alerts: AlertSent[];
+};
+
+/**
+ * Live classes › Attendance: across every batch running now in the person's attendance reach
+ * (faculty their own batches, a HOD their department, admin and Board everything). Students
+ * below the threshold are the list the weekly alert builds (jobs.ts), batch by batch.
+ */
+export async function instituteAttendance(actor: Actor, now = new Date()): Promise<InstituteAttendance> {
+  return withTenant(actor, async (tx) => {
+    const threshold = await thresholdFor(tx);
+    const clock = await clockFor(tx, now);
+    const week = weekStart(clock.today);
+    const empty: InstituteAttendance = { today: clock.today, threshold, overall: null, recorded: 0, notRecorded: 0, unlocked: 0, below: [], batches: [], recent: [], week, alerts: [] };
+    if (!reachesAny(actor, "attendance.view")) return empty;
+    // Running batches, and those that ended in the last week (as the weekly alert takes them).
+    const list = (await batchesInReach(tx, actor, "attendance.view")).filter((b) => b.startDate <= clock.today && b.endDate >= addDays(clock.today, -7));
+    const label = new Map(list.map((b) => [b.id, `${b.courseTitle}, ${b.name}`]));
+    const out = { ...empty };
+    if (list.length > 0) {
+      const scheds = await scheduledBatches(tx, list.map((b) => b.id));
+      const earliest = list.reduce((d, b) => (b.startDate < d ? b.startDate : d), clock.today);
+      const { sessions, rosters } = await evaluateBatches(tx, scheds, earliest, clock.today, clock);
+      const counted = sessions.filter((s) => s.counts);
+      const attended = counted.reduce((n, s) => n + s.present + s.late, 0);
+      const marked = counted.reduce((n, s) => n + s.present + s.late + s.absent, 0);
+      out.overall = marked ? Math.round((attended / marked) * 100) : null;
+      out.recorded = counted.length;
+      out.notRecorded = sessions.filter((s) => s.state === "ended" && !s.recorded).length;
+      out.unlocked = sessions.filter((s) => s.state === "ended" && s.recorded && !s.live?.lockedAt && s.date >= addDays(clock.today, -30)).length;
+      out.recent = sessions
+        .filter((s) => s.state === "ended" && s.date >= addDays(clock.today, -14))
+        .sort((a, b) => b.date.localeCompare(a.date) || b.startTime.localeCompare(a.startTime))
+        .slice(0, 12)
+        .map((s) => ({ key: s.key, batchId: s.batchId, label: label.get(s.batchId) ?? "", date: s.date, startTime: s.startTime, endTime: s.endTime, register: registerStateOf(s)!, percent: s.recorded ? s.percent : null }));
+      const ids = new Set<string>();
+      for (const b of list) {
+        const own = sessions.filter((s) => s.batchId === b.id);
+        const current = new Set((rosters.get(b.id) ?? []).map((m) => m.userId));
+        const c = own.filter((s) => s.counts);
+        const att = c.reduce((n, s) => n + s.present + s.late, 0);
+        const mk = c.reduce((n, s) => n + s.present + s.late + s.absent, 0);
+        let below = 0;
+        for (const t of tallyStudents(own).values()) {
+          if (!current.has(t.userId) || t.percent === null || t.held < MIN_CLASSES_FOR_ALERT || t.percent >= threshold) continue;
+          below++;
+          ids.add(t.userId);
+          out.below.push({ userId: t.userId, name: "", batchId: b.id, label: label.get(b.id) ?? "", percent: t.percent, held: t.held, attended: t.present + t.late });
+        }
+        out.batches.push({ batchId: b.id, label: label.get(b.id) ?? "", departmentId: b.departmentId, overall: mk ? Math.round((att / mk) * 100) : null, recorded: c.length, below, students: current.size });
+      }
+      const people = new Map((await peopleLite(tx, [...ids])).map((p) => [p.id, p.name]));
+      out.below = out.below.map((l) => ({ ...l, name: people.get(l.userId) ?? "A student" })).sort((a, b) => a.percent - b.percent || a.name.localeCompare(b.name));
+      // Lowest attendance first; batches with nothing recorded yet last.
+      out.batches.sort((a, b) => (a.overall ?? 101) - (b.overall ?? 101) || a.label.localeCompare(b.label));
+    }
+    // This week's alerts, for the batches and departments in reach.
+    const r = reach(actor, "attendance.view", uniOf(actor));
+    const sent = await tx.select().from(liveAlerts).where(eq(liveAlerts.week, week));
+    const deptNames = new Map(list.map((b) => [b.departmentId, b.departmentName]));
+    const visible = sent.filter((a) => (a.kind === "student" ? r.all || label.has(a.scope) : r.all || r.departmentIds.has(a.scope)));
+    if (visible.length > 0) {
+      const names = new Map((await peopleLite(tx, visible.map((a) => a.userId))).map((p) => [p.id, p.name]));
+      const depts = r.all ? new Map((await tx.select({ id: departments.id, name: departments.name }).from(departments)).map((d) => [d.id, d.name])) : deptNames;
+      out.alerts = visible
+        .map((a) => ({
+          kind: a.kind as AlertSent["kind"],
+          userId: a.userId,
+          name: names.get(a.userId) ?? "Someone",
+          scope: a.scope,
+          scopeLabel: a.kind === "student" ? (label.get(a.scope) ?? "A batch") : (depts.get(a.scope) ?? "A department"),
+          sentAt: a.sentAt,
+        }))
+        .sort((a, b) => b.sentAt.getTime() - a.sentAt.getTime() || a.name.localeCompare(b.name));
+    }
+    return out;
+  });
+}
+
+/* ─────────────── Live classes › Class recordings (admin redesign, part 8) ─────────────── */
+
+export type RecordingRow = {
+  key: string;
+  batchId: string;
+  label: string;
+  date: string;
+  startTime: string;
+  endTime: string;
+  teachers: string[];
+  /** A new read of live_sessions.recording_url. */
+  recordingUrl: string | null;
+  /** Held in Zinny: someone started, joined or marked it. */
+  recorded: boolean;
+  canEdit: boolean;
+};
+
+export type RecordingFilters = { batchId?: string; teacher?: string; missingOnly?: boolean; days?: number };
+
+/**
+ * Live classes › Class recordings: ended classes of the last `days` (default 30), newest first,
+ * in the person's attendance reach, each with its class recording link (or none). Filters: a
+ * batch, a teacher (by name, as the class shows it), "Missing only". `canEdit` is `live.manage`
+ * on the class's batch, which updateSessionLinks checks again.
+ */
+export async function classRecordings(actor: Actor, filters: RecordingFilters = {}, now = new Date()): Promise<{ today: string; from: string; rows: RecordingRow[]; teachers: string[]; batches: { id: string; label: string }[] }> {
+  return withTenant(actor, async (tx) => {
+    const clock = await clockFor(tx, now);
+    const from = addDays(clock.today, -(filters.days ?? 30));
+    if (!reachesAny(actor, "attendance.view")) return { today: clock.today, from, rows: [], teachers: [], batches: [] };
+    const all = await batchesInReach(tx, actor, "attendance.view", { meetsIn: { from, to: clock.today }, includeArchived: true });
+    const label = new Map(all.map((b) => [b.id, `${b.courseTitle}, ${b.name}`]));
+    const list = filters.batchId ? all.filter((b) => b.id === filters.batchId) : all;
+    const scheds = await scheduledBatches(tx, list.map((b) => b.id));
+    const { sessions } = await evaluateBatches(tx, scheds, from, clock.today, clock);
+    const dept = new Map(all.map((b) => [b.id, b.departmentId]));
+    const ended = sessions.filter((s) => s.state === "ended");
+    const teachersOf = (s: EvaluatedSession) => (s.sectionFaculty?.length ? s.sectionFaculty : s.faculty);
+    const teachers = [...new Set(ended.flatMap(teachersOf))].sort((a, b) => a.localeCompare(b));
+    const rows = ended
+      .filter((s) => !filters.teacher || teachersOf(s).includes(filters.teacher))
+      .filter((s) => !filters.missingOnly || !s.live?.recordingUrl?.trim())
+      .map((s) => ({
+        key: s.key,
+        batchId: s.batchId,
+        label: label.get(s.batchId) ?? `${s.courseTitle}, ${s.batchName}`,
+        date: s.date,
+        startTime: s.startTime,
+        endTime: s.endTime,
+        teachers: teachersOf(s),
+        recordingUrl: s.live?.recordingUrl?.trim() || null,
+        recorded: s.recorded,
+        canEdit: can(actor, "live.manage", { universityId: uniOf(actor), departmentIds: [dept.get(s.batchId)!], batchIds: [s.batchId] }),
+      }))
+      .sort((a, b) => b.date.localeCompare(a.date) || b.startTime.localeCompare(a.startTime) || a.label.localeCompare(b.label));
+    return { today: clock.today, from, rows, teachers, batches: all.map((b) => ({ id: b.id, label: label.get(b.id)! })).sort((a, b) => a.label.localeCompare(b.label)) };
   });
 }

@@ -241,9 +241,9 @@ function Timeline({ blocks, nowMin }: { blocks: BoardBlock[]; nowMin: number }) 
   );
 }
 
-/** A class's register (its class page until part 8): `/admin/products/batches/<id>/attendance/<date>?start=HH:MM`. */
+/** A class's page in Live classes (admin redesign, part 8): `/admin/live/classes/<batchId>/<date>?start=HH:MM`. */
 export function classHref(base: string, s: { batchId: string; date: string; startTime: string }) {
-  return `${base}/products/batches/${s.batchId}/attendance/${s.date}?start=${s.startTime.slice(0, 5)}`;
+  return `${base}/live/classes/${s.batchId}/${s.date}?start=${s.startTime.slice(0, 5)}`;
 }
 
 /**

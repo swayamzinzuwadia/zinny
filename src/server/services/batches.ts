@@ -12,20 +12,22 @@ import {
   departments,
   enrolments,
   notifications,
+  orders,
   roleAssignments,
   sessionOverrides,
+  students,
   universities,
   users,
 } from "@/db/schema";
 import { assertCan, can, reach, type Actor, type Target } from "../authz/engine";
 import { ConflictError, NotFoundError, ValidationError } from "../errors";
-import { addDays, earliestStart, formatDate, formatTime, isoWeekday, minutesNowIn, normaliseTime, todayIn, toMinutes } from "../lib/dates";
+import { addDays, earliestStart, formatDate, formatTime, isoWeekday, minutesNowIn, normaliseTime, timesOverlap, todayIn, toMinutes } from "../lib/dates";
 import { audit, withTenant } from "../tenant";
 import { clearFacultyFromSectionsTx } from "./batch-plan";
 import { loadCourse } from "./courses";
 import { hodsOf, notify } from "./notifications";
 import { clashSentence } from "../lib/clashes";
-import { changeOptions, classAhead, classNotOver, describeSlots, findClashes, latestOverrides, usualClasses, validateSlots, weeklyClashes, type Clash, type ScheduledBatch, type Slot } from "./schedule";
+import { changeOptions, classAhead, classNotOver, describeSlots, expandSessions, findClashes, latestOverrides, usualClasses, validateSlots, weeklyClashes, type Clash, type ScheduledBatch, type Slot } from "./schedule";
 
 const TEACHING_ROLES = ["hod", "permanent_faculty", "visiting_faculty"] as const;
 
@@ -208,6 +210,10 @@ export async function addFacultyTx(tx: Tx, actor: Actor, batch: typeof batches.$
     );
   const membership = roles.find((r) => !r.endsAt || r.endsAt > now);
   if (!membership) throw new ValidationError("Add this person to the department's teaching staff first.");
+  // A visiting teacher stays visiting on the batch, with their end date, whatever a form sent
+  // (admin redesign 4.4: the batch page's Faculty card always posted permanent_faculty).
+  const role: FacultyInput["role"] = membership.role === "visiting_faculty" ? "visiting_faculty" : f.role;
+  f = { ...f, role };
   // Visiting faculty can't outlast their department access.
   let endsAt = f.endsAt ?? null;
   if (f.role === "visiting_faculty") {
@@ -446,7 +452,7 @@ export async function setSeatLimit(actor: Actor, batchId: string, seatLimit: num
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** Serialises changes to one batch's classes, so two saves at once can't both stand for a date. */
-async function lockOverrides(tx: Tx, batchId: string) {
+export async function lockOverrides(tx: Tx, batchId: string) {
   await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`session_overrides:${batchId}`}, 0))`);
 }
 
@@ -455,22 +461,22 @@ const span = (s: { startTime: string | null; endTime: string | null }) => `${for
 const spans = (slots: { startTime: string; endTime: string }[]) => slots.map(span).join(" and ");
 
 type OverrideInput = { date: string; kind: "cancelled" | "rescheduled" | "extra"; newDate?: string; startTime?: string; endTime?: string; note?: string };
-type OverrideRow = typeof sessionOverrides.$inferSelect;
+export type OverrideRow = typeof sessionOverrides.$inferSelect;
 /** The institute's today and the minutes since its midnight. */
-type Now = { today: string; minutes: number };
+export type Now = { today: string; minutes: number };
 
 /** A batch's weekly slots, earliest first. */
-async function slotsOf(tx: Tx, batchId: string): Promise<Slot[]> {
+export async function slotsOf(tx: Tx, batchId: string): Promise<Slot[]> {
   const rows = await tx.select().from(batchSlots).where(eq(batchSlots.batchId, batchId)).orderBy(asc(batchSlots.weekday), asc(batchSlots.startTime));
   return rows.map((s) => ({ weekday: s.weekday, startTime: s.startTime, endTime: s.endTime }));
 }
 
 /** The changes standing for one batch: the latest cancel or move per date, and every extra class. */
-async function standingChanges(tx: Tx, batchId: string): Promise<OverrideRow[]> {
+export async function standingChanges(tx: Tx, batchId: string): Promise<OverrideRow[]> {
   return latestOverrides(await tx.select().from(sessionOverrides).where(eq(sessionOverrides.batchId, batchId)));
 }
 
-async function nowAt(tx: Tx, universityId: string): Promise<Now> {
+export async function nowAt(tx: Tx, universityId: string): Promise<Now> {
   const [u] = await tx.select({ timezone: universities.timezone }).from(universities).where(eq(universities.id, universityId));
   const now = new Date();
   return { today: todayIn(u.timezone, now), minutes: minutesNowIn(u.timezone, now) };
@@ -507,8 +513,38 @@ export async function addSessionOverride(actor: Actor, batchId: string, input: O
     const { batch, target } = await loadBatch(tx, uni(actor), batchId);
     assertCan(actor, "batch.update", target);
     await lockOverrides(tx, batch.id);
-    return addOverrideTx(tx, actor, batch, input);
+    const o = await addOverrideTx(tx, actor, batch, input);
+    // A class moved or added on one date may overlap another class of a student (rule 13 is for
+    // weekly timings only): it is never refused, only noted, and their timetable marks it.
+    const on = o.kind === "rescheduled" ? o.newDate : o.kind === "extra" ? o.date : null;
+    const overlaps = on && o.startTime && o.endTime ? await oneOffOverlapsTx(tx, batch, on, o.startTime, o.endTime) : [];
+    return { ...o, overlaps };
   });
+}
+
+/** A student of the batch with another class at the same time as a one-off class, and that class. */
+export type OneOffOverlap = { userId: string; name: string; with: string };
+
+/** The batch's students who have another class (in another course) overlapping a one-off class on `date` from `start` to `end`. */
+export async function oneOffOverlapsTx(tx: Tx, batch: typeof batches.$inferSelect, date: string, start: string, end: string): Promise<OneOffOverlap[]> {
+  const data = await othersOfStudentsTx(tx, batch);
+  const nameOf = new Map(data.here.map((h) => [h.userId, h.name]));
+  const out: OneOffOverlap[] = [];
+  for (const p of data.pairs) {
+    const other = data.sched.get(p.batchId);
+    if (!other) continue;
+    const hit = expandSessions([other], date, date).find((x) => timesOverlap(x.startTime, x.endTime, start, end));
+    if (hit) out.push({ userId: p.userId, name: nameOf.get(p.userId) ?? "", with: `${other.courseTitle}, ${other.batchName}` });
+  }
+  return out.sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/** "Riya Shah has another class then (Physics, Morning); their timetable marks it." for an action's message; "" with none. */
+export function overlapNote(overlaps: OneOffOverlap[]): string {
+  if (overlaps.length === 0) return "";
+  const first = overlaps[0];
+  if (overlaps.length === 1) return ` ${first.name} has another class then (${first.with}); their timetable marks it.`;
+  return ` ${overlaps.length} students have another class then, ${first.name} among them (${first.with}); their timetables mark it.`;
 }
 
 /**
@@ -724,7 +760,7 @@ async function changeToUndo(tx: Tx, batch: typeof batches.$inferSelect, changeId
 }
 
 /** Why a standing change can't be taken back now, for its row and for a refusal. */
-function whyItStays(change: OverrideRow, usual: Slot[], now: Now, cancelMoved: boolean): string {
+export function whyItStays(change: OverrideRow, usual: Slot[], now: Now, cancelMoved: boolean): string {
   const on = day(change.date);
   if (change.kind === "extra") return `The extra class on ${on} ${ended(now, change.date)}, so it can't be taken off.`;
   const moved = change.kind === "rescheduled" ? change.newDate : null;
@@ -810,23 +846,41 @@ export async function assignFaculty(actor: Actor, batchId: string, f: FacultyInp
  */
 export async function removeFaculty(actor: Actor, batchId: string, userId: string) {
   return withTenant(actor, async (tx) => {
-    const { batch, target } = await loadBatch(tx, uni(actor), batchId, { lock: true });
+    const { target } = await loadBatch(tx, uni(actor), batchId);
     assertCan(actor, "batch.assign_faculty", target);
-    const now = new Date();
-    const current = (
-      await tx.select().from(roleAssignments).where(and(eq(roleAssignments.batchId, batchId), isNull(roleAssignments.revokedAt)))
-    ).filter((a) => !a.endsAt || a.endsAt > now);
-    if (!current.some((a) => a.userId === userId)) throw new NotFoundError("Faculty on this batch");
-    if (current.filter((a) => a.userId !== userId).length === 0)
-      throw new ConflictError("A batch needs at least one faculty member. Add someone else first.");
+    const left = await teacherLeavesBatchTx(tx, batchId, userId);
+    if (!left) throw new NotFoundError("Faculty on this batch");
     await tx
       .update(roleAssignments)
-      .set({ revokedAt: now })
+      .set({ revokedAt: new Date() })
       .where(and(eq(roleAssignments.batchId, batchId), eq(roleAssignments.userId, userId), isNull(roleAssignments.revokedAt)));
-    const cleared = await clearFacultyFromSectionsTx(tx, batch, userId);
-    await audit(tx, actor, "batch.remove_faculty", "batch", batchId, { userId, ...(cleared.sections.length > 0 && { sectionsLeftWithoutFaculty: cleared.sections }) });
-    return { sectionsWithoutFaculty: cleared.sections };
+    await audit(tx, actor, "batch.remove_faculty", "batch", batchId, { userId, ...(left.sections.length > 0 && { sectionsLeftWithoutFaculty: left.sections }) });
+    return { sectionsWithoutFaculty: left.sections };
   });
+}
+
+/** The refusal when the last teacher would leave a batch. */
+export const LAST_TEACHER = "A batch needs at least one teacher. Add someone else to the batch first, then take this teacher off.";
+
+/**
+ * Before a teacher leaves a batch, whichever page does it (the batch's Faculty, or People's
+ * Remove role through revokeRole): the batch keeps at least one current teacher (ConflictError
+ * "last_teacher"), and the sections this person taught are left without a teacher. Locks the
+ * batch row, so two removals at once can't take off both of its last two teachers. Returns
+ * null when the person isn't a current teacher of the batch (nothing to keep), else the titles
+ * of the sections left without a teacher. The caller revokes the assignment.
+ */
+export async function teacherLeavesBatchTx(tx: Tx, batchId: string, userId: string): Promise<{ sections: string[] } | null> {
+  const [batch] = await tx.select().from(batches).where(eq(batches.id, batchId)).for("update");
+  if (!batch) return null;
+  const now = new Date();
+  const current = (await tx.select().from(roleAssignments).where(and(eq(roleAssignments.batchId, batchId), isNull(roleAssignments.revokedAt)))).filter(
+    (a) => !a.endsAt || a.endsAt > now,
+  );
+  if (!current.some((a) => a.userId === userId)) return null;
+  if (!current.some((a) => a.userId !== userId)) throw new ConflictError(LAST_TEACHER, "last_teacher");
+  const cleared = await clearFacultyFromSectionsTx(tx, batch, userId);
+  return { sections: cleared.sections };
 }
 
 /** Batches of one course for the admin panel: timings, seats left and faculty. */
@@ -1166,3 +1220,150 @@ export async function newBatchOptions(actor: Actor): Promise<NewBatchOptions> {
   });
 }
 
+
+/* ─────────────────────────── The batch workspace (admin redesign, part 8) ─────────────────────────── */
+
+export type RosterStudent = {
+  enrolmentId: string;
+  userId: string;
+  /** The institute's own copy of the name (rule 11), else the account's. */
+  name: string;
+  email: string;
+  studentNo: string | null;
+  /** How they became a student here: website, staff, import, joining code or marketplace. */
+  source: string | null;
+  status: "active" | "held" | "approved" | "completed";
+  enrolledAt: Date | null;
+};
+
+/**
+ * The batch's students for the workspace's Students tab, each with the seat (enrolment) that
+ * Move to another batch and Remove from batch act on, their student ID and how they became a
+ * student. Needs `enrolment.view` on the batch.
+ */
+export async function batchStudents(actor: Actor, batchId: string): Promise<RosterStudent[]> {
+  return withTenant(actor, async (tx) => {
+    const { target } = await loadBatch(tx, uni(actor), batchId);
+    assertCan(actor, "enrolment.view", target);
+    const rows = await tx
+      .select({
+        enrolmentId: enrolments.id,
+        userId: users.id,
+        account: users.name,
+        email: users.email,
+        status: enrolments.status,
+        enrolledAt: enrolments.enrolledAt,
+        record: students.displayName,
+        studentNo: students.studentNo,
+        source: students.source,
+        contactEmail: students.contactEmail,
+      })
+      .from(enrolments)
+      .innerJoin(users, eq(users.id, enrolments.userId))
+      .leftJoin(students, and(eq(students.userId, enrolments.userId), eq(students.universityId, enrolments.universityId)))
+      .where(and(eq(enrolments.batchId, batchId), inArray(enrolments.status, ["active", "held", "approved", "completed"])));
+    return rows
+      .map((r) => ({
+        enrolmentId: r.enrolmentId,
+        userId: r.userId,
+        name: r.record ?? r.account,
+        email: r.contactEmail ?? r.email,
+        studentNo: r.studentNo,
+        source: r.source,
+        status: r.status as RosterStudent["status"],
+        enrolledAt: r.enrolledAt,
+      }))
+      .sort((a, b) => a.name.localeCompare(b.name) || a.userId.localeCompare(b.userId));
+  });
+}
+
+/**
+ * Deletes a batch that never had a student: no seat, request or order of any kind ever pointed
+ * at it. Anything else is archived instead, so attendance, marks and invoices keep their batch.
+ * Needs `batch.delete` on the batch.
+ */
+export async function deleteBatch(actor: Actor, batchId: string): Promise<{ name: string; courseId: string }> {
+  return withTenant(actor, async (tx) => {
+    const { batch, target } = await loadBatch(tx, uni(actor), batchId, { lock: true });
+    assertCan(actor, "batch.delete", target);
+    if (batch.recorded) throw new ConflictError("This is how marketplace buyers hold the recordings. It can't be deleted.", "recorded");
+    const [{ n }] = await tx.select({ n: sql<number>`count(*)::int` }).from(enrolments).where(eq(enrolments.batchId, batchId));
+    if (n > 0)
+      throw new ConflictError(
+        `${n === 1 ? "A student has" : `${n} students have`} been in this batch, so it can't be deleted: their attendance and records point to it. Archive it instead.`,
+        "has_students",
+      );
+    const [{ paid }] = await tx.select({ paid: sql<number>`count(*)::int` }).from(orders).where(eq(orders.batchId, batchId));
+    if (paid > 0) throw new ConflictError("An order points to this batch, so it can't be deleted. Archive it instead.", "has_orders");
+    await tx.delete(batches).where(eq(batches.id, batchId));
+    await audit(tx, actor, "batch.delete", "batch", batchId, { name: batch.name, courseId: batch.courseId });
+    return { name: batch.name, courseId: batch.courseId };
+  });
+}
+
+/* ─────────────────────────── Teachers in two classes at once (admin redesign, part 8) ─────────────────────────── */
+
+export type TeacherClash = {
+  userId: string;
+  name: string;
+  /** The two batches, and when they meet at the same time. */
+  batches: [{ batchId: string; label: string; departmentId: string }, { batchId: string; label: string; departmentId: string }];
+  clashes: Clash[];
+};
+
+/**
+ * Teachers booked in two classes at once: a current teacher of two batches (in reach for
+ * `batch.view`) whose weekly timings overlap on days both still meet, or whose one-off class
+ * (moved or extra) lands on the other's class from today on. A warning only, never a refusal:
+ * rule 13 covers students, and appendix B (19) leaves teachers to the owner. Each pair once.
+ */
+export async function teacherClashes(actor: Actor, opts: { batchId?: string } = {}): Promise<TeacherClash[]> {
+  return withTenant(actor, async (tx) => {
+    const r = reach(actor, "batch.view", uni(actor));
+    if (!r.all && r.departmentIds.size === 0 && r.batchIds.size === 0) return [];
+    const [u] = await tx.select({ tz: universities.timezone }).from(universities).where(eq(universities.id, uni(actor)));
+    const today = todayIn(u?.tz ?? "Asia/Kolkata");
+    const list = (
+      await tx
+        .select({ id: batches.id, departmentId: batches.departmentId })
+        .from(batches)
+        .where(and(eq(batches.universityId, uni(actor)), eq(batches.recorded, false), ne(batches.status, "archived")))
+    ).filter((b) => r.all || r.departmentIds.has(b.departmentId) || r.batchIds.has(b.id));
+    if (list.length < 2) return [];
+    const dept = new Map(list.map((b) => [b.id, b.departmentId]));
+    const now = new Date();
+    const teaching = (
+      await tx
+        .select({ userId: roleAssignments.userId, batchId: roleAssignments.batchId, endsAt: roleAssignments.endsAt, name: users.name })
+        .from(roleAssignments)
+        .innerJoin(users, eq(users.id, roleAssignments.userId))
+        .where(and(inArray(roleAssignments.batchId, list.map((b) => b.id)), isNull(roleAssignments.revokedAt)))
+    ).filter((a) => !a.endsAt || a.endsAt > now);
+    const byTeacher = new Map<string, { name: string; batchIds: Set<string> }>();
+    for (const a of teaching) {
+      const t = byTeacher.get(a.userId) ?? { name: a.name, batchIds: new Set<string>() };
+      t.batchIds.add(a.batchId!);
+      byTeacher.set(a.userId, t);
+    }
+    const busy = [...byTeacher.values()].filter((t) => t.batchIds.size > 1);
+    if (busy.length === 0) return [];
+    const sched = new Map((await scheduledBatches(tx, [...new Set(busy.flatMap((t) => [...t.batchIds]))])).map((b) => [b.batchId, b]));
+    const out: TeacherClash[] = [];
+    for (const [userId, t] of byTeacher) {
+      // In a fixed order (course, then batch): each pair reads the same way every time, its times the second batch's.
+      const name = (id: string) => `${sched.get(id)!.courseTitle}\u0000${sched.get(id)!.batchName}\u0000${id}`;
+      const ids = [...t.batchIds].filter((id) => sched.has(id) && sched.get(id)!.endDate >= today).sort((x, y) => name(x).localeCompare(name(y)));
+      for (let i = 0; i < ids.length; i++)
+        for (let j = i + 1; j < ids.length; j++) {
+          const a = sched.get(ids[i])!;
+          const b = sched.get(ids[j])!;
+          if (opts.batchId && a.batchId !== opts.batchId && b.batchId !== opts.batchId) continue;
+          const clashes = findClashes(a, [b], { from: today }).filter((c) => !c.date || c.date >= today);
+          if (clashes.length === 0) continue;
+          const label = (x: ScheduledBatch) => ({ batchId: x.batchId, label: `${x.courseTitle}, ${x.batchName}`, departmentId: dept.get(x.batchId)! });
+          out.push({ userId, name: t.name, batches: [label(a), label(b)], clashes });
+        }
+    }
+    return out.sort((x, y) => x.name.localeCompare(y.name) || x.batches[0].label.localeCompare(y.batches[0].label));
+  });
+}

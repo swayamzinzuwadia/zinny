@@ -421,9 +421,13 @@ describe("the Live classes area", () => {
       ["Today", "/live"],
       ["Timetable", "/live/timetable"],
       ["Batches", "/live/batches"],
+      // Part 8, for faculty: their batches' attendance and class recordings (no Changes and holidays, no Settings).
+      ["Attendance", "/live/attendance"],
+      ["Class recordings", "/live/recordings"],
     ]);
     expect(live.href).toBe("/live");
-    expect(live.pages.find((p) => p.key === "batches")?.match).toEqual(["/products/batches"]);
+    // Batches owns the old batch addresses (which redirect) and each class's page.
+    expect(live.pages.find((p) => p.key === "batches")?.match).toEqual(["/products/batches", "/live/classes"]);
     // Accounts staff see no batch, so no Live classes.
     expect(areasFor(s.fees, s.uni.id).some((a) => a.key === "live")).toBe(false);
   });

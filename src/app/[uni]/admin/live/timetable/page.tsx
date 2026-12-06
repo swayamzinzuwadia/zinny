@@ -84,9 +84,11 @@ export default async function Timetable({ params, searchParams }: { params: Prom
     return `${page}/timetable.csv${s ? `?${s}` : ""}`;
   })();
   // A class opens its register (its class page until part 8) when the person follows attendance there; otherwise its batch.
-  const hrefFor = (r: ClassRow) => (r.kind === "cancelled" || r.kind === "moved" ? null : r.facts ? classHref(base, r) : `${base}/products/batches/${r.batchId}`);
+  const hrefFor = (r: ClassRow) => (r.kind === "cancelled" || r.kind === "moved" ? null : r.facts ? classHref(base, r) : `${base}/live/batches/${r.batchId}`);
 
-  const month = a.month ?? a.week.slice(0, 7);
+  // A week's month: today's while today is in it, else the month most of its days are in (its Thursday's).
+  const monthOfWeek = (w: string) => (all.today >= w && all.today <= addDays(w, 6) ? all.today : addDays(w, 3)).slice(0, 7);
+  const month = a.month ?? monthOfWeek(a.week);
   // Back to Week from a month: the week it was opened from (or this week) while that week is in
   // the month shown, else the month's first week.
   const weekFromMonth = !a.month || a.week.slice(0, 7) === a.month || addDays(a.week, 6).slice(0, 7) === a.month ? a.week : weekStart(`${a.month}-01`);
@@ -241,7 +243,7 @@ export default async function Timetable({ params, searchParams }: { params: Prom
           items={[
             { value: "week", label: "Week", href: href({ view: null, month: null, week: weekFromMonth }) },
             // The month keeps the week it was opened from, so Week goes back to it.
-            { value: "month", label: "Month", href: href({ view: "month", month: a.month ?? a.week.slice(0, 7), week: a.month ? (sp.week ? a.week : null) : a.week }) },
+            { value: "month", label: "Month", href: href({ view: "month", month: a.month ?? monthOfWeek(a.week), week: a.month ? (sp.week ? a.week : null) : a.week }) },
             { value: "list", label: "List", href: href({ view: "list" }) },
           ]}
         />

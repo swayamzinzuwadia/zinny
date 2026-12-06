@@ -1,20 +1,22 @@
 import type { ZinnyModule } from "@/contracts/module";
 import { JoinNextCard, LearnerLiveTab } from "./components/learner";
-import { BatchAttendanceSection, CourseLiveTab } from "./components/staff";
+import { BatchAttendanceSection } from "./components/staff";
 import { jobs } from "./jobs";
 import { reports } from "./reports";
 import { seed } from "./seed";
 
 /**
  * live-classes: join links, the attendance register, attendance percentages and alerts.
- * Brief: .claude/agents/live-classes.md. Routes it owns: /[uni]/learn/join/[batchId]/[date]
- * and /[uni]/admin/products/batches/[id]/attendance (plus /[date] and /[date]/start), and the
- * Live classes area's pages, /[uni]/admin/live (admin redesign, part 6). Its dashboard card
- * ("Attendance today") went: Home's Today list and Live classes › Today show those classes.
+ * Brief: .claude/agents/live-classes.md. Routes it owns: /[uni]/learn/join/[batchId]/[date],
+ * the Live classes area's pages under /[uni]/admin/live (admin redesign, parts 6 and 8: Today,
+ * Timetable, Batches and each batch's workspace, each class's page, Attendance, Class
+ * recordings, Changes and holidays, Settings), and the old attendance addresses under
+ * /[uni]/admin/products/batches/[id]/attendance, which redirect there. Its dashboard card
+ * ("Attendance today") and its course tab ("Live classes") went: Home's Today list and Live
+ * classes show those classes, and a course's batches open their workspaces.
  */
 const liveClasses: ZinnyModule = {
   id: "live-classes",
-  adminCourseTabs: [{ key: "live", label: "Live classes", order: 200, action: "attendance.view", component: CourseLiveTab }],
   adminBatchSections: [{ key: "attendance", order: 200, action: "attendance.view", component: BatchAttendanceSection }],
   learnerCourseTabs: [{ key: "live", label: "Live classes", order: 200, action: "self.join_class", component: LearnerLiveTab }],
   learnerHomeCards: [{ key: "join-next", order: 200, action: "self.join_class", component: JoinNextCard }],

@@ -147,6 +147,16 @@ export async function sendWeeklyAlerts(actor: Actor, opts: { now?: Date; force?:
   });
 }
 
+/**
+ * Live classes › Attendance's "Send alerts now": this week's alerts at once, even if the job
+ * already sent them (each person still gets at most one per batch or department a week).
+ * Institute Admin only (`live.manage` across the institute), as for the threshold.
+ */
+export async function sendAlertsNow(actor: Actor, now = new Date()): Promise<AlertRun> {
+  if (!actor.universityId || !reach(actor, "live.manage", actor.universityId).all) throw new ForbiddenError("Only an Institute Admin can send the attendance alerts.");
+  return sendWeeklyAlerts(actor, { now, force: true });
+}
+
 export const jobs: Job[] = [
   { id: "live-classes.close-sessions", every: "hour", run: async (actor) => void (await closeEndedSessions(actor)) },
   { id: "live-classes.weekly-alerts", every: "day", run: async (actor) => void (await sendWeeklyAlerts(actor)) },

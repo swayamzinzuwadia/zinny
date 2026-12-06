@@ -22,14 +22,15 @@ const PRINT_CSS = `
 }`;
 
 export function TimetableTab({
-  uni,
+  base,
   plan,
   heading,
   filter,
   viewerUserId,
   canEdit,
 }: {
-  uni: string;
+  /** The batch's workspace on this address (Live classes › Batches › the batch). */
+  base: string;
   plan: Plan;
   /** Printed above the table: course, batch, dates, incharge. */
   heading: { title: string; detail: string };
@@ -38,7 +39,6 @@ export function TimetableTab({
   canEdit: boolean;
 }) {
   const { timetable, sections, today, nextClassDate } = plan;
-  const base = `/${uni}/admin/products/batches/${plan.batchId}`;
   const sectionId = sections.some((s) => s.id === filter.section) ? filter.section : undefined;
   const faculty = [...new Map(sections.filter((s) => s.facultyUserId).map((s) => [s.facultyUserId!, s.facultyName ?? ""])).entries()].sort((a, b) => a[1].localeCompare(b[1]));
   const facultyUserId = faculty.some(([id]) => id === filter.faculty) ? filter.faculty : undefined;
@@ -81,7 +81,7 @@ export function TimetableTab({
 
       <div className="flex flex-wrap items-end justify-between gap-4">
         <form method="get" action={base} className="flex flex-wrap items-end gap-3">
-          <input type="hidden" name="tab" value="timetable" />
+          <input type="hidden" name="tab" value="schedule" />
           <label className="block">
             <span className="mb-1.5 block text-meta font-medium">Subject</span>
             <Select name="section" defaultValue={sectionId ?? ""} className="w-52">
@@ -108,12 +108,12 @@ export function TimetableTab({
             Show classes
           </button>
           {filtering && (
-            <ActionLink href={`${base}?tab=timetable`} className="pb-2.5">
+            <ActionLink href={`${base}?tab=schedule`} className="pb-2.5">
               Clear filters
             </ActionLink>
           )}
           {teachesHere && facultyUserId !== viewerUserId && (
-            <ActionLink href={`${base}?tab=timetable&faculty=${viewerUserId}`} className="pb-2.5" icon="view">
+            <ActionLink href={`${base}?tab=schedule&faculty=${viewerUserId}`} className="pb-2.5" icon="view">
               Only my classes
             </ActionLink>
           )}

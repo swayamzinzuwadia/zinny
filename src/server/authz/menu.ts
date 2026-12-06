@@ -329,8 +329,13 @@ export const AREAS: readonly AreaDef[] = [
       { key: "today", label: "Today", href: "/live", icon: "calendar", keywords: ["Live classes", "Classes today", "Start class", "Take attendance"], action: "batch.view" },
       // Every class in reach (part 6); the old My timetable redirects here with "Only my classes" on.
       { key: "timetable", label: "Timetable", href: "/live/timetable", icon: "clock", keywords: ["My timetable", "Schedule", "Week", "Month"], match: ["/products/timetable"], action: "batch.view" },
-      // Every batch across all courses; a batch's own pages sit here too until part 8 moves them.
-      { key: "batches", label: "Batches", href: "/live/batches", icon: "list", keywords: ["All batches", "New batch", "Seats"], match: ["/products/batches"], action: "batch.view" },
+      // Every batch across all courses, each batch's workspace and each class's page (part 8); the old batch addresses redirect here.
+      { key: "batches", label: "Batches", href: "/live/batches", icon: "list", keywords: ["All batches", "New batch", "Seats"], match: ["/products/batches", "/live/classes"], action: "batch.view" },
+      // Part 8: attendance across batches, class recordings, changes and holidays, and the area's settings.
+      { key: "attendance", label: "Attendance", href: "/live/attendance", icon: "check", keywords: ["Attendance report", "Below threshold", "Send alerts"], action: "attendance.view" },
+      { key: "recordings", label: "Class recordings", href: "/live/recordings", icon: "file", keywords: ["Recordings", "Recording links"], action: "attendance.view" },
+      { key: "changes", label: "Changes and holidays", href: "/live/changes", icon: "calendar", keywords: ["Holiday", "Add a holiday", "Cancel classes", "Class changes"], action: "batch.update", needs: (c) => c.has("batch.update", "dept") },
+      { key: "settings", label: "Settings", href: "/live/settings", icon: "settings", keywords: ["Attendance threshold", "Minimum attendance"], action: "attendance.view", needs: (c) => c.has("attendance.view", "all") },
     ],
   },
   {

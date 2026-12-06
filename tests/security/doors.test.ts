@@ -628,8 +628,9 @@ describe("look inside: the cookie and spaceContext", () => {
         "Start class",
         async () => {
           const { NextRequest } = await import("next/server");
-          const req = new NextRequest(`${base}/admin/products/batches/${batch.id}/attendance/2030-11-04/start`, { method: "POST", body: new URLSearchParams({}) });
-          return (await import("@/app/[uni]/admin/products/batches/[id]/attendance/[date]/start/route")).POST(req, params({ uni: uni.slug, id: batch.id, date: "2030-11-04" }));
+          // The class page's Start class (admin redesign, part 8); the old address only answers 308 here, which keeps the POST.
+          const req = new NextRequest(`${base}/admin/live/classes/${batch.id}/2030-11-04/start`, { method: "POST", body: new URLSearchParams({}) });
+          return (await import("@/app/[uni]/admin/live/classes/[batchId]/[date]/start/route")).POST(req, params({ uni: uni.slug, batchId: batch.id, date: "2030-11-04" }));
         },
       ],
     ];
@@ -662,6 +663,7 @@ describe("look inside: the cookie and spaceContext", () => {
         `/${uni.slug}/admin/products/content/uploads`,
         `/${uni.slug}/admin/choose-plan/documents/upload`,
         `/${uni.slug}/admin/products/batches/x/attendance/2030-11-04/start`,
+        `/${uni.slug}/admin/live/classes/x/2030-11-04/start`,
         `/${uni.slug}/learn/lessons/x/progress`,
         `/${uni.slug}/admin/website/upload`,
         "/api/v1/students",

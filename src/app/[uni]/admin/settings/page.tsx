@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ActionForm, SubmitButton } from "@/components/forms";
-import { Card, CardTitle, Field, Input, PageHeader } from "@/components/ui";
+import { ActionLink, Card, CardTitle, Field, Input, PageHeader } from "@/components/ui";
 import { can } from "@/server/authz/engine";
 import { menuFor } from "@/server/authz/menu";
 import { getStudentNoPrefix } from "@/server/core";
@@ -9,12 +9,11 @@ import { todayIn } from "@/server/lib/dates";
 import { setStudentNoPrefixAction } from "../users/students/actions";
 import { spaceContext } from "@/server/context";
 import { canAdmit, getJoinSettings } from "@/modules/identity/joining";
-import { setThresholdAction } from "@/modules/live-classes/actions";
 import { attendanceThreshold, canSetThreshold } from "@/modules/live-classes/staff";
 
 export const metadata = { title: "Settings" };
 
-/** Where every institute-wide setting lives. Each card opens the page that holds it; the attendance threshold is set right here. */
+/** Where every institute-wide setting lives. Each card opens the page that holds it; the attendance threshold points to Live classes › Settings. */
 export default async function SettingsHub({ params }: { params: Promise<{ uni: string }> }) {
   const { uni } = await params;
   const { actor, university } = await spaceContext(uni);
@@ -100,18 +99,13 @@ export default async function SettingsHub({ params }: { params: Promise<{ uni: s
         </div>
         <div className="grid h-fit gap-6">
         {threshold !== null && (
+          // Its one home is Live classes › Settings (admin redesign 4.13, part 8): this only points there.
           <Card className="h-fit">
             <CardTitle>Attendance threshold</CardTitle>
-            <ActionForm action={setThresholdAction} resetOnSuccess={false} className="space-y-3">
-              <input type="hidden" name="uni" value={uni} />
-              <Field label="Minimum attendance" hint="For every batch. Students below it are highlighted and alerted each week, with a summary for their HOD.">
-                <div className="flex items-center gap-2">
-                  <Input name="threshold" type="number" min={1} max={100} step={1} defaultValue={threshold} className="w-24" required />
-                  <span className="text-muted">%</span>
-                </div>
-              </Field>
-              <SubmitButton variant="secondary">Save threshold</SubmitButton>
-            </ActionForm>
+            <p className="mb-3 text-body text-muted">{threshold}% for every batch. It is set with the other class rules in Live classes.</p>
+            <ActionLink href={`${base}/live/settings`} icon="settings">
+              Open Live classes settings
+            </ActionLink>
           </Card>
         )}
         {prefix !== null && (

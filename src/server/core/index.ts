@@ -57,6 +57,11 @@ export { instituteBatches, newBatchOptions } from "../services/batches";
 export type { BatchFormTeacher, BatchPhase, BatchTeacher, InstituteBatch, InstituteBatchFilters, NewBatchOptions } from "../services/batches";
 export { instituteTimetable } from "../services/timetable";
 export type { InstituteTimetable, OffClass, TimetableFilters } from "../services/timetable";
+// Holidays for many batches at once, and teachers booked in two classes at once (admin redesign, part 8).
+export { addHoliday, previewHoliday, removeHoliday } from "../services/holidays";
+export type { HolidayInput, HolidayPreview, HolidayScope } from "../services/holidays";
+export { teacherClashes } from "../services/batches";
+export type { TeacherClash } from "../services/batches";
 
 // Messages and files
 export { notify, hodsOf, settleNotifications } from "../services/notifications";
