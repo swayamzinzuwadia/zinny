@@ -185,28 +185,9 @@ async function lookingInside(signedIn: Actor, universityId: string): Promise<{ a
 }
 
 /**
- * Server actions that only read, allowed while looking inside (admin redesign part 9). Matched
- * by the action's id (the request's `next-action` header against the `$$id` Next gives every
- * server action), never by a pattern. Every other action is refused before it runs. Each entry
- * is loaded only when a look-inside request names an action, so core imports no module here.
- */
-const LOOK_INSIDE_READ_ACTIONS: readonly (() => Promise<unknown>)[] = [
-  // The certificate template editor's live preview: draws the draft as SVG, writes nothing.
-  async () => (await import("@/modules/certificates/actions")).previewTemplateAction,
-];
-
-/** Is `id` one of LOOK_INSIDE_READ_ACTIONS? */
-async function isLookInsideReadAction(id: string): Promise<boolean> {
-  for (const load of LOOK_INSIDE_READ_ACTIONS) {
-    const fn = (await load().catch(() => null)) as { $$id?: unknown } | null;
-    if (fn && typeof fn.$$id === "string" && fn.$$id === id) return true;
-  }
-  return false;
-}
-
-/**
- * May this request be answered for the look-inside actor? GET and HEAD pages, and the read-only
- * actions above. Every other action, form post or method (the proxy passes it on) is refused.
+ * May this request be answered for the look-inside actor? GET and HEAD pages only. Every server
+ * action (read-only ones too: a route handler ignores `next-action`, so an allowed action id would
+ * carry a route handler's write past this check), form post or other method is refused.
  */
 async function lookInsideRequestOk(): Promise<boolean> {
   let h: Headers;
@@ -215,12 +196,10 @@ async function lookInsideRequestOk(): Promise<boolean> {
   } catch {
     return false;
   }
-  const action = h.get("next-action");
   return lookInsideRequestAllowed({
     method: h.get(METHOD_HEADER),
-    action,
+    action: h.get("next-action"),
     multipart: (h.get("content-type") ?? "").startsWith("multipart/form-data"),
-    readOnlyAction: action ? await isLookInsideReadAction(action) : false,
   });
 }
 

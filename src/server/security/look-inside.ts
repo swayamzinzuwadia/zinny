@@ -11,7 +11,8 @@
  *     look-inside actor, and Leave and "Make changes in support mode" live there) or a server
  *     action (Next sends `next-action`), which layer 2 checks by its id.
  *  2. spaceContext, the only place the look-inside actor is made: it refuses every server action
- *     but a short explicit list of read-only ones (matched by id), every form post, and every
+ *     (no exceptions: route handlers ignore `next-action`, so allowing any action id would let a
+ *     POST to a route handler carry that id past this layer), every form post, and every
  *     request whose method (passed on by the proxy in `x-site-method`, which no client can set:
  *     the proxy deletes every x-site-* header a client sends) isn't GET or HEAD. A missing method
  *     header counts as a write.
@@ -55,8 +56,8 @@ export function lookInsideWriteRefused(
 }
 
 /** May spaceContext answer this request for the look-inside actor? (Layer 2.) */
-export function lookInsideRequestAllowed(req: { method: string | null; action: string | null; multipart: boolean; readOnlyAction: boolean }): boolean {
-  if (req.action) return req.readOnlyAction;
+export function lookInsideRequestAllowed(req: { method: string | null; action: string | null; multipart: boolean }): boolean {
+  if (req.action) return false;
   if (req.multipart) return false;
   return req.method === "GET" || req.method === "HEAD";
 }

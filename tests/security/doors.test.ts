@@ -586,7 +586,7 @@ describe("look inside: the cookie and spaceContext", () => {
     await expect(spaceContext(uni.slug)).rejects.toBeInstanceOf(ForbiddenError);
   });
 
-  it("allows only its short list of read-only actions, matched by id, and refuses every other action", async () => {
+  it("refuses every server action, read-only ones too, before it runs", async () => {
     const agent = await team("Sid Support", "support_agent");
     const { uni } = await setupCourse({ name: "Read Actions U" });
     // Next gives every server action its id ($$id); vitest doesn't, so the test does.
@@ -599,22 +599,16 @@ describe("look inside: the cookie and spaceContext", () => {
     const restoreId = idOf(certs.restoreTemplateAction, "40aa03restore");
     await browserOf(agent.userId, { universityId: uni.id });
 
-    // The template preview gets past spaceContext (its answer is the service's, not a refusal).
-    browser.headers = { "next-action": previewId, "x-site-method": "POST" };
-    expect((await spaceContext(uni.slug)).inspecting).not.toBeNull();
-    const preview = await certs.previewTemplateAction(uni.slug, "00000000-0000-4000-8000-000000000000", {} as never);
-    expect(preview.error ?? "").not.toMatch(/looking inside/);
+    // Even the template preview, which only reads: an allowed id would let a route handler's POST through.
+    browser.headers = { "next-action": previewId, "x-site-method": "POST", "content-type": "text/plain;charset=UTF-8" };
+    await expect(spaceContext(uni.slug)).rejects.toBeInstanceOf(ForbiddenError);
 
-    // A write action is refused before it runs, and so is an id that is merely like an allowed one.
+    // A write action is refused before it runs.
     browser.headers = { "next-action": restoreId, "x-site-method": "POST" };
     const data = new FormData();
     data.set("uni", uni.slug);
     data.set("templateId", "00000000-0000-4000-8000-000000000000");
     await expect(certs.restoreTemplateAction({} as never, data)).rejects.toThrow(/looking inside Read Actions U, read only/);
-    for (const like of [`${previewId}x`, previewId.slice(0, -1), previewId.toUpperCase(), ""]) {
-      browser.headers = { "next-action": like || "0", "x-site-method": "POST" };
-      await expect(spaceContext(uni.slug), like).rejects.toBeInstanceOf(ForbiddenError);
-    }
   });
 
   it("refuses the route handlers' writes (uploads, Start class, video progress, documents) for the look-inside actor", async () => {
@@ -639,12 +633,18 @@ describe("look inside: the cookie and spaceContext", () => {
         },
       ],
     ];
-    for (const [what, run] of routes) {
-      const refused = await run().then(
-        async (res) => (res instanceof Response ? res.status === 403 && /looking inside/.test(await res.text()) : false),
-        (e) => e instanceof ForbiddenError && /looking inside/.test(e.message),
-      );
-      expect(refused, what).toBe(true);
+    // Plain posts, then posts carrying a server action's id (route handlers ignore next-action,
+    // so an id must never carry a write past spaceContext), multipart too.
+    const variants: Record<string, string>[] = [{}, { "next-action": "40aa02preview" }, { "next-action": "40aa02preview", "content-type": "multipart/form-data; boundary=x" }];
+    for (const extra of variants) {
+      browser.headers = { "x-site-method": "POST", "content-type": "application/json", ...extra };
+      for (const [what, run] of routes) {
+        const refused = await run().then(
+          async (res) => (res instanceof Response ? res.status === 403 && /looking inside/.test(await res.text()) : false),
+          (e) => e instanceof ForbiddenError && /looking inside/.test(e.message),
+        );
+        expect(refused, `${what} ${JSON.stringify(extra)}`).toBe(true);
+      }
     }
   });
 
