@@ -104,7 +104,9 @@ describe("notifications-delivery: channels from admin defaults and preferences",
 
 describe("notifications-delivery: quiet hours", () => {
   it("holds SMS and WhatsApp between 9 pm and 8 am, sends email now, then sends texts at 8 am", async () => {
-    const tz = zoneWithLocalHour(23);
+    // A fixed clock: 11:30 pm local (the real clock could cross midnight between setup and the run).
+    const now = new Date("2026-11-02T10:30:00Z");
+    const tz = zoneWithLocalHour(23, now);
     const t = await setupUni({ timezone: tz });
     await saveKindSettings(t.admin, "timetable.changed", {
       channels: { email: "on", sms: "on", whatsapp: "optional" },
@@ -115,16 +117,14 @@ describe("notifications-delivery: quiet hours", () => {
     await savePreferences(t.kabir, t.kabir.userId, [{ kind: "timetable.changed", channel: "whatsapp", enabled: true }]);
     await notifyUsers(t.uni.id, [t.kabir.userId], { kind: "timetable.changed", title: "Class moved to 10 am" });
     const { providers, sent } = recordingProviders();
-    const now = new Date();
     await runDeliveryJob(t.system, { providers, now });
     expect(sent.map((s) => s.channel)).toEqual(["email"]);
 
     const held = (await deliveriesOf(t.uni.id)).filter((d) => d.channel !== "email");
     expect(held.map((d) => d.status).sort()).toEqual(["queued", "queued"]);
-    // 8 am local is 9 hours after 11 pm, give or take the minutes past the hour.
+    // 8 am local is eight and a half hours after 11:30 pm.
     const wait = held[0].nextAttemptAt!.getTime() - now.getTime();
-    expect(wait).toBeGreaterThan(8 * 3_600_000);
-    expect(wait).toBeLessThanOrEqual(9 * 3_600_000);
+    expect(wait).toBe(8.5 * 3_600_000);
     expect(new Intl.DateTimeFormat("en-GB", { timeZone: tz, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(held[0].nextAttemptAt!)).toBe("08:00");
 
     // Still night an hour later: nothing.
@@ -147,15 +147,21 @@ describe("notifications-delivery: quiet hours", () => {
   });
 
   it("a text that comes due during quiet hours (a retry) waits for the morning too", async () => {
-    const t = await setupUni({ timezone: zoneWithLocalHour(20) });
+    // A fixed clock: 8:30 pm local. With the real clock, a run at 8:59 pm put the one-minute retry
+    // at 9:00 pm, so it was held for the morning when it failed and was never due (and so never
+    // "deferred") at night. The instant is in the past, so the notification is inside the window.
+    const now = new Date("2026-11-02T10:30:00Z");
+    const tz = zoneWithLocalHour(20, now);
+    const t = await setupUni({ timezone: tz });
     await savePreferences(t.kabir, t.kabir.userId, [{ kind: "enrolment.confirmed", channel: "sms", enabled: true }]);
     await notifyUsers(t.uni.id, [t.kabir.userId], { kind: "enrolment.confirmed", title: "Enrolled" });
     let fail = true;
     const { providers, sent } = recordingProviders({ fail: (s) => (s.channel === "sms" && fail ? retryable() : null) });
-    const now = new Date();
     await runDeliveryJob(t.system, { providers, now });
     const [sms] = (await deliveriesOf(t.uni.id)).filter((d) => d.channel === "sms");
     expect(sms).toMatchObject({ status: "queued", attempts: 1 });
+    // The retry comes due at 8:31 pm, before quiet hours start.
+    expect(sms.nextAttemptAt).toEqual(later(now, retryDelayMs(1)));
     fail = false;
     // Two hours later it's after 9 pm: the retry is held until 8 am.
     const night = later(now, minutes(120));
@@ -163,7 +169,13 @@ describe("notifications-delivery: quiet hours", () => {
     expect(r.deferred).toBe(1);
     expect(sent.filter((s) => s.channel === "sms")).toHaveLength(0);
     const [held] = (await deliveriesOf(t.uni.id)).filter((d) => d.channel === "sms");
-    expect(held.nextAttemptAt!.getTime()).toBeGreaterThan(later(night, minutes(9 * 60)).getTime());
+    expect(held).toMatchObject({ status: "queued", attempts: 1 });
+    // 8 am the next morning, nine and a half hours after 10:30 pm.
+    expect(held.nextAttemptAt).toEqual(later(night, minutes(9 * 60 + 30)));
+    expect(new Intl.DateTimeFormat("en-GB", { timeZone: tz, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(held.nextAttemptAt!)).toBe("08:00");
+    // Morning: the retry goes.
+    await runDeliveryJob(t.system, { providers, now: held.nextAttemptAt! });
+    expect(sent.filter((s) => s.channel === "sms")).toHaveLength(1);
   });
 });
 

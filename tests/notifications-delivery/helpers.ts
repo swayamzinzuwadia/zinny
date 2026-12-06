@@ -35,7 +35,10 @@ export function recordingProviders(opts: { fail?: (s: Sent) => Error | null; del
 export const retryable = (msg = "Provider is down (HTTP 503)") => new ProviderError(msg, true, 503);
 export const permanent = (msg = "Invalid recipient (HTTP 422)") => new ProviderError(msg, false, 422);
 
-/** A time zone whose local hour at `at` is `hour` (Etc/GMT zones cover every offset). */
+/**
+ * A time zone whose local hour at `at` is `hour` (Etc/GMT zones cover every offset). Tests that
+ * depend on the minutes past the hour pass a fixed `at` and derive every `now` from it.
+ */
 export function zoneWithLocalHour(hour: number, at = new Date()): string {
   let offset = (hour - at.getUTCHours() + 24) % 24; // 0..23 hours ahead of UTC
   if (offset > 14) offset -= 24; // Etc/GMT-14 … Etc/GMT+12
