@@ -6,8 +6,8 @@
 import { assertCan, batchLite, can, courseTarget, getCourseLite, peopleLite, scheduledBatches, withTenant, type Actor, type BatchLite, type PersonLite } from "@/server/core";
 import { NotFoundError } from "@/server/errors";
 import { clockFor, evaluateBatches, liveRowFor, meetingLinkFor, sessionKey, tallyStudents, thresholdFor, rowsFor, type EvaluatedSession, type StudentTally } from "./engine";
-import { batchesInReach, reachesAboveBatch, uniOf, type ScopedBatch } from "./scope";
-import { addDays, isUuid, minDate, startable } from "./time";
+import { batchesInReach, reachesAboveBatch, reachesAny, uniOf, type ScopedBatch } from "./scope";
+import { addDays, isUuid, MIN_CLASSES_FOR_ALERT, minDate, startable } from "./time";
 
 /* ─────────────── One batch ─────────────── */
 
@@ -167,5 +167,164 @@ export async function todaysClasses(actor: Actor, now = new Date()): Promise<{ t
       });
     }
     return { tz: clock.tz, today: clock.today, classes };
+  });
+}
+
+/* ─────────────── Live classes area (admin redesign, part 6) ─────────────── */
+
+/** A class's register once it has ended: Not taken (nothing recorded), Taken, or Locked. */
+export type RegisterState = "not_taken" | "taken" | "locked";
+
+export function registerStateOf(s: Pick<EvaluatedSession, "state" | "recorded" | "live">): RegisterState | null {
+  if (s.state !== "ended") return null;
+  if (s.live?.lockedAt) return "locked";
+  return s.recorded ? "taken" : "not_taken";
+}
+
+/** Where a class's join link comes from: its own, the batch's, or none at all. */
+export type LinkSource = "own" | "batch" | "none";
+
+export type ClassFacts = {
+  key: string;
+  state: EvaluatedSession["state"];
+  register: RegisterState | null;
+  /** Present and late out of everyone with a status, once recorded. */
+  percent: number | null;
+  attended: number;
+  total: number;
+  link: LinkSource;
+  recording: string | null;
+};
+
+/**
+ * What live-classes knows about each class between two dates, keyed by `sessionKey`, for the
+ * timetable's List: its state, register, attendance, link and recording. Classes of batches
+ * outside the person's attendance reach are simply missing.
+ */
+export async function classFacts(actor: Actor, from: string, to: string, now = new Date()): Promise<Map<string, ClassFacts>> {
+  const out = new Map<string, ClassFacts>();
+  if (!reachesAny(actor, "attendance.view")) return out;
+  return withTenant(actor, async (tx) => {
+    const clock = await clockFor(tx, now);
+    const list = (await batchesInReach(tx, actor, "attendance.view")).filter((b) => b.startDate <= to && b.endDate >= from);
+    if (list.length === 0) return out;
+    const scheds = await scheduledBatches(tx, list.map((b) => b.id));
+    const { sessions } = await evaluateBatches(tx, scheds, from, to, clock);
+    const joinUrl = new Map(scheds.map((s) => [s.batchId, s.joinUrl ?? null]));
+    for (const s of sessions) {
+      const own = s.live?.meetingUrl?.trim();
+      const link: LinkSource = own ? "own" : joinUrl.get(s.batchId)?.trim() ? "batch" : "none";
+      out.set(s.key, {
+        key: s.key,
+        state: s.state,
+        register: registerStateOf(s),
+        percent: s.recorded && s.state !== "upcoming" ? s.percent : null,
+        attended: s.present + s.late,
+        total: s.total,
+        link,
+        recording: s.live?.recordingUrl?.trim() || null,
+      });
+    }
+    return out;
+  });
+}
+
+/** One row of Today's "Needs attention": how many, and the class or batch to open first. */
+export type AttentionItem = {
+  kind: "unlocked" | "no_link" | "no_recording" | "below";
+  count: number;
+  /** The batches involved, for the detail line ("Data Analytics, Weekday morning and 2 more"). */
+  batches: { batchId: string; label: string }[];
+  /** The first thing to open: a class (with date and start) or a batch. */
+  first: { batchId: string; date?: string; startTime?: string };
+  /** For registers: how many have nothing recorded at all. */
+  notTaken?: number;
+};
+
+export type LiveAttention = { threshold: number; items: AttentionItem[] };
+
+/** How far back registers and recordings are chased, and how far ahead links. */
+export const ATTENTION_DAYS = 7;
+
+/**
+ * Live classes › Today's "Needs attention", in the person's attendance reach: registers of the
+ * last 7 days not locked yet (and how many have nothing recorded), classes in the next 7 days
+ * with no link, ended classes held in Zinny with no recording, and students below the
+ * attendance threshold in running batches (after the same 3 counted classes the weekly alert
+ * waits for). One read of each batch's classes, whatever the number of batches.
+ */
+export async function liveAttention(actor: Actor, now = new Date()): Promise<LiveAttention> {
+  return withTenant(actor, async (tx) => {
+    const threshold = await thresholdFor(tx);
+    if (!reachesAny(actor, "attendance.view")) return { threshold, items: [] };
+    const clock = await clockFor(tx, now);
+    const from = addDays(clock.today, -ATTENTION_DAYS);
+    const ahead = addDays(clock.today, ATTENTION_DAYS);
+    const list = (await batchesInReach(tx, actor, "attendance.view")).filter((b) => b.startDate <= ahead && b.endDate >= from);
+    if (list.length === 0) return { threshold, items: [] };
+    const label = new Map(list.map((b) => [b.id, `${b.courseTitle}, ${b.name}`]));
+    const scheds = await scheduledBatches(tx, list.map((b) => b.id));
+    // Running batches from their first class, so percentages are the batch's whole picture.
+    const earliest = list.reduce((d, b) => (b.startDate < d ? b.startDate : d), from);
+    const { sessions, rosters } = await evaluateBatches(tx, scheds, earliest, ahead, clock);
+    const joinUrl = new Map(scheds.map((s) => [s.batchId, s.joinUrl ?? null]));
+    const items: AttentionItem[] = [];
+    const push = (kind: AttentionItem["kind"], picked: EvaluatedSession[], extra: Partial<AttentionItem> = {}) => {
+      if (picked.length === 0) return;
+      const ids = [...new Set(picked.map((s) => s.batchId))];
+      items.push({ kind, count: picked.length, batches: ids.map((id) => ({ batchId: id, label: label.get(id) ?? "" })), first: { batchId: picked[0].batchId, date: picked[0].date, startTime: picked[0].startTime }, ...extra });
+    };
+
+    const recent = sessions.filter((s) => s.date >= from && s.state === "ended");
+    const unlocked = recent.filter((s) => !s.live?.lockedAt);
+    push("unlocked", unlocked, { notTaken: unlocked.filter((s) => !s.recorded).length });
+    push(
+      "no_link",
+      sessions.filter((s) => s.date >= clock.today && s.date <= ahead && s.state !== "ended" && !s.live?.meetingUrl?.trim() && !joinUrl.get(s.batchId)?.trim()),
+    );
+    push("no_recording", recent.filter((s) => s.recorded && !s.live?.recordingUrl?.trim()));
+
+    // Students below the threshold, batch by batch, in batches running today.
+    const below: { batchId: string; count: number }[] = [];
+    for (const b of list) {
+      if (b.startDate > clock.today || b.endDate < clock.today) continue;
+      const current = new Set((rosters.get(b.id) ?? []).map((m) => m.userId));
+      const tallies = tallyStudents(sessions.filter((s) => s.batchId === b.id && s.date <= clock.today));
+      const n = [...tallies.values()].filter((t) => current.has(t.userId) && t.percent !== null && t.held >= MIN_CLASSES_FOR_ALERT && t.percent < threshold).length;
+      if (n > 0) below.push({ batchId: b.id, count: n });
+    }
+    if (below.length > 0) {
+      below.sort((a, b) => b.count - a.count);
+      items.push({ kind: "below", count: below.reduce((n, b) => n + b.count, 0), batches: below.map((b) => ({ batchId: b.batchId, label: label.get(b.batchId) ?? "" })), first: { batchId: below[0].batchId } });
+    }
+    return { threshold, items };
+  });
+}
+
+/** Attendance of each batch so far: present and late over everything recorded, and students below the threshold. */
+export type BatchRate = { overall: number | null; below: number };
+
+/** Live classes › Batches' attendance column, for every batch in the person's attendance reach, in one read. */
+export async function batchRates(actor: Actor, now = new Date()): Promise<{ threshold: number; rates: Map<string, BatchRate> }> {
+  return withTenant(actor, async (tx) => {
+    const threshold = await thresholdFor(tx);
+    const rates = new Map<string, BatchRate>();
+    if (!reachesAny(actor, "attendance.view")) return { threshold, rates };
+    const clock = await clockFor(tx, now);
+    const list = (await batchesInReach(tx, actor, "attendance.view")).filter((b) => b.startDate <= clock.today);
+    if (list.length === 0) return { threshold, rates };
+    const scheds = await scheduledBatches(tx, list.map((b) => b.id));
+    const earliest = list.reduce((d, b) => (b.startDate < d ? b.startDate : d), clock.today);
+    const { sessions, rosters } = await evaluateBatches(tx, scheds, earliest, clock.today, clock);
+    for (const b of list) {
+      const own = sessions.filter((s) => s.batchId === b.id);
+      const counted = own.filter((s) => s.counts);
+      const attended = counted.reduce((n, s) => n + s.present + s.late, 0);
+      const marked = counted.reduce((n, s) => n + s.present + s.late + s.absent, 0);
+      const current = new Set((rosters.get(b.id) ?? []).map((m) => m.userId));
+      const below = [...tallyStudents(own).values()].filter((t) => current.has(t.userId) && t.percent !== null && t.percent < threshold).length;
+      rates.set(b.id, { overall: marked ? Math.round((attended / marked) * 100) : null, below });
+    }
+    return { threshold, rates };
   });
 }

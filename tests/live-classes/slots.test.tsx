@@ -2,6 +2,7 @@ import { afterAll, afterEach, describe, expect, it } from "vitest";
 import type { ReactNode } from "react";
 import { prerenderToNodeStream } from "react-dom/static.node";
 import { closeDb } from "@/db/client";
+import { TodayList } from "@/modules/live-classes/components/live-today";
 import liveClasses from "@/modules/live-classes";
 import { joinClass } from "@/modules/live-classes/join";
 import { lockRegister, startClass } from "@/modules/live-classes/staff";
@@ -28,7 +29,8 @@ describe("live-classes: slots", () => {
     expect(liveClasses.adminBatchSections?.map((t) => [t.key, t.order, t.action])).toEqual([["attendance", 200, "attendance.view"]]);
     expect(liveClasses.learnerCourseTabs?.map((t) => [t.key, t.order, t.action])).toEqual([["live", 200, "self.join_class"]]);
     expect(liveClasses.learnerHomeCards?.map((t) => [t.key, t.order, t.action])).toEqual([["join-next", 200, "self.join_class"]]);
-    expect(liveClasses.dashboardCards?.map((t) => [t.key, t.order, t.action])).toEqual([["attendance-today", 200, "attendance.view"]]);
+    // The "Attendance today" card went (admin redesign, part 6): Home's Today list and Live classes › Today show those classes.
+    expect(liveClasses.dashboardCards).toBeUndefined();
   });
 
   it("staff of the batch see the batch section and course tab; another department's HOD and students don't", async () => {
@@ -45,7 +47,7 @@ describe("live-classes: slots", () => {
       expect(visibleSlots("adminCourseTabs", who, target)).toEqual([]);
       expect(visibleSlots("adminBatchSections", who, target)).toEqual([]);
     }
-    expect(slotsInReach("dashboardCards", ctx.faculty, ctx.uni.id).map((t) => t.key)).toEqual(["attendance-today"]);
+    expect(slotsInReach("dashboardCards", ctx.faculty, ctx.uni.id)).toEqual([]);
     expect(slotsInReach("dashboardCards", ctx.students[0], ctx.uni.id)).toEqual([]);
   });
 
@@ -119,8 +121,10 @@ describe("live-classes: slots", () => {
     const card = liveClasses.learnerHomeCards![0].component;
     expect(await card({ ...base, actor: ctx.students[0], today: "2026-10-29" })).toBeNull();
 
-    const dash = liveClasses.dashboardCards![0].component;
-    expect(await html(await dash({ ...base, actor: ctx.faculty, today: "2026-10-29" }))).toContain("Attendance today");
+    // Home's compact Today list, with nothing today (the batch starts in 2030): it says so and links to Live classes.
+    const list = await html(<TodayList uni={university.slug} base={`/${university.slug}/admin`} classes={[]} />);
+    expect(list).toContain("No classes today in your batches.");
+    expect(list).toContain(`href="/${university.slug}/admin/live"`);
   });
 
   it("a register that filled itself (students joined through Zinny, no marks) offers Edit attendance", async () => {

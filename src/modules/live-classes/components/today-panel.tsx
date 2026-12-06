@@ -1,10 +1,11 @@
 import Link from "next/link";
 import { ActionForm, SubmitButton, type FormAction } from "@/components/forms";
-import { Badge, Card, CardTitle, DateField, Field, Input, buttonClass, cx, ButtonLabel } from "@/components/ui";
+import { statusTone } from "@/components/status";
+import { Badge, ButtonLink, Card, CardTitle, DateField, Field, Input, TimeField, buttonClass, cx, ButtonLabel } from "@/components/ui";
 import { can, type Actor } from "@/server/core";
 import { markRestPresentAction } from "../actions";
 import { registerHref, startHref } from "../links";
-import type { TodayClass } from "../overview";
+import { registerStateOf, type TodayClass } from "../overview";
 import { addDays, clockIn, formatTime } from "../time";
 import { StateBadge } from "./bits";
 import { StartClassButton } from "./client";
@@ -26,6 +27,9 @@ export function TodayPanel({
   moveAction,
   notice,
   bare = false,
+  day,
+  empty = "No classes today in your batches.",
+  from,
 }: {
   uni: string;
   actor: Actor;
@@ -38,38 +42,28 @@ export function TodayPanel({
   notice?: string;
   /** Without its own card: the dashboard puts it under a heading in "Today and needs you". */
   bare?: boolean;
+  /**
+   * All of today's classes, when `classes` is only some of them (Live classes › Today lists
+   * Right now, Later today and Ended today apart). A cancel or move takes a batch's whole day,
+   * so what it offers is worked out from the whole day, exactly as on the dashboard.
+   */
+  day?: TodayClass[];
+  empty?: string;
+  /** The page a cancel or move goes back to with its message: Live classes › Today ("live"), else the dashboard. */
+  from?: "live";
 }) {
+  const all = day ?? classes;
   const body = (
     <>
-      {notice && <p className="mb-3 rounded-xl bg-brand-soft px-4 py-3 text-body text-brand-strong">{notice}</p>}
+      {notice && <p className="mb-3 rounded-control bg-brand-soft px-4 py-3 text-body text-brand-strong">{notice}</p>}
       {classes.length === 0 ? (
-        <p className="py-2 text-body text-muted">No classes today in your batches.</p>
+        <p className="py-2 text-body text-muted">{empty}</p>
       ) : (
         <ul className="divide-y divide-line">
           {classes.map((s) => {
-            const target = { universityId: actor.universityId!, departmentIds: [s.departmentId], batchIds: [s.batchId] };
-            // A cancel or move takes all of the batch's usual classes that day, and a class that has
-            // ended stays as it is (the service refuses it too), so none of them may be over.
-            const dayClasses = classes.filter((c) => c.batchId === s.batchId && c.kind === "regular");
-            const canEdit = can(actor, "batch.update", target) && s.kind === "regular" && dayClasses.every((c) => c.state !== "ended");
-            const several = dayClasses.length > 1;
-            const times = dayClasses.map((c) => formatTime(c.startTime)).join(" and ");
-            const both = dayClasses.length === 2 ? "both" : "all";
             const locked = !!s.live?.lockedAt;
-            const markable = s.canMark && s.state !== "upcoming" && !locked;
-            const fresh = markable && s.entries.every((e) => !e.status);
-            // One primary per row: Start class while the class can be started, else the register.
-            const startFirst = s.canStart && !!s.link && s.state !== "ended";
-            const hidden = (
-              <>
-                <input type="hidden" name="uni" value={uni} />
-                <input type="hidden" name="batchId" value={s.batchId} />
-                <input type="hidden" name="date" value={s.date} />
-                <input type="hidden" name="start" value={s.startTime} />
-                <input type="hidden" name="label" value={`${s.courseTitle}, ${s.batchName}`} />
-                {several && <input type="hidden" name="times" value={times} />}
-              </>
-            );
+            const register = registerStateOf(s);
+            const reg = register ? statusTone("register", register) : null;
             return (
               <li key={s.key} className="py-3 first:pt-0 last:pb-0">
                 <div className="flex flex-wrap items-start justify-between gap-3">
@@ -81,9 +75,17 @@ export function TodayPanel({
                       {s.state !== "upcoming" && <StateBadge state={s.state} />}
                       {s.kind === "extra" && <Badge>Extra class</Badge>}
                       {s.kind === "rescheduled" && <Badge>Moved here</Badge>}
-                      {locked && <Badge>Locked</Badge>}
+                      {reg ? (
+                        <Badge tone={reg.tone}>
+                          <span className="sr-only">Register: </span>
+                          {reg.word}
+                        </Badge>
+                      ) : (
+                        locked && <Badge>Locked</Badge>
+                      )}
                     </div>
-                    <Link href={`/${uni}/admin/products/batches/${s.batchId}`} className="text-body font-medium hover:text-brand">
+                    {/* The class opens its register (its class page, until part 8). */}
+                    <Link href={registerHref(uni, s.batchId, s.date, s.startTime)} className="text-body font-medium hover:text-brand">
                       {s.courseTitle}, {s.batchName}
                     </Link>
                   </div>
@@ -104,75 +106,7 @@ export function TodayPanel({
                   </div>
                 </div>
 
-                <div className="mt-2.5 flex flex-wrap items-center gap-x-5 gap-y-1">
-                  {s.canStart && s.link && (
-                    <StartClassButton action={startHref(uni, s.batchId, s.date)} startTime={s.startTime} variant={startFirst ? "primary" : "quiet"} />
-                  )}
-                  {s.canMark && s.state !== "upcoming" && (
-                    <Link
-                      href={registerHref(uni, s.batchId, s.date, s.startTime)}
-                      className={buttonClass(startFirst ? "quiet" : fresh ? "primary" : "secondary", "sm")}
-                    >
-                      {registerButton(s)}
-                    </Link>
-                  )}
-                  {/* Kept mounted once marked, so "8 students marked present" stays after the refresh. */}
-                  {markable && (
-                    <ActionForm action={markRestPresentAction} resetOnSuccess={false} className={fresh ? undefined : "contents"}>
-                      {hidden}
-                      {fresh && (
-                        <SubmitButton size="sm" variant="quiet" pendingText="Saving…">
-                          Mark everyone present
-                        </SubmitButton>
-                      )}
-                    </ActionForm>
-                  )}
-                  {s.canMark && s.state === "upcoming" && <span className="text-meta text-muted">Attendance opens at {clockIn(s.window.opensAt, tz)}</span>}
-                  {canEdit && (
-                    <ActionForm action={cancelAction} resetOnSuccess={false} confirm={
-                        several
-                          ? `Cancel ${both} of today's classes of ${s.courseTitle}, ${s.batchName} (${times})? A cancel takes the whole day. Its students are told straight away.`
-                          : `Cancel ${s.courseTitle}, ${s.batchName} at ${formatTime(s.startTime)} today? Its students are told straight away.`
-                      }>
-                      {hidden}
-                      <SubmitButton size="sm" variant="quiet" pendingText="Cancelling…">
-                        {several ? `Cancel ${both} classes` : "Cancel class"}
-                      </SubmitButton>
-                    </ActionForm>
-                  )}
-                  {canEdit && (
-                    <details className="group w-full sm:w-auto">
-                      <summary className={cx(buttonClass("quiet", "sm"), "cursor-pointer list-none")}>
-                        <ButtonLabel>{several ? `Move ${both} classes` : "Move class"}</ButtonLabel>
-                      </summary>
-                      <ActionForm action={moveAction} resetOnSuccess={false} className="mt-3 grid grid-cols-1 gap-3 rounded-xl bg-canvas p-4 sm:grid-cols-3">
-                        {hidden}
-                        {several && (
-                          <p className="text-meta text-muted sm:col-span-3">Today&apos;s classes at {times} move together, as one class at the new time.</p>
-                        )}
-                        <Field label="New day">
-                          <DateField name="newDate" defaultValue={addDays(today, 1)} min={today} required />
-                        </Field>
-                        <Field label="From">
-                          <Input type="time" name="startTime" defaultValue={s.startTime} required />
-                        </Field>
-                        <Field label="To">
-                          <Input type="time" name="endTime" defaultValue={s.endTime} required />
-                        </Field>
-                        <div className="sm:col-span-3">
-                          <Field label="Note for students (optional)">
-                            <Input name="note" maxLength={200} placeholder="Teacher is unwell" />
-                          </Field>
-                        </div>
-                        <div className="sm:col-span-3">
-                          <SubmitButton size="sm" pendingText="Moving…">
-                            {several ? `Move ${both} classes and tell students` : "Move class and tell students"}
-                          </SubmitButton>
-                        </div>
-                      </ActionForm>
-                    </details>
-                  )}
-                </div>
+                <ClassActions uni={uni} actor={actor} s={s} day={all} today={today} tz={tz} cancelAction={cancelAction} moveAction={moveAction} from={from} className="mt-2.5" />
               </li>
             );
           })}
@@ -186,5 +120,131 @@ export function TodayPanel({
       <CardTitle hint={classes.length ? `${classes.length} class${classes.length === 1 ? "" : "es"}` : undefined}>Today&apos;s classes</CardTitle>
       {body}
     </Card>
+  );
+}
+
+/**
+ * One class's actions, the same wherever the class shows (the dashboard, Live classes › Today's
+ * rows and Right now cards): Start class while it can start (gold only while live), the
+ * register, Mark everyone present, and Cancel or Move while none of the batch's classes that
+ * day has ended. `day` is all of today's classes: a cancel or move takes the batch's whole day.
+ */
+export function ClassActions({
+  uni,
+  actor,
+  s,
+  day,
+  today,
+  tz,
+  cancelAction,
+  moveAction,
+  from,
+  className,
+}: {
+  uni: string;
+  actor: Actor;
+  s: TodayClass;
+  day: TodayClass[];
+  today: string;
+  tz: string;
+  cancelAction: FormAction;
+  moveAction: FormAction;
+  from?: "live";
+  className?: string;
+}) {
+  const target = { universityId: actor.universityId!, departmentIds: [s.departmentId], batchIds: [s.batchId] };
+  // A cancel or move takes all of the batch's usual classes that day, and a class that has
+  // ended stays as it is (the service refuses it too), so none of them may be over.
+  const dayClasses = day.filter((c) => c.batchId === s.batchId && c.kind === "regular");
+  const canEdit = can(actor, "batch.update", target) && s.kind === "regular" && dayClasses.every((c) => c.state !== "ended");
+  const several = dayClasses.length > 1;
+  const times = dayClasses.map((c) => formatTime(c.startTime)).join(" and ");
+  const both = dayClasses.length === 2 ? "both" : "all";
+  const locked = !!s.live?.lockedAt;
+  const markable = s.canMark && s.state !== "upcoming" && !locked;
+  const fresh = markable && s.entries.every((e) => !e.status);
+  // One primary per row: Start class while the class can be started, else the register.
+  const startFirst = s.canStart && !!s.link && s.state !== "ended";
+  const hidden = (
+    <>
+      <input type="hidden" name="uni" value={uni} />
+      <input type="hidden" name="batchId" value={s.batchId} />
+      <input type="hidden" name="date" value={s.date} />
+      <input type="hidden" name="start" value={s.startTime} />
+      <input type="hidden" name="label" value={`${s.courseTitle}, ${s.batchName}`} />
+      {from && <input type="hidden" name="from" value={from} />}
+      {several && <input type="hidden" name="times" value={times} />}
+    </>
+  );
+  return (
+    <div className={cx("flex flex-wrap items-center gap-x-5 gap-y-1", className)} data-class-actions={s.key}>
+      {s.canStart && s.link && (
+        // Gold only while the class is live (6.3); otherwise the row's primary, or quiet beside it.
+        <StartClassButton action={startHref(uni, s.batchId, s.date)} startTime={s.startTime} variant={startFirst ? (s.state === "live" ? "gold" : "primary") : "quiet"} />
+      )}
+      {s.canMark && s.state !== "upcoming" && (
+        <ButtonLink href={registerHref(uni, s.batchId, s.date, s.startTime)} variant={startFirst ? "quiet" : fresh ? "primary" : "secondary"} size="sm" icon={locked ? "view" : "check"}>
+          {registerButton(s)}
+        </ButtonLink>
+      )}
+      {/* Kept mounted once marked, so "8 students marked present" stays after the refresh. */}
+      {markable && (
+        <ActionForm action={markRestPresentAction} resetOnSuccess={false} className={fresh ? undefined : "contents"}>
+          {hidden}
+          {fresh && (
+            <SubmitButton size="sm" variant="quiet" pendingText="Saving…">
+              Mark everyone present
+            </SubmitButton>
+          )}
+        </ActionForm>
+      )}
+      {s.canMark && s.state === "upcoming" && <span className="text-meta text-muted">Attendance opens at {clockIn(s.window.opensAt, tz)}</span>}
+      {canEdit && (
+        <ActionForm
+          action={cancelAction}
+          resetOnSuccess={false}
+          confirm={
+            several
+              ? `Cancel ${both} of today's classes of ${s.courseTitle}, ${s.batchName} (${times})? A cancel takes the whole day. Its students are told straight away.`
+              : `Cancel ${s.courseTitle}, ${s.batchName} at ${formatTime(s.startTime)} today? Its students are told straight away.`
+          }
+        >
+          {hidden}
+          <SubmitButton size="sm" variant="quiet" pendingText="Cancelling…">
+            {several ? `Cancel ${both} classes` : "Cancel class"}
+          </SubmitButton>
+        </ActionForm>
+      )}
+      {canEdit && (
+        <details className="group w-full sm:w-auto">
+          <summary className={cx(buttonClass("quiet", "sm"), "cursor-pointer list-none")}>
+            <ButtonLabel>{several ? `Move ${both} classes` : "Move class"}</ButtonLabel>
+          </summary>
+          <ActionForm action={moveAction} resetOnSuccess={false} className="mt-3 grid grid-cols-1 gap-3 rounded-control bg-canvas p-4 sm:grid-cols-3">
+            {hidden}
+            {several && <p className="text-meta text-muted sm:col-span-3">Today&apos;s classes at {times} move together, as one class at the new time.</p>}
+            <Field label="New day">
+              <DateField name="newDate" defaultValue={addDays(today, 1)} min={today} required />
+            </Field>
+            <Field label="From">
+              <TimeField name="startTime" defaultValue={s.startTime} required />
+            </Field>
+            <Field label="To">
+              <TimeField name="endTime" defaultValue={s.endTime} required />
+            </Field>
+            <div className="sm:col-span-3">
+              <Field label="Note for students (optional)">
+                <Input name="note" maxLength={200} placeholder="Teacher is unwell" />
+              </Field>
+            </div>
+            <div className="sm:col-span-3">
+              <SubmitButton size="sm" pendingText="Moving…">
+                {several ? `Move ${both} classes and tell students` : "Move class and tell students"}
+              </SubmitButton>
+            </div>
+          </ActionForm>
+        </details>
+      )}
+    </div>
   );
 }

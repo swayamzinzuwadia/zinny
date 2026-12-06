@@ -1,40 +1,108 @@
-import { Card, Empty, PageHeader } from "@/components/ui";
-import { TodayBoard } from "@/components/today-board";
+import { Section } from "@/components/section";
+import { DayBoard, BOARD_MAX_BATCHES, boardStates, boardSummary, classHref, type BoardBlock } from "@/components/today-board";
+import { formatDate } from "@/components/format";
+import { ButtonLink, Empty } from "@/components/ui";
 import { reach } from "@/server/authz/engine";
 import { spaceContext } from "@/server/context";
-import { dashboard } from "@/server/services/dashboard";
+import { instituteBatches, instituteTimetable } from "@/server/core";
+import { minutesNowIn } from "@/server/lib/dates";
 import { hrefs } from "@/server/site/context";
-import { TodayPanel } from "@/modules/live-classes/components/today-panel";
-import { todaysClasses } from "@/modules/live-classes/overview";
+import { RefreshEvery } from "@/modules/live-classes/components/client";
+import { ClassGroup, NeedsAttention, RightNow, endingAccess } from "@/modules/live-classes/components/live-today";
+import { liveAttention, todaysClasses } from "@/modules/live-classes/overview";
 import { cancelClassAction, moveClassAction } from "../daily-actions";
 
 export const metadata = { title: "Today" };
 
 /**
- * Live classes › Today: today's classes across every batch in reach, so the area has its own
- * home from the start (admin redesign, part 5). Part 6 builds the full page here (the board's
- * "now" summary, Right now, Later today, Needs attention); until then it shows today's board
- * and the classes with their registers, as Home does.
+ * Live classes › Today (admin redesign 4.4): the area's home, and where faculty land. The board
+ * puts today's classes on one timeline with the now line (above 12 batches a day, only what is
+ * on now); then Right now, Later today, Ended today with each register's state, and Needs
+ * attention. The classes' actions are the dashboard's own, so they behave the same here.
  */
-export default async function LiveToday({ params }: { params: Promise<{ uni: string }> }) {
+export default async function LiveToday({ params, searchParams }: { params: Promise<{ uni: string }>; searchParams: Promise<{ classDone?: string | string[] }> }) {
   const { uni } = await params;
+  const { classDone } = await searchParams;
+  const notice = typeof classDone === "string" ? classDone.slice(0, 300) : undefined;
   const { actor, university } = await spaceContext(uni);
   const base = (await hrefs(uni)).app("/admin");
-  const sees = reach(actor, "attendance.view", university.id);
-  const [data, today] = await Promise.all([dashboard(actor), sees.all || sees.departmentIds.size > 0 || sees.batchIds.size > 0 ? todaysClasses(actor) : Promise.resolve(null)]);
+  const r = reach(actor, "batch.view", university.id);
+  if (!r.all && r.departmentIds.size === 0 && r.batchIds.size === 0)
+    return <Empty title="No live classes for you here">Live classes are for people who teach or look after batches. Ask your Institute Admin if you need them.</Empty>;
+
+  const [day, attention, week, batches] = await Promise.all([todaysClasses(actor), liveAttention(actor), instituteTimetable(actor), instituteBatches(actor)]);
+  const { today, tz } = day;
+  const nowMin = minutesNowIn(tz);
+  const changes = reach(actor, "batch.update", university.id);
+  const canChange = changes.all || changes.departmentIds.size > 0 || changes.batchIds.size > 0;
+
+  // The board: the classes this person follows in Zinny (with their registers), or, for
+  // someone who sees batches but not attendance, today's classes from the timetable.
+  const source = day.classes.length
+    ? day.classes.map((s) => ({ key: s.key, batchId: s.batchId, date: s.date, startTime: s.startTime, endTime: s.endTime, courseTitle: s.courseTitle, batchName: s.batchName, students: s.total as number | null, opens: true }))
+    : week.sessions
+        .filter((s) => s.date === week.today)
+        .map((s, i) => ({ key: `${s.batchId}-${s.startTime}-${i}`, batchId: s.batchId, date: s.date, startTime: s.startTime.slice(0, 5), endTime: s.endTime.slice(0, 5), courseTitle: s.courseTitle, batchName: s.batchName, students: null as number | null, opens: false }));
+  const blocks: BoardBlock[] = boardStates(source, nowMin).map((s) => ({
+    key: s.key,
+    startTime: s.startTime,
+    endTime: s.endTime,
+    title: s.courseTitle,
+    detail: s.students === null ? s.batchName : `${s.batchName}, ${s.students} student${s.students === 1 ? "" : "s"}`,
+    state: s.state,
+    href: s.opens ? classHref(base, s) : null,
+  }));
+  const ending = endingAccess(batches.batches, today);
+  const needs = attention.items.length + ending.length;
+  const nextDay = week.sessions.find((s) => s.date > week.today);
+
+  const now = day.classes.filter((s) => s.state === "live");
+  const later = day.classes.filter((s) => s.state === "upcoming" || s.state === "open");
+  const ended = day.classes.filter((s) => s.state === "ended");
+  const group = { uni, actor, day: day.classes, today, tz, cancelAction: cancelClassAction, moveAction: moveClassAction };
+
   return (
-    <div className="max-w-standard">
-      <PageHeader title="Today" subtitle="Every class today across the batches you can see." />
-      <div className="space-y-8">
-        <TodayBoard data={data} base={base} />
-        {today && today.classes.length > 0 ? (
-          <Card>
-            <TodayPanel uni={uni} actor={actor} classes={today.classes} today={today.today} tz={today.tz} cancelAction={cancelClassAction} moveAction={moveClassAction} bare />
-          </Card>
-        ) : (
-          <Empty title="No classes today">Classes show here on the days your batches meet.</Empty>
-        )}
-      </div>
+    <div className="space-y-8">
+      {day.classes.some((s) => s.state === "live" || s.state === "open") && <RefreshEvery seconds={30} />}
+      <DayBoard
+        title={formatDate(today, { style: "long" })}
+        summary={boardSummary(blocks, needs ? [`${needs} ${needs === 1 ? "thing needs" : "things need"} attention`] : [])}
+        blocks={blocks}
+        nowMin={nowMin}
+        nowOnly={new Set(source.map((s) => s.batchId)).size > BOARD_MAX_BATCHES}
+        empty={nextDay ? `No classes today. Next up: ${formatDate(nextDay.date, { style: "long" })}.` : "No classes today."}
+        actions={
+          <div className="flex flex-wrap gap-2">
+            {canChange && (
+              // The same quick form as Home's board and the Create menu.
+              <ButtonLink href={`${base}?quick=extra`} variant="onDark" icon="add">
+                Add an extra class
+              </ButtonLink>
+            )}
+            <ButtonLink href={`${base}/live/timetable`} variant="onDark" icon="forward">
+              Open the timetable
+            </ButtonLink>
+          </div>
+        }
+      />
+
+      {(day.classes.length > 0 || notice) && (
+        <>
+          <Section title="Right now" description={now.length ? "Refreshes every 30 seconds." : undefined}>
+            <RightNow {...group} classes={now} />
+          </Section>
+          <Section title="Later today">
+            <ClassGroup {...group} classes={later} empty="No more classes today." notice={notice} />
+          </Section>
+          <Section title="Ended today" description="Each register's state: Not taken, Taken or Locked.">
+            <ClassGroup {...group} classes={ended} empty="No class has ended yet today." />
+          </Section>
+        </>
+      )}
+
+      <Section title="Needs attention">
+        <NeedsAttention uni={uni} base={base} items={attention.items} ending={ending} threshold={attention.threshold} />
+      </Section>
     </div>
   );
 }

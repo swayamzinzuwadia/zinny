@@ -5,8 +5,9 @@
  * command and its button can never drift apart.
  *
  * Today's homes: the quick forms on Home open in place (`/admin?quick=<key>`, the same panel
- * as the board's buttons), and the rest are pages. Items whose home arrives later (New batch,
- * Add a holiday, New listing as a sheet) join with that part, one line each.
+ * as the board's buttons), the rest are pages or sheets in the address (New batch opens Live
+ * classes › Batches with its sheet). Items whose home arrives later (Add a holiday, New listing
+ * as a sheet) join with that part, one line each.
  */
 import type { Action } from "./roles";
 import type { AreaCtx } from "./menu";
@@ -33,6 +34,7 @@ export const CREATE_ITEMS: readonly CreateItem[] = [
   { key: "student", label: "Add a student", href: quickHref("student"), area: "People", keywords: ["New student", "Admit", "Enrol"], action: "user.admit", needs: (c) => c.has("user.admit", "dept") },
   { key: "import", label: "Import students", href: "/users/import", area: "People", keywords: ["Bulk import", "CSV"], action: "user.import", needs: (c) => c.has("user.import", "all") },
   { key: "course", label: "New course", href: "/products/courses/new", area: "Courses", keywords: ["Create course", "Add course"], action: "course.create", needs: (c) => c.has("course.create", "dept") },
+  { key: "batch", label: "New batch", href: "/live/batches?sheet=new-batch", area: "Live classes", keywords: ["Add a batch", "Create batch"], action: "batch.create", needs: (c) => c.has("batch.create", "dept") },
   { key: "extra", label: "Add an extra class", href: quickHref("extra"), area: "Live classes", keywords: ["Extra class", "Schedule a class"], action: "batch.update" },
   { key: "fee", label: "Record a payment", href: quickHref("fee"), area: "Finance", keywords: ["Fee payment", "Cash", "Receipt"], action: "finance.manage", needs: (c) => c.has("finance.manage", "all") },
   { key: "invoice", label: "Create an invoice", href: "/finance/invoices/new", area: "Finance", keywords: ["New invoice", "Bill"], action: "finance.manage", needs: (c) => c.has("finance.manage", "all") },

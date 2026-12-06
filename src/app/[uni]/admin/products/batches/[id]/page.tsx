@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { DayTimePicker } from "@/components/day-picker";
 import { ActionForm, SubmitButton } from "@/components/forms";
+import { Morph, morphName } from "@/components/motion";
 import { statusTone } from "@/components/status";
 import { Avatar, Badge, Card, CardTitle, DateField, Empty, Field, Input, Notice, PageHeader, Select, Table, Tabs, Td } from "@/components/ui";
 import { clashLines } from "@/server/lib/clashes";
@@ -81,28 +82,40 @@ export default async function BatchPage({ params, searchParams }: { params: Prom
 
   return (
     <>
-      <PageHeader
-        crumbs={[
-          { label: "Courses", href: here.app("/admin/products/courses") },
-          { label: course.title, href: here.app(`/admin/products/courses/${course.id}`) },
-        ]}
-        title={batch.recorded ? RECORDED_BATCH_LABEL : batch.name}
-        subtitle={
-          <>
-            <Link href={`/${uni}/admin/products/courses/${course.id}?tab=batches`} className="text-brand hover:underline">
-              {course.title}
-            </Link>
-            {batch.recorded ? " · marketplace buyers, at their own pace" : ` · ${describeSlots(schedule.slots)} · ${formatDate(batch.startDate)} to ${formatDate(batch.endDate)}`}
-          </>
-        }
-        actions={
-          batch.recorded ? undefined : (
-            <Badge tone={seatsLeft <= 0 ? statusTone("batch", "full").tone : "brand"}>
-              {seatsLeft <= 0 ? "Full" : `${seatsLeft} ${seatsLeft === 1 ? "seat" : "seats"} left`} · {seatsTaken}/{batch.seatLimit} taken
-            </Badge>
-          )
-        }
-      />
+      {/* Its row in Live classes › Batches grows into this header, and Back shrinks it into the row again. */}
+      <Morph name={morphName("batch", batch.id)}>
+        <PageHeader
+          crumbs={
+            batch.recorded
+              ? [
+                  { label: "Courses", href: here.app("/admin/products/courses") },
+                  { label: course.title, href: here.app(`/admin/products/courses/${course.id}`) },
+                ]
+              : // Batches live in Live classes (admin redesign, part 6); the course names the record above.
+                [
+                  { label: "Live classes", href: here.app("/admin/live") },
+                  { label: "Batches", href: here.app("/admin/live/batches") },
+                  { label: course.title, href: here.app(`/admin/products/courses/${course.id}`) },
+                ]
+          }
+          title={batch.recorded ? RECORDED_BATCH_LABEL : batch.name}
+          subtitle={
+            <>
+              <Link href={`/${uni}/admin/products/courses/${course.id}?tab=batches`} className="text-brand hover:underline">
+                {course.title}
+              </Link>
+              {batch.recorded ? " · marketplace buyers, at their own pace" : ` · ${describeSlots(schedule.slots)} · ${formatDate(batch.startDate)} to ${formatDate(batch.endDate)}`}
+            </>
+          }
+          actions={
+            batch.recorded ? undefined : (
+              <Badge tone={seatsLeft <= 0 ? statusTone("batch", "full").tone : "brand"}>
+                {seatsLeft <= 0 ? "Full" : `${seatsLeft} ${seatsLeft === 1 ? "seat" : "seats"} left`} · {seatsTaken}/{batch.seatLimit} taken
+              </Badge>
+            )
+          }
+        />
+      </Morph>
 
       {plan && (
         <>

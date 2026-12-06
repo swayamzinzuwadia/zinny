@@ -27,14 +27,16 @@ import { listDepartments } from "@/server/services/departments";
 import { quickChoices } from "@/server/services/daily";
 import { feeChoices, overdueFees } from "@/modules/payments/fees";
 import { todaysClasses } from "@/modules/live-classes/overview";
-import { TodayPanel } from "@/modules/live-classes/components/today-panel";
+import { TodayList } from "@/modules/live-classes/components/live-today";
+import { areasFor } from "@/server/authz/menu";
+import { landsOnLive } from "@/server/authz/area-map";
+import { headers } from "next/headers";
+import { redirect } from "next/navigation";
 import { modules } from "@/server/registry";
 import {
   announceAction,
-  cancelClassAction,
   decideJoinInlineAction,
   extraClassAction,
-  moveClassAction,
   quickAddStudentAction,
   recordFeeAction,
   remindOverdueAction,
@@ -90,13 +92,28 @@ export default async function Dashboard({
   searchParams,
 }: {
   params: Promise<{ uni: string }>;
-  searchParams: Promise<{ done?: string; classDone?: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const { uni } = await params;
-  const { done, classDone } = await searchParams;
+  const asked = await searchParams;
+  const done = typeof asked.done === "string" ? asked.done : undefined;
   const { actor, university } = await spaceContext(uni);
   const here = await hrefs(uni);
   const base = here.app("/admin");
+  // Faculty land on Live classes › Today (admin redesign 4.1 and 7.1): arriving here from
+  // elsewhere (signing in, the learner app, a typed address) takes them there. Home stays
+  // theirs: the rail's Home, a quick form (?quick=…) or a message keeps them here.
+  if (Object.keys(asked).length === 0 && landsOnLive(areasFor(actor, university.id))) {
+    const from = (await headers()).get("referer");
+    let inside = false;
+    try {
+      const path = from ? new URL(from).pathname : "";
+      inside = path === base || path.startsWith(`${base}/`);
+    } catch {
+      inside = false;
+    }
+    if (!inside) redirect(`${base}/live`);
+  }
   // "Get set up" for a new institute: until every step is done, or the admin hides it.
   const hidden = (await cookies()).get(setupHiddenCookie(university.id))?.value === "1";
   const [data, checklist] = await Promise.all([dashboard(actor), hidden ? Promise.resolve(null) : setupChecklist(actor, uni)]);
@@ -366,10 +383,9 @@ export default async function Dashboard({
   );
   const avgOrder = data.money && data.money.monthOrders ? Math.round(data.money.monthPaise / data.money.monthOrders / 100) * 100 : 0;
   const filling = data.seats.slice(0, 6);
-  const todayClasses = today && (today.classes.length > 0 || classDone) ? today : null;
-  const leftCard = !!todayClasses || showNeeds;
+  const leftCard = showNeeds;
   // Module cards without a compact form keep their own small card in the last row.
-  const cardEntries = entries.filter((e) => !e.needsYou && !e.thisMonth && !(today && e.key === "attendance-today"));
+  const cardEntries = entries.filter((e) => !e.needsYou && !e.thisMonth);
 
   const invite = joining ? (
     <InviteStrip
@@ -448,22 +464,6 @@ export default async function Dashboard({
         <div className={cx("grid grid-cols-1 items-start gap-4", leftCard && "xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]")}>
           {leftCard && (
             <Card>
-              {todayClasses && (
-                <section className={cx(showNeeds && "mb-5 border-b border-line pb-5")}>
-                  <CardTitle hint={`${todayClasses.classes.length} class${todayClasses.classes.length === 1 ? "" : "es"}`}>Today&apos;s classes</CardTitle>
-                  <TodayPanel
-                    uni={uni}
-                    actor={actor}
-                    classes={todayClasses.classes}
-                    today={todayClasses.today}
-                    tz={todayClasses.tz}
-                    cancelAction={cancelClassAction}
-                    moveAction={moveClassAction}
-                    notice={classDone?.slice(0, 300)}
-                    bare
-                  />
-                </section>
-              )}
               {showNeeds && (
                 <section>
                   <CardTitle hint={needsCount ? `${needsCount} item${needsCount === 1 ? "" : "s"}` : undefined}>Needs you</CardTitle>
@@ -497,6 +497,13 @@ export default async function Dashboard({
           )}
 
           <div className="grid items-start gap-4 md:grid-cols-2 xl:grid-cols-1">
+            {/* A compact Today list: the classes themselves, with every action, are in Live classes › Today. */}
+            {today && (
+              <Card>
+                <CardTitle hint={today.classes.length ? `${today.classes.length} class${today.classes.length === 1 ? "" : "es"}` : undefined}>Today&apos;s classes</CardTitle>
+                <TodayList uni={uni} base={base} classes={today.classes} />
+              </Card>
+            )}
             {data.canSeeBatches && (
               <Card>
                 <CardTitle hint={data.seats.length > filling.length ? `${filling.length} of ${data.seats.length}` : undefined}>Batches filling up</CardTitle>
@@ -541,8 +548,8 @@ export default async function Dashboard({
                   </ul>
                 )}
                 {data.seats.length > 0 && (
-                  <ActionLink href={`${base}/products/courses`} className="mt-4" icon="view">
-                    See all courses and batches
+                  <ActionLink href={`${base}/live/batches`} className="mt-4" icon="view">
+                    See all batches
                   </ActionLink>
                 )}
               </Card>

@@ -98,7 +98,7 @@ export default async function RegisterPage({
       {(s.state === "live" || s.state === "open") && <RefreshEvery seconds={30} />}
       <PageHeader
         crumbs={[
-          { label: "Courses", href: here.app("/admin/products/courses") },
+          { label: "Live classes", href: here.app("/admin/live") },
           { label: `${r.courseTitle}, ${r.batch.name}`, href: here.app(`/admin/products/batches/${id}`) },
           { label: "Attendance", href: attendanceHref(uni, id) },
         ]}

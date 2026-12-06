@@ -52,6 +52,11 @@ export { scheduledBatches } from "../services/batches";
 export { expandSessions, findClashes, latestOverrides, usualClasses } from "../services/schedule";
 export type { Clash, ScheduledBatch, Session, Slot, Override } from "../services/schedule";
 export { studentTimetable } from "../services/timetable";
+// The whole institute's batches and timetable, in reach for batch.view (admin redesign, part 6: Live classes)
+export { instituteBatches, newBatchOptions } from "../services/batches";
+export type { BatchFormTeacher, BatchPhase, BatchTeacher, InstituteBatch, InstituteBatchFilters, NewBatchOptions } from "../services/batches";
+export { instituteTimetable } from "../services/timetable";
+export type { InstituteTimetable, OffClass, TimetableFilters } from "../services/timetable";
 
 // Messages and files
 export { notify, hodsOf, settleNotifications } from "../services/notifications";

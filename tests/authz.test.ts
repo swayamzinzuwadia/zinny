@@ -40,8 +40,9 @@ describe("PRD page 3: who sees what in the admin menu", () => {
 
   it("Institute Admin sees everything, in full", () => {
     const m = sections(admin);
-    // Marketing and Community aren't built yet, so they have no menu entry. Arrivals (v2 step 2) is the tenth.
-    expect(Object.keys(m)).toHaveLength(10);
+    // Marketing and Community aren't built yet, so they have no menu entry. Arrivals (v2 step 2) is the tenth,
+    // Live classes (admin redesign, part 6) the eleventh.
+    expect(Object.keys(m)).toHaveLength(11);
     expect(new Set(Object.values(m))).toEqual(new Set(["full"]));
   });
   // Admin redesign, part 1: the Marketplace goes to whoever may see its sales or sell, not to whoever edits courses.
@@ -51,8 +52,8 @@ describe("PRD page 3: who sees what in the admin menu", () => {
     expect(sections(facultyB1).marketplace).toBeUndefined();
     expect(sections(board).marketplace).toBe("view");
   });
-  it("Board / Owner: view only on products, marketplace, users, finance, insights", () => {
-    expect(sections(board)).toEqual({ dashboard: "view", products: "view", marketplace: "view", users: "view", finance: "view", insights: "view" });
+  it("Board / Owner: view only on live classes, products, marketplace, users, finance, insights", () => {
+    expect(sections(board)).toEqual({ dashboard: "view", live: "view", products: "view", marketplace: "view", users: "view", finance: "view", insights: "view" });
   });
   it("Accounts & Fees: finance only", () => {
     expect(sections(accounts)).toMatchObject({ finance: "full" });
@@ -69,9 +70,9 @@ describe("PRD page 3: who sees what in the admin menu", () => {
     expect(sections(facultyB1)).toMatchObject({ products: "batches", leaderboards: "view" });
     expect(sections(facultyB1).users).toBeUndefined();
   });
-  it("Visiting faculty: only products", () => {
+  it("Visiting faculty: only live classes and products", () => {
     const m = sections(actor({ role: "visiting_faculty", scopeType: "batch", batchId: "b1" }));
-    expect(Object.keys(m).sort()).toEqual(["dashboard", "products"]);
+    expect(Object.keys(m).sort()).toEqual(["dashboard", "live", "products"]);
   });
   it("Students don't get the admin panel at all", () => {
     expect(menuFor(student, U)).toHaveLength(0);
@@ -141,8 +142,10 @@ describe("admin shell: one active item", () => {
     expect(activeHref(`${base}/leaderboards`)).toBe("/leaderboards");
     expect(activeHref(`${base}/settings/notifications`)).toBe("/settings/notifications");
     expect(activeHref(`${base}/products/courses/x`)).toBe("/products/courses");
-    // A batch sits inside its course: its pages light up All courses.
-    expect(activeHref(`${base}/products/batches/b1/attendance`)).toBe("/products/courses");
+    // A batch's pages sit in Live classes › Batches (admin redesign, part 6).
+    expect(activeHref(`${base}/products/batches/b1/attendance`)).toBe("/live/batches");
+    // The old My timetable lights up Live classes › Timetable while it redirects there.
+    expect(activeHref(`${base}/products/timetable`)).toBe("/live/timetable");
     expect(activeHref(base)).toBe("");
     expect(activeHref(`${base}/nowhere`)).toBeNull();
   });

@@ -32,10 +32,12 @@ function refresh(uni: string, batchId?: string) {
 
 /**
  * A cancelled or moved class leaves today's list, taking its form's message with it, so the
- * answer goes back to the dashboard in the address and Today's classes shows it.
+ * answer goes back in the address to the page it was changed on (Live classes › Today, or the
+ * dashboard), which shows it above today's classes.
  */
-async function classDone(uni: string, message: string): Promise<never> {
-  redirect((await hrefs(uni)).app(`/admin?classDone=${encodeURIComponent(message)}`));
+async function classDone(uni: string, message: string, data: FormData): Promise<never> {
+  const page = str(data, "from") === "live" ? "/admin/live" : "/admin";
+  redirect((await hrefs(uni)).app(`${page}?classDone=${encodeURIComponent(message)}`));
 }
 
 const fmt = (d: string) => new Intl.DateTimeFormat("en-IN", { timeZone: "UTC", weekday: "short", day: "numeric", month: "short" }).format(new Date(`${d}T00:00:00Z`));
@@ -55,6 +57,7 @@ export async function cancelClassAction(_: ActionState, data: FormData): Promise
       times
         ? `${label}: today's classes at ${times} are cancelled. Their students were told.`
         : `${label}: the ${formatTime(str(data, "start"))} class is cancelled. Its students were told.`,
+      data,
     );
   });
 }
@@ -83,6 +86,7 @@ export async function moveClassAction(_: ActionState, data: FormData): Promise<A
       times
         ? `${label}: today's classes at ${times} moved to ${to}, as one class. Their students were told.`
         : `${label}: the ${formatTime(str(data, "start"))} class moved to ${to}. Its students were told.`,
+      data,
     );
   });
 }

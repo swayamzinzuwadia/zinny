@@ -1,12 +1,12 @@
 /**
- * Staff screens inside core pages: the batch page's Attendance section, the course page's
- * Live classes tab and the dashboard's "Attendance today" card. Desktop and tablet.
+ * Staff screens inside core pages: the batch page's Attendance section and the course page's
+ * Live classes tab. Desktop and tablet.
  */
 import Link from "next/link";
-import type { BatchSectionProps, CourseTabProps, DashboardCardProps } from "@/contracts/module";
-import { Badge, buttonClass, Card, CardTitle, cx, Empty, ActionLink } from "@/components/ui";
+import type { BatchSectionProps, CourseTabProps } from "@/contracts/module";
+import { Badge, buttonClass, Card, CardTitle, Empty, ActionLink } from "@/components/ui";
 import { attendanceHref, registerHref, startHref } from "../links";
-import { batchAttendance, courseLive, todaysClasses, type TodayClass } from "../overview";
+import { batchAttendance, courseLive, type TodayClass } from "../overview";
 import { formatTime, relativeDay, startable } from "../time";
 import { KindNote, LinkText, Pct, PctBar, StateBadge, classStatus, when } from "./bits";
 import { StartClassButton } from "./client";
@@ -183,65 +183,10 @@ export async function CourseLiveTab({ uni, actor, course }: CourseTabProps) {
   );
 }
 
-/* ─────────────── Dashboard card ─────────────── */
+/* ─────────────── Registers ─────────────── */
 
 /** Locked: read it. Has marks or joins: change them. Nothing yet: take it. */
 export function registerButton(s: TodayClass) {
   if (s.live?.lockedAt) return "View register";
   return s.entries.some((e) => e.row) ? "Edit attendance" : "Take attendance";
-}
-
-export async function AttendanceTodayCard({ uni, actor }: DashboardCardProps) {
-  const { classes } = await todaysClasses(actor);
-  return (
-    <Card>
-      <CardTitle hint={classes.length ? `${classes.length} class${classes.length === 1 ? "" : "es"}` : undefined}>Attendance today</CardTitle>
-      {classes.length === 0 ? (
-        <p className="text-body text-muted">No live classes today in your batches.</p>
-      ) : (
-        <ul className="divide-y divide-line">
-          {classes.map((s) => (
-            <li key={s.key} className={cx("py-3", s.state === "ended" && "opacity-70")}>
-              <div className="flex items-start justify-between gap-4">
-                <div className="min-w-0">
-                  <div className="flex items-center gap-2">
-                    <span className="tabular text-meta text-muted">
-                      {formatTime(s.startTime)} to {formatTime(s.endTime)}
-                    </span>
-                    {(s.state === "live" || s.state === "open") && <StateBadge state={s.state} />}
-                    {s.live?.lockedAt && <Badge>Locked</Badge>}
-                  </div>
-                  <Link href={registerHref(uni, s.batchId, s.date, s.startTime)} className="text-body font-medium hover:text-brand">
-                    {s.courseTitle}, {s.batchName}
-                  </Link>
-                </div>
-                <div className="tabular shrink-0 text-right text-body">
-                  {s.state === "upcoming" ? (
-                    <span className="text-muted">{s.total} expected</span>
-                  ) : s.state === "ended" && !s.recorded ? (
-                    <span className="text-muted">Not recorded</span>
-                  ) : (
-                    <>
-                      <span className="font-semibold">{s.present + s.late}</span>
-                      <span className="text-muted"> of {s.total} {s.state === "ended" ? "attended" : "joined"}</span>
-                    </>
-                  )}
-                </div>
-              </div>
-              {((s.canStart && s.link) || (s.canMark && s.state !== "upcoming")) && (
-                <div className="mt-2 flex flex-wrap justify-end gap-2">
-                  {s.canStart && s.link && <StartClassButton action={startHref(uni, s.batchId, s.date)} startTime={s.startTime} />}
-                  {s.canMark && s.state !== "upcoming" && (
-                    <Link href={registerHref(uni, s.batchId, s.date, s.startTime)} className={buttonClass("secondary", "sm")}>
-                      {registerButton(s)}
-                    </Link>
-                  )}
-                </div>
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
-    </Card>
-  );
 }

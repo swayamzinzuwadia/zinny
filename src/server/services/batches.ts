@@ -3,12 +3,13 @@
  * end date, seat limit and at least one faculty member. Faculty are assigned to
  * batches, not whole courses.
  */
-import { and, asc, eq, gt, inArray, isNull, or, sql } from "drizzle-orm";
+import { and, asc, eq, exists, gt, gte, inArray, isNull, lt, lte, ne, or, sql, type SQL } from "drizzle-orm";
 import type { Tx } from "@/db/client";
 import {
   batchSlots,
   batches,
   courses,
+  departments,
   enrolments,
   notifications,
   roleAssignments,
@@ -16,9 +17,9 @@ import {
   universities,
   users,
 } from "@/db/schema";
-import { assertCan, reach, type Actor, type Target } from "../authz/engine";
+import { assertCan, can, reach, type Actor, type Target } from "../authz/engine";
 import { ConflictError, NotFoundError, ValidationError } from "../errors";
-import { earliestStart, formatDate, formatTime, minutesNowIn, normaliseTime, todayIn, toMinutes } from "../lib/dates";
+import { addDays, earliestStart, formatDate, formatTime, isoWeekday, minutesNowIn, normaliseTime, todayIn, toMinutes } from "../lib/dates";
 import { audit, withTenant } from "../tenant";
 import { clearFacultyFromSectionsTx } from "./batch-plan";
 import { loadCourse } from "./courses";
@@ -940,3 +941,228 @@ export async function getBatchDetail(actor: Actor, batchId: string) {
     return { batch, course, schedule: sched, faculty, seatsTaken: taken, target, incharge: incharge ?? null };
   });
 }
+
+/* ─────────────────────────── Every batch in reach (admin redesign, part 6) ─────────────────────────── */
+
+/** Where a batch is in its dates, in the institute's time zone. */
+export type BatchPhase = "upcoming" | "running" | "ended";
+
+export type InstituteBatchFilters = {
+  /** Course title or batch name. */
+  q?: string;
+  phase?: BatchPhase;
+  departmentId?: string;
+  courseId?: string;
+  /** Batches this person teaches. */
+  teacherId?: string;
+  /** Archived batches are left out unless asked for. */
+  includeArchived?: boolean;
+};
+
+export type BatchTeacher = { userId: string; name: string; role: "permanent_faculty" | "visiting_faculty"; endsAt: Date | null };
+
+export type InstituteBatch = {
+  batchId: string;
+  name: string;
+  courseId: string;
+  courseTitle: string;
+  departmentId: string;
+  departmentName: string;
+  startDate: string;
+  endDate: string;
+  status: "draft" | "open" | "closed" | "archived";
+  phase: BatchPhase;
+  slots: Slot[];
+  /** "Mon, Wed 9 am to 11 am". */
+  timings: string;
+  seatLimit: number;
+  /** Students with a seat (active). */
+  taken: number;
+  /** Seats held while someone pays, or accepted and waiting for payment. */
+  held: number;
+  teachers: BatchTeacher[];
+  /** The batch has a class link of its own. */
+  hasLink: boolean;
+  approvalRequired: boolean;
+};
+
+const FACULTY_ROLES = ["permanent_faculty", "visiting_faculty"] as const;
+
+/**
+ * Live classes › Batches: every batch the person can see (`reach("batch.view")`: the admin and
+ * the Board everything, a HOD their departments, faculty their own batches), across all
+ * courses, with timings, seats and teachers. A course's recorded batch (marketplace buyers)
+ * has no classes and is left out. A fixed number of queries, however many batches.
+ */
+export async function instituteBatches(actor: Actor, filters: InstituteBatchFilters = {}): Promise<{ today: string; batches: InstituteBatch[] }> {
+  const universityId = uni(actor);
+  const r = reach(actor, "batch.view", universityId);
+  return withTenant(actor, async (tx) => {
+    const [u] = await tx.select({ tz: universities.timezone }).from(universities).where(eq(universities.id, universityId));
+    const today = todayIn(u?.tz ?? "Asia/Kolkata");
+    if (!r.all && r.departmentIds.size === 0 && r.batchIds.size === 0) return { today, batches: [] };
+    // A typed % or _ means itself, not "anything".
+    const q = filters.q?.trim().toLowerCase().replace(/[\\%_]/g, "\\$&");
+    const now = new Date();
+    const conds: (SQL | undefined)[] = [
+      eq(batches.recorded, false),
+      filters.includeArchived ? undefined : ne(batches.status, "archived"),
+      filters.departmentId ? eq(batches.departmentId, filters.departmentId) : undefined,
+      filters.courseId ? eq(batches.courseId, filters.courseId) : undefined,
+      filters.phase === "upcoming" ? gt(batches.startDate, today) : undefined,
+      filters.phase === "running" ? and(lte(batches.startDate, today), gte(batches.endDate, today)) : undefined,
+      filters.phase === "ended" ? lt(batches.endDate, today) : undefined,
+      q ? or(sql`lower(${courses.title}) like ${`%${q}%`}`, sql`lower(${batches.name}) like ${`%${q}%`}`) : undefined,
+      filters.teacherId
+        ? exists(
+            tx
+              .select({ one: sql`1` })
+              .from(roleAssignments)
+              .where(
+                and(
+                  eq(roleAssignments.batchId, batches.id),
+                  eq(roleAssignments.userId, filters.teacherId),
+                  inArray(roleAssignments.role, [...FACULTY_ROLES]),
+                  isNull(roleAssignments.revokedAt),
+                  or(isNull(roleAssignments.endsAt), gt(roleAssignments.endsAt, now)),
+                ),
+              ),
+          )
+        : undefined,
+      r.all
+        ? undefined
+        : or(r.departmentIds.size ? inArray(batches.departmentId, [...r.departmentIds]) : undefined, r.batchIds.size ? inArray(batches.id, [...r.batchIds]) : undefined),
+    ];
+    const rows = await tx
+      .select({ batch: batches, courseTitle: courses.title, departmentName: departments.name })
+      .from(batches)
+      .innerJoin(courses, eq(courses.id, batches.courseId))
+      .innerJoin(departments, eq(departments.id, batches.departmentId))
+      .where(and(...conds))
+      .orderBy(asc(courses.title), asc(batches.startDate), asc(batches.name), asc(batches.id));
+    if (rows.length === 0) return { today, batches: [] };
+    const ids = rows.map((x) => x.batch.id);
+    const [slots, counts, faculty] = await Promise.all([
+      tx.select().from(batchSlots).where(inArray(batchSlots.batchId, ids)).orderBy(asc(batchSlots.weekday), asc(batchSlots.startTime)),
+      tx
+        .select({
+          batchId: enrolments.batchId,
+          active: sql<number>`count(*) filter (where ${enrolments.status} = 'active')::int`,
+          held: sql<number>`count(*) filter (where ${enrolments.status} = 'approved' or (${enrolments.status} = 'held' and ${enrolments.holdExpiresAt} > now()))::int`,
+        })
+        .from(enrolments)
+        .where(inArray(enrolments.batchId, ids))
+        .groupBy(enrolments.batchId),
+      tx
+        .select({ batchId: roleAssignments.batchId, userId: users.id, name: users.name, role: roleAssignments.role, endsAt: roleAssignments.endsAt })
+        .from(roleAssignments)
+        .innerJoin(users, eq(users.id, roleAssignments.userId))
+        .where(and(inArray(roleAssignments.batchId, ids), inArray(roleAssignments.role, [...FACULTY_ROLES]), isNull(roleAssignments.revokedAt)))
+        .orderBy(asc(users.name), asc(roleAssignments.createdAt)),
+    ]);
+    const slotsOf = new Map<string, Slot[]>();
+    for (const s of slots) slotsOf.set(s.batchId, [...(slotsOf.get(s.batchId) ?? []), { weekday: s.weekday, startTime: s.startTime, endTime: s.endTime }]);
+    const countOf = new Map(counts.map((c) => [c.batchId, c]));
+    const teachersOf = new Map<string, BatchTeacher[]>();
+    for (const f of faculty) {
+      if (f.endsAt && f.endsAt <= now) continue;
+      const list = teachersOf.get(f.batchId!) ?? [];
+      if (!list.some((t) => t.userId === f.userId)) list.push({ userId: f.userId, name: f.name, role: f.role as BatchTeacher["role"], endsAt: f.endsAt });
+      teachersOf.set(f.batchId!, list);
+    }
+    return {
+      today,
+      batches: rows.map(({ batch, courseTitle, departmentName }) => {
+        const own = slotsOf.get(batch.id) ?? [];
+        const c = countOf.get(batch.id);
+        return {
+          batchId: batch.id,
+          name: batch.name,
+          courseId: batch.courseId,
+          courseTitle,
+          departmentId: batch.departmentId,
+          departmentName,
+          startDate: batch.startDate,
+          endDate: batch.endDate,
+          status: batch.status,
+          phase: batch.startDate > today ? "upcoming" : batch.endDate < today ? "ended" : "running",
+          slots: own,
+          timings: own.length ? describeSlots(own) : "",
+          seatLimit: batch.seatLimit,
+          taken: c?.active ?? 0,
+          held: c?.held ?? 0,
+          teachers: teachersOf.get(batch.id) ?? [],
+          hasLink: !!batch.meetingUrl?.trim(),
+          approvalRequired: batch.approvalRequired,
+        };
+      }),
+    };
+  });
+}
+
+/** A teacher the New batch sheet offers: department teaching staff, visiting ones with their access end date. */
+export type BatchFormTeacher = { id: string; name: string; visiting: boolean; endsOn: string | null };
+
+export type NewBatchOptions = {
+  today: string;
+  /** Courses this person may add a batch to (batch.create on the course's department). */
+  courses: { id: string; title: string; departmentId: string; departmentName: string }[];
+  /** Each of those departments' teaching staff, and whether this person may add teachers there. */
+  departments: { id: string; staff: BatchFormTeacher[]; canAddTeachers: boolean }[];
+  defaults: { startDate: string; endDate: string };
+};
+
+/**
+ * What Live classes › Batches' New batch sheet offers (admin redesign 4.4): the courses this
+ * person may add a batch to, each department's teaching staff (visiting faculty with the day
+ * their access ends), and dates starting next Monday for 12 weeks. The batch itself is made by
+ * createBatchWithTeachers, the course page's own service.
+ */
+export async function newBatchOptions(actor: Actor): Promise<NewBatchOptions> {
+  const universityId = uni(actor);
+  const r = reach(actor, "batch.create", universityId);
+  return withTenant(actor, async (tx) => {
+    const [u] = await tx.select({ tz: universities.timezone }).from(universities).where(eq(universities.id, universityId));
+    const today = todayIn(u?.tz ?? "Asia/Kolkata");
+    // Next Monday, for 12 weeks (the course page's defaults).
+    const start = addDays(today, (8 - isoWeekday(today)) % 7 || 7);
+    const defaults = { startDate: start, endDate: addDays(start, 12 * 7 - 1) };
+    if (!r.all && r.departmentIds.size === 0) return { today, courses: [], departments: [], defaults };
+    const list = await tx
+      .select({ id: courses.id, title: courses.title, departmentId: courses.departmentId, departmentName: departments.name })
+      .from(courses)
+      .innerJoin(departments, eq(departments.id, courses.departmentId))
+      .where(and(ne(courses.status, "archived"), r.all ? undefined : inArray(courses.departmentId, [...r.departmentIds])))
+      .orderBy(asc(courses.title));
+    const deptIds = [...new Set(list.map((c) => c.departmentId))];
+    const now = new Date();
+    const staff = deptIds.length
+      ? (
+          await tx
+            .select({ departmentId: roleAssignments.departmentId, id: users.id, name: users.name, role: roleAssignments.role, endsAt: roleAssignments.endsAt })
+            .from(roleAssignments)
+            .innerJoin(users, eq(users.id, roleAssignments.userId))
+            .where(and(isNull(roleAssignments.revokedAt), eq(roleAssignments.scopeType, "department"), inArray(roleAssignments.role, [...TEACHING_ROLES]), inArray(roleAssignments.departmentId, deptIds)))
+            .orderBy(asc(users.name))
+        ).filter((s) => !s.endsAt || s.endsAt > now)
+      : [];
+    const manages = (departmentId: string) => can(actor, "user.manage_roles", { universityId }) || can(actor, "user.manage_roles", { universityId, departmentIds: [departmentId] });
+    return {
+      today,
+      courses: list,
+      departments: deptIds.map((id) => {
+        const people = new Map<string, BatchFormTeacher>();
+        for (const s of staff.filter((x) => x.departmentId === id)) {
+          const prev = people.get(s.id);
+          // Visiting only when every teaching role they hold here is visiting; then the latest end date.
+          const visiting = (prev?.visiting ?? true) && s.role === "visiting_faculty";
+          const ends = visiting ? [prev?.endsOn ?? null, s.endsAt ? todayIn(u?.tz ?? "Asia/Kolkata", s.endsAt) : null].filter(Boolean).sort().pop() ?? null : null;
+          people.set(s.id, { id: s.id, name: s.name, visiting, endsOn: ends });
+        }
+        return { id, staff: [...people.values()], canAddTeachers: manages(id) };
+      }),
+      defaults,
+    };
+  });
+}
+

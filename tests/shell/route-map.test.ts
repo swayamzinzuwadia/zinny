@@ -52,13 +52,14 @@ function owners(areas: readonly Locatable[], rel: string): string[] {
 }
 
 describe.each([
-  { panel: "institute admin panel", dir: "src/app/[uni]/admin", areas: AREAS as readonly Locatable[], count: 82 },
-  { panel: "Zinny team panel", dir: "src/app/platform", areas: PLATFORM_AREAS as readonly Locatable[], count: 37 },
+  { panel: "institute admin panel", dir: "src/app/[uni]/admin", areas: AREAS as readonly Locatable[], count: 90 },
+  { panel: "Zinny team panel", dir: "src/app/platform", areas: PLATFORM_AREAS as readonly Locatable[], count: 39 },
 ])("the $panel", ({ dir, areas, count }) => {
   const found = pages(join(ROOT, dir));
 
   it("has the pages the route map was written for (update this count with the map)", () => {
-    // 81 admin pages before part 5, plus Live classes › Today; 37 team pages.
+    // 81 admin pages before part 5, plus Live classes › Today; part 7's Marketplace area (6 admin
+    // pages, 2 team pages); part 6's Live classes › Timetable and Batches. 39 team pages.
     expect(found.length).toBe(count);
   });
 
@@ -75,13 +76,20 @@ describe.each([
 });
 
 describe("the map itself", () => {
-  it("keeps batch pages with All courses, and the old marketplace pages with Listings", () => {
+  it("keeps batch pages with Live classes › Batches, and the old marketplace pages with Listings", () => {
     const at = (rel: string) => {
       const hit = locate(AREAS, rel)!;
       return `${hit.area.key}/${hit.page.key}`;
     };
-    expect(at(`/products/batches/${UUID}`)).toBe("courses/all");
-    expect(at(`/products/batches/${UUID}/attendance/2026-12-07`)).toBe("courses/all");
+    // Admin redesign, part 6: a batch's pages move from Courses › All courses to Live classes › Batches.
+    expect(at(`/products/batches/${UUID}`)).toBe("live/batches");
+    expect(at(`/products/batches/${UUID}/attendance/2026-12-07`)).toBe("live/batches");
+    expect(at("/products/courses")).toBe("courses/all");
+    expect(at("/live")).toBe("live/today");
+    expect(at("/live/timetable")).toBe("live/timetable");
+    expect(at("/live/batches")).toBe("live/batches");
+    // The old My timetable redirects to the Timetable, and lights it up meanwhile.
+    expect(at("/products/timetable")).toBe("live/timetable");
     expect(at(`/products/marketplace/${UUID}`)).toBe("marketplace/listings");
     expect(at(`/marketplace/${UUID}`)).toBe("marketplace/listings");
     expect(at("/marketplace/codes")).toBe("marketplace/codes");

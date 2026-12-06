@@ -78,13 +78,13 @@ describe("where you are", () => {
     );
   });
 
-  it("lights up All courses on a batch's page, with crumbs to it", () => {
+  it("lights up Live classes › Batches on a batch's page, with crumbs to it", () => {
     at(`${BASE}/products/batches/b1/attendance`);
     shell();
-    expect($('.shell-page-item[aria-current="page"]')?.textContent).toBe("All courses");
+    expect($('.shell-page-item[aria-current="page"]')?.textContent).toBe("Batches");
     expect($$(".shell-auto-crumbs a").map((a) => [a.textContent, a.getAttribute("href")])).toEqual([
-      ["Courses", `${BASE}/products/courses`],
-      ["All courses", `${BASE}/products/courses`],
+      ["Live classes", `${BASE}/live`],
+      ["Batches", `${BASE}/live/batches`],
     ]);
   });
 

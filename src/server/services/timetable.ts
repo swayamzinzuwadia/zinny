@@ -3,16 +3,16 @@
  * picked. Nothing is stored — it is computed on every request, so a batch switch
  * or a timing change shows up instantly.
  */
-import { and, eq, inArray, isNull } from "drizzle-orm";
+import { and, eq, exists, gt, gte, inArray, isNull, lte, ne, or, sql, type SQL } from "drizzle-orm";
 import type { Tx } from "@/db/client";
-import { enrolments, parentLinks, roleAssignments, universities, users } from "@/db/schema";
-import { assertCan, can, type Actor } from "../authz/engine";
+import { batches, enrolments, parentLinks, roleAssignments, universities, users } from "@/db/schema";
+import { assertCan, can, isActive, reach, type Actor } from "../authz/engine";
 import { NotFoundError } from "../errors";
 import { addDays, todayIn, weekStart } from "../lib/dates";
 import { withTenant } from "../tenant";
 import { annotateWithPlansTx } from "./batch-plan";
 import { scheduledBatches } from "./batches";
-import { expandSessions, markClashes } from "./schedule";
+import { expandSessions, markClashes, usualClasses, type Session } from "./schedule";
 
 async function tzOf(tx: Tx, universityId: string) {
   const [u] = await tx.select({ tz: universities.timezone }).from(universities).where(eq(universities.id, universityId));
@@ -72,6 +72,120 @@ export async function facultyTimetable(actor: Actor, range?: { from: string; to:
       can(actor, "batch.view", { universityId: actor.universityId!, departmentIds: [b.departmentId], batchIds: [b.batchId] }),
     );
     return { today, from, to, sessions: await annotateWithPlansTx(tx, actor.universityId!, sched, expandSessions(sched, from, to), actor.userId) };
+  });
+}
+
+/* ─────────────── The whole institute's timetable (admin redesign, part 6) ─────────────── */
+
+export type TimetableFilters = {
+  departmentId?: string;
+  courseId?: string;
+  batchId?: string;
+  /** Batches this person teaches. */
+  teacherId?: string;
+  /** Only the classes the person teaches: the batches they teach, less sections another teacher takes. */
+  mine?: boolean;
+};
+
+/** A usual class that won't happen on its date: cancelled, or moved to another day. */
+export type OffClass = {
+  batchId: string;
+  batchName: string;
+  courseId: string;
+  courseTitle: string;
+  date: string;
+  startTime: string;
+  endTime: string;
+  kind: "cancelled" | "moved";
+  /** The day it moved to. */
+  movedTo: string | null;
+  note: string | null;
+};
+
+export type InstituteTimetable = { today: string; from: string; to: string; sessions: Session[]; off: OffClass[] };
+
+/** Batch roles that make someone a batch's teacher. */
+const TEACHES = new Set(["permanent_faculty", "visiting_faculty"]);
+
+/**
+ * Live classes › Timetable: every class of every batch in reach for `batch.view` (the admin and
+ * the Board everything, a HOD their departments, faculty their own batches), generalised from
+ * facultyTimetable. Each class carries its plan (day number, section, topic, who teaches it),
+ * and `off` lists the usual classes cancelled or moved away, so a week can show them struck
+ * through. Recorded batches (marketplace buyers) have no classes and are left out. The default
+ * range is this week, Monday to Sunday, in the institute's time zone.
+ */
+export async function instituteTimetable(actor: Actor, range?: { from: string; to: string }, filters: TimetableFilters = {}): Promise<InstituteTimetable> {
+  const universityId = actor.universityId!;
+  const r = reach(actor, "batch.view", universityId);
+  return withTenant(actor, async (tx) => {
+    const today = todayIn(await tzOf(tx, universityId));
+    const from = range?.from ?? weekStart(today);
+    const to = range?.to ?? addDays(from, 6);
+    const empty = { today, from, to, sessions: [], off: [] };
+    if (!r.all && r.departmentIds.size === 0 && r.batchIds.size === 0) return empty;
+    const now = new Date();
+    // The batches they teach, from the roles they hold right now.
+    const taught = filters.mine
+      ? [...new Set(actor.assignments.filter((a) => isActive(a, now) && a.universityId === universityId && a.scopeType === "batch" && TEACHES.has(a.role) && a.batchId).map((a) => a.batchId!))]
+      : null;
+    if (taught && taught.length === 0) return empty;
+    const conds: (SQL | undefined)[] = [
+      eq(batches.recorded, false),
+      ne(batches.status, "archived"),
+      lte(batches.startDate, to),
+      gte(batches.endDate, from),
+      filters.departmentId ? eq(batches.departmentId, filters.departmentId) : undefined,
+      filters.courseId ? eq(batches.courseId, filters.courseId) : undefined,
+      filters.batchId ? eq(batches.id, filters.batchId) : undefined,
+      taught ? inArray(batches.id, taught) : undefined,
+      filters.teacherId
+        ? exists(
+            tx
+              .select({ one: sql`1` })
+              .from(roleAssignments)
+              .where(
+                and(
+                  eq(roleAssignments.batchId, batches.id),
+                  eq(roleAssignments.userId, filters.teacherId),
+                  inArray(roleAssignments.role, ["permanent_faculty", "visiting_faculty"]),
+                  isNull(roleAssignments.revokedAt),
+                  or(isNull(roleAssignments.endsAt), gt(roleAssignments.endsAt, now)),
+                ),
+              ),
+          )
+        : undefined,
+      r.all
+        ? undefined
+        : or(r.departmentIds.size ? inArray(batches.departmentId, [...r.departmentIds]) : undefined, r.batchIds.size ? inArray(batches.id, [...r.batchIds]) : undefined),
+    ];
+    const ids = (await tx.select({ id: batches.id }).from(batches).where(and(...conds))).map((b) => b.id);
+    const sched = await scheduledBatches(tx, ids);
+    let sessions = await annotateWithPlansTx(tx, universityId, sched, expandSessions(sched, from, to), actor.userId);
+    // A class with no plan has no section: it counts as theirs, since they teach the batch.
+    if (taught) sessions = sessions.filter((s) => s.taughtByMe || !s.section);
+    const off: OffClass[] = [];
+    for (const b of sched) {
+      for (const o of b.overrides ?? []) {
+        if (o.kind === "extra" || o.date < from || o.date > to) continue;
+        for (const slot of usualClasses(b, o.date)) {
+          off.push({
+            batchId: b.batchId,
+            batchName: b.batchName,
+            courseId: b.courseId,
+            courseTitle: b.courseTitle,
+            date: o.date,
+            startTime: slot.startTime,
+            endTime: slot.endTime,
+            kind: o.kind === "rescheduled" ? "moved" : "cancelled",
+            movedTo: o.kind === "rescheduled" ? o.newDate : null,
+            note: o.note,
+          });
+        }
+      }
+    }
+    off.sort((a, b) => (a.date + a.startTime).localeCompare(b.date + b.startTime) || a.courseTitle.localeCompare(b.courseTitle) || a.batchName.localeCompare(b.batchName));
+    return { today, from, to, sessions, off };
   });
 }
 

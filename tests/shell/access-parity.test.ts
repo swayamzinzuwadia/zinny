@@ -60,9 +60,12 @@ const holds = (who: Actor, page: AreaPageDef) => {
   });
 };
 
+/** Old menu pages that moved, and the page each now redirects to (4.15): it must be in the menus instead. */
+const MOVED: Record<string, string> = { "/products/timetable": "/live/timetable" };
+
 describe.each(Object.entries(ROLES))("%s", (_name, who) => {
   it("still reaches every page the old menu opened (unless that page's own service refuses them)", () => {
-    const before = menuFor(who, U).flatMap((s) => s.items.map((i) => i.href));
+    const before = menuFor(who, U).flatMap((s) => s.items.map((i) => MOVED[i.href] ?? i.href));
     const now = menuHrefs(who);
     // The old menu opened a whole section from one ability: a custom role with "View courses"
     // got Assignments and Tests too, whose pages refused it. Those stay out; nothing else may.
@@ -83,6 +86,9 @@ describe.each(Object.entries(ROLES))("%s", (_name, who) => {
 /** The pages the menu before the shell didn't have, and the reach their own pages check. */
 const NEW_PAGES: { href: string; action: Action; level: "all" | "any" }[] = [
   { href: "/live", action: "batch.view", level: "any" },
+  // Admin redesign, part 6: the whole institute's timetable and batches.
+  { href: "/live/timetable", action: "batch.view", level: "any" },
+  { href: "/live/batches", action: "batch.view", level: "any" },
   { href: "/products/tests/pool", action: "assess.manage", level: "any" },
   { href: "/products/tests/grading", action: "assess.grade", level: "any" },
   { href: "/website/profile/builder", action: "website.manage", level: "all" },
@@ -113,11 +119,11 @@ describe("the areas and their reach (4.1)", () => {
     expect(table(ROLES.Faculty)).toEqual({ home: "Own batches", live: "Own batches", courses: "Own batches" });
   });
 
-  it("give faculty their timetable, and a HOD only once they teach a batch of their own", () => {
-    const pages = (a: Actor) => areasFor(a, U).find((x) => x.key === "live")!.pages.map((p) => p.label);
-    expect(pages(ROLES.Faculty)).toEqual(["Today", "Timetable"]);
-    expect(pages(ROLES.HOD)).toEqual(["Today"]);
-    expect(pages(ROLES["HOD who also teaches a batch"])).toEqual(["Today", "Timetable"]);
+  it("give everyone who sees batches Today, the Timetable and Batches, in Live classes (part 6)", () => {
+    const pages = (a: Actor) => areasFor(a, U).find((x) => x.key === "live")?.pages.map((p) => p.label);
+    for (const who of ["Institute Admin", "Board or owner", "HOD", "Faculty", "Visiting faculty", "HOD who also teaches a batch", "Custom role (institute)", "Custom role (department)"])
+      expect(pages(ROLES[who]), who).toEqual(["Today", "Timetable", "Batches"]);
+    expect(pages(ROLES["Accounts and fees"])).toBeUndefined();
   });
 
   it("show nothing to a student", () => {

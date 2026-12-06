@@ -105,3 +105,14 @@ export function relativeTo(path: string, base: string): string | null {
   if (path === base) return "";
   return path.startsWith(base + "/") ? path.slice(base.length) : null;
 }
+
+/**
+ * Faculty land on Live classes › Today (admin redesign 4.1 and 7.1). Worked out from the areas,
+ * so from actions, not role names: someone whose widest reach anywhere is their own batches
+ * (Home reads "Own batches") and who sees Live classes. A HOD who also teaches, or anyone with
+ * a department or more, keeps Home.
+ */
+export function landsOnLive(areas: readonly Pick<ShellArea, "key" | "reach">[]): boolean {
+  const home = areas.find((a) => a.key === "home");
+  return !!home && home.reach === "Own batches" && areas.some((a) => a.key === "live");
+}

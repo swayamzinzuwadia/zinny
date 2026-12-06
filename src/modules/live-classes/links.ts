@@ -28,3 +28,6 @@ export function startHref(uni: string, batchId: string, date: string) {
 export function learnerTabHref(uni: string, enrolmentId: string) {
   return `/${uni}/learn/my/${enrolmentId}?tab=live`;
 }
+
+/** Live classes › Batches' New batch sheet, in the address: `?sheet=new-batch`. */
+export const NEW_BATCH = "new-batch";

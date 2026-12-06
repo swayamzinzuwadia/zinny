@@ -18,6 +18,8 @@ const CONTRACT_EXPORTS = [
   "getCourseLite", "courseTarget", "batchLite", "listCourseBatches", "facultyBatchIds",
   "batchStudentIds", "studentEnrolments", "enrolmentById", "markEnrolmentCompleted",
   "scheduledBatches", "expandSessions", "studentTimetable",
+  // Admin redesign, part 6: the whole institute's batches and timetable (Live classes).
+  "instituteBatches", "instituteTimetable", "newBatchOptions",
   "notify", "hodsOf", "storage", "sendEmail", "sendSms", "gateway",
   "orderForCheckout", "confirmPayment", "failPayment", "holdSeat", "markOrderRefunded", "orderUniversity",
   "listUniversities", "createUniversity", "updateUniversity", "enterSupportMode", "exitSupportMode", "supportTrail",

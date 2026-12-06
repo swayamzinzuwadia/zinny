@@ -14,6 +14,7 @@ import { GRANTS_ONLY_AT, type Action } from "./roles";
 export type SectionKey =
   | "dashboard"
   | "arrivals"
+  | "live"
   | "products"
   | "marketplace"
   | "users"
@@ -47,6 +48,17 @@ export const MENU: MenuSection[] = [
   { key: "dashboard", label: "Dashboard", hint: "Unchanged", items: [{ label: "Overview", href: "" }] },
   // People who paid on the institute's website and have no seat yet (the connect module). Shown to whoever places students.
   { key: "arrivals", label: "Arrivals", hint: "Paid and waiting for a seat", items: [{ label: "Arrivals", href: "/arrivals" }] },
+  // Admin redesign, part 6: running classes, attendance and every batch (section key `live`).
+  {
+    key: "live",
+    label: "Live classes",
+    hint: "Classes, timetable and attendance",
+    items: [
+      { label: "Today", href: "/live" },
+      { label: "Timetable", href: "/live/timetable" },
+      { label: "Batches", href: "/live/batches" },
+    ],
+  },
   {
     key: "products",
     label: "Products",
@@ -143,6 +155,7 @@ const REPORTS_ITEM = { label: "Reports", href: "/finance/reports" };
 export const SECTION_ACCESS: Partial<Record<RoleName, Partial<Record<SectionKey, Access>>>> = {
   institute_admin: {
     dashboard: "full",
+    live: "full",
     products: "full",
     marketplace: "full",
     users: "full",
@@ -154,10 +167,11 @@ export const SECTION_ACCESS: Partial<Record<RoleName, Partial<Record<SectionKey,
     insights: "full",
     settings: "full",
   },
-  board_owner: { dashboard: "view", products: "view", marketplace: "view", users: "view", finance: "view", insights: "view" },
+  board_owner: { dashboard: "view", live: "view", products: "view", marketplace: "view", users: "view", finance: "view", insights: "view" },
   accounts_fees: { dashboard: "view", marketplace: "view", finance: "full" },
   hod: {
     dashboard: "dept",
+    live: "dept",
     products: "dept",
     marketplace: "dept",
     users: "dept",
@@ -166,8 +180,8 @@ export const SECTION_ACCESS: Partial<Record<RoleName, Partial<Record<SectionKey,
     community: "dept",
     insights: "dept",
   },
-  permanent_faculty: { dashboard: "batches", products: "batches", users: "students", leaderboards: "view", community: "full" },
-  visiting_faculty: { dashboard: "batches", products: "batches", users: "students" },
+  permanent_faculty: { dashboard: "batches", live: "batches", products: "batches", users: "students", leaderboards: "view", community: "full" },
+  visiting_faculty: { dashboard: "batches", live: "batches", products: "batches", users: "students" },
 };
 
 /** Faculty on at least one batch here: their classes make a timetable of their own. */
@@ -306,12 +320,14 @@ export const AREAS: readonly AreaDef[] = [
     key: "live",
     label: "Live classes",
     icon: "live",
-    writes: ["live.manage", "attendance.mark", "batch.update"],
+    writes: ["live.manage", "attendance.mark", "batch.create", "batch.update"],
     reads: ["batch.view", "attendance.view"],
     pages: [
-      { key: "today", label: "Today", href: "/live", icon: "calendar", keywords: ["Live classes", "Classes today", "Start class"], action: "batch.view" },
-      // A teacher's own timetable: their batch-scoped teaching, the way the page reads it.
-      { key: "timetable", label: "Timetable", href: "/products/timetable", icon: "clock", keywords: ["My timetable", "Schedule"], action: "batch.teach", needs: (c) => c.teachesBatch },
+      { key: "today", label: "Today", href: "/live", icon: "calendar", keywords: ["Live classes", "Classes today", "Start class", "Take attendance"], action: "batch.view" },
+      // Every class in reach (part 6); the old My timetable redirects here with "Only my classes" on.
+      { key: "timetable", label: "Timetable", href: "/live/timetable", icon: "clock", keywords: ["My timetable", "Schedule", "Week", "Month"], match: ["/products/timetable"], action: "batch.view" },
+      // Every batch across all courses; a batch's own pages sit here too until part 8 moves them.
+      { key: "batches", label: "Batches", href: "/live/batches", icon: "list", keywords: ["All batches", "New batch", "Seats"], match: ["/products/batches"], action: "batch.view" },
     ],
   },
   {
@@ -339,8 +355,7 @@ export const AREAS: readonly AreaDef[] = [
     writes: ["course.create", "course.update", "batch.create", "batch.update", "assess.manage", "assignment.manage", "content.manage"],
     reads: ["course.view"],
     pages: [
-      // Batches sit inside their course until part 6 moves them to Live classes, so a batch page lights up Courses.
-      { key: "all", label: "All courses", href: "/products/courses", group: "Courses", icon: "courses", keywords: ["Products", "Batches", "New course"], match: ["/products/batches"], action: "course.view" },
+      { key: "all", label: "All courses", href: "/products/courses", group: "Courses", icon: "courses", keywords: ["Products", "New course"], action: "course.view" },
       { key: "progress", label: "Progress", href: "/products/content", group: "Courses", icon: "progress", keywords: ["Learning progress", "Lessons", "Content"], action: "content.view_progress" },
       { key: "tests", label: "Tests", href: "/products/tests", group: "Assessments", icon: "test", keywords: ["Exams", "Quizzes", "Results"], action: "assess.view_results" },
       { key: "pool", label: "Question pool", href: "/products/tests/pool", group: "Assessments", icon: "list", keywords: ["Questions", "Question bank"], action: "assess.manage" },
