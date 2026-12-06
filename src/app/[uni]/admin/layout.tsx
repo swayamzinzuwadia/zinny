@@ -77,7 +77,8 @@ export default async function AdminLayout({ children, params }: { children: Reac
   const trialEnding = !!trial?.inTrial && trial.daysLeft !== null && trial.daysLeft <= 7;
   if (reminder || trialEnding) badges.settings = { kind: "warn", label: reminder ? "Your licence ends soon" : "Your free trial ends soon" };
   const areas = areasFor(actor, university.id, { counts: { "people/paid": waiting }, badges });
-  const create = createMenuFor(c).map((i) => ({ ...i, href: base + i.href }));
+  // Looking inside holds the Institute Admin's grants but makes nothing: no create menu.
+  const create = inspecting ? [] : createMenuFor(c).map((i) => ({ ...i, href: base + i.href }));
 
   const now = new Date();
   const active = actor.assignments.filter((a) => isActive(a, now));
@@ -160,8 +161,8 @@ export default async function AdminLayout({ children, params }: { children: Reac
         bars={bars}
         banners={banners}
         bannersRel={bannersRel}
-        // Looking inside refuses every server action, this one included: the first page's banners stay.
-        loadBanners={inspecting ? undefined : bannersAction.bind(null, uni)}
+        // Looking inside allows this one action: it only reads (LOOK_INSIDE_READ_ACTIONS in src/server/context.ts).
+        loadBanners={bannersAction.bind(null, uni)}
         create={create}
         updates={notes.map((n) => ({ id: n.id, title: n.title, body: n.body, when: formatRelative(n.createdAt, { timeZone: university.timezone }), unread: !n.readAt }))}
         help={{ lines: ["Find any page, student or course with Ctrl K, or press /.", "Something not working? Our support team answers within a working day."], email: "support@zinny.in" }}

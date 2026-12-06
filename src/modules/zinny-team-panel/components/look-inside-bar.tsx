@@ -22,8 +22,8 @@ function belowAdmin(pathname: string): string {
  * "Make changes in support mode" (the start sheet, landing back on this page) and Leave.
  *
  * Forms on the page are stopped here, with a note, so nobody wonders whether a change saved.
- * The server refuses them anyway (spaceContext refuses every action while looking inside), so
- * this is only for clarity. `minutes` is the server's count when the page was made, so the
+ * The server refuses them anyway (the proxy and spaceContext refuse every write while looking
+ * inside, src/server/security/look-inside.ts), so this is only for clarity. `minutes` is the server's count when the page was made, so the
  * first render matches; the browser keeps it current from `endsAt`.
  */
 export function LookInsideBar({ institute, universityId, endsAt, minutes, leave }: { institute: string; universityId: string; endsAt: string; minutes: number; leave: () => Promise<void> }) {

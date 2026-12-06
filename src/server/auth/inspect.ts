@@ -12,9 +12,10 @@ import "server-only";
  */
 import { cookies } from "next/headers";
 import { cookieOptions } from "./session";
+import { INSPECT_COOKIE } from "../security/look-inside";
 import { cookieValue, openCookie, sealCookie } from "./view-as";
 
-const COOKIE = "zinny_inspect";
+const COOKIE = INSPECT_COOKIE;
 
 /** A look inside ends this long after it was opened. Opening it again renews it. */
 export const INSPECT_MINUTES = 30;

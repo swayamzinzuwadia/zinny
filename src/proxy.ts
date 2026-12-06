@@ -22,6 +22,8 @@
  *       nonce, which Next.js reads from the request's CSP header and puts on its own scripts;
  *       prerendered pages (an institute's website at "/") get the static policy. Route
  *       handlers (files, JSON) keep their own (src/server/security/csp.ts).
+ *     - while a look-inside cookie is present, a write that isn't a server action and isn't on
+ *       the team panel is refused, and the method is passed on (src/server/security/look-inside.ts);
  *  6. On an institute's address the request carries x-site-university, x-site-host and
  *     x-site-purpose to the page (src/server/site/context.ts).
  *  7. Every response it makes or passes on gets Strict-Transport-Security for what the
@@ -33,6 +35,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { buildCsp, cspModeFor, hstsForRequest, makeNonce, storageOrigins } from "@/server/security/csp";
 import { isProductionServer, productionSecretProblems } from "@/server/security/env";
+import { INSPECT_COOKIE, LOOK_INSIDE_WRITE_REFUSAL, METHOD_HEADER, lookInsideWriteRefused } from "@/server/security/look-inside";
 import { checkWriteOrigin, requestHost } from "@/server/security/origin";
 import { slidingWindow } from "@/server/security/rate-limit";
 import { SITE_HEADERS, hostKind, isUnderFallbackDomain, normaliseHost } from "@/server/site/hosts";
@@ -149,6 +152,16 @@ export async function proxy(req: NextRequest) {
     return send(plain(403, institute ? "This request came from another website, so it was refused. Open the site directly and try again." : "This request came from another website, so it was refused. Open Zinny directly and try again."));
   }
 
+  // Look inside: nothing may write while it is active (src/server/security/look-inside.ts).
+  // Every request that isn't GET or HEAD is refused here, before any handler runs, except on the
+  // team panel and for server actions (spaceContext allows only its read-only ones). The method
+  // goes on to spaceContext, which refuses anything else for the look-inside actor.
+  const inspectCookie = req.cookies.get(INSPECT_COOKIE)?.value;
+  if (inspectCookie !== undefined) {
+    if (lookInsideWriteRefused({ method: req.method, path: servedPath, headers: req.headers, cookie: inspectCookie })) return send(plain(403, LOOK_INSIDE_WRITE_REFUSAL));
+    headers.set(METHOD_HEADER, req.method.toUpperCase());
+  }
+
   if (!institute && req.method === "GET" && pathname.startsWith("/marketplace") && req.nextUrl.searchParams.get("q")?.trim()) {
     const hit = state.searches.take(clientIp(req));
     if (!hit.ok) {
@@ -172,7 +185,7 @@ export async function proxy(req: NextRequest) {
   }
 
   // The request reaches the page unchanged unless a header had to go, or one was added.
-  const touched = stripped || !!institute || !!nonce;
+  const touched = stripped || !!institute || !!nonce || inspectCookie !== undefined;
   const init = touched ? { request: { headers } } : undefined;
   let res: NextResponse;
   if (servedPath !== pathname) {

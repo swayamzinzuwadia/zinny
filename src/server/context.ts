@@ -1,5 +1,6 @@
 import "server-only";
 import { cache } from "react";
+import { headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { eq } from "drizzle-orm";
 import { systemDb } from "@/db/client";
@@ -13,6 +14,7 @@ import { ADMIN_PANEL_ROLES } from "./authz/roles";
 import { can, isActive, type Actor } from "./authz/engine";
 import { ForbiddenError } from "./errors";
 import { inspectActorFor } from "./services/inspect";
+import { METHOD_HEADER, lookInsideRequestAllowed } from "./security/look-inside";
 import { hrefsFor, siteContext, type SiteContext } from "./site/context";
 import { addressFor, linksFrom } from "./site/links";
 import { legacyToShort } from "./site/paths";
@@ -176,10 +178,53 @@ async function lookingInside(signedIn: Actor, universityId: string): Promise<{ a
   if (!target || target.universityId !== universityId || target.staffUserId !== signedIn.userId) return null;
   if (signedIn.impersonatedBy || signedIn.limitedSession) return null;
   try {
-    return { actor: inspectActorFor(signedIn, universityId, target.expiresAt), expiresAt: target.expiresAt };
+    return { actor: inspectActorFor(signedIn, universityId, target.expiresAt, { panel: true }), expiresAt: target.expiresAt };
   } catch {
     return null;
   }
+}
+
+/**
+ * Server actions that only read, allowed while looking inside (admin redesign part 9). Matched
+ * by the action's id (the request's `next-action` header against the `$$id` Next gives every
+ * server action), never by a pattern. Every other action is refused before it runs. Each entry
+ * is loaded only when a look-inside request names an action, so core imports no module here.
+ */
+const LOOK_INSIDE_READ_ACTIONS: readonly (() => Promise<unknown>)[] = [
+  // The certificate template editor's live preview: draws the draft as SVG, writes nothing.
+  async () => (await import("@/modules/certificates/actions")).previewTemplateAction,
+  // The shell's banners for the page the browser moved to: each banner only reads. If part 5
+  // replaces this round trip with none, the entry simply never matches; it can stay.
+  async () => (await import("@/app/[uni]/admin/banner-actions")).bannersAction,
+];
+
+/** Is `id` one of LOOK_INSIDE_READ_ACTIONS? */
+async function isLookInsideReadAction(id: string): Promise<boolean> {
+  for (const load of LOOK_INSIDE_READ_ACTIONS) {
+    const fn = (await load().catch(() => null)) as { $$id?: unknown } | null;
+    if (fn && typeof fn.$$id === "string" && fn.$$id === id) return true;
+  }
+  return false;
+}
+
+/**
+ * May this request be answered for the look-inside actor? GET and HEAD pages, and the read-only
+ * actions above. Every other action, form post or method (the proxy passes it on) is refused.
+ */
+async function lookInsideRequestOk(): Promise<boolean> {
+  let h: Headers;
+  try {
+    h = await headers();
+  } catch {
+    return false;
+  }
+  const action = h.get("next-action");
+  return lookInsideRequestAllowed({
+    method: h.get(METHOD_HEADER),
+    action,
+    multipart: (h.get("content-type") ?? "").startsWith("multipart/form-data"),
+    readOnlyAction: action ? await isLookInsideReadAction(action) : false,
+  });
 }
 
 /**
@@ -207,9 +252,10 @@ export const spaceContext = cache(async (slug: string) => {
   // Looking inside wins over support mode in the same browser: the safer of the two, read only.
   const inspect = viewed ? null : await lookingInside(signedIn, university.id);
   // Nothing can be changed while viewing as someone or looking inside: this stops every action,
-  // whatever it writes to, before it runs.
+  // whatever it writes to, before it runs. Looking inside also stops every route handler's write
+  // (the proxy refuses them first) and allows only a short list of read-only actions.
   if (viewed && (await isChangeRequest())) throw new ForbiddenError(`You're viewing as ${viewed.name}, so nothing can be changed.`);
-  if (inspect && (await isChangeRequest())) throw new ForbiddenError(`You're looking inside ${university.name}, read only, so nothing can be changed. To make a change, enter support mode.`);
+  if (inspect && !(await lookInsideRequestOk())) throw new ForbiddenError(`You're looking inside ${university.name}, read only, so nothing can be changed. To make a change, enter support mode.`);
   const actor = viewed ?? inspect?.actor ?? signedIn;
   // A suspended university is closed to its own people; the Zinny team still gets in through
   // support mode, by viewing as a learner, looking inside, or signed in as one of its people.

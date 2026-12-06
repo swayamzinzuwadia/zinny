@@ -22,6 +22,10 @@
  *     institute's status and mode can't be written here; each refusal says which tool keeps
  *     that table's rules. Deleting an institute, or more than 50 rows at once, needs a second
  *     Super Admin (two-person approval), so it is refused here until that arrives.
+ *   - A delete counts what goes with it: before deleting, inside the same transaction, it walks
+ *     the foreign keys that cascade or set null (from pg_constraint, all the way down) and
+ *     refuses when any of those rows is in a guarded or read-only table, or when the rows and
+ *     everything that goes with them are more than 50. The refusal says what would go.
  *   - Every change inside an institute is written in that institute's own log too.
  * ─────────────────────────────────────────────────────────────────────────────────────────
  */
@@ -961,6 +965,105 @@ export async function updateRow(actor: Actor, table: string, key: string[] | str
 /** The word to type before anything is deleted. */
 export const DELETE_WORD = "delete";
 
+/** What deleting more than DELETE_ALONE_MAX rows needs (never "do it in batches"). */
+export const DELETE_TOO_MANY = `Deleting more than ${DELETE_ALONE_MAX} rows needs a second Super Admin, which arrives with two-person approval. Until then, ask the engineering team.`;
+
+/** How deep the cascade walk goes. The schema's longest chain is far shorter; this only stops a cycle. */
+const CASCADE_DEPTH_MAX = 8;
+
+type CascadeHit = { table: string; deleted: number; cleared: number };
+
+/**
+ * What else deleting these rows would change, through foreign keys that cascade (rows deleted
+ * with them, followed further down) or set null / set default (rows whose link is cleared).
+ * Read from the live catalogue (pg_constraint), counted inside the delete's own transaction,
+ * after the rows are locked. Each row is counted once however many paths reach it (by ctid).
+ * The rows being deleted themselves are not in the result.
+ */
+async function cascadeReach(tx: Conn, t: TableMeta, keys: string[][]): Promise<CascadeHit[]> {
+  const cat = await catalogue(tx);
+  const root = sql`select ctid from ${ident(t.name)} where ${sql.join(
+    keys.map((k) => sql`(${keyWhere(t, k)})`),
+    sql` or `,
+  )}`;
+  const deleted = new Map<string, SQL[]>([[t.name, [root]]]);
+  const cleared = new Map<string, SQL[]>();
+  const queue: { table: string; sel: SQL; depth: number }[] = [{ table: t.name, sel: root, depth: 0 }];
+  while (queue.length) {
+    const node = queue.shift()!;
+    const meta = cat.get(node.table);
+    if (!meta) continue;
+    for (const fk of meta.incoming) {
+      if (fk.onDelete !== "c" && fk.onDelete !== "n" && fk.onDelete !== "d") continue;
+      const childCols = sql.join(
+        fk.columns.map((c) => sql`c.${ident(c)}`),
+        sql`, `,
+      );
+      const parentCols = sql.join(
+        fk.refColumns.map((c) => sql`p.${ident(c)}`),
+        sql`, `,
+      );
+      const sel = sql`select c.ctid from ${ident(fk.table)} c where (${childCols}) in (select ${parentCols} from ${ident(node.table)} p where p.ctid in (${node.sel}))`;
+      const [{ n }] = (await tx.execute(sql`select count(*)::int as n from (${sel}) s`)) as unknown as { n: number }[];
+      if (!n) continue;
+      const into = fk.onDelete === "c" ? deleted : cleared;
+      into.set(fk.table, [...(into.get(fk.table) ?? []), sel]);
+      if (fk.onDelete === "c" && node.depth + 1 < CASCADE_DEPTH_MAX) queue.push({ table: fk.table, sel, depth: node.depth + 1 });
+    }
+  }
+  const union = (sels: SQL[]) => sql.join(
+    sels.map((x) => sql`(${x})`),
+    sql` union `,
+  );
+  const hits = new Map<string, CascadeHit>();
+  const hit = (table: string) => hits.get(table) ?? hits.set(table, { table, deleted: 0, cleared: 0 }).get(table)!;
+  for (const [table, sels] of deleted) {
+    const [{ n }] = (await tx.execute(sql`select count(*)::int as n from (${union(sels)}) s`)) as unknown as { n: number }[];
+    const extra = table === t.name ? n - keys.length : n;
+    if (extra > 0) hit(table).deleted = extra;
+  }
+  for (const [table, sels] of cleared) {
+    const gone = deleted.get(table);
+    const [{ n }] = (await tx.execute(
+      gone ? sql`select count(*)::int as n from ((${union(sels)}) except (${union(gone)})) s` : sql`select count(*)::int as n from (${union(sels)}) s`,
+    )) as unknown as { n: number }[];
+    if (n > 0) hit(table).cleared = n;
+  }
+  // Guarded and read-only tables first, so a long list never hides the reason for a refusal.
+  const rank = (h: CascadeHit) => (GUARDED_TABLES[h.table] || READ_ONLY_TABLES.has(h.table) ? 0 : 1);
+  return [...hits.values()].sort((a, b) => rank(a) - rank(b) || a.table.localeCompare(b.table));
+}
+
+/** "3 rows in batches, 120 rows in enrolments and 4 rows in role_assignments, and clear the link in 2 rows in batches" */
+function cascadeWords(hits: CascadeHit[]): string {
+  const join = (list: string[]) => (list.length <= 1 ? (list[0] ?? "") : `${list.slice(0, -1).join(", ")} and ${list[list.length - 1]}`);
+  const cap = (list: string[]) => (list.length > 8 ? [...list.slice(0, 7), `rows in ${list.length - 7} more tables`] : list);
+  const del = cap(hits.filter((h) => h.deleted).map((h) => `${plural(h.deleted, "row", "rows")} in ${h.table}`));
+  const clr = cap(hits.filter((h) => h.cleared).map((h) => `${plural(h.cleared, "row", "rows")} in ${h.table}`));
+  const parts: string[] = [];
+  if (del.length) parts.push(`also delete ${join(del)}`);
+  if (clr.length) parts.push(`clear the link in ${join(clr)}`);
+  return parts.join(", and ");
+}
+
+/**
+ * Refuses a delete whose cascades reach a guarded or read-only table, or which, with
+ * everything that goes with it, changes more than DELETE_ALONE_MAX rows (admin redesign
+ * part 9, security review S1). Runs inside the delete's transaction, before the delete.
+ */
+async function assertCascadeAllowed(tx: Conn, t: TableMeta, keys: string[][]): Promise<void> {
+  const hits = await cascadeReach(tx, t, keys);
+  if (!hits.length) return;
+  const these = keys.length === 1 ? "this row" : "these rows";
+  const words = `Deleting ${these} would ${cascadeWords(hits)}.`;
+  const guarded = hits.find((h) => GUARDED_TABLES[h.table]);
+  if (guarded) throw new ValidationError(`Can't delete: ${words} ${GUARDED_TABLES[guarded.table]}`);
+  const history = hits.find((h) => READ_ONLY_TABLES.has(h.table));
+  if (history) throw new ValidationError(`Can't delete: ${words} ${history.table} is the record of what happened, so it can't be changed here.`);
+  const total = keys.length + hits.reduce((sum, h) => sum + h.deleted + h.cleared, 0);
+  if (total > DELETE_ALONE_MAX) throw new ValidationError(`Can't delete: ${words} That is ${plural(total, "row", "rows")} in all. ${DELETE_TOO_MANY}`);
+}
+
 /**
  * Deletes rows, after the person typed "delete". All or nothing: if other rows still point
  * at any of them, nothing is deleted and the message says which rows to delete first.
@@ -972,8 +1075,7 @@ export async function deleteRows(actor: Actor, table: string, keys: (string[] | 
   if (confirm.trim().toLowerCase() !== DELETE_WORD) throw new ValidationError(`Type ${DELETE_WORD} in the box to confirm, then try again.`);
   const list = keys.map((k) => (typeof k === "string" ? decodeRowKey(k) : k));
   if (!list.length) throw new ValidationError("Select at least one row to delete.");
-  if (list.length > DELETE_ALONE_MAX)
-    throw new ValidationError(`Deleting more than ${DELETE_ALONE_MAX} rows at once needs a second Super Admin to approve it, which the console can't ask for yet. Delete ${DELETE_ALONE_MAX} or fewer at a time.`);
+  if (list.length > DELETE_ALONE_MAX) throw new ValidationError(DELETE_TOO_MANY);
   if (t.name === "universities")
     throw new ValidationError("An institute can't be deleted from the Data console: deleting one needs a second Super Admin to approve it. Suspend it from its page in Institutes instead.");
   if (list.some((k) => !k)) throw new NotFoundError("Row");
@@ -985,6 +1087,9 @@ export async function deleteRows(actor: Actor, table: string, keys: (string[] | 
         if (!row) throw new NotFoundError("Row");
         before.push(row);
       }
+      // Rows that go with these through cascades (or lose their link) count too, and may not
+      // reach a guarded table: deleting a course would otherwise take its seats with it.
+      await assertCascadeAllowed(tx, t, list as string[][]);
       for (let i = 0; i < before.length; i++) {
         const k = (list as string[][])[i];
         await tx.execute(sql`delete from ${ident(t.name)} where ${keyWhere(t, k)}`);

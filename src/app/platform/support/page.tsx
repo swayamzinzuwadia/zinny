@@ -16,6 +16,7 @@ import { activeSessions, extendedSessions, recentSessions, sessionChanges, sessi
 import { firstName } from "@/server/lib/names";
 import { extendSupportAction } from "@/modules/zinny-team-panel/actions";
 import { LookInsidePicker } from "@/modules/zinny-team-panel/components/look-inside-button";
+import { OwnWordsField } from "@/modules/zinny-team-panel/components/own-words-field";
 import { SessionSummaryCard } from "@/modules/zinny-team-panel/components/session-summary";
 import { OWN_REASON, SUPPORT_REASONS, safeAdminPath } from "@/modules/zinny-team-panel/lib/support-links";
 import { NotFoundError } from "@/server/errors";
@@ -204,13 +205,13 @@ export default async function SupportPage({ searchParams }: { searchParams: Prom
                   </label>
                 ))}
                 <label className="flex items-center gap-3 text-body">
-                  <input type="radio" name="reason" value={OWN_REASON} className="size-4 shrink-0 accent-brand" />
+                  <input type="radio" id="support-own-reason" name="reason" value={OWN_REASON} className="size-4 shrink-0 accent-brand" />
                   In my own words
                 </label>
-                <label className="block pl-7">
+                <OwnWordsField radioId="support-own-reason" className="block pl-7">
                   <span className="sr-only">Your own words</span>
                   <Input name="ownReason" placeholder="Ticket 4512: help with batches" minLength={5} maxLength={300} />
-                </label>
+                </OwnWordsField>
                 <p className="text-meta text-muted">Logged with every change you make inside. Your own words need 5 or more characters.</p>
               </fieldset>
               <SubmitButton pendingText="Opening…">Enter support mode</SubmitButton>

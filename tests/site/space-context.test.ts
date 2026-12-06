@@ -263,6 +263,8 @@ describe("a white-label institute on Zinny's address", () => {
     const agent = await makeUser("Looking Lena");
     await grant(agent.id, "support_agent");
     await signIn(agent.id, { zinny_inspect: sealCookie("inspect", [s.wl.id, agent.id], new Date(Date.now() + 30 * 60_000)) });
+    // The proxy passes the method on while a look-inside cookie is present.
+    browser.site = { "x-site-method": "GET" };
     expect(await outcome(() => spaceContext(s.wl.slug))).toBe("in");
     // Deny: the same cookie in the institute admin's browser counts for nothing.
     await signIn(s.admin.id, { zinny_inspect: sealCookie("inspect", [s.wl.id, agent.id], new Date(Date.now() + 30 * 60_000)) });

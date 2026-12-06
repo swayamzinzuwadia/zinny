@@ -10,14 +10,15 @@ export const SUPPORT_REASONS = ["Helping them set up", "Fixing a problem they re
 export const OWN_REASON = "own";
 
 /**
- * The reason a start form sent: a quick reason as it is, or the person's own words when they
- * chose "In my own words" (or sent no choice at all, as the older form did).
+ * The reason a start form sent: the person's own words when they chose "In my own words" (the
+ * box picks that choice as soon as it is focused or typed in) or sent no choice at all, as the
+ * older form did; otherwise the quick reason as it is.
  */
 export function reasonFrom(choice: string, ownWords: string): string {
   const c = choice.trim();
-  if ((SUPPORT_REASONS as readonly string[]).includes(c)) return c;
-  if (c && c !== OWN_REASON) return c;
-  return ownWords.trim();
+  const own = ownWords.trim();
+  if (c === OWN_REASON || !c) return own;
+  return c;
 }
 
 /**

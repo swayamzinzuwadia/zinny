@@ -8,11 +8,10 @@
  * team member does inside carries the support session id.
  */
 import { and, asc, desc, eq, gt, gte, inArray, isNull, lt, sql, type SQL } from "drizzle-orm";
-import { auditLog, roleAssignments, supportSessions, universities, users } from "@/db/schema";
-import { assertPlatform, enterSupportMode, exitSupportMode, type Actor } from "@/server/core";
+import { auditLog, customRoles, roleAssignments, supportSessions, universities, users } from "@/db/schema";
+import { assertPlatform, enterSupportMode, exitSupportMode, extendSupportMode, supportSessionExtended, type Actor } from "@/server/core";
 import { ConflictError, NotFoundError, ValidationError } from "@/server/errors";
 import { ROLE_LABELS } from "@/server/authz/roles";
-import { extendSupportMode, supportSessionExtended } from "@/server/services/support";
 import { adminLanding } from "../lib/support-links";
 import { FLAG_LABEL, MODULE_LABEL, PLATFORM_ROLE_LABELS, isPlatformRole } from "../lib/constants";
 import { planNameFallback } from "./plans";
@@ -189,12 +188,27 @@ export async function sessionChanges(actor: Actor, sessionId: string): Promise<S
   // The people roles were given to, by name.
   const ids = [...new Set(rows.map((r) => (r.data as Record<string, unknown> | null)?.userId).filter((v): v is string => typeof v === "string" && isUuid(v)))];
   const names = new Map(ids.length ? (await conn.select({ id: users.id, name: users.name }).from(users).where(inArray(users.id, ids))).map((u) => [u.id, u.name]) : []);
+  // Custom roles by their own name ("Gave Ravi the Exam Cell role"), from this institute only.
+  const customIds = [...new Set(rows.map((r) => (r.data as Record<string, unknown> | null)?.customRoleId).filter((v): v is string => typeof v === "string" && isUuid(v)))];
+  const customNames = new Map(
+    customIds.length
+      ? (
+          await conn
+            .select({ id: customRoles.id, name: customRoles.name })
+            .from(customRoles)
+            .where(and(inArray(customRoles.id, customIds), eq(customRoles.universityId, session.universityId)))
+        ).map((c) => [c.id, c.name])
+      : [],
+  );
   const line = (r: (typeof rows)[number]): SessionChange => {
     const data = (r.data ?? {}) as Record<string, unknown>;
     if (ROLE_GIVEN_ACTIONS.has(r.action)) {
       const who = typeof data.userId === "string" ? (names.get(data.userId) ?? "someone") : "someone";
-      const role = typeof data.role === "string" && data.role in ROLE_LABELS ? ROLE_LABELS[data.role as keyof typeof ROLE_LABELS] : "a";
-      return { id: r.id, at: r.at, action: r.action, what: `Gave ${who} the ${role} role`, detail: "" };
+      const custom = typeof data.customRoleId === "string" ? customNames.get(data.customRoleId) : null;
+      const builtIn = typeof data.role === "string" && data.role in ROLE_LABELS && !data.role.startsWith("custom_") ? ROLE_LABELS[data.role as keyof typeof ROLE_LABELS] : null;
+      const role = custom ?? builtIn;
+      const unnamedCustom = typeof data.role === "string" && data.role.startsWith("custom_");
+      return { id: r.id, at: r.at, action: r.action, what: role ? `Gave ${who} the ${role} role` : `Gave ${who} ${unnamedCustom ? "a custom" : "a"} role`, detail: "" };
     }
     return { id: r.id, at: r.at, action: r.action, what: actionLabel(r.action), detail: describeDetails(data, { action: r.action }) };
   };
@@ -355,7 +369,7 @@ function detailValue(key: string, v: unknown): string | null {
   const s = String(v);
   if (isDate(s)) return formatDate(s);
   if (key === "plan") return planNameFallback(s);
-  if (key === "role") return isPlatformRole(s) ? PLATFORM_ROLE_LABELS[s] : sentence(s);
+  if (key === "role") return isPlatformRole(s) ? PLATFORM_ROLE_LABELS[s] : s in ROLE_LABELS ? ROLE_LABELS[s as keyof typeof ROLE_LABELS] : sentence(s);
   if (key === "category") return FLAG_LABEL[s] ?? sentence(s);
   if (key === "kind" || key === "status") return sentence(s);
   return s;

@@ -5,7 +5,7 @@
  */
 import { and, eq, gt, isNotNull, isNull, lte, or } from "drizzle-orm";
 import { roleAssignments, sessions, universities, users, type RoleName } from "@/db/schema";
-import { TEAM_MEMBER_REFUSAL, beginImpersonation, endImpersonation, holdsTeamRole, type Impersonation } from "@/server/auth/impersonation";
+import { TEAM_MEMBER_REFUSAL, beginImpersonation, endImpersonation, holdsTeamRole, type Impersonation } from "@/server/core";
 import { storePasswordFor } from "@/server/auth/admin";
 import { checkNewPassword } from "@/server/auth/passwords";
 import { currentSession, type ClientInfo, type CookieJar } from "@/server/auth/session";
