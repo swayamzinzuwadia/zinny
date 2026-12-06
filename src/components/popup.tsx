@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode, type RefObject } from "react";
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { cx } from "./ui";
 
@@ -8,17 +8,37 @@ const EDGE = 8;
 const GAP = 6;
 
 /**
+ * The z-index popups open at: --z-pop on the page, and one above the sheet, dialog or palette
+ * they were opened from, so a list or calendar never opens under the panel it belongs to.
+ */
+const LayerContext = createContext("var(--z-pop)");
+
+/** Popups opened inside `children` stack above `z`, a CSS z-index such as "var(--z-sheet)". Sheet, Dialog and the palette use it. */
+export function PopupLayer({ z, children }: { z: string; children: ReactNode }) {
+  return <LayerContext.Provider value={`calc(${z} + 1)`}>{children}</LayerContext.Provider>;
+}
+
+/**
+ * A popup opened from inside another one (the dropdown in "More filters", a calendar in a
+ * panel) is drawn on the page body too, outside the older panel: each popup tells the one it
+ * was opened from where it is, so a press in the newer one doesn't close the older one.
+ */
+type Nest = { add: (inside: (node: Node) => boolean) => () => void };
+const NestContext = createContext<Nest | null>(null);
+
+/**
  * A floating panel pinned to the control that opened it. It is drawn on the page body, so
- * no card, table or sidebar can clip it, and it opens upward when there's no room below. It
- * lines up with the control's left edge, or its right edge with `align="end"`, and always
- * stays on the screen. `onClose(true)` means the keyboard closed it, so focus should go back
- * to the control.
+ * no card, table or sidebar can clip it, and it opens upward when there's no room below.
+ * `onClose(true)` means the keyboard closed it, so focus should go back to the control.
+ * `align` lines its left ("start") or right ("end") edge up with the control's, and makes it
+ * grow out of that corner. Opened inside a sheet or dialog it stacks above it (PopupLayer);
+ * opened inside another popup, a press in it doesn't close that one.
  */
 export function Popup({
   anchor,
   onClose,
   matchWidth,
-  align = "start",
+  align,
   className,
   children,
 }: {
@@ -30,8 +50,26 @@ export function Popup({
   children: ReactNode;
 }) {
   const panel = useRef<HTMLDivElement>(null);
+  const layer = useContext(LayerContext);
+  const parent = useContext(NestContext);
   // See-through, not hidden, until it is measured: a hidden panel can't take keyboard focus.
   const [place, setPlace] = useState<CSSProperties>({ top: 0, left: 0, opacity: 0 });
+
+  // This panel, and the panels of the popups opened from inside it.
+  const nested = useRef(new Set<(node: Node) => boolean>());
+  const inside = useCallback((node: Node) => !!panel.current?.contains(node) || [...nested.current].some((within) => within(node)), []);
+  useLayoutEffect(() => parent?.add(inside), [parent, inside]);
+  const nest = useMemo<Nest>(
+    () => ({
+      add: (within) => {
+        nested.current.add(within);
+        return () => {
+          nested.current.delete(within);
+        };
+      },
+    }),
+    [],
+  );
 
   useLayoutEffect(() => {
     const put = (e?: Event) => {
@@ -47,9 +85,10 @@ export function Popup({
       const room = up ? above : below;
       // Too tall for either side: cover the control rather than scroll the panel's own buttons away.
       const over = height > room && height <= tall - EDGE * 2;
-      const side = align === "end" ? " right" : "";
+      const side = align === "end" ? " right" : align === "start" ? " left" : "";
+      const from = align === "end" ? a.right - el.offsetWidth : a.left;
       setPlace({
-        left: Math.max(EDGE, Math.min(align === "end" ? a.right - el.offsetWidth : a.left, wide - el.offsetWidth - EDGE)),
+        left: Math.max(EDGE, Math.min(from, wide - el.offsetWidth - EDGE)),
         ...(over
           ? { top: tall - height - EDGE, transformOrigin: `bottom${side}` }
           : up
@@ -72,17 +111,23 @@ export function Popup({
     const outside = (e: PointerEvent) => {
       const t = e.target as Node;
       const a = anchor.current;
-      if (panel.current?.contains(t) || a?.contains(t)) return;
+      // A press in a popup opened from this one (its list, its calendar) is inside.
+      if (inside(t) || a?.contains(t)) return;
       // The control's own label toggles it with the click that follows.
       if (t instanceof Element && a && t.closest("label")?.contains(a)) return;
       onClose(false);
     };
     document.addEventListener("pointerdown", outside, true);
     return () => document.removeEventListener("pointerdown", outside, true);
-  }, [anchor, onClose]);
+  }, [anchor, onClose, inside]);
 
   function onKeyDown(e: KeyboardEvent<HTMLDivElement>) {
+    // Already handled inside: a list that closed itself, a popup opened from this one.
+    if (e.defaultPrevented) return;
     if (e.key === "Escape") {
+      // Marked as handled, not only stopped: a sheet or dialog underneath listens on the
+      // document and leaves handled keys alone, whatever order the listeners run in.
+      e.preventDefault();
       e.stopPropagation();
       onClose(true);
     }
@@ -104,14 +149,13 @@ export function Popup({
   }
 
   return createPortal(
-    <div
-      ref={panel}
-      onKeyDown={onKeyDown}
-      style={place}
-      className={cx("pop-in fixed z-(--z-pop) rounded-control border border-line bg-surface shadow-pop", className)}
-    >
-      {children}
-    </div>,
+    <NestContext.Provider value={nest}>
+      <PopupLayer z={layer}>
+        <div ref={panel} data-popup="" onKeyDown={onKeyDown} style={{ ...place, zIndex: layer }} className={cx("pop-in fixed rounded-control border border-line bg-surface shadow-pop", className)}>
+          {children}
+        </div>
+      </PopupLayer>
+    </NestContext.Provider>,
     document.body,
   );
 }

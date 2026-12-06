@@ -1,9 +1,8 @@
 /**
- * The Zinny team's Users page keeps its filter form true to the address. Its fields are custom
- * controls that hold their own value, and "Clear filters" is a link that keeps the page on
- * screen, so the form is keyed on the search: after every search and after clearing, its
- * fields start again from the filters in the address. The joined dates bound each other by
- * what is picked now, not by the range already applied.
+ * The Zinny team's Users page filters from the address through FilterBar: the group pills,
+ * then search, institute, role, account, mobile number and the joined dates (from and to,
+ * the same address parameters as before, so old links still work). FilterBar's own Clear
+ * removes them (tests/components/filter-bar.test.tsx); here the page reads them.
  */
 import { isValidElement, type ReactElement, type ReactNode } from "react";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -18,8 +17,8 @@ vi.mock("@/server/context", async (original) => ({
 }));
 
 const { default: UsersPage } = await import("@/app/platform/people/page");
-const { JoinedFields } = await import("@/app/platform/people/joined-fields");
-const { DateField, Tabs } = await import("@/components/ui");
+const { FilterBar } = await import("@/components/filter-bar");
+const { Tabs } = await import("@/components/ui");
 
 afterAll(closeDb);
 
@@ -38,29 +37,27 @@ beforeAll(async () => {
 });
 
 const page = async (search: Record<string, string>) => UsersPage({ searchParams: Promise.resolve(search) });
-const formOf = async (search: Record<string, string>) => {
-  const [form] = elements(await page(search), "form");
-  expect(form, "the filter form").toBeDefined();
-  return form;
+const barOf = async (search: Record<string, string>) => {
+  const [bar] = elements(await page(search), FilterBar);
+  expect(bar, "the filter bar").toBeDefined();
+  return bar;
 };
 
 describe("the Users page's filters", () => {
-  it("draw the form again from the address after every search and after Clear filters", async () => {
-    const january = await formOf({ from: "2026-01-01", to: "2026-01-31" });
-    const february = await formOf({ from: "2026-02-01", to: "2026-02-28" });
-    const cleared = await formOf({});
-    expect(january.key).toBeTruthy();
-    expect(new Set([january.key, february.key, cleared.key]).size).toBe(3);
-    // The same search keeps the same form, so a page of results doesn't reset what's typed.
-    expect((await formOf({ from: "2026-01-01", to: "2026-01-31", page: "2" })).key).toBe(january.key);
+  it("keep the joined dates on their old address parameters, under More filters", async () => {
+    const bar = await barOf({});
+    const filters = bar.props.filters as { kind?: string; key?: string; fromKey?: string; toKey?: string; more?: boolean }[];
+    const dates = filters.find((f) => f.kind === "dates");
+    expect(dates).toMatchObject({ fromKey: "from", toKey: "to", more: true });
+    expect(filters.map((f) => f.key).filter(Boolean)).toEqual(["university", "role", "account", "phone"]);
   });
 
-  it("bound the joined dates by each other's current pick, starting from the applied range", async () => {
-    const form = await formOf({ from: "2026-01-01", to: "2026-01-31" });
-    const [joined] = elements(form, JoinedFields);
-    expect(joined.props).toEqual({ from: "2026-01-01", to: "2026-01-31" });
-    // No date field on the server page takes its bounds from the applied range: both live in JoinedFields.
-    expect(elements(form, DateField)).toEqual([]);
+  it("apply the joined dates from the address to the count", async () => {
+    const all = (await barOf({})).props.count as number;
+    expect(all).toBeGreaterThan(0);
+    expect((await barOf({ from: "2099-01-01", to: "2099-12-31" })).props.count).toBe(0);
+    // A range that holds today keeps the person just added.
+    expect((await barOf({ from: "2000-01-01" })).props.count as number).toBeGreaterThan(0);
   });
 
   it("show the groups as filter pills, named for screen readers", async () => {

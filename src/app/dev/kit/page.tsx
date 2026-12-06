@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { ActionIcon, type ActionIconName } from "@/components/action-icons";
 import { resolveRange } from "@/components/date-range";
 import { formatCount, formatDate, formatDateTime, formatMoney, formatPercent, formatRange, formatRelative, formatTime, todayIn } from "@/components/format";
@@ -28,7 +28,17 @@ import {
   iconButtonClass,
   type ButtonVariant,
 } from "@/components/ui";
+import { AttentionList, AttentionRow } from "@/components/attention-row";
+import { Banner } from "@/components/banner";
+import { KeyValue } from "@/components/key-value";
+import { Meter } from "@/components/meter";
+import { Section } from "@/components/section";
+import { StatStrip } from "@/components/stat-strip";
+import { Timeline } from "@/components/timeline";
+import { ToastProvider } from "@/components/toast";
 import { FormResults, Fields, Range, Search, SubmitButtons } from "./kit-client";
+import { HISTORY, NOW } from "./kit-data";
+import { KitCharts, KitCompactTable, KitDialogs, KitList, KitMenus, KitMoveList, KitPalette, KitSegmented, KitSheetButtons, KitSheets, KitTableStates, KitToasts } from "./kit-new";
 
 /*
  * The kit page: every component of src/components in every state and tone, on one page, so a
@@ -85,6 +95,21 @@ const SECTIONS: { id: string; label: string }[] = [
   { id: "formats", label: "Formats" },
   { id: "icons", label: "Icons" },
   { id: "header", label: "Page header" },
+  { id: "sections", label: "Sections and facts" },
+  { id: "stat-strip", label: "Stat strip" },
+  { id: "timeline", label: "Timeline" },
+  { id: "meters", label: "Meters" },
+  { id: "segmented", label: "Segmented" },
+  { id: "banners", label: "Banners" },
+  { id: "attention", label: "Attention rows" },
+  { id: "data-table", label: "Data table" },
+  { id: "sheets", label: "Sheets" },
+  { id: "dialogs", label: "Dialogs" },
+  { id: "menus", label: "Menus" },
+  { id: "toasts", label: "Toasts" },
+  { id: "palette", label: "Command palette" },
+  { id: "charts", label: "Charts" },
+  { id: "motion", label: "Motion" },
 ];
 
 /** A detail for the states that read with one ("Trial, ends 7 Dec"), as a screen would give it. */
@@ -95,18 +120,6 @@ const DETAILS: Record<string, string> = {
   "listing.off_sale": "no seats left",
   "support.open": "1 h 20 min left",
 };
-
-function Section({ id, title, children, note }: { id: string; title: string; note?: string; children: ReactNode }) {
-  return (
-    <section id={id} aria-labelledby={`${id}-title`} className="scroll-mt-6">
-      <h2 id={`${id}-title`} className="text-heading font-semibold">
-        {title}
-      </h2>
-      {note && <p className="mt-1 max-w-[72ch] text-body text-muted">{note}</p>}
-      <div className="mt-4">{children}</div>
-    </section>
-  );
-}
 
 function Row({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -131,7 +144,9 @@ export default async function KitPage({ searchParams }: { searchParams: Promise<
   const kinds = [...new Set(statuses.map((s) => s.kind))] as StatusKind[];
 
   return (
-    <div className="mx-auto max-w-wide px-4 py-8 md:px-6 xl:px-8">
+    <div className="mx-auto max-w-wide px-4 py-8 md:px-6 xl:px-8" style={{ "--dt-sticky-top": "0px" } as CSSProperties}>
+      <ToastProvider />
+      <KitSheets />
       <PageHeader
         crumbs={[{ label: "Development", href: "/dev/kit" }, { label: "Kit" }]}
         title="Zinny kit"
@@ -159,7 +174,7 @@ export default async function KitPage({ searchParams }: { searchParams: Promise<
       </nav>
 
       <div className="space-y-8">
-        <Section id="tokens" title="Colours" note="Every colour on a screen is one of these. Gold only marks now and waiting for you; faint is never for words people must read.">
+        <Section id="tokens" title="Colours" description="Every colour on a screen is one of these. Gold only marks now and waiting for you; faint is never for words people must read.">
           <div className="grid gap-6 lg:grid-cols-2">
             {COLOURS.map((c) => (
               <div key={c.group}>
@@ -215,7 +230,7 @@ export default async function KitPage({ searchParams }: { searchParams: Promise<
           </div>
         </Section>
 
-        <Section id="type" title="Type" note="Seven sizes and figures. Weights 400, 500 and 600 only; 600 is for titles. 12 px is the smallest text anywhere.">
+        <Section id="type" title="Type" description="Seven sizes and figures. Weights 400, 500 and 600 only; 600 is for titles. 12 px is the smallest text anywhere.">
           <Card className="p-0!">
             {TYPE.map((t) => (
               <div key={t.token} className="flex flex-col gap-1 border-b border-line px-5 py-3 last:border-b-0 md:flex-row md:items-baseline md:gap-6">
@@ -227,11 +242,7 @@ export default async function KitPage({ searchParams }: { searchParams: Promise<
           </Card>
         </Section>
 
-        <Section
-          id="buttons"
-          title="Buttons"
-          note="md is 40 px, sm is 32 px (40 on touch screens). At most one primary button on a view. Danger is outlined, for a red button on a page; dangerSolid is only the confirming button of a destructive dialog, and what a solid button becomes for Delete."
-        >
+        <Section id="buttons" title="Buttons" description="md is 40 px, sm is 32 px (40 on touch screens). At most one primary button on a view. Danger is outlined, for a red button on a page; dangerSolid is only the confirming button of a destructive dialog, and what a solid button becomes for Delete.">
           <Card>
             {VARIANTS.map((v) => (
               <Row key={v} label={v}>
@@ -289,7 +300,7 @@ export default async function KitPage({ searchParams }: { searchParams: Promise<
           </Card>
         </Section>
 
-        <Section id="badges" title="Badges" note="20 px pills, with an optional dot. Words and tones come from statusTone().">
+        <Section id="badges" title="Badges" description="20 px pills, with an optional dot. Words and tones come from statusTone().">
           <Card>
             {TONES.map((t) => (
               <Row key={t} label={t}>
@@ -307,7 +318,7 @@ export default async function KitPage({ searchParams }: { searchParams: Promise<
           </Card>
         </Section>
 
-        <Section id="status" title="Status words" note="One word and one tone per state, from src/components/status.ts. Gold only for Live now, To review on Zinny's side and an open support session.">
+        <Section id="status" title="Status words" description="One word and one tone per state, from src/components/status.ts. Gold only for Live now, To review on Zinny's side and an open support session.">
           <div className="grid items-start gap-4 md:grid-cols-2 xl:grid-cols-3">
             {kinds.map((k) => (
               <Card key={k}>
@@ -329,7 +340,7 @@ export default async function KitPage({ searchParams }: { searchParams: Promise<
           </div>
         </Section>
 
-        <Section id="notices" title="Notices" note="Inside a page: a tinted band with an icon, body text and small actions.">
+        <Section id="notices" title="Notices" description="Inside a page: a tinted band with an icon, body text and small actions.">
           <div className="grid gap-3 lg:grid-cols-2">
             {TONES.map((t) => (
               <Notice key={t} tone={t}>
@@ -357,7 +368,7 @@ export default async function KitPage({ searchParams }: { searchParams: Promise<
           </div>
         </Section>
 
-        <Section id="cards" title="Cards and figures" note="White paper on cream: a hairline, a soft shadow, 20 px inside. A box never sits inside another box.">
+        <Section id="cards" title="Cards and figures" description="White paper on cream: a hairline, a soft shadow, 20 px inside. A box never sits inside another box.">
           <div className="grid gap-4 lg:grid-cols-3">
             <Card>
               <CardTitle hint="1 class">Today&apos;s classes</CardTitle>
@@ -414,11 +425,7 @@ export default async function KitPage({ searchParams }: { searchParams: Promise<
           </div>
         </Section>
 
-        <Section
-          id="tabs"
-          title="Tabs"
-          note="Underlined, with counts in a small pill. Up to seven; the rest go under More. On a phone they scroll sideways, with the open tab in view and a fade where more are hidden. Pills are for filters on a list."
-        >
+        <Section id="tabs" title="Tabs" description="Underlined, with counts in a small pill. Up to seven; the rest go under More. On a phone they scroll sideways, with the open tab in view and a fade where more are hidden. Pills are for filters on a list.">
           <Card>
             <Tabs
               active="batches"
@@ -452,7 +459,7 @@ export default async function KitPage({ searchParams }: { searchParams: Promise<
           </Card>
         </Section>
 
-        <Section id="tables" title="Tables" note="A 40 px head on the sunken band, then 48 px rows with their content centred. Numbers on the right, in tabular figures.">
+        <Section id="tables" title="Tables" description="A 40 px head on the sunken band, then 48 px rows with their content centred. Numbers on the right, in tabular figures.">
           <Table head={["Course", "Department", "Students", { label: "Price", align: "right" }, "Status", <span key="a" className="sr-only">Actions</span>]}>
             {[
               { name: "Data Analytics", dept: "Computer Science", students: 13, price: 12_000_00, status: "live" as const, batches: "3 batches" },
@@ -482,7 +489,7 @@ export default async function KitPage({ searchParams }: { searchParams: Promise<
           </Table>
         </Section>
 
-        <Section id="empty" title="Empty states" note="A 24 px icon in a sunken circle, the title, at most two lines and one button. A card of its own on the canvas; plain inside a card.">
+        <Section id="empty" title="Empty states" description="A 24 px icon in a sunken circle, the title, at most two lines and one button. A card of its own on the canvas; plain inside a card.">
           <div className="grid gap-4 lg:grid-cols-2">
             <Empty title="No batches yet">
               A batch is a group of students with class days and times.
@@ -499,7 +506,7 @@ export default async function KitPage({ searchParams }: { searchParams: Promise<
           </div>
         </Section>
 
-        <Section id="fields" title="Fields" note="40 px, a border you can see, white. Focus: a brand border and a soft brand ring. Errors say what went wrong and how to fix it.">
+        <Section id="fields" title="Fields" description="40 px, a border you can see, white. Focus: a brand border and a soft brand ring. Errors say what went wrong and how to fix it.">
           <Card>
             <Fields />
           </Card>
@@ -514,7 +521,7 @@ export default async function KitPage({ searchParams }: { searchParams: Promise<
           </Card>
         </Section>
 
-        <Section id="formats" title="Numbers, dates and times" note="From src/components/format.ts, in the institute's time zone. Examples are worked out for 5 Dec 2026, 10:30 am in India.">
+        <Section id="formats" title="Numbers, dates and times" description="From src/components/format.ts, in the institute's time zone. Examples are worked out for 5 Dec 2026, 10:30 am in India.">
           <Table head={["Function", "Value", { label: "Shows", align: "right" }]}>
             {(
               [
@@ -547,7 +554,7 @@ export default async function KitPage({ searchParams }: { searchParams: Promise<
           </Table>
         </Section>
 
-        <Section id="icons" title="Action icons" note="One stroke style, 16 px. Buttons pick their icon from the label's first word.">
+        <Section id="icons" title="Action icons" description="One stroke style, 16 px. Buttons pick their icon from the label's first word.">
           <Card>
             <div className="grid grid-cols-3 gap-3 sm:grid-cols-6 lg:grid-cols-11">
               {ICONS.map((n) => (
@@ -567,7 +574,7 @@ export default async function KitPage({ searchParams }: { searchParams: Promise<
           </Card>
         </Section>
 
-        <Section id="header" title="Page header" note="The title row centres its actions. Crumbs above, facts below, tabs last.">
+        <Section id="header" title="Page header" description="The title row centres its actions. Crumbs above, facts below, tabs last.">
           <Card>
             <PageHeader
               crumbs={[{ label: "Live classes", href: "/dev/kit#header" }, { label: "Batches", href: "/dev/kit#header" }, { label: "Data Analytics" }]}
@@ -598,6 +605,171 @@ export default async function KitPage({ searchParams }: { searchParams: Promise<
             />
             <p className="text-body text-muted">The page header with every optional part.</p>
           </Card>
+        </Section>
+
+        <Section id="sections" title="Sections and facts" description="A section is a borderless heading with an optional description and an action on the right. KeyValue shows facts: stacked for read views, inline for side panels." action={{ href: "/dev/kit#sections", label: "Edit batch" }}>
+          <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
+            <Card>
+              <CardTitle>Batch details</CardTitle>
+              <KeyValue
+                columns={3}
+                items={[
+                  { label: "Course", value: "Data Analytics" },
+                  { label: "Teacher", value: "Farah Faculty", hint: "Permanent faculty" },
+                  { label: "Days", value: "Mon to Fri, 9–11 am" },
+                  { label: "Fee", value: formatMoney(12_000_00) },
+                  { label: "Starts", value: formatDate("2026-12-07") },
+                  { label: "Room", value: "" },
+                ]}
+              />
+            </Card>
+            <Card>
+              <CardTitle>Facts and actions</CardTitle>
+              <KeyValue
+                layout="inline"
+                items={[
+                  { label: "Status", value: <Badge tone="brand">Running</Badge> },
+                  { label: "Seats", value: "12 of 15" },
+                  { label: "Collected", value: formatMoney(1_44_000_00) },
+                  { label: "Certificate", value: null },
+                ]}
+              />
+            </Card>
+          </div>
+        </Section>
+
+        <Section id="stat-strip" title="Stat strip" description="One card, 2 to 5 figures divided by hairlines, each at least 160 px. The change is brand when better, danger when worse, muted where direction doesn't matter. Hover or focus a label for its definition.">
+          <div className="grid gap-4">
+            <StatStrip
+              label="This month"
+              items={[
+                { label: "Students enrolled", value: formatCount(1_284), change: { text: "12% on last month", direction: "up", better: "up" }, definition: "People with at least one active enrolment." },
+                { label: "Collected", value: formatMoney(48_621_64), change: { text: "₹3,200 less than last month", direction: "down", better: "up" }, definition: "Money received, including GST, before refunds." },
+                { label: "Refunds", value: formatMoney(1_200_00), change: { text: "2 fewer than last month", direction: "down", better: "down" }, definition: "Money sent back." },
+                { label: "Classes held", value: formatCount(312), change: { text: "Same as last month", direction: "flat" }, href: "/dev/kit#stat-strip" },
+              ]}
+            />
+            <div className="max-w-xl">
+              <StatStrip
+                items={[
+                  { label: "Seats filled", value: formatPercent(0.82) },
+                  { label: "Asked for a seat", value: formatCount(4), href: "/dev/kit#stat-strip" },
+                ]}
+              />
+            </div>
+          </div>
+        </Section>
+
+        <Section id="timeline" title="Timeline" description="Who did what and when, newest first; relative times within a day, with the full date in a tooltip; before and after where something changed.">
+          <Card>
+            <Timeline entries={HISTORY} now={NOW} />
+          </Card>
+        </Section>
+
+        <Section id="meters" title="Meters" description="Use against a cap: 6 px in brand, warn from 90%, danger above 100%. Figures in tabular numbers.">
+          <Card>
+            <div className="grid gap-6 sm:grid-cols-2 xl:grid-cols-4">
+              <Meter label="Students" value={64} max={120} />
+              <Meter label="Staff" value={23} max={25} />
+              <Meter label="Seats" value={18} max={13} />
+              <Meter label="Storage" value={0} max={50} unit="GB" />
+            </div>
+            <div className="mt-4 border-t border-line pt-4 text-body">
+              No cap: <Meter label="Students" value={412} max={null} unit="students" />
+            </div>
+          </Card>
+        </Section>
+
+        <Section id="segmented" title="Segmented" description="A 32 px track on sunken; the chosen item raised on surface. In place, or through the address.">
+          <Card>
+            <KitSegmented />
+          </Card>
+        </Section>
+
+        <Section id="banners" title="Banners" description="A note inside a page: an icon, body text, small actions on the right, and optionally a close button.">
+          <div className="grid gap-3">
+            <Banner tone="info" title="In review.">
+              Zinny is reviewing your application. It usually takes a day.
+            </Banner>
+            <Banner tone="brand" dismissible>
+              Payment recorded. Receipt R-0042 is ready.
+            </Banner>
+            <Banner tone="warn" title="Your licence ends on 25 Dec 2026." actions={<ActionLink href="/dev/kit#banners">Renew licence</ActionLink>}>
+              Renew it so students keep their access.
+            </Banner>
+            <Banner tone="danger" actions={<ActionLink href="/dev/kit#banners">Retry</ActionLink>}>
+              This part couldn&apos;t load. Error code ZN-5021.
+            </Banner>
+            <Banner tone="gold" title="Live now.">
+              Data Analytics, Weekend: 3 students have joined.
+            </Banner>
+            <Banner tone="neutral" dismissible>
+              Only Accounts and fees and Institute Admins can send refunds.
+            </Banner>
+          </div>
+        </Section>
+
+        <Section id="attention" title="Attention rows" description="A Needs you list: 56 px rows starting with the count, a dot in the row's tone, one action. Gold only for the single most urgent row.">
+          <Card>
+            <CardTitle hint="5 items">Needs you</CardTitle>
+            <AttentionList label="Needs you">
+              <AttentionRow tone="gold" icon={<ActionIcon name="play" />} title="1 class is live without a teacher" detail="Data Analytics, Weekend · started 6 min ago" action={{ href: "/dev/kit#attention", label: "Join class" }} />
+              <AttentionRow tone="danger" icon={<ActionIcon name="money" />} title="2 refunds failed" detail="Razorpay said the card was closed" action={{ href: "/dev/kit#attention", label: "Retry" }} />
+              <AttentionRow tone="warn" icon={<ActionIcon name="place" />} title="4 students paid and have no seat" detail="Python Basics and Spoken English" action={{ href: "/dev/kit#attention", label: "Place students" }} />
+              <AttentionRow tone="info" icon={<Avatar name="Sunrise Academy" size={32} />} title="1 seller waits for a decision" detail="Sunrise Academy applied 2 days ago" href="/dev/kit#attention" action={{ href: "/dev/kit#attention", label: "Review" }} />
+              <AttentionRow tone="brand" icon={<ActionIcon name="check" />} title="12 registers taken today" detail="All classes that ended" />
+            </AttentionList>
+          </Card>
+        </Section>
+
+        <Section
+          id="data-table"
+          title="Data table"
+          description="Filters, search, sort and pages live in the address and apply at once; rows glide to their places. Tick rows for the bulk bar; open a row and it grows into its page. Narrow the window: priority 3 columns go below 840 px of table, priority 2 below 640, and rows stack below 768 px of screen."
+        >
+          <KitList />
+          <h3 className="mt-8 mb-3 text-lead font-medium">Compact, for monitors</h3>
+          <KitCompactTable />
+          <h3 className="mt-8 mb-3 text-lead font-medium">Loading and empty</h3>
+          <KitTableStates />
+        </Section>
+
+        <Section id="sheets" title="Sheets" description="From the right: 440, 560 or 720 px, 8 px from the edges, full screen on phones. In the address: Back closes it, a refresh keeps it, a link shares it. It grows from its button; Escape closes it, asking first if a field changed.">
+          <Card>
+            <KitSheetButtons />
+          </Card>
+        </Section>
+
+        <Section id="dialogs" title="Dialogs" description="For confirmations only: 440 px. A destructive one names the thing and what happens; the most severe ask for the web address, or delete and the name. Solid red only here.">
+          <Card>
+            <KitDialogs />
+          </Card>
+        </Section>
+
+        <Section id="menus" title="Menus" description="220 to 320 px, 36 px items with 16 px icons, destructive items last after a divider. Arrow keys, Home, End, type a letter to jump, Escape to close.">
+          <Card>
+            <KitMenus />
+          </Card>
+        </Section>
+
+        <Section id="toasts" title="Toasts" description="Successes only: 360 px at the bottom right for 5 s, paused while the pointer or focus is on it, with Undo where it can be undone.">
+          <Card>
+            <KitToasts />
+          </Card>
+        </Section>
+
+        <Section id="palette" title="Command palette" description="640 px, 15% from the top. Ctrl K or Cmd K anywhere on this page; type to filter; arrow keys and Enter; the last things opened come first.">
+          <Card>
+            <KitPalette />
+          </Card>
+        </Section>
+
+        <Section id="charts" title="Charts" description="240 px (160 small). Bars in brand at 85% with a 4 px top, now in gold, the previous period dashed. Hover, or focus and use the arrow keys; every chart can show its table.">
+          <KitCharts />
+        </Section>
+
+        <Section id="motion" title="Motion" description="Filtered or reordered lists move their items to their new places; arriving and leaving items scale from 0.98 and fade, in 200 ms. With reduced motion, only opacity changes.">
+          <KitMoveList />
         </Section>
       </div>
     </div>

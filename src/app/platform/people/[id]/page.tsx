@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { Morph, morphName } from "@/components/motion";
 import { Avatar, Badge, Card, CardTitle, Empty, Table, Td, buttonClass, cx } from "@/components/ui";
 import { ROLE_LABELS } from "@/server/authz/roles";
 import { platformContext } from "@/server/context";
@@ -42,13 +43,16 @@ export default async function PersonPage({ params }: { params: Promise<{ id: str
   return (
     <>
       <header className="mb-6 flex flex-wrap items-start justify-between gap-4">
-        <div className="flex min-w-0 items-center gap-4">
-          <Avatar name={p.name} size={56} />
-          <div className="min-w-0">
-            <h1 className="truncate text-[26px] font-semibold tracking-tight">{p.name}</h1>
-            <p className="truncate text-[14px] text-muted">{p.email}</p>
+        {/* The person's row in the list grows into this, and Back shrinks it into the row again. */}
+        <Morph name={morphName("person", p.id)}>
+          <div className="flex min-w-0 items-center gap-4">
+            <Avatar name={p.name} size={56} />
+            <div className="min-w-0">
+              <h1 className="truncate text-title font-semibold tracking-title text-ink">{p.name}</h1>
+              <p className="truncate text-body text-muted">{p.email}</p>
+            </div>
           </div>
-        </div>
+        </Morph>
         <div className="flex flex-wrap items-start justify-end gap-2">
           {!self && <SignInAsButton userId={p.id} name={p.name} variant="primary" />}
           <EditPersonForm userId={p.id} name={p.name} email={p.email} phone={p.phone} />

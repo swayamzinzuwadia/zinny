@@ -1,8 +1,9 @@
 import Link from "next/link";
-import { Badge, DateField, Empty, Field, PageHeader, Select, Td, buttonClass, cx } from "@/components/ui";
+import { DataTable } from "@/components/data-table";
+import { Badge, DateField, Empty, Field, PageHeader, Select, buttonClass, cx } from "@/components/ui";
 import { canPlatform } from "@/server/core";
 import { platformContext } from "@/server/context";
-import { BackLink, FilterProblems, NoAccess, PanelTable } from "@/modules/zinny-team-panel/components/bits";
+import { BackLink, FilterProblems, NoAccess } from "@/modules/zinny-team-panel/components/bits";
 import { formatDateTime } from "@/modules/zinny-team-panel/lib/format";
 import { activityLog, activityLogOptions, actionLabel, describeDetails, EXPORT_LIMIT, impersonatorIn, parseLogFilters, type LogFilters } from "@/modules/zinny-team-panel/services/support";
 
@@ -107,37 +108,51 @@ export default async function ActivityLogPage({ searchParams }: { searchParams: 
         </Empty>
       ) : (
         <>
-          <PanelTable head={["When (IST)", "Who", "Institute", "What happened", "Details"]}>
-            {log.entries.map((e) => (
-              <tr key={e.id} className="align-top">
-                <Td className="text-muted 2xl:whitespace-nowrap">{formatDateTime(e.at)}</Td>
-                <Td>
-                  <div>
-                    {e.actorName ?? "Zinny system"}
-                    {/* Done by a Super Admin signed in as this person. */}
-                    {impersonatorIn(e.data) && <span className="text-muted">, by {impersonatorIn(e.data)!.name} (Zinny)</span>}
-                  </div>
-                  {impersonatorIn(e.data) && (
-                    <div className="mt-1 whitespace-nowrap">
-                      <Badge>Signed in as them</Badge>
-                    </div>
-                  )}
-                  {e.supportSessionId && (
-                    <div className="mt-1 whitespace-nowrap">
-                      <Badge>In support mode</Badge>
-                    </div>
-                  )}
-                </Td>
-                <Td>{e.universityName ?? <span className="text-muted">Not at an institute</span>}</Td>
-                <Td>{actionLabel(e.action)}</Td>
-                <Td className="min-w-[200px] max-w-[340px] text-meta text-muted">
-                  {e.sessionReason && <div className="text-ink/80">Reason: {e.sessionReason}</div>}
-                  <div className="break-words">{describeDetails(e.data, { action: e.action, skipReason: e.sessionReason })}</div>
-                </Td>
-              </tr>
-            ))}
-          </PanelTable>
-          <div className="mt-4 flex flex-wrap items-center justify-between gap-3 text-body">
+          <DataTable
+            label="Activity log"
+            density="compact"
+            rows={log.entries}
+            rowKey={(e) => e.id}
+            rowLabel={(e) => `${actionLabel(e.action)}, ${formatDateTime(e.at)}`}
+            columns={[
+              { key: "when", header: "When (IST)", priority: 1, width: 176, render: (e) => <span className="truncate font-normal text-muted tabular-nums">{formatDateTime(e.at)}</span> },
+              {
+                key: "who",
+                header: "Who",
+                priority: 1,
+                width: "minmax(0, 1.4fr)",
+                render: (e) => {
+                  const by = impersonatorIn(e.data);
+                  return (
+                    <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                      <span className="truncate">
+                        {e.actorName ?? "Zinny system"}
+                        {/* Done by a Super Admin signed in as this person. */}
+                        {by && <span className="text-muted">, by {by.name} (Zinny)</span>}
+                      </span>
+                      {by && <Badge tone="gold">Signed in as them</Badge>}
+                      {e.supportSessionId && <Badge tone="gold">In support mode</Badge>}
+                    </span>
+                  );
+                },
+              },
+              { key: "institute", header: "Institute", priority: 2, width: "minmax(0, 1.2fr)", render: (e) => e.universityName ?? <span className="text-muted">Not at an institute</span> },
+              { key: "what", header: "What happened", priority: 1, width: "minmax(0, 1.4fr)", render: (e) => actionLabel(e.action) },
+              {
+                key: "details",
+                header: "Details",
+                priority: 3,
+                width: "minmax(0, 2fr)",
+                render: (e) => (
+                  <span className="min-w-0 py-1 break-words text-muted">
+                    {e.sessionReason && <span className="block text-ink">Reason: {e.sessionReason}</span>}
+                    <span className="block">{describeDetails(e.data, { action: e.action, skipReason: e.sessionReason })}</span>
+                  </span>
+                ),
+              },
+            ]}
+          />
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-3 text-[14px]">
             <span className="text-muted">
               {log.page > 1 || log.hasMore ? `Page ${log.page}${filtered ? " of the filtered log" : ""}. ` : ""}
               Downloads include up to {EXPORT_LIMIT.toLocaleString("en-IN")} rows.

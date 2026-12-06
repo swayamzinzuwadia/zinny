@@ -148,6 +148,11 @@ const eslintConfig = [
       "zinny/no-to-locale-date-string": "warn",
     },
   },
+  {
+    // The kit's own showcase page (development only) shows buttonClass itself.
+    files: ["src/app/dev/**/*.{ts,tsx}"],
+    rules: { "zinny/no-button-class": "off" },
+  },
 ];
 
 export default eslintConfig;

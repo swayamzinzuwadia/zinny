@@ -1,0 +1,296 @@
+/*
+ * DataTable (section 6.9 of docs/v2/admin-redesign.md). A real <table>, laid out as a CSS grid
+ * with subgrid rows, so every heading sits exactly on its column, a row can hold a link that
+ * stretches over it, and rows can move. The roles on the elements keep it a table for screen
+ * readers.
+ *
+ * The card is a size container: priority 3 columns hide below 840 px of table and priority 2
+ * below 640 px, so the content column never scrolls sideways. Below 768 px of screen, rows
+ * become stacked blocks: the name, two key values and the status.
+ */
+
+.dt {
+  container-type: inline-size;
+  --dt-hide-p2: initial;
+  --dt-hide-p3: initial;
+}
+
+.dt-table {
+  display: grid;
+  width: 100%;
+}
+.dt-head,
+.dt-body {
+  display: contents;
+}
+.dt-row {
+  position: relative;
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: center;
+  min-height: 3rem;
+}
+.dt-cell {
+  grid-column: var(--dt-col);
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  /* Little above and below: a name with its meta line still fits a 48 px row. */
+  padding-block: 0.25rem;
+  padding-inline: 0.75rem;
+}
+.dt-cell:first-child {
+  padding-inline-start: 1rem;
+}
+.dt-cell:last-child {
+  padding-inline-end: 1rem;
+}
+.dt-cell[data-align="right"] {
+  justify-content: flex-end;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.dt-cell[data-align="center"] {
+  justify-content: center;
+  text-align: center;
+}
+.dt-check {
+  justify-content: center;
+  padding-inline: 0 !important;
+}
+.dt-chevron {
+  justify-content: flex-end;
+  color: var(--color-faint);
+}
+/* The chevron's column is 28 px: the 16 px chevron and the card's edge. */
+.dt-cell.dt-chevron {
+  padding-inline: 0 0.75rem;
+}
+/* A quiet button brings its own 12 px, so the actions' cell needs little more. */
+.dt-cell.dt-actions {
+  padding-inline-start: 0.25rem;
+}
+
+/* The head: 40 px on the sunken band with a firmer rule, under the top bar while scrolling. */
+.dt-head .dt-row {
+  position: sticky;
+  top: var(--dt-sticky-top, var(--shell-topbar));
+  z-index: var(--z-sticky);
+  min-height: 2.5rem;
+  background: var(--color-sunken);
+  border-bottom: 1px solid var(--color-line-strong);
+  border-start-start-radius: calc(var(--radius-card) - 1px);
+  border-start-end-radius: calc(var(--radius-card) - 1px);
+}
+.dt-head .dt-cell {
+  padding-block: 0;
+  white-space: nowrap;
+}
+
+/* Rows: hairlines between them, hover on canvas, ticked on brand-tint. No stripes. */
+.dt-body .dt-row + .dt-row {
+  border-top: 1px solid var(--color-line);
+}
+.dt-body .dt-row:last-child {
+  border-end-start-radius: calc(var(--radius-card) - 1px);
+  border-end-end-radius: calc(var(--radius-card) - 1px);
+}
+.dt-body .dt-row[data-row] {
+  transition:
+    background-color var(--dur-press) ease-out,
+    opacity var(--dur-press) ease-out;
+}
+/* New rows on their way (a filter, sort or page changed): the old ones dim after 160 ms. */
+.dt[data-pending] .dt-body .dt-row[data-row] {
+  opacity: 0.55;
+  transition-delay: 0s, 160ms;
+}
+.dt-body .dt-row[data-row]:hover {
+  background: var(--color-canvas);
+}
+.dt-body .dt-row:has(.dt-check input:checked) {
+  background: var(--color-brand-tint);
+}
+.dt[data-density="compact"] .dt-body .dt-row {
+  min-height: 2.5rem;
+  font-size: var(--text-meta);
+  line-height: var(--text-meta--line-height);
+}
+@media (pointer: coarse) {
+  .dt-body .dt-row,
+  .dt[data-density="compact"] .dt-body .dt-row {
+    min-height: 3.25rem;
+  }
+}
+
+/* The record's link stretches over its row; the row's own buttons sit above it. */
+.dt-link {
+  outline: none;
+}
+.dt-link::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+.dt-row:has(.dt-link:focus-visible) {
+  outline: 2px solid var(--color-brand);
+  outline-offset: -2px;
+  border-radius: var(--radius-chip);
+}
+.dt-row :is(a, button, input, select, textarea, label, summary, [tabindex]):not(.dt-link) {
+  position: relative;
+  z-index: 1;
+}
+.dt-body .dt-row:has(.dt-link):hover .dt-chevron {
+  color: var(--color-muted);
+}
+
+/* Narrow tables drop their least important columns; the tracks go to 0 so nothing shifts. */
+@container (max-width: 839.98px) {
+  .dt-table {
+    --dt-hide-p3: 0px;
+  }
+  .dt-cell[data-priority="3"] {
+    display: none;
+  }
+}
+@container (max-width: 639.98px) {
+  .dt-table {
+    --dt-hide-p2: 0px;
+  }
+  .dt-cell[data-priority="2"] {
+    display: none;
+  }
+}
+
+/* Loading: placeholder bars, after 160 ms (.page-skeleton). */
+.dt-bone {
+  display: block;
+  height: 0.75rem;
+  width: 70%;
+  border-radius: 999px;
+  background: var(--color-sunken);
+}
+
+/*
+ * Reduced motion: only opacity changes, in 100 ms or less. The rows dim in 100 ms (still after
+ * 160 ms), and the skeleton keeps its 160 ms wait, then fades in without pulsing (globals.css
+ * turns .page-skeleton off altogether, which would show it at once).
+ */
+@media (prefers-reduced-motion: reduce) {
+  .dt-body .dt-row[data-row] {
+    transition:
+      background-color var(--dur-press) ease-out,
+      opacity 100ms linear;
+  }
+  .dt .dt-body .dt-row.page-skeleton {
+    animation: skeleton-in 100ms linear 160ms backwards;
+  }
+}
+
+/*
+ * Phones: each row is a block: the name and the status on top, two key values under them, and
+ * the row's actions beside the values. In a narrow card (an upright phone) the actions take a
+ * line of their own, so the values keep their width. Rows wrap as flex lines; the row's own
+ * ::before and ::after are the line breaks.
+ */
+@media (max-width: 767.98px) {
+  .dt-table {
+    display: block;
+  }
+  .dt-head {
+    display: none;
+  }
+  .dt-body .dt-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    column-gap: 0.75rem;
+    row-gap: 0;
+    padding: 0.75rem 1rem;
+    min-height: 0;
+  }
+  .dt-body .dt-row::before {
+    content: "";
+    order: 3;
+    flex-basis: 100%;
+  }
+  .dt-body .dt-cell {
+    display: none;
+    padding: 0;
+  }
+  /* The checkbox sits left of the whole block. */
+  .dt-body .dt-row:has(> [data-stack="check"]) {
+    padding-inline-start: 2.75rem;
+  }
+  .dt-body .dt-cell[data-stack="check"] {
+    display: flex;
+    position: absolute;
+    inset-inline-start: 0;
+    top: 0.75rem;
+    width: 2.75rem;
+    height: 1.5rem;
+  }
+  .dt-body .dt-cell[data-stack="name"] {
+    display: flex;
+    order: 1;
+    flex: 1 1 0;
+  }
+  .dt-body .dt-cell[data-stack="status"] {
+    display: flex;
+    order: 2;
+    flex: none;
+    align-self: flex-start;
+  }
+  .dt-body .dt-cell[data-stack="v1"],
+  .dt-body .dt-cell[data-stack="v2"] {
+    display: flex;
+    order: 4;
+    flex: 1 1 0;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: flex-start;
+    margin-top: 0.5rem;
+    text-align: left;
+    font-size: var(--text-meta);
+    line-height: var(--text-meta--line-height);
+  }
+  /* A long value truncates inside its half instead of running into the next one. */
+  .dt-body .dt-cell[data-stack="v1"] > *,
+  .dt-body .dt-cell[data-stack="v2"] > * {
+    max-width: 100%;
+  }
+  .dt-body .dt-cell[data-stack="v1"]::before,
+  .dt-body .dt-cell[data-stack="v2"]::before {
+    content: attr(data-label);
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--color-muted);
+  }
+  .dt-body .dt-cell[data-stack="actions"] {
+    display: flex;
+    order: 6;
+    flex: none;
+    align-self: flex-end;
+    margin-top: 0.5rem;
+    margin-inline-start: auto;
+  }
+  .dt-body .dt-cell[data-stack="actions"]:empty {
+    display: none;
+  }
+  .dt-body .dt-cell[data-stack="all"] {
+    display: flex;
+    flex: 1 1 100%;
+  }
+  @container (max-width: 479.98px) {
+    .dt-body .dt-row:has(> [data-stack="actions"]:not(:empty))::after {
+      content: "";
+      order: 5;
+      flex-basis: 100%;
+    }
+  }
+}
