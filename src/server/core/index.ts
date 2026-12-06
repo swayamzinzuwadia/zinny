@@ -121,6 +121,8 @@ export { ensureRecordedBatch } from "../services/batches";
 export { createLectureCourse } from "../services/courses";
 export { gstFor, splitGst, nextInvoiceNumber, gstEnabledFor, setGstEnabled } from "../services/finance";
 export { loadActor } from "../actor";
+// Where the admin panel opens for someone: Live classes › Today for "Own batches" people, else Home (admin redesign, part 6).
+export { adminLanding, adminLandingFor } from "../authz/landing";
 
 // Zinny team (platform context, no university)
 export { listUniversities, createUniversity, enterSupportMode, exitSupportMode, supportTrail } from "../services/support";

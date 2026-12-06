@@ -11,6 +11,8 @@ import "server-only";
 import { cache } from "react";
 import { headers } from "next/headers";
 import { workAsyncStorage } from "next/dist/server/app-render/work-async-storage.external";
+import { adminLanding } from "../authz/landing";
+import type { Actor } from "../authz/engine";
 import { SITE_HEADERS } from "./hosts";
 import { legacyToShort, platformPath, type SitePurpose } from "./paths";
 
@@ -104,13 +106,14 @@ export async function hrefs(slug: string): Promise<Hrefs> {
 
 /**
  * Where an institute's bare app address (SpaceHome, src/app/[uni]/page.tsx) sends someone:
- * into the admin panel or the learner app. With no role there, Zinny's address shows the space
- * picker ("/"); on the institute's own address "/" may be this very page, so null: the page
- * says this account has no access here.
+ * into the admin panel (Live classes › Today for faculty, Home for everyone else: adminLanding,
+ * from `actor`) or the learner app. With no role there, Zinny's address shows the space picker
+ * ("/"); on the institute's own address "/" may be this very page, so null: the page says this
+ * account has no access here.
  */
-export function spaceHomeTarget(ctx: SiteContext, slug: string, who: { isAdminUser: boolean; isLearner: boolean }): string | null {
+export function spaceHomeTarget(ctx: SiteContext, slug: string, who: { isAdminUser: boolean; isLearner: boolean; actor?: Actor }): string | null {
   const here = hrefsFor(ctx, slug);
-  if (who.isAdminUser) return here.app("/admin");
+  if (who.isAdminUser) return who.actor ? adminLanding(who.actor, (p) => here.app(p)) : here.app("/admin");
   if (who.isLearner) return here.app("/learn");
   return ctx.kind === "platform" ? "/" : null;
 }

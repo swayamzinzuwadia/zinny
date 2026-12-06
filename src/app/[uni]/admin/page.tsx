@@ -28,10 +28,6 @@ import { quickChoices } from "@/server/services/daily";
 import { feeChoices, overdueFees } from "@/modules/payments/fees";
 import { todaysClasses } from "@/modules/live-classes/overview";
 import { TodayList } from "@/modules/live-classes/components/live-today";
-import { areasFor } from "@/server/authz/menu";
-import { landsOnLive } from "@/server/authz/area-map";
-import { headers } from "next/headers";
-import { redirect } from "next/navigation";
 import { modules } from "@/server/registry";
 import {
   announceAction,
@@ -100,20 +96,8 @@ export default async function Dashboard({
   const { actor, university } = await spaceContext(uni);
   const here = await hrefs(uni);
   const base = here.app("/admin");
-  // Faculty land on Live classes › Today (admin redesign 4.1 and 7.1): arriving here from
-  // elsewhere (signing in, the learner app, a typed address) takes them there. Home stays
-  // theirs: the rail's Home, a quick form (?quick=…) or a message keeps them here.
-  if (Object.keys(asked).length === 0 && landsOnLive(areasFor(actor, university.id))) {
-    const from = (await headers()).get("referer");
-    let inside = false;
-    try {
-      const path = from ? new URL(from).pathname : "";
-      inside = path === base || path.startsWith(`${base}/`);
-    } catch {
-      inside = false;
-    }
-    if (!inside) redirect(`${base}/live`);
-  }
+  // /admin is always Home. Faculty land on Live classes › Today because every place that picks
+  // a landing (signing in, the institute's address, an invitation) asks adminLanding.
   // "Get set up" for a new institute: until every step is done, or the admin hides it.
   const hidden = (await cookies()).get(setupHiddenCookie(university.id))?.value === "1";
   const [data, checklist] = await Promise.all([dashboard(actor), hidden ? Promise.resolve(null) : setupChecklist(actor, uni)]);

@@ -148,7 +148,8 @@ export type TodayClass = EvaluatedSession & {
 export async function todaysClasses(actor: Actor, now = new Date()): Promise<{ tz: string; today: string; classes: TodayClass[] }> {
   return withTenant(actor, async (tx) => {
     const clock = await clockFor(tx, now);
-    const list = (await batchesInReach(tx, actor, "attendance.view")).filter((b) => b.startDate <= clock.today && b.endDate >= clock.today);
+    // A class moved or added to today counts, even after its batch's last day.
+    const list = await batchesInReach(tx, actor, "attendance.view", { meetsIn: { from: clock.today, to: clock.today } });
     if (list.length === 0) return { tz: clock.tz, today: clock.today, classes: [] };
     const scheds = await scheduledBatches(tx, list.map((b) => b.id));
     const { sessions } = await evaluateBatches(tx, scheds, clock.today, clock.today, clock);
@@ -206,7 +207,8 @@ export async function classFacts(actor: Actor, from: string, to: string, now = n
   if (!reachesAny(actor, "attendance.view")) return out;
   return withTenant(actor, async (tx) => {
     const clock = await clockFor(tx, now);
-    const list = (await batchesInReach(tx, actor, "attendance.view")).filter((b) => b.startDate <= to && b.endDate >= from);
+    // Batches meeting in the range, a class moved or added after a batch's last day included.
+    const list = await batchesInReach(tx, actor, "attendance.view", { meetsIn: { from, to } });
     if (list.length === 0) return out;
     const scheds = await scheduledBatches(tx, list.map((b) => b.id));
     const { sessions } = await evaluateBatches(tx, scheds, from, to, clock);
@@ -260,7 +262,7 @@ export async function liveAttention(actor: Actor, now = new Date()): Promise<Liv
     const clock = await clockFor(tx, now);
     const from = addDays(clock.today, -ATTENTION_DAYS);
     const ahead = addDays(clock.today, ATTENTION_DAYS);
-    const list = (await batchesInReach(tx, actor, "attendance.view")).filter((b) => b.startDate <= ahead && b.endDate >= from);
+    const list = await batchesInReach(tx, actor, "attendance.view", { meetsIn: { from, to: ahead } });
     if (list.length === 0) return { threshold, items: [] };
     const label = new Map(list.map((b) => [b.id, `${b.courseTitle}, ${b.name}`]));
     const scheds = await scheduledBatches(tx, list.map((b) => b.id));

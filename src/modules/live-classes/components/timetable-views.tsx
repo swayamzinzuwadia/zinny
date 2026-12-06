@@ -10,9 +10,12 @@ import type { CSSProperties } from "react";
 import { formatDate, formatRange, formatTime } from "@/components/format";
 import { cx } from "@/components/ui";
 import { addDays, isoWeekday, toMinutes } from "../time";
-import type { ClassRow } from "../timetable";
+import { dayLayout, linesThatFit, type ClassRow } from "../timetable";
+import { Menu } from "@/components/menu";
 
 const HOUR_PX = 56;
+/** How far a class lying over an earlier one is indented, so the earlier one still shows beside it. */
+const INDENT_PX = 14;
 const WEEKDAY = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
 /** The chip's second line: "Day 12 · Ratios", or the section. */
@@ -44,7 +47,7 @@ function chipLabel(r: ClassRow) {
 
 function chipClass(r: ClassRow) {
   return cx(
-    "block overflow-hidden rounded-control border px-2 py-1.5 text-caption leading-snug transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand",
+    "block overflow-hidden rounded-control border px-2 py-1 text-caption transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand",
     isOff(r)
       ? "border-line bg-sunken text-muted line-through"
       : r.kind === "extra"
@@ -55,48 +58,77 @@ function chipClass(r: ClassRow) {
   );
 }
 
-/** One chip's words, from most to least important, so a short class still shows its time and name. */
-function ChipBody({ r }: { r: ClassRow }) {
+/**
+ * One chip's lines, from most to least important: the time, the course, what is unusual about
+ * it (Extra, Moved here, Cancelled), batch and day number, topic, teacher. `lines` keeps only as
+ * many as fit the chip's height, so none is cut in half. `narrow` (the week grid's chips) hides
+ * everything after the course while the chip is under 90 px wide, and the time shortens to its
+ * start under 80 px; the tooltip and the label read it all.
+ */
+function ChipBody({ r, lines, narrow = false }: { r: ClassRow; lines?: number; narrow?: boolean }) {
   const word = kindWord(r);
+  const all = [
+    <span key="time" className="flex items-center gap-1.5">
+      {r.facts?.state === "live" && <span aria-hidden data-tone="gold" className="now-dot size-1.5 shrink-0 rounded-full bg-gold" />}
+      {narrow ? (
+        <>
+          <span className="tabular hidden truncate @min-[80px]:inline">{formatRange(r.startTime, r.endTime)}</span>
+          <span className="tabular truncate @min-[80px]:hidden">{formatTime(r.startTime)}</span>
+        </>
+      ) : (
+        <span className="tabular truncate">{formatRange(r.startTime, r.endTime)}</span>
+      )}
+    </span>,
+    <span key="course" className="block truncate font-medium">
+      {r.courseTitle}
+    </span>,
+    word ? (
+      <span key="word" className="block truncate font-medium">
+        {word}
+      </span>
+    ) : null,
+    <span key="batch" className="block truncate">
+      {[r.batchName, r.dayNumber ? `Day ${r.dayNumber}` : null].filter(Boolean).join(" · ")}
+    </span>,
+    (r.topic ?? r.section) ? (
+      <span key="topic" className="block truncate opacity-80">
+        {r.topic ?? r.section}
+      </span>
+    ) : null,
+    r.teachers.length > 0 ? (
+      <span key="teachers" className="block truncate opacity-80">
+        {r.teachers.join(", ")}
+      </span>
+    ) : null,
+  ].filter((x) => x !== null);
+  const shown = lines === undefined ? all : all.slice(0, Math.max(1, lines));
+  if (!narrow) return <>{shown}</>;
   return (
     <>
-      <span className="flex items-center gap-1.5">
-        {r.facts?.state === "live" && <span aria-hidden data-tone="gold" className="now-dot size-1.5 shrink-0 rounded-full bg-gold" />}
-        <span className="tabular truncate">{formatRange(r.startTime, r.endTime)}</span>
-        {word && !isOff(r) && <span className="ml-auto shrink-0 font-medium no-underline">{word}</span>}
-      </span>
-      <span className="block truncate font-medium">{r.courseTitle}</span>
-      <span className="block truncate">{[r.batchName, r.dayNumber ? `Day ${r.dayNumber}` : null].filter(Boolean).join(" · ")}</span>
-      {(r.topic ?? r.section) && <span className="block truncate opacity-80">{r.topic ?? r.section}</span>}
-      {r.teachers.length > 0 && <span className="block truncate opacity-80">{r.teachers.join(", ")}</span>}
-      {isOff(r) && word && <span className="block truncate">{word}</span>}
+      {shown.map((line, i) =>
+        i < 2 ? (
+          line
+        ) : (
+          <span key={`n${i}`} className="hidden @min-[90px]:block">
+            {line}
+          </span>
+        ),
+      )}
     </>
   );
 }
 
-function Chip({ r, href, className, style }: { r: ClassRow; href: string | null; className?: string; style?: CSSProperties }) {
+function Chip({ r, href, className, style, lines, narrow }: { r: ClassRow; href: string | null; className?: string; style?: CSSProperties; lines?: number; narrow?: boolean }) {
   const label = chipLabel(r);
   return href && !isOff(r) ? (
     <Link href={href} className={cx(chipClass(r), className)} style={style} aria-label={label} title={label}>
-      <ChipBody r={r} />
+      <ChipBody r={r} lines={lines} narrow={narrow} />
     </Link>
   ) : (
     <span className={cx(chipClass(r), className)} style={style} aria-label={label} title={label}>
-      <ChipBody r={r} />
+      <ChipBody r={r} lines={lines} narrow={narrow} />
     </span>
   );
-}
-
-/** Lanes for one day's classes, so two at the same time sit side by side. */
-function dayLanes(rows: ClassRow[]) {
-  const ends: number[] = [];
-  const placed = rows.map((r) => {
-    let lane = ends.findIndex((end) => end <= toMinutes(r.startTime));
-    if (lane === -1) lane = ends.length;
-    ends[lane] = toMinutes(r.endTime);
-    return { r, lane };
-  });
-  return { placed, lanes: Math.max(1, ends.length) };
 }
 
 /** The classes of the days given, by day, for phones (and the list beside the grids). */
@@ -125,7 +157,11 @@ export function DayAgenda({ days, rows, today, hrefFor, className }: { days: str
 
 /**
  * Week: an hour grid, Monday to Sunday, fitted to the week's classes (at least 8 am to 6 pm),
- * today's column tinted and the gold now line across it.
+ * today's column tinted and the gold now line across it, behind the chips. dayLayout places
+ * each day: a class alone at its time has the whole column; classes starting together sit side
+ * by side (past two, the rest gather in one "+N" that lists them); a class starting later lies
+ * over the earlier one's lower part, indented, at full width. The day header sticks under the
+ * top bar.
  */
 export function WeekGrid({ from, rows, today, nowMin, hrefFor }: { from: string; rows: ClassRow[]; today: string; nowMin: number; hrefFor: (r: ClassRow) => string | null }) {
   const days = Array.from({ length: 7 }, (_, i) => addDays(from, i));
@@ -136,58 +172,88 @@ export function WeekGrid({ from, rows, today, nowMin, hrefFor }: { from: string;
   const hours = Array.from({ length: last - first }, (_, i) => first + i);
   const height = (last - first) * HOUR_PX;
   const y = (t: string) => ((toMinutes(t) - first * 60) / 60) * HOUR_PX;
+  /** A block's box: 1 px clear of the hour lines above and below, never under 24 px. */
+  const box = (start: string, end: string) => ({ top: y(start) + 1, height: Math.max(24, y(end) - y(start) - 2) });
   const showNow = days.includes(today) && nowMin >= first * 60 && nowMin <= last * 60;
+  /** Across the column: indented one step for each class it lies over, then its lane's share of the rest. */
+  const across = (depth: number, lane: number, lanes: number) => {
+    const indent = depth * INDENT_PX;
+    return { left: `calc(${indent}px + (100% - ${indent}px) * ${lane / lanes})`, width: `calc((100% - ${indent}px) / ${lanes})` };
+  };
+  const cols = "grid grid-cols-[3.5rem_repeat(7,minmax(0,1fr))]";
 
   return (
     <>
       <DayAgenda days={days} rows={rows} today={today} hrefFor={hrefFor} className="md:hidden" />
-      <div className="hidden overflow-x-auto rounded-card border border-line bg-surface shadow-card md:block">
-        <div className="min-w-160">
-          <div className="sticky top-0 z-10 grid grid-cols-[3.5rem_repeat(7,minmax(0,1fr))] border-b border-line-strong bg-sunken">
-            <div />
-            {days.map((d) => (
-              <div key={d} className={cx("border-l border-line px-2 py-2 text-meta", d === today ? "bg-brand-soft font-medium text-brand-strong" : "text-muted")}>
-                {WEEKDAY[isoWeekday(d) - 1]} <span className="tabular">{Number(d.slice(8))}</span>
-                {d === today && <span className="sr-only"> (today)</span>}
-              </div>
+      <div className="hidden rounded-card border border-line bg-surface shadow-card md:block">
+        <div className={cx(cols, "sticky top-(--shell-topbar) z-(--z-sticky) rounded-t-card border-b border-line-strong bg-sunken")}>
+          <div />
+          {days.map((d) => (
+            <div key={d} className={cx("border-l border-line px-2 py-2 text-meta", d === today ? "bg-brand-soft font-medium text-brand-strong" : "text-muted")}>
+              {WEEKDAY[isoWeekday(d) - 1]} <span className="tabular">{Number(d.slice(8))}</span>
+              {d === today && <span className="sr-only"> (today)</span>}
+            </div>
+          ))}
+        </div>
+        <div className={cx(cols, "relative")} style={{ height }}>
+          <div className="relative" aria-hidden>
+            {hours.map((h, i) => (
+              <span key={h} className={cx("tabular absolute right-2 text-caption text-muted", i === 0 ? "top-1" : "-translate-y-1/2")} style={i === 0 ? undefined : { top: i * HOUR_PX }}>
+                {formatTime(`${String(h).padStart(2, "0")}:00`)}
+              </span>
             ))}
           </div>
-          <div className="relative grid grid-cols-[3.5rem_repeat(7,minmax(0,1fr))]" style={{ height }}>
-            <div className="relative" aria-hidden>
-              {hours.map((h, i) => (
-                <span key={h} className={cx("tabular absolute right-2 text-caption text-muted", i === 0 ? "top-1" : "-translate-y-1/2")} style={i === 0 ? undefined : { top: i * HOUR_PX }}>
-                  {formatTime(`${String(h).padStart(2, "0")}:00`)}
-                </span>
-              ))}
-            </div>
-            {days.map((d) => {
-              const { placed, lanes } = dayLanes(rows.filter((r) => r.date === d));
-              return (
-                <div key={d} className={cx("relative border-l border-line", d === today && "bg-brand-tint/40")}>
-                  {hours.map((h, i) => (
-                    <div key={h} aria-hidden className="absolute inset-x-0 border-t border-line/70" style={{ top: i * HOUR_PX }} />
-                  ))}
-                  <ol aria-label={formatDate(d, { style: "long" })} className="absolute inset-0">
-                    {placed.map(({ r, lane }) => (
-                      <li
-                        key={r.key}
-                        className="absolute px-0.5"
-                        style={{ top: y(r.startTime) + 1, height: Math.max(24, y(r.endTime) - y(r.startTime) - 2), left: `${(lane / lanes) * 100}%`, width: `${100 / lanes}%` }}
-                      >
-                        <Chip r={r} href={hrefFor(r)} className="h-full" />
+          {days.map((d) => {
+            const { placed, gathered } = dayLayout(rows.filter((r) => r.date === d));
+            return (
+              <div key={d} className={cx("relative border-l border-line", d === today && "bg-brand-tint/40")}>
+                {hours.map((h, i) => (
+                  <div key={h} aria-hidden className="absolute inset-x-0 border-t border-line/70" style={{ top: i * HOUR_PX }} />
+                ))}
+                {/* The now line runs behind the chips, as on the Today board, so a class's words stay clear of it. */}
+                {showNow && d === today && (
+                  <div aria-hidden data-tone="gold" className="pointer-events-none absolute inset-x-0" style={{ top: ((nowMin - first * 60) / 60) * HOUR_PX }}>
+                    <span className="absolute inset-x-0 h-0.5 -translate-y-1/2 bg-gold" />
+                    <span className="now-dot absolute -left-1 size-2.5 -translate-y-1/2 rounded-full bg-gold" />
+                  </div>
+                )}
+                <ol aria-label={formatDate(d, { style: "long" })} className="absolute inset-0">
+                  {placed.map(({ item: r, depth, lane, lanes, shownUntil }) => {
+                    const b = box(r.startTime, r.endTime);
+                    // Lines that show: down to where a later class lies over it.
+                    const shown = shownUntil ? Math.min(b.height, y(shownUntil) - y(r.startTime) - 2) : b.height;
+                    return (
+                      <li key={r.key} className="@container absolute px-0.5" style={{ ...b, ...across(depth, lane, lanes), zIndex: depth }}>
+                        <Chip r={r} href={hrefFor(r)} className={cx("h-full @max-[80px]:px-1", depth > 0 && "shadow-card ring-2 ring-surface")} lines={linesThatFit(shown)} narrow />
                       </li>
-                    ))}
-                  </ol>
-                  {showNow && d === today && (
-                    <div aria-hidden data-tone="gold" className="pointer-events-none absolute inset-x-0 z-10" style={{ top: ((nowMin - first * 60) / 60) * HOUR_PX }}>
-                      <span className="absolute inset-x-0 h-0.5 -translate-y-1/2 bg-gold" />
-                      <span className="now-dot absolute -left-1 size-2.5 -translate-y-1/2 rounded-full bg-gold" />
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-          </div>
+                    );
+                  })}
+                  {gathered.map((g) => (
+                    <li key={`more-${g.items[0].key}`} className="absolute px-0.5" style={{ ...box(g.startTime, g.endTime), ...across(g.depth, g.lane, g.lanes), zIndex: g.depth }}>
+                      {/* Past two side by side: one "+N" that lists the rest, opening outward from itself. */}
+                      <Menu
+                        label={`${g.items.length} more classes, ${formatRange(g.startTime, g.endTime)}`}
+                        trigger={{
+                          label: (
+                            <>
+                              <span aria-hidden>+{g.items.length}</span>
+                              <span className="sr-only">{`${g.items.length} more classes, ${formatRange(g.startTime, g.endTime)}`}</span>
+                            </>
+                          ),
+                          icon: false,
+                          className: "w-full justify-center",
+                        }}
+                        items={g.items.map((r) => {
+                          const href = hrefFor(r);
+                          return { label: `${formatRange(r.startTime, r.endTime)}, ${r.courseTitle}, ${r.batchName}${kindWord(r) ? ` (${kindWord(r)})` : ""}`, icon: false as const, ...(href ? { href } : { disabled: true }) };
+                        })}
+                      />
+                    </li>
+                  ))}
+                </ol>
+              </div>
+            );
+          })}
         </div>
       </div>
     </>
@@ -241,7 +307,7 @@ export function MonthGrid({
                 <ul className="space-y-1">
                   {on.slice(0, 3).map((r) => (
                     <li key={r.key}>
-                      <Chip r={r} href={hrefFor(r)} className="px-1.5 py-0.5 [&>span:nth-child(n+3)]:hidden" />
+                      <Chip r={r} href={hrefFor(r)} className="px-1.5 py-0.5" lines={2} />
                     </li>
                   ))}
                 </ul>

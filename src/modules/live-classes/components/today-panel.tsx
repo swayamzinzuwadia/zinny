@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { ActionForm, SubmitButton, type FormAction } from "@/components/forms";
+import { formatRange } from "@/components/format";
 import { statusTone } from "@/components/status";
 import { Badge, ButtonLink, Card, CardTitle, DateField, Field, Input, TimeField, buttonClass, cx, ButtonLabel } from "@/components/ui";
 import { can, type Actor } from "@/server/core";
@@ -30,6 +31,7 @@ export function TodayPanel({
   day,
   empty = "No classes today in your batches.",
   from,
+  lead,
 }: {
   uni: string;
   actor: Actor;
@@ -51,6 +53,8 @@ export function TodayPanel({
   empty?: string;
   /** The page a cancel or move goes back to with its message: Live classes › Today ("live"), else the dashboard. */
   from?: "live";
+  /** The one class on the page that may carry a primary button (leadClass); others' are secondary. Unset: each row its own. */
+  lead?: string | null;
 }) {
   const all = day ?? classes;
   const body = (
@@ -69,9 +73,7 @@ export function TodayPanel({
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="tabular text-meta text-muted">
-                        {formatTime(s.startTime)} to {formatTime(s.endTime)}
-                      </span>
+                      <span className="tabular text-meta text-muted">{formatRange(s.startTime, s.endTime)}</span>
                       {s.state !== "upcoming" && <StateBadge state={s.state} />}
                       {s.kind === "extra" && <Badge>Extra class</Badge>}
                       {s.kind === "rescheduled" && <Badge>Moved here</Badge>}
@@ -106,7 +108,7 @@ export function TodayPanel({
                   </div>
                 </div>
 
-                <ClassActions uni={uni} actor={actor} s={s} day={all} today={today} tz={tz} cancelAction={cancelAction} moveAction={moveAction} from={from} className="mt-2.5" />
+                <ClassActions uni={uni} actor={actor} s={s} day={all} today={today} tz={tz} cancelAction={cancelAction} moveAction={moveAction} from={from} lead={lead} className="mt-2.5" />
               </li>
             );
           })}
@@ -139,6 +141,7 @@ export function ClassActions({
   cancelAction,
   moveAction,
   from,
+  lead,
   className,
 }: {
   uni: string;
@@ -150,6 +153,8 @@ export function ClassActions({
   cancelAction: FormAction;
   moveAction: FormAction;
   from?: "live";
+  /** See TodayPanel: the page's one class with a primary button. Unset: this row decides alone. */
+  lead?: string | null;
   className?: string;
 }) {
   const target = { universityId: actor.universityId!, departmentIds: [s.departmentId], batchIds: [s.batchId] };
@@ -163,8 +168,15 @@ export function ClassActions({
   const locked = !!s.live?.lockedAt;
   const markable = s.canMark && s.state !== "upcoming" && !locked;
   const fresh = markable && s.entries.every((e) => !e.status);
-  // One primary per row: Start class while the class can be started, else the register.
+  // One primary per row: Start class while the class can be started, else the register. With
+  // `lead`, one per page: only the lead class's; the rest are secondary.
   const startFirst = s.canStart && !!s.link && s.state !== "ended";
+  const mayLead = lead === undefined || lead === s.key;
+  const showStart = s.canStart && !!s.link;
+  const showRegister = s.canMark && s.state !== "upcoming";
+  const opens = s.canMark && s.state === "upcoming";
+  // Nothing this person can do to the class: no empty bar.
+  if (!showStart && !showRegister && !opens && !canEdit) return null;
   const hidden = (
     <>
       <input type="hidden" name="uni" value={uni} />
@@ -178,12 +190,12 @@ export function ClassActions({
   );
   return (
     <div className={cx("flex flex-wrap items-center gap-x-5 gap-y-1", className)} data-class-actions={s.key}>
-      {s.canStart && s.link && (
+      {showStart && (
         // Gold only while the class is live (6.3); otherwise the row's primary, or quiet beside it.
-        <StartClassButton action={startHref(uni, s.batchId, s.date)} startTime={s.startTime} variant={startFirst ? (s.state === "live" ? "gold" : "primary") : "quiet"} />
+        <StartClassButton action={startHref(uni, s.batchId, s.date)} startTime={s.startTime} variant={startFirst ? (s.state === "live" ? "gold" : mayLead ? "primary" : "secondary") : "quiet"} />
       )}
-      {s.canMark && s.state !== "upcoming" && (
-        <ButtonLink href={registerHref(uni, s.batchId, s.date, s.startTime)} variant={startFirst ? "quiet" : fresh ? "primary" : "secondary"} size="sm" icon={locked ? "view" : "check"}>
+      {showRegister && (
+        <ButtonLink href={registerHref(uni, s.batchId, s.date, s.startTime)} variant={startFirst ? "quiet" : fresh && mayLead ? "primary" : "secondary"} size="sm" icon={locked ? "view" : "check"}>
           {registerButton(s)}
         </ButtonLink>
       )}
@@ -198,7 +210,7 @@ export function ClassActions({
           )}
         </ActionForm>
       )}
-      {s.canMark && s.state === "upcoming" && <span className="text-meta text-muted">Attendance opens at {clockIn(s.window.opensAt, tz)}</span>}
+      {opens && <span className="text-meta text-muted">Attendance opens at {clockIn(s.window.opensAt, tz)}</span>}
       {canEdit && (
         <ActionForm
           action={cancelAction}
@@ -247,4 +259,21 @@ export function ClassActions({
       )}
     </div>
   );
+}
+
+/**
+ * The one class on a page of today's classes that keeps a primary button (at most one primary
+ * per view): a class that can start now and isn't live yet (Start class; a live one is gold),
+ * else a class whose register nobody has touched, live first, then the one that ended first.
+ * Null when no class has a primary action.
+ */
+export function leadClass(day: TodayClass[]): string | null {
+  const order = { live: 0, open: 1, upcoming: 2, ended: 3 } as const;
+  const sorted = [...day].sort((a, b) => order[a.state] - order[b.state] || a.startTime.localeCompare(b.startTime));
+  const startable = sorted.find((s) => s.canStart && !!s.link && s.state !== "ended" && s.state !== "live");
+  if (startable) return startable.key;
+  const fresh = sorted.find(
+    (s) => !(s.canStart && !!s.link && s.state !== "ended") && s.canMark && s.state !== "upcoming" && !s.live?.lockedAt && s.entries.every((e) => !e.status),
+  );
+  return fresh?.key ?? null;
 }

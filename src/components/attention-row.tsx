@@ -27,6 +27,7 @@ export function AttentionRow({
   detail,
   action,
   href,
+  stack = false,
 }: {
   tone?: Tone;
   /** The area's icon (16 px) or an Avatar of 32. */
@@ -38,6 +39,8 @@ export function AttentionRow({
   action?: { href: string; label: string; icon?: ActionIconName | false } | ReactNode;
   /** The whole row opens this. */
   href?: string;
+  /** Below 640 px the action moves under the text, so a long title keeps the row's width. */
+  stack?: boolean;
 }) {
   const act =
     action && typeof action === "object" && !isValidElement(action) && "href" in action && "label" in action ? (
@@ -54,7 +57,14 @@ export function AttentionRow({
     </span>
   );
   return (
-    <div data-tone={tone === "gold" ? "gold" : undefined} className={cx("relative flex min-h-14 items-center gap-3 py-2", href && "rounded-chip transition-colors duration-150 has-[a.attention-link:hover]:bg-canvas")}>
+    <div
+      data-tone={tone === "gold" ? "gold" : undefined}
+      className={cx(
+        "relative flex min-h-14 items-center gap-3 py-2",
+        stack && "flex-wrap gap-y-1.5 sm:flex-nowrap",
+        href && "rounded-chip transition-colors duration-150 has-[a.attention-link:hover]:bg-canvas",
+      )}
+    >
       <span className="relative flex size-8 shrink-0 items-center justify-center rounded-control bg-sunken text-muted">
         {icon}
         <span aria-hidden className={cx("absolute -top-0.5 -right-0.5 size-2 rounded-full ring-2 ring-surface", DOT[tone])} />
@@ -66,7 +76,7 @@ export function AttentionRow({
       ) : (
         text
       )}
-      {act && <span className="relative z-1 flex shrink-0 items-center gap-1">{act}</span>}
+      {act && <span className={cx("relative z-1 flex shrink-0 items-center gap-1", stack && "w-full pl-11 sm:w-auto sm:pl-0")}>{act}</span>}
     </div>
   );
 }

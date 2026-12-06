@@ -8,9 +8,14 @@ import { instituteBatches, instituteTimetable } from "@/server/core";
 import { minutesNowIn } from "@/server/lib/dates";
 import { hrefs } from "@/server/site/context";
 import { RefreshEvery } from "@/modules/live-classes/components/client";
-import { ClassGroup, NeedsAttention, RightNow, endingAccess } from "@/modules/live-classes/components/live-today";
+import { ExtraClassSheet } from "@/modules/live-classes/components/extra-class-sheet";
+import { ClassGroup, NeedsAttention, RightNow, attentionPowers, endingAccess } from "@/modules/live-classes/components/live-today";
+import { leadClass } from "@/modules/live-classes/components/today-panel";
+import { EXTRA_CLASS, NEW_BATCH } from "@/modules/live-classes/links";
 import { liveAttention, todaysClasses } from "@/modules/live-classes/overview";
-import { cancelClassAction, moveClassAction } from "../daily-actions";
+import { addDays } from "@/modules/live-classes/time";
+import { quickChoices } from "@/server/services/daily";
+import { cancelClassAction, extraClassAction, moveClassAction } from "../daily-actions";
 
 export const metadata = { title: "Today" };
 
@@ -20,9 +25,9 @@ export const metadata = { title: "Today" };
  * on now); then Right now, Later today, Ended today with each register's state, and Needs
  * attention. The classes' actions are the dashboard's own, so they behave the same here.
  */
-export default async function LiveToday({ params, searchParams }: { params: Promise<{ uni: string }>; searchParams: Promise<{ classDone?: string | string[] }> }) {
+export default async function LiveToday({ params, searchParams }: { params: Promise<{ uni: string }>; searchParams: Promise<{ classDone?: string | string[]; sheet?: string | string[] }> }) {
   const { uni } = await params;
-  const { classDone } = await searchParams;
+  const { classDone, sheet } = await searchParams;
   const notice = typeof classDone === "string" ? classDone.slice(0, 300) : undefined;
   const { actor, university } = await spaceContext(uni);
   const base = (await hrefs(uni)).app("/admin");
@@ -35,6 +40,11 @@ export default async function LiveToday({ params, searchParams }: { params: Prom
   const nowMin = minutesNowIn(tz);
   const changes = reach(actor, "batch.update", university.id);
   const canChange = changes.all || changes.departmentIds.size > 0 || changes.batchIds.size > 0;
+  // Add an extra class opens here, in a sheet, so people stay in Live classes.
+  const extra = sheet === EXTRA_CLASS && canChange ? (await quickChoices(actor)).schedule : null;
+  const creates = reach(actor, "batch.create", university.id);
+  // Needs attention offers only what the person can do to each batch.
+  const powers = attentionPowers(actor, batches.batches);
 
   // The board: the classes this person follows in Zinny (with their registers), or, for
   // someone who sees batches but not attendance, today's classes from the timetable.
@@ -59,7 +69,8 @@ export default async function LiveToday({ params, searchParams }: { params: Prom
   const now = day.classes.filter((s) => s.state === "live");
   const later = day.classes.filter((s) => s.state === "upcoming" || s.state === "open");
   const ended = day.classes.filter((s) => s.state === "ended");
-  const group = { uni, actor, day: day.classes, today, tz, cancelAction: cancelClassAction, moveAction: moveClassAction };
+  // At most one primary button on the page: the most urgent class's.
+  const group = { uni, actor, day: day.classes, today, tz, cancelAction: cancelClassAction, moveAction: moveClassAction, lead: leadClass(day.classes) };
 
   return (
     <div className="space-y-8">
@@ -74,8 +85,8 @@ export default async function LiveToday({ params, searchParams }: { params: Prom
         actions={
           <div className="flex flex-wrap gap-2">
             {canChange && (
-              // The same quick form as Home's board and the Create menu.
-              <ButtonLink href={`${base}?quick=extra`} variant="onDark" icon="add">
+              // A sheet on this page (also Create's Add an extra class), posting to Home's quick form's action.
+              <ButtonLink href={`${base}/live?sheet=${EXTRA_CLASS}`} variant="onDark" icon="add">
                 Add an extra class
               </ButtonLink>
             )}
@@ -101,8 +112,18 @@ export default async function LiveToday({ params, searchParams }: { params: Prom
       )}
 
       <Section title="Needs attention">
-        <NeedsAttention uni={uni} base={base} items={attention.items} ending={ending} threshold={attention.threshold} />
+        <NeedsAttention uni={uni} base={base} items={attention.items} ending={ending} threshold={attention.threshold} powers={powers} />
       </Section>
+      {extra && (
+        <ExtraClassSheet
+          uni={uni}
+          batches={extra}
+          today={today}
+          tomorrow={addDays(today, 1)}
+          action={extraClassAction}
+          newBatchHref={creates.all || creates.departmentIds.size > 0 ? `${base}/live/batches?sheet=${NEW_BATCH}` : null}
+        />
+      )}
     </div>
   );
 }

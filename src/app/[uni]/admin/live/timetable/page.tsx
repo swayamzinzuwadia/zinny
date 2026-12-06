@@ -13,7 +13,11 @@ import { minutesNowIn } from "@/server/lib/dates";
 import { hrefs } from "@/server/site/context";
 import { StateBadge } from "@/modules/live-classes/components/bits";
 import { PrintButton } from "@/modules/live-classes/components/client";
+import { ExtraClassSheet } from "@/modules/live-classes/components/extra-class-sheet";
 import { MonthGrid, WeekGrid } from "@/modules/live-classes/components/timetable-views";
+import { EXTRA_CLASS, NEW_BATCH } from "@/modules/live-classes/links";
+import { quickChoices } from "@/server/services/daily";
+import { extraClassAction } from "../../daily-actions";
 import { classFacts } from "@/modules/live-classes/overview";
 import { LINK_WORD, classRows, missingOnly, monthGrid, readTimetableAddress, shiftMonth, timetableReach, type ClassRow } from "@/modules/live-classes/timetable";
 import { addDays, weekStart } from "@/modules/live-classes/time";
@@ -58,11 +62,14 @@ export default async function Timetable({ params, searchParams }: { params: Prom
   const nowMin = minutesNowIn(university.timezone);
   const changes = reach(actor, "batch.update", university.id);
   const canChange = changes.all || changes.departmentIds.size > 0 || changes.batchIds.size > 0;
+  // Add an extra class opens here, in a sheet, so people stay in Live classes.
+  const extra = sp.sheet === EXTRA_CLASS && canChange ? (await quickChoices(actor)).schedule : null;
+  const creates = reach(actor, "batch.create", university.id);
 
   /** This page's address with some parameters changed; the page number starts again. */
   const href = (over: Record<string, string | null>) => {
     const p = new URLSearchParams();
-    for (const [k, v] of Object.entries(sp)) if (typeof v === "string" && v && k !== "page") p.set(k, v);
+    for (const [k, v] of Object.entries(sp)) if (typeof v === "string" && v && k !== "page" && k !== "sheet") p.set(k, v);
     for (const [k, v] of Object.entries(over)) {
       if (v === null || v === "") p.delete(k);
       else p.set(k, v);
@@ -80,6 +87,9 @@ export default async function Timetable({ params, searchParams }: { params: Prom
   const hrefFor = (r: ClassRow) => (r.kind === "cancelled" || r.kind === "moved" ? null : r.facts ? classHref(base, r) : `${base}/products/batches/${r.batchId}`);
 
   const month = a.month ?? a.week.slice(0, 7);
+  // Back to Week from a month: the week it was opened from (or this week) while that week is in
+  // the month shown, else the month's first week.
+  const weekFromMonth = !a.month || a.week.slice(0, 7) === a.month || addDays(a.week, 6).slice(0, 7) === a.month ? a.week : weekStart(`${a.month}-01`);
   const thisWeek = weekStart(all.today);
   const nav =
     a.view === "month" || (a.view === "list" && a.month)
@@ -216,7 +226,7 @@ export default async function Timetable({ params, searchParams }: { params: Prom
               Download CSV
             </ActionAnchor>
             {canChange && (
-              <ButtonLink href={`${base}?quick=extra`} icon="add">
+              <ButtonLink href={href({ sheet: EXTRA_CLASS })} icon="add">
                 Add an extra class
               </ButtonLink>
             )}
@@ -229,8 +239,9 @@ export default async function Timetable({ params, searchParams }: { params: Prom
           label="Show the timetable as"
           value={a.view}
           items={[
-            { value: "week", label: "Week", href: href({ view: null, month: null, week: a.month ? `${a.month}-01` : a.week }) },
-            { value: "month", label: "Month", href: href({ view: "month", month: a.month ?? a.week.slice(0, 7), week: null }) },
+            { value: "week", label: "Week", href: href({ view: null, month: null, week: weekFromMonth }) },
+            // The month keeps the week it was opened from, so Week goes back to it.
+            { value: "month", label: "Month", href: href({ view: "month", month: a.month ?? a.week.slice(0, 7), week: a.month ? (sp.week ? a.week : null) : a.week }) },
             { value: "list", label: "List", href: href({ view: "list" }) },
           ]}
         />
@@ -270,6 +281,17 @@ export default async function Timetable({ params, searchParams }: { params: Prom
           />
           <Pagination page={pageNo} pageSize={size} total={shownRows.length} defaultSize={PAGE_SIZE} noun={["class", "classes"]} />
         </>
+      )}
+      {extra && (
+        <ExtraClassSheet
+          uni={uni}
+          batches={extra}
+          today={t.today}
+          tomorrow={addDays(t.today, 1)}
+          batch={a.filters.batchId}
+          action={extraClassAction}
+          newBatchHref={creates.all || creates.departmentIds.size > 0 ? `${base}/live/batches?sheet=${NEW_BATCH}` : null}
+        />
       )}
       {a.view !== "list" && rows.length === 0 && (
         <p className="mt-4 text-body text-muted">{filtered || a.filters.mine ? "No classes match these filters in these days." : "No classes in these days."}</p>

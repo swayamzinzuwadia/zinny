@@ -3,6 +3,7 @@
  * List, week grid and CSV share, and the CSV itself. Pure: no database, so the page and the
  * download route read the address the same way and tests can check it directly.
  */
+import { formatRange } from "@/components/format";
 import { reach, type Actor, type InstituteTimetable, type OffClass, type Session, type TimetableFilters } from "@/server/core";
 import type { ClassFacts, LinkSource, RegisterState } from "./overview";
 import { addDays, hhmm, isIsoDate, weekStart } from "./time";
@@ -167,7 +168,14 @@ export function classRows(t: Pick<InstituteTimetable, "sessions" | "off">, facts
       facts: null,
     }),
   );
-  return [...held, ...off].sort((a, b) => (a.date + a.startTime).localeCompare(b.date + b.startTime) || a.courseTitle.localeCompare(b.courseTitle) || a.batchName.localeCompare(b.batchName));
+  const rows = [...held, ...off].sort((a, b) => (a.date + a.startTime).localeCompare(b.date + b.startTime) || a.courseTitle.localeCompare(b.courseTitle) || a.batchName.localeCompare(b.batchName));
+  // Two extra classes of one batch can be added at the same time: each row's key stays its own.
+  const seen = new Map<string, number>();
+  return rows.map((r) => {
+    const n = (seen.get(r.key) ?? 0) + 1;
+    seen.set(r.key, n);
+    return n === 1 ? r : { ...r, key: `${r.key}#${n}` };
+  });
 }
 
 /** The List's "missing" filters; cancelled and moved-away classes never miss anything. */
@@ -219,4 +227,111 @@ export function classesCsv(rows: ClassRow[]): string {
       .join(",");
   });
   return [head.join(","), ...lines].join("\r\n") + "\r\n";
+}
+
+/* ─────────────── The week grid's layout ─────────────── */
+
+/** At most this many classes that start together sit side by side; the rest gather in one "+N". */
+export const MAX_LANES = 2;
+/** Classes starting less than this apart (minutes) sit side by side; a class starting later lies over the earlier one's lower part. */
+export const HEAD_MINUTES = 45;
+
+/**
+ * A class's place in its day. `depth` is how many classes it lies over (each indents it a
+ * little from the left; it runs to the column's right edge), `lane` of `lanes` its share of
+ * what is left, beside classes starting at about the same time. `shownUntil` is when a class
+ * starting later covers it, so only its lines above that show.
+ */
+export type Placed<T> = { item: T; depth: number; lane: number; lanes: number; shownUntil: string | null };
+/** Classes starting together that didn't fit beside the others: one "+N" in the last lane. */
+export type Gathered<T> = { items: T[]; depth: number; lane: number; lanes: number; startTime: string; endTime: string };
+
+const minutes = (t: string) => {
+  const [h, m] = t.split(":").map(Number);
+  return h * 60 + (m || 0);
+};
+
+/**
+ * The week grid's layout of one day, as calendars do it. A class that overlaps nothing has the
+ * whole column. Classes starting at about the same time (under 45 minutes apart) sit side by
+ * side, at most `max` of them, the rest gathered in one "+N". A class starting later than an
+ * earlier one it overlaps lies over that one's lower part, indented one step, and keeps the
+ * column's full width, so its words stay readable; the earlier class shows its top lines (time
+ * and course) above it.
+ */
+export function dayLayout<T extends { startTime: string; endTime: string }>(rows: T[], max = MAX_LANES): { placed: Placed<T>[]; gathered: Gathered<T>[] } {
+  const sorted = [...rows].sort((a, b) => minutes(a.startTime) - minutes(b.startTime) || minutes(b.endTime) - minutes(a.endTime));
+  type Group = { start: number; end: number; depth: number; items: T[] };
+  const groups: Group[] = [];
+  for (const r of sorted) {
+    const start = minutes(r.startTime);
+    const end = Math.max(minutes(r.endTime), start + 1);
+    const active = groups.filter((g) => g.end > start);
+    const together = active.find((g) => start - g.start < HEAD_MINUTES);
+    if (together) {
+      together.items.push(r);
+      together.end = Math.max(together.end, end);
+    } else groups.push({ start, end, depth: active.length ? Math.max(...active.map((g) => g.depth)) + 1 : 0, items: [r] });
+  }
+  const placed: Placed<T>[] = [];
+  const gathered: Gathered<T>[] = [];
+  for (const g of groups) {
+    // A later group lying over a class covers it from that group's start.
+    const shownUntil = (r: T) => {
+      const over = groups.find((h) => h.depth > g.depth && h.start > minutes(r.startTime) && h.start < minutes(r.endTime));
+      return over ? over.items[0].startTime : null;
+    };
+    const lanes = Math.min(g.items.length, max);
+    const kept = g.items.length <= max ? g.items : g.items.slice(0, max - 1);
+    kept.forEach((item, lane) => placed.push({ item, depth: g.depth, lane, lanes, shownUntil: shownUntil(item) }));
+    if (g.items.length > max) {
+      const rest = g.items.slice(max - 1);
+      gathered.push({
+        items: rest,
+        depth: g.depth,
+        lane: max - 1,
+        lanes,
+        startTime: rest.reduce((t, r) => (minutes(r.startTime) < minutes(t) ? r.startTime : t), rest[0].startTime),
+        endTime: rest.reduce((t, r) => (minutes(r.endTime) > minutes(t) ? r.endTime : t), rest[0].endTime),
+      });
+    }
+  }
+  return { placed, gathered };
+}
+
+/** How many lines of text fit a chip this tall (16 px lines; 4 px inside and a 1 px border, top and bottom); never a line cut in half. */
+export function linesThatFit(heightPx: number, line = 16, padding = 10): number {
+  return Math.max(1, Math.floor((heightPx - padding) / line));
+}
+
+/* ─────────────── A batch's days and times ─────────────── */
+
+const DAY_SHORT = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+
+/** "Mon–Fri", "Mon, Wed", "Mon–Wed, Fri" from ISO weekdays (1 = Monday). */
+function dayRuns(days: number[]): string {
+  const sorted = [...new Set(days)].sort((a, b) => a - b);
+  const runs: number[][] = [];
+  for (const d of sorted) {
+    const last = runs[runs.length - 1];
+    if (last && d === last[last.length - 1] + 1) last.push(d);
+    else runs.push([d]);
+  }
+  return runs.map((r) => (r.length >= 3 ? `${DAY_SHORT[r[0] - 1]}–${DAY_SHORT[r[r.length - 1] - 1]}` : r.map((d) => DAY_SHORT[d - 1]).join(", "))).join(", ");
+}
+
+/**
+ * A batch's weekly classes in one line: "Mon–Fri · 7–9 pm", or with different times on some
+ * days "Mon, Wed · 9–11 am; Sat · 10 am–1 pm" (days with the same times together, in week order).
+ */
+export function slotsLine(slots: { weekday: number; startTime: string; endTime: string }[]): string {
+  const groups = new Map<string, { days: number[]; start: string; end: string }>();
+  for (const s of [...slots].sort((a, b) => a.weekday - b.weekday || a.startTime.localeCompare(b.startTime))) {
+    const start = hhmm(s.startTime);
+    const end = hhmm(s.endTime);
+    const g = groups.get(`${start}-${end}`) ?? { days: [], start, end };
+    g.days.push(s.weekday);
+    groups.set(`${start}-${end}`, g);
+  }
+  return [...groups.values()].map((g) => `${dayRuns(g.days)} · ${formatRange(g.start, g.end)}`).join("; ");
 }

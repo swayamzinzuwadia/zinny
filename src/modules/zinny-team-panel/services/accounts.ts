@@ -10,7 +10,7 @@ import { storePasswordFor } from "@/server/auth/admin";
 import { checkNewPassword } from "@/server/auth/passwords";
 import { currentSession, type ClientInfo, type CookieJar } from "@/server/auth/session";
 import { ADMIN_PANEL_ROLES, ROLE_LABELS } from "@/server/authz/roles";
-import type { Actor } from "@/server/core";
+import { adminLandingFor, type Actor } from "@/server/core";
 import { ConflictError, NotFoundError, ValidationError } from "@/server/errors";
 import { assertSuperAdmin } from "../lib/access";
 import { PLATFORM_ROLE_LABELS, isPlatformRole } from "../lib/constants";
@@ -94,15 +94,20 @@ export async function landingFor(userId: string, universityId?: string | null): 
     s.roles.push(r.role);
     spaces.set(r.universityId, s);
   }
-  const pathFor = (s: { slug: string; roles: RoleName[] }) =>
-    s.roles.some((r) => ADMIN_PANEL_ROLES.has(r)) ? `/${s.slug}/admin` : s.roles.every((r) => r === "individual_learner") ? "/marketplace/library" : `/${s.slug}/learn`;
+  // The admin panel opens where it does on any sign-in: Live classes › Today for faculty, else Home.
+  const pathFor = async (uniId: string, s: { slug: string; roles: RoleName[] }) =>
+    s.roles.some((r) => ADMIN_PANEL_ROLES.has(r))
+      ? adminLandingFor(userId, uniId, (p) => `/${s.slug}${p}`)
+      : s.roles.every((r) => r === "individual_learner")
+        ? "/marketplace/library"
+        : `/${s.slug}/learn`;
   const here = universityId ? spaces.get(universityId) : undefined;
-  if (here) return pathFor(here);
+  if (here && universityId) return pathFor(universityId, here);
   // People who only bought on the marketplace have no institute to land in.
-  const homes = [...spaces.values()].filter((s) => s.roles.some((r) => r !== "individual_learner"));
+  const homes = [...spaces.entries()].filter(([, s]) => s.roles.some((r) => r !== "individual_learner"));
   const onTeam = roles.some((r) => !r.universityId && isPlatformRole(r.role));
   if (onTeam && homes.length === 0) return "/platform";
-  if (!onTeam && homes.length === 1) return pathFor(homes[0]);
+  if (!onTeam && homes.length === 1) return pathFor(...homes[0]);
   if (homes.length === 0) return "/marketplace";
   return "/";
 }

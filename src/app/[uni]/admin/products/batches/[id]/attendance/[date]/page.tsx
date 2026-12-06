@@ -207,7 +207,8 @@ export default async function RegisterPage({
             </Card>
           )}
 
-          <Card>
+          {/* Needs attention's "Set a link" for a teacher lands here (#class-links). */}
+          <Card id="class-links" className="scroll-mt-20">
             <CardTitle>Links</CardTitle>
             <div className="mb-3 text-body">
               <div className="text-muted">Students join at</div>

@@ -13,6 +13,7 @@ import { hrefs } from "@/server/site/context";
 import { NewBatchSheet } from "@/modules/live-classes/components/new-batch-sheet";
 import { NEW_BATCH, attendanceHref } from "@/modules/live-classes/links";
 import { batchRates } from "@/modules/live-classes/overview";
+import { slotsLine } from "@/modules/live-classes/timetable";
 import { newBatchAction } from "../actions";
 
 export const metadata = { title: "Batches" };
@@ -109,24 +110,54 @@ export default async function Batches({ params, searchParams }: { params: Promis
   const running = everything.batches.filter((b) => b.phase === "running").length;
   const upcoming = everything.batches.filter((b) => b.phase === "upcoming").length;
 
-  // Priority 1 and 2 fit 640 px; with the page column at 1280 (880 px) every column shows.
+  // Priority 1 and 2 fit 640 px; with the page column at 1280 (880 px) every column shows, Days and times whole.
   const columns: Column<InstituteBatch>[] = [
     {
       key: "course",
       header: "Batch",
       priority: 1,
       sortable: true,
-      width: "minmax(176px, 2fr)",
-      render: (b) => <RowTitle title={b.name} meta={departments.length > 1 ? `${b.courseTitle} · ${b.departmentName}` : b.courseTitle} />,
+      width: "minmax(148px, 1.6fr)",
+      render: (b) => {
+        const course = departments.length > 1 ? `${b.courseTitle} · ${b.departmentName}` : b.courseTitle;
+        const days = slotsLine(b.slots);
+        return (
+          <RowTitle
+            title={b.name}
+            meta={
+              <>
+                {course}
+                {/* Phones stack the row into a block without the Days and times column: it shows here instead. */}
+                {days && <span className="block truncate md:hidden">{days}</span>}
+              </>
+            }
+          />
+        );
+      },
     },
-    { key: "timings", header: "Days and times", priority: 2, width: "minmax(120px, 1.6fr)", render: (b) => b.timings || <span className="text-muted">No timings</span> },
+    {
+      key: "timings",
+      header: "Days and times",
+      priority: 2,
+      width: "minmax(180px, 1.4fr)",
+      render: (b) => {
+        const days = slotsLine(b.slots);
+        return days ? (
+          <span className="truncate tabular-nums" title={days}>
+            {days}
+          </span>
+        ) : (
+          <span className="text-muted">No timings</span>
+        );
+      },
+    },
     {
       // The dates as the batch's state (Upcoming, Running, Ended); the dates themselves in its tooltip.
       key: "starts",
       header: "Dates",
       priority: 1,
       sortable: true,
-      width: 124,
+      width: 104,
       stack: "status",
       render: (b) => {
         const st = statusOf(b);
@@ -141,7 +172,7 @@ export default async function Batches({ params, searchParams }: { params: Promis
       key: "teachers",
       header: "Teachers",
       priority: 3,
-      width: "minmax(0, 1.2fr)",
+      width: "minmax(88px, 1fr)",
       render: (b) =>
         b.teachers.length ? (
           <span className="truncate" title={b.teachers.map((t) => (t.role === "visiting_faculty" && t.endsAt ? `${t.name} (visiting, until ${formatDate(t.endsAt)})` : t.name)).join(", ")}>
@@ -156,11 +187,11 @@ export default async function Batches({ params, searchParams }: { params: Promis
       header: "Seats",
       priority: 1,
       sortable: true,
-      width: 112,
+      width: 96,
       stack: "value",
       render: (b) => <Meter value={b.taken + b.held} max={b.seatLimit} label={`Seats taken in ${b.courseTitle}, ${b.name}`} showLabel={false} />,
     },
-    { key: "link", header: "Link", priority: 3, width: 60, render: (b) => (b.hasLink ? "Set" : <span className="font-medium text-warn">None</span>) },
+    { key: "link", header: "Link", priority: 3, width: 56, render: (b) => (b.hasLink ? "Set" : <span className="font-medium text-warn">None</span>) },
     {
       key: "attendance",
       header: "Attendance",

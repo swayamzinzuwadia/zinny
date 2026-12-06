@@ -26,6 +26,21 @@ import { makeDepartment, person, slots } from "../fixtures";
 import { FRI, ist, liveSetup, MON, THU, TUE, WED } from "./helpers";
 
 const site = vi.hoisted(() => ({ headers: {} as Record<string, string> }));
+/** The old timetable address asks who is signed in: a teacher of one batch at "demo". */
+const TEACHER = vi.hoisted(() => ({
+  userId: "00000000-0000-4000-8000-0000000000f1",
+  name: "Faculty Farah",
+  email: "farah@demo.edu",
+  universityId: "00000000-0000-4000-8000-000000000001",
+  supportSessionId: null,
+  assignments: [
+    { role: "permanent_faculty", scopeType: "batch", universityId: "00000000-0000-4000-8000-000000000001", departmentId: null, batchId: "00000000-0000-4000-8000-0000000000b1", startsAt: new Date(0), endsAt: null },
+  ],
+}));
+vi.mock("@/server/context", async (actual) => ({
+  ...(await actual<typeof import("@/server/context")>()),
+  spaceContext: async () => ({ actor: TEACHER, university: { id: TEACHER.universityId, timezone: "Asia/Kolkata" } }),
+}));
 // Start class refreshes the page through the router; the rest of next/navigation (redirects) is real.
 vi.mock("next/navigation", async (actual) => ({ ...(await actual<typeof import("next/navigation")>()), useRouter: () => ({ refresh() {}, push() {}, replace() {}, back() {}, prefetch() {} }) }));
 vi.mock("next/headers", () => ({

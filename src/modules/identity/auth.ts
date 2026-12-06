@@ -16,7 +16,7 @@ import bcrypt from "bcryptjs";
 import { systemDb, type Tx } from "@/db/client";
 import { departments, roleAssignments, sessions, universities, users, type RoleName } from "@/db/schema";
 import type { DomainEvent } from "@/contracts/events";
-import { PLATFORM_SITE, audit, hrefsFor, isInstitutePage, ownerClaimedLogin, sendEmail, sendSms, systemActorFor, universityLite, withTenant, type SiteContext } from "@/server/core";
+import { PLATFORM_SITE, adminLandingFor, audit, hrefsFor, isInstitutePage, ownerClaimedLogin, sendEmail, sendSms, systemActorFor, universityLite, withTenant, type SiteContext } from "@/server/core";
 import { ForbiddenError, NotFoundError, ValidationError } from "@/server/errors";
 import { auditEverywhere, personActor } from "@/server/auth/audit";
 import { AUTH, LIMITS, appUrl, demoEnabled, humanDuration } from "@/server/auth/config";
@@ -124,7 +124,8 @@ const APP_PAGE = /^\/(learn|admin|profile|join-poster)(\/|$|\?|#)/;
 export async function homeHere(userId: string, universityId: string): Promise<string | null> {
   const space = (await homeSpacesFor(userId)).find((s) => s.id === universityId);
   if (!space) return null;
-  return space.roles.some((r) => ADMIN_PANEL.has(r as RoleName)) ? "/admin" : "/learn";
+  // The admin panel opens on Live classes › Today for faculty, Home for everyone else.
+  return space.roles.some((r) => ADMIN_PANEL.has(r as RoleName)) ? adminLandingFor(userId, universityId) : "/learn";
 }
 
 /**
@@ -157,7 +158,7 @@ export async function landingAfterSignIn(userId: string, next: string | null | u
     const [learner] = spaces.length === 0 ? await systemDb().select({ id: mktLearners.userId }).from(mktLearners).where(eq(mktLearners.userId, userId)) : [];
     return learner ? "/marketplace" : "/";
   }
-  return `/${space.slug}/${space.roles.some((r) => ADMIN_PANEL.has(r as RoleName)) ? "admin" : "learn"}`;
+  return space.roles.some((r) => ADMIN_PANEL.has(r as RoleName)) ? adminLandingFor(userId, space.id, (p) => `/${space.slug}${p}`) : `/${space.slug}/learn`;
 }
 
 /**
@@ -180,8 +181,9 @@ export async function landingAfterPhoneSignIn(
   const safe = safeNext(next, site);
   if (safe && (here ? safe !== "/" && isInstitutePage({ slug: u.slug, purpose: site.purpose }, safe) : slugFromNext(safe) === u.slug)) return { slug: u.slug, landing: safe };
   const space = (await spacesFor(userId)).find((s) => s.id === universityId);
-  const area = space?.roles.some((r) => ADMIN_PANEL.has(r as RoleName)) ? "admin" : "learn";
-  return { slug: u.slug, landing: here ? `/${area}` : `/${u.slug}/${area}` };
+  const prefix = (p: string) => (here ? p : `/${u.slug}${p}`);
+  const landing = space?.roles.some((r) => ADMIN_PANEL.has(r as RoleName)) ? await adminLandingFor(userId, universityId, prefix) : prefix("/learn");
+  return { slug: u.slug, landing };
 }
 
 /**
@@ -725,11 +727,13 @@ export async function acceptInvite(input: {
     await tx.update(idnInvites).set({ acceptedAt: now }).where(eq(idnInvites.id, invite.id));
     const uni = await universityLite(tx);
     await audit(tx, personActor(uniId, u.id), "invite.accept", "idn_invite", invite.id, { role: invite.role });
-    return { userId: u.id, landing: landingFor(uni.slug, invite.role) };
+    return { userId: u.id, slug: uni.slug, role: invite.role };
   });
   // The person who chose this password holds the login now: no website may open it on its own word.
   await ownerClaimedLogin(accepted.userId);
-  return accepted;
+  // The admin panel opens where it opens on any sign-in: Live classes › Today for faculty.
+  const landing = ADMIN_PANEL.has(accepted.role) ? await adminLandingFor(accepted.userId, uniId, (p) => `/${accepted.slug}${p}`) : landingFor(accepted.slug, accepted.role);
+  return { userId: accepted.userId, landing };
 }
 
 async function acceptTeamInvite(token: string, input: { password: string; confirm: string }, now: Date) {

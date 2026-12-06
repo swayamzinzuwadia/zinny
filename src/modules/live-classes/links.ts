@@ -31,3 +31,6 @@ export function learnerTabHref(uni: string, enrolmentId: string) {
 
 /** Live classes › Batches' New batch sheet, in the address: `?sheet=new-batch`. */
 export const NEW_BATCH = "new-batch";
+
+/** Live classes' Add an extra class sheet, in the address: `?sheet=extra-class` (on Today and the Timetable). */
+export const EXTRA_CLASS = "extra-class";

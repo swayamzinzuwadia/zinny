@@ -12,6 +12,7 @@ import type { RoleName } from "@/db/schema";
 import { QuickActionButtons, QuickActionPanel, QuickActions, type QuickActionsProps } from "@/components/quick-actions";
 import type { Actor } from "@/server/authz/engine";
 import { createMenuFor } from "@/server/authz/create-menu";
+import { ExtraClassSheet } from "@/modules/live-classes/components/extra-class-sheet";
 import { areaCtx } from "@/server/authz/menu";
 import { $, $$, at, cleanup, click, render, settle } from "../components/harness";
 
@@ -63,6 +64,28 @@ afterEach(() => cleanup());
 describe("every Create item for a fresh institute", () => {
   it("is the full menu for its Institute Admin", () => {
     expect(create.map((c) => c.label)).toEqual(["Add a student", "Import students", "New course", "New batch", "Add an extra class", "Record a payment", "Create an invoice", "Send an announcement", "Invite staff"]);
+    // Live classes' own items open their sheets there, so people stay in Live classes.
+    expect(create.find((c) => c.key === "batch")?.href).toBe("/live/batches?sheet=new-batch");
+    expect(create.find((c) => c.key === "extra")?.href).toBe("/live?sheet=extra-class");
+  });
+
+  it("Add an extra class's sheet says what to do first with no batch, and is the form once there is one", async () => {
+    at(`${BASE}/live?sheet=extra-class`);
+    const props = { uni: "demo", today: "2026-12-07", tomorrow: "2026-12-08", action: async () => null, newBatchHref: `${BASE}/live/batches?sheet=new-batch` };
+    render(<ExtraClassSheet {...props} batches={[]} />);
+    await settle();
+    expect($("[data-extra-first]")?.textContent).toMatch(/^Add a running batch before adding an extra class/);
+    expect($<HTMLAnchorElement>('[role="dialog"] a[href$="sheet=new-batch"]')).not.toBeNull();
+    cleanup();
+    at(`${BASE}/live?sheet=extra-class`);
+    render(<ExtraClassSheet {...props} batches={[{ id: "b1", label: "Data Analytics, Weekday morning", startTime: "09:00", endTime: "11:00" }]} />);
+    await settle();
+    const form = $('[role="dialog"] form');
+    expect(form).not.toBeNull();
+    // The kit's DateField and TimeField (their native inputs only carry the value, hidden).
+    expect(form!.querySelector('input[name="date"]')).not.toBeNull();
+    expect(form!.querySelector('input[type="date"]:not([aria-hidden="true"]), input[type="time"]:not([aria-hidden="true"])')).toBeNull();
+    expect(form!.textContent).toContain("Add extra class and tell students");
   });
 
   it.each(create.map((c) => [c.label, c.href] as const))("%s opens a page, a form, or what to do first", async (_label, href) => {

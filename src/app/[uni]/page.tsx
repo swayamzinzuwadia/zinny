@@ -13,7 +13,7 @@ import { signOutHereAction } from "../login/actions";
 export default async function SpaceHome({ params }: { params: Promise<{ uni: string }> }) {
   const { uni } = await params;
   const { actor, university, isAdminUser, isLearner } = await spaceContext(uni);
-  const to = spaceHomeTarget(await siteContext(), uni, { isAdminUser, isLearner });
+  const to = spaceHomeTarget(await siteContext(), uni, { isAdminUser, isLearner, actor });
   if (to) redirect(to);
   return <NoAccessHere institute={university.name} email={actor.email} signOut={signOutHereAction} />;
 }

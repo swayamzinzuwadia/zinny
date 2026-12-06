@@ -5,7 +5,7 @@
  */
 import { and, eq, exists, gt, gte, inArray, isNull, lte, ne, or, sql, type SQL } from "drizzle-orm";
 import type { Tx } from "@/db/client";
-import { batches, enrolments, parentLinks, roleAssignments, universities, users } from "@/db/schema";
+import { batches, enrolments, parentLinks, roleAssignments, sessionOverrides, universities, users } from "@/db/schema";
 import { assertCan, can, isActive, reach, type Actor } from "../authz/engine";
 import { NotFoundError } from "../errors";
 import { addDays, todayIn, weekStart } from "../lib/dates";
@@ -133,8 +133,9 @@ export async function instituteTimetable(actor: Actor, range?: { from: string; t
     const conds: (SQL | undefined)[] = [
       eq(batches.recorded, false),
       ne(batches.status, "archived"),
-      lte(batches.startDate, to),
-      gte(batches.endDate, from),
+      // A batch meets in the range by its own dates, or through a class moved or added there,
+      // which may fall after its last day (addSessionOverride allows later dates).
+      or(and(lte(batches.startDate, to), gte(batches.endDate, from)), overridesIn(tx, from, to)),
       filters.departmentId ? eq(batches.departmentId, filters.departmentId) : undefined,
       filters.courseId ? eq(batches.courseId, filters.courseId) : undefined,
       filters.batchId ? eq(batches.id, filters.batchId) : undefined,
@@ -187,6 +188,27 @@ export async function instituteTimetable(actor: Actor, range?: { from: string; t
     off.sort((a, b) => (a.date + a.startTime).localeCompare(b.date + b.startTime) || a.courseTitle.localeCompare(b.courseTitle) || a.batchName.localeCompare(b.batchName));
     return { today, from, to, sessions, off };
   });
+}
+
+/**
+ * A batch has a class moved or added into the range: a moved class's new day, or an extra
+ * class's day, between `from` and `to`. For a range query on `batches` (correlated on its id).
+ */
+function overridesIn(tx: Tx, from: string, to: string): SQL {
+  return exists(
+    tx
+      .select({ one: sql`1` })
+      .from(sessionOverrides)
+      .where(
+        and(
+          eq(sessionOverrides.batchId, batches.id),
+          or(
+            and(eq(sessionOverrides.kind, "extra"), gte(sessionOverrides.date, from), lte(sessionOverrides.date, to)),
+            and(eq(sessionOverrides.kind, "rescheduled"), gte(sessionOverrides.newDate, from), lte(sessionOverrides.newDate, to)),
+          ),
+        ),
+      ),
+  );
 }
 
 /** Students linked to this parent (read-only view, PRD page 7). */
