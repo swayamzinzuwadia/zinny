@@ -4,14 +4,16 @@ import { formatDate } from "@/components/format";
 import { ButtonLink, Empty } from "@/components/ui";
 import { reach } from "@/server/authz/engine";
 import { spaceContext } from "@/server/context";
-import { instituteBatches, instituteTimetable } from "@/server/core";
+import { instituteBatches, instituteTimetable, teacherClashes } from "@/server/core";
 import { minutesNowIn } from "@/server/lib/dates";
 import { hrefs } from "@/server/site/context";
 import { RefreshEvery } from "@/modules/live-classes/components/client";
+import { ClassLinkSheet } from "@/modules/live-classes/components/class-link-sheet";
 import { ExtraClassSheet } from "@/modules/live-classes/components/extra-class-sheet";
 import { ClassGroup, NeedsAttention, RightNow, attentionPowers, endingAccess } from "@/modules/live-classes/components/live-today";
 import { leadClass } from "@/modules/live-classes/components/today-panel";
-import { EXTRA_CLASS, NEW_BATCH } from "@/modules/live-classes/links";
+import { setClassLinkAction } from "@/modules/live-classes/actions";
+import { CLASS_LINK, EXTRA_CLASS, NEW_BATCH } from "@/modules/live-classes/links";
 import { liveAttention, todaysClasses } from "@/modules/live-classes/overview";
 import { addDays } from "@/modules/live-classes/time";
 import { quickChoices } from "@/server/services/daily";
@@ -25,9 +27,9 @@ export const metadata = { title: "Today" };
  * on now); then Right now, Later today, Ended today with each register's state, and Needs
  * attention. The classes' actions are the dashboard's own, so they behave the same here.
  */
-export default async function LiveToday({ params, searchParams }: { params: Promise<{ uni: string }>; searchParams: Promise<{ classDone?: string | string[]; sheet?: string | string[] }> }) {
+export default async function LiveToday({ params, searchParams }: { params: Promise<{ uni: string }>; searchParams: Promise<{ classDone?: string | string[]; sheet?: string | string[]; batch?: string | string[] }> }) {
   const { uni } = await params;
-  const { classDone, sheet } = await searchParams;
+  const { classDone, sheet, batch } = await searchParams;
   const notice = typeof classDone === "string" ? classDone.slice(0, 300) : undefined;
   const { actor, university } = await spaceContext(uni);
   const base = (await hrefs(uni)).app("/admin");
@@ -35,13 +37,15 @@ export default async function LiveToday({ params, searchParams }: { params: Prom
   if (!r.all && r.departmentIds.size === 0 && r.batchIds.size === 0)
     return <Empty title="No live classes for you here">Live classes are for people who teach or look after batches. Ask your Institute Admin if you need them.</Empty>;
 
-  const [day, attention, week, batches] = await Promise.all([todaysClasses(actor), liveAttention(actor), instituteTimetable(actor), instituteBatches(actor)]);
+  const [day, attention, week, batches, clashes] = await Promise.all([todaysClasses(actor), liveAttention(actor), instituteTimetable(actor), instituteBatches(actor), teacherClashes(actor)]);
   const { today, tz } = day;
   const nowMin = minutesNowIn(tz);
   const changes = reach(actor, "batch.update", university.id);
   const canChange = changes.all || changes.departmentIds.size > 0 || changes.batchIds.size > 0;
   // Add an extra class opens here, in a sheet, so people stay in Live classes.
   const extra = sheet === EXTRA_CLASS && canChange ? (await quickChoices(actor)).schedule : null;
+  // Create's Set a link for one class opens here too: the batches whose classes this person may change.
+  const linkFor = sheet === CLASS_LINK && canChange ? (await quickChoices(actor)).schedule.map((b) => ({ id: b.id, label: b.label })) : null;
   const creates = reach(actor, "batch.create", university.id);
   // Needs attention offers only what the person can do to each batch.
   const powers = attentionPowers(actor, batches.batches);
@@ -63,14 +67,14 @@ export default async function LiveToday({ params, searchParams }: { params: Prom
     href: s.opens ? classHref(base, s) : null,
   }));
   const ending = endingAccess(batches.batches, today);
-  const needs = attention.items.length + ending.length;
+  const needs = attention.items.length + ending.length + clashes.length;
   const nextDay = week.sessions.find((s) => s.date > week.today);
 
   const now = day.classes.filter((s) => s.state === "live");
   const later = day.classes.filter((s) => s.state === "upcoming" || s.state === "open");
   const ended = day.classes.filter((s) => s.state === "ended");
   // At most one primary button on the page: the most urgent class's.
-  const group = { uni, actor, day: day.classes, today, tz, cancelAction: cancelClassAction, moveAction: moveClassAction, lead: leadClass(day.classes) };
+  const group = { uni, at: base, actor, day: day.classes, today, tz, cancelAction: cancelClassAction, moveAction: moveClassAction, lead: leadClass(day.classes) };
 
   return (
     <div className="space-y-8">
@@ -112,8 +116,9 @@ export default async function LiveToday({ params, searchParams }: { params: Prom
       )}
 
       <Section title="Needs attention">
-        <NeedsAttention uni={uni} base={base} items={attention.items} ending={ending} threshold={attention.threshold} powers={powers} />
+        <NeedsAttention uni={uni} base={base} items={attention.items} ending={ending} threshold={attention.threshold} powers={powers} clashes={clashes} />
       </Section>
+      {linkFor && <ClassLinkSheet uni={uni} batches={linkFor} batch={typeof batch === "string" ? batch : undefined} today={today} tomorrow={addDays(today, 1)} action={setClassLinkAction} />}
       {extra && (
         <ExtraClassSheet
           uni={uni}

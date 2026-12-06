@@ -143,6 +143,13 @@ const GUARDS: Record<string, (who: Actor) => boolean> = {
   // Admin redesign, part 6: the Timetable and Batches list what batch.view reaches.
   "/live/timetable": any("batch.view"),
   "/live/batches": any("batch.view"),
+  // Part 8: Attendance and Class recordings read in attendance.view's reach (instituteAttendance,
+  // classRecordings); Changes and holidays needs batch.update across a department (instituteChanges
+  // refuses a batch-only reach in its page's empty state); Settings is the whole institute's.
+  "/live/attendance": any("attendance.view"),
+  "/live/recordings": any("attendance.view"),
+  "/live/changes": dept("batch.update"),
+  "/live/settings": all("attendance.view"),
   // facultyTimetable lists the batches they teach as a batch's own faculty.
   "/products/timetable": (who) => R(who, "batch.teach").batchIds.size > 0,
   "/users/students": any("user.view"), // notFound without user.view
@@ -241,11 +248,16 @@ describe.each(Object.keys(ROLES) as Who[])("%s", (name) => {
 });
 
 /** The pages the menu before the shell didn't have, and the reach their own pages check. */
-const NEW_PAGES: { href: string; action: Action; level: "all" | "any" }[] = [
+const NEW_PAGES: { href: string; action: Action; level: "all" | "dept" | "any" }[] = [
   { href: "/live", action: "batch.view", level: "any" },
   // Admin redesign, part 6: the whole institute's timetable and batches.
   { href: "/live/timetable", action: "batch.view", level: "any" },
   { href: "/live/batches", action: "batch.view", level: "any" },
+  // Part 8: the rest of Live classes.
+  { href: "/live/attendance", action: "attendance.view", level: "any" },
+  { href: "/live/recordings", action: "attendance.view", level: "any" },
+  { href: "/live/changes", action: "batch.update", level: "dept" },
+  { href: "/live/settings", action: "attendance.view", level: "all" },
   { href: "/products/tests/pool", action: "assess.manage", level: "any" },
   { href: "/products/tests/grading", action: "assess.grade", level: "any" },
   { href: "/website/profile/builder", action: "website.manage", level: "all" },
@@ -267,7 +279,7 @@ describe("pages the shell adds", () => {
     const now = menuHrefs(who);
     for (const p of NEW_PAGES) {
       const r = reach(who, p.action, U);
-      const allowed = p.level === "all" ? r.all : r.all || r.departmentIds.size > 0 || r.batchIds.size > 0;
+      const allowed = p.level === "all" ? r.all : p.level === "dept" ? r.all || r.departmentIds.size > 0 : r.all || r.departmentIds.size > 0 || r.batchIds.size > 0;
       expect(now.has(p.href), `${p.href} for ${_name}`).toBe(allowed);
     }
   });
@@ -290,10 +302,14 @@ describe("the areas and their reach (4.1)", () => {
     expect(table(ROLES.Faculty)).toEqual({ home: "Own batches", live: "Own batches", courses: "Own batches" });
   });
 
-  it("give everyone who sees batches Today, the Timetable and Batches, in Live classes (part 6)", () => {
-    const pages = (a: Actor) => areasFor(a, U).find((x) => x.key === "live")?.pages.map((p) => p.label);
+  it("give everyone who sees batches Today, the Timetable and Batches, in Live classes (part 6), and part 8's pages by action", () => {
+    const pages = (a: Actor) => areasFor(a, U).find((x) => x.key === "live")?.pages.filter((p) => !p.hidden).map((p) => p.label);
     for (const who of ["Institute Admin", "Board or owner", "HOD", "Faculty", "Visiting faculty", "HOD who also teaches a batch", "Custom role (institute)", "Custom role (department)"] as Who[])
-      expect(pages(ROLES[who]), who).toEqual(["Today", "Timetable", "Batches"]);
+      expect(pages(ROLES[who])?.slice(0, 3), who).toEqual(["Today", "Timetable", "Batches"]);
+    // 4.1: HOD without Settings; faculty without Changes and holidays or Settings.
+    expect(pages(ROLES["Institute Admin"])).toEqual(["Today", "Timetable", "Batches", "Attendance", "Class recordings", "Changes and holidays", "Settings"]);
+    expect(pages(ROLES.HOD)).toEqual(["Today", "Timetable", "Batches", "Attendance", "Class recordings", "Changes and holidays"]);
+    expect(pages(ROLES.Faculty)).toEqual(["Today", "Timetable", "Batches", "Attendance", "Class recordings"]);
     expect(pages(ROLES["Accounts and fees"])).toBeUndefined();
   });
 

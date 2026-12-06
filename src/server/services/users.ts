@@ -15,6 +15,7 @@ import { audit, withTenant } from "../tenant";
 import { addStudentDepartmentsTx } from "./students";
 import { allowWebsiteSignInTx, ensureStudentRecordTx, setStudentStatusTx, updateStudentTx } from "./student-records";
 import { liveCustomRole } from "./roles";
+import { teacherLeavesBatchTx } from "./batches";
 
 /** Roles a CSV can name. Custom roles need picking by hand, because each institute's differ. */
 const UNIVERSITY_ROLES = (Object.keys(ALLOWED_SCOPES) as RoleName[]).filter((r) => !CUSTOM_ROLES.has(r));
@@ -347,6 +348,8 @@ async function revokeRoleTx(tx: Tx, actor: Actor, assignmentId: string) {
   if (a.userId === actor.userId && a.role === "institute_admin") {
     throw new ValidationError("You can't remove your own admin role.");
   }
+  // A batch keeps at least one teacher, whichever page takes one off (admin redesign 4.4, part 8).
+  if (a.batchId && FACULTY_ROLES.includes(a.role)) await teacherLeavesBatchTx(tx, a.batchId, a.userId);
   await tx.update(roleAssignments).set({ revokedAt: new Date() }).where(eq(roleAssignments.id, assignmentId));
   await audit(tx, actor, "role.revoke", "role_assignment", assignmentId, { userId: a.userId, role: a.role });
   // Someone who is no longer a student here in any way has left: their record says so (v2 step 3).

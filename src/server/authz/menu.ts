@@ -284,6 +284,12 @@ export type AreaPageDef = Omit<ShellPage, "count"> & {
    */
   action: Action | readonly Action[] | null;
   needs?: (c: AreaCtx) => boolean;
+  /**
+   * For a page below the area's first page ("/live/settings" under "/live"): someone who can't
+   * open it still gets it as a hidden page, so its address (where the page says who may use it)
+   * reads as itself in the crumbs, not as the area's first page highlighted.
+   */
+  claimWhenDenied?: true;
 };
 
 export type AreaDef = {
@@ -334,8 +340,13 @@ export const AREAS: readonly AreaDef[] = [
       { key: "today", label: "Today", href: "/live", icon: "calendar", keywords: ["Live classes", "Classes today", "Start class", "Take attendance"], action: "batch.view" },
       // Every class in reach (part 6); the old My timetable redirects here with "Only my classes" on.
       { key: "timetable", label: "Timetable", href: "/live/timetable", icon: "clock", keywords: ["My timetable", "Schedule", "Week", "Month"], match: ["/products/timetable"], action: "batch.view" },
-      // Every batch across all courses; a batch's own pages sit here too until part 8 moves them.
-      { key: "batches", label: "Batches", href: "/live/batches", icon: "list", keywords: ["All batches", "New batch", "Seats"], match: ["/products/batches"], action: "batch.view" },
+      // Every batch across all courses, each batch's workspace and each class's page (part 8); the old batch addresses redirect here.
+      { key: "batches", label: "Batches", href: "/live/batches", icon: "list", keywords: ["All batches", "New batch", "Seats"], match: ["/products/batches", "/live/classes"], action: "batch.view" },
+      // Part 8: attendance across batches, class recordings, changes and holidays, and the area's settings.
+      { key: "attendance", label: "Attendance", href: "/live/attendance", icon: "check", keywords: ["Attendance report", "Below threshold", "Send alerts"], action: "attendance.view" },
+      { key: "recordings", label: "Class recordings", href: "/live/recordings", icon: "file", keywords: ["Recordings", "Recording links"], action: "attendance.view" },
+      { key: "changes", label: "Changes and holidays", href: "/live/changes", icon: "calendar", keywords: ["Holiday", "Add a holiday", "Cancel classes", "Class changes"], action: "batch.update", needs: (c) => c.has("batch.update", "dept"), claimWhenDenied: true },
+      { key: "settings", label: "Settings", href: "/live/settings", icon: "settings", keywords: ["Attendance threshold", "Minimum attendance"], action: "attendance.view", needs: (c) => c.has("attendance.view", "all"), claimWhenDenied: true },
     ],
   },
   {
@@ -544,18 +555,19 @@ export function areasFor(actor: Actor, universityId: string, opts: AreasOptions 
   const c = areaCtx(actor, universityId, opts.now);
   const shown: ShellArea[] = [];
   for (const def of AREAS) {
+    const allowed = (p: AreaPageDef) => (p.needs ? p.needs(c) : actionsOf(p.action).some((a) => c.has(a)));
     const pages = def.pages
-      .filter((p) => (p.needs ? p.needs(c) : actionsOf(p.action).some((a) => c.has(a))))
+      .filter((p) => allowed(p) || p.claimWhenDenied)
       .map<ShellPage>((p) => ({
         key: p.key,
         label: p.label,
         href: p.href,
         group: p.group,
         icon: p.icon,
-        keywords: p.keywords,
+        keywords: allowed(p) ? p.keywords : undefined,
         match: p.match,
-        hidden: p.hidden,
-        count: opts.counts?.[`${def.key}/${p.key}`] || undefined,
+        hidden: p.hidden || !allowed(p) || undefined,
+        count: allowed(p) ? opts.counts?.[`${def.key}/${p.key}`] || undefined : undefined,
       }));
     if (pages.filter((p) => !p.hidden).length === 0) continue;
     const first = pages.find((p) => !p.hidden)!;

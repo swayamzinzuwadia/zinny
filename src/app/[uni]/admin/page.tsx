@@ -243,7 +243,7 @@ export default async function Dashboard({
         <Row
           dot="warn"
           action={
-            <Link href={`${base}/products/batches/${e.batchId}`} className={linkClass}>
+            <Link href={`${base}/live/batches/${e.batchId}`} className={linkClass}>
               Assign faculty
             </Link>
           }
@@ -504,7 +504,7 @@ export default async function Dashboard({
                   <ul className="divide-y divide-line">
                     {filling.map((s) => (
                       <li key={s.batchId} className="py-3 first:pt-0 last:pb-0">
-                        <Link href={`${base}/products/batches/${s.batchId}`} className="group block">
+                        <Link href={`${base}/live/batches/${s.batchId}`} className="group block">
                           <div className="flex items-baseline justify-between gap-3 text-body">
                             <span className="min-w-0 truncate">
                               <span className="font-medium group-hover:text-brand">{s.courseTitle}</span>

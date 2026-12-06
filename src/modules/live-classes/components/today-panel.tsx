@@ -20,6 +20,7 @@ import { registerButton } from "./staff";
  */
 export function TodayPanel({
   uni,
+  at,
   actor,
   classes,
   today,
@@ -34,6 +35,8 @@ export function TodayPanel({
   lead,
 }: {
   uni: string;
+  /** The admin panel's root on this address (hrefs(uni).app("/admin")), for links. Unset: Zinny's form for `uni`. */
+  at?: string;
   actor: Actor;
   classes: TodayClass[];
   today: string;
@@ -87,7 +90,7 @@ export function TodayPanel({
                       )}
                     </div>
                     {/* The class opens its register (its class page, until part 8). */}
-                    <Link href={registerHref(uni, s.batchId, s.date, s.startTime)} className="text-body font-medium hover:text-brand">
+                    <Link href={registerHref(at ?? uni, s.batchId, s.date, s.startTime)} className="text-body font-medium hover:text-brand">
                       {s.courseTitle}, {s.batchName}
                     </Link>
                   </div>
@@ -108,7 +111,7 @@ export function TodayPanel({
                   </div>
                 </div>
 
-                <ClassActions uni={uni} actor={actor} s={s} day={all} today={today} tz={tz} cancelAction={cancelAction} moveAction={moveAction} from={from} lead={lead} className="mt-2.5" />
+                <ClassActions uni={uni} at={at} actor={actor} s={s} day={all} today={today} tz={tz} cancelAction={cancelAction} moveAction={moveAction} from={from} lead={lead} className="mt-2.5" />
               </li>
             );
           })}
@@ -133,6 +136,7 @@ export function TodayPanel({
  */
 export function ClassActions({
   uni,
+  at,
   actor,
   s,
   day,
@@ -145,6 +149,8 @@ export function ClassActions({
   className,
 }: {
   uni: string;
+  /** See TodayPanel. */
+  at?: string;
   actor: Actor;
   s: TodayClass;
   day: TodayClass[];
@@ -192,10 +198,10 @@ export function ClassActions({
     <div className={cx("flex flex-wrap items-center gap-x-5 gap-y-1", className)} data-class-actions={s.key}>
       {showStart && (
         // Gold only while the class is live (6.3); otherwise the row's primary, or quiet beside it.
-        <StartClassButton action={startHref(uni, s.batchId, s.date)} startTime={s.startTime} variant={startFirst ? (s.state === "live" ? "gold" : mayLead ? "primary" : "secondary") : "quiet"} />
+        <StartClassButton action={startHref(at ?? uni, s.batchId, s.date)} startTime={s.startTime} variant={startFirst ? (s.state === "live" ? "gold" : mayLead ? "primary" : "secondary") : "quiet"} />
       )}
       {showRegister && (
-        <ButtonLink href={registerHref(uni, s.batchId, s.date, s.startTime)} variant={startFirst ? "quiet" : fresh && mayLead ? "primary" : "secondary"} size="sm" icon={locked ? "view" : "check"}>
+        <ButtonLink href={registerHref(at ?? uni, s.batchId, s.date, s.startTime)} variant={startFirst ? "quiet" : fresh && mayLead ? "primary" : "secondary"} size="sm" icon={locked ? "view" : "check"}>
           {registerButton(s)}
         </ButtonLink>
       )}

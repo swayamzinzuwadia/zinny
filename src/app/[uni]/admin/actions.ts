@@ -10,7 +10,7 @@ import { spaceContext } from "@/server/context";
 import { hrefs } from "@/server/site/context";
 import { AppError, ValidationError } from "@/server/errors";
 import { formatDate } from "@/server/lib/dates";
-import { addSessionOverride, assignFaculty, cancelMovedClass, ChangeGoneError, removeFaculty, removeSessionChange, setSeatLimit, updateBatch } from "@/server/services/batches";
+import { addSessionOverride, assignFaculty, cancelMovedClass, ChangeGoneError, overlapNote, removeFaculty, removeSessionChange, setSeatLimit, updateBatch } from "@/server/services/batches";
 import { updateCourse } from "@/server/services/courses";
 import { createBatchWithTeachers, createCourseQuickly, type QuickSection } from "@/server/services/quick-course";
 import { canSeeSetup, setupHiddenCookie } from "@/server/services/setup";
@@ -27,11 +27,16 @@ async function ctx(data: FormData) {
   return { uni, actor };
 }
 
-/** Days come in as checkboxes (day=1..7), with one start and end time for all of them. */
+/**
+ * Days come in as checkboxes (day=1..7). Each ticked day takes its own times when the form sends
+ * them (start1, end1 … start7, end7: the per-day timings of New batch and Edit timings), else the
+ * one start and end time for all of them (startTime, endTime).
+ */
 function slotsFrom(data: FormData): Slot[] {
   const start = str(data, "startTime");
   const end = str(data, "endTime");
-  return data.getAll("day").map((d) => ({ weekday: Number(d), startTime: start, endTime: end }));
+  const days = [...new Set(data.getAll("day").map(Number))].filter((d) => Number.isInteger(d) && d >= 1 && d <= 7).sort((a, b) => a - b);
+  return days.map((d) => ({ weekday: d, startTime: str(data, `start${d}`) || start, endTime: str(data, `end${d}`) || end }));
 }
 
 /* ── Courses ── */
@@ -179,23 +184,29 @@ export async function createBatchAction(_: ActionState, data: FormData): Promise
   });
 }
 
+/**
+ * A batch's details, or only some of them: each form sends the fields it shows (the workspace's
+ * Settings: name, enrolment, approval, link; its Schedule: per-day timings and dates). A timing
+ * or date change that would put a student in two classes at once is refused (code "clash").
+ */
 export async function updateBatchAction(_: ActionState, data: FormData): Promise<ActionState> {
   const { uni, actor } = await ctx(data);
   const batchId = str(data, "batchId");
   return attempt(async () => {
     const days = data.getAll("day");
+    const status = str(data, "status");
     await updateBatch(actor, batchId, {
-      name: str(data, "name"),
-      startDate: str(data, "startDate"),
-      endDate: str(data, "endDate"),
+      ...(data.has("name") && { name: str(data, "name") }),
+      ...(data.has("startDate") && { startDate: str(data, "startDate") }),
+      ...(data.has("endDate") && { endDate: str(data, "endDate") }),
       ...(data.has("seatLimit") && { seatLimit: num(data, "seatLimit") }),
-      meetingUrl: str(data, "meetingUrl"),
+      ...(data.has("meetingUrl") && { meetingUrl: str(data, "meetingUrl") }),
       ...(days.length > 0 && { slots: slotsFrom(data) }),
-      status: (str(data, "status") || undefined) as "open" | "closed" | undefined,
-      approvalRequired: str(data, "approvalRequired") === "on",
+      ...(status === "open" || status === "closed" ? { status } : {}),
+      ...(data.has("approvalShown") && { approvalRequired: str(data, "approvalRequired") === "on" }),
     });
-    revalidatePath(`/${uni}/admin/products/batches/${batchId}`);
-    return "Batch saved. Students were notified if timings changed.";
+    revalidatePath(`/${uni}/admin`, "layout");
+    return days.length > 0 ? "Timings saved. Students were told." : "Batch saved.";
   });
 }
 
@@ -204,7 +215,7 @@ export async function seatLimitAction(_: ActionState, data: FormData): Promise<A
   const { uni, actor } = await ctx(data);
   return attempt(async () => {
     const r = await setSeatLimit(actor, str(data, "batchId"), num(data, "seatLimit"));
-    revalidatePath(`/${uni}/admin/products`, "layout");
+    revalidatePath(`/${uni}/admin`, "layout");
     return `${r.seatLimit} seats. ${r.taken} taken, ${r.seatLimit - r.taken} left.`;
   });
 }
@@ -231,7 +242,7 @@ export async function overrideAction(_: ActionState, data: FormData): Promise<Ac
   const batchId = str(data, "batchId");
   return attempt(async () => {
     const kind = str(data, "kind") as "cancelled" | "rescheduled" | "extra";
-    await addSessionOverride(actor, batchId, {
+    const o = await addSessionOverride(actor, batchId, {
       date: str(data, "date"),
       kind,
       newDate: str(data, "newDate") || undefined,
@@ -239,8 +250,9 @@ export async function overrideAction(_: ActionState, data: FormData): Promise<Ac
       endTime: str(data, "endTime") || undefined,
       note: str(data, "note") || undefined,
     });
-    revalidatePath(`/${uni}/admin/products/batches/${batchId}`);
-    return "Done. Students in this batch were notified.";
+    revalidatePath(`/${uni}/admin`, "layout");
+    const what = kind === "cancelled" ? "Cancelled" : kind === "rescheduled" ? "Moved" : "Extra class added";
+    return `${what}. Students in this batch were told.${overlapNote(o.overlaps)}`;
   });
 }
 
@@ -249,7 +261,7 @@ export async function overrideAction(_: ActionState, data: FormData): Promise<Ac
  * message) with it, so that answer goes to the top of the batch page. Any other refusal stays
  * by the button, with the page as it was.
  */
-async function changeAction(uni: string, batchId: string, run: () => Promise<string>): Promise<ActionState> {
+async function changeAction(uni: string, batchId: string, data: FormData, run: () => Promise<string>): Promise<ActionState> {
   let done = "";
   let gone = false;
   const res = await attempt(async () => {
@@ -261,10 +273,23 @@ async function changeAction(uni: string, batchId: string, run: () => Promise<str
     }
   });
   if (done || gone) {
-    revalidatePath(`/${uni}/admin/products/batches/${batchId}`);
-    redirect((await hrefs(uni)).app(`/admin/products/batches/${encodeURIComponent(batchId)}?${done ? `done=${encodeURIComponent(done)}` : "changed=1"}`));
+    revalidatePath(`/${uni}/admin`, "layout");
+    // Back to the page the change was on (the workspace's Schedule, or Changes and holidays), with what happened.
+    const here = await hrefs(uni);
+    const back = backTo(str(data, "back"), here.app("/admin")) ?? here.app(`/admin/live/batches/${encodeURIComponent(batchId)}?tab=schedule`);
+    redirect(`${back}${back.includes("?") ? "&" : "?"}${done ? `done=${encodeURIComponent(done)}` : "changed=1"}`);
   }
   return res;
+}
+
+/** A page below the admin panel to go back to, or null: never anywhere else. */
+function backTo(back: string, root: string): string | null {
+  if (!back.startsWith(`${root}/`) || back.includes("//") || /[\\\s]/.test(back)) return null;
+  // Without an earlier answer, which the new one replaces.
+  const url = new URL(back, "http://x");
+  url.searchParams.delete("done");
+  url.searchParams.delete("changed");
+  return `${url.pathname}${url.search}`;
 }
 
 const dayOf = (d: string) => formatDate(d, { weekday: true });
@@ -273,7 +298,7 @@ const dayOf = (d: string) => formatDate(d, { weekday: true });
 export async function removeOverrideAction(_: ActionState, data: FormData): Promise<ActionState> {
   const { uni, actor } = await ctx(data);
   const batchId = str(data, "batchId");
-  return changeAction(uni, batchId, async () => {
+  return changeAction(uni, batchId, data, async () => {
     const c = await removeSessionChange(actor, batchId, str(data, "changeId"));
     return c.kind === "extra"
       ? `The extra class on ${dayOf(c.date)} is off. Students in this batch were told.`
@@ -287,7 +312,7 @@ export async function removeOverrideAction(_: ActionState, data: FormData): Prom
 export async function cancelMovedAction(_: ActionState, data: FormData): Promise<ActionState> {
   const { uni, actor } = await ctx(data);
   const batchId = str(data, "batchId");
-  return changeAction(uni, batchId, async () => {
+  return changeAction(uni, batchId, data, async () => {
     const c = await cancelMovedClass(actor, batchId, str(data, "changeId"));
     return `The class moved to ${dayOf(c.newDate!)} is cancelled. Students in this batch were told.`;
   });
@@ -299,9 +324,13 @@ export async function addFacultyAction(_: ActionState, data: FormData): Promise<
   return attempt(async () => {
     const userId = str(data, "userId");
     if (!userId) throw new ValidationError("Pick a faculty member.");
-    await assignFaculty(actor, batchId, { userId, role: str(data, "role") === "visiting_faculty" ? "visiting_faculty" : "permanent_faculty" });
-    revalidatePath(`/${uni}/admin/products/batches/${batchId}`);
-    return "Faculty added.";
+    // A visiting teacher keeps their end date (the service also holds them to their department access).
+    const endsOn = str(data, "endsOn");
+    const visiting = str(data, "role") === "visiting_faculty";
+    if (endsOn && !/^\d{4}-\d{2}-\d{2}$/.test(endsOn)) throw new ValidationError("Pick the day their access ends.");
+    const a = await assignFaculty(actor, batchId, { userId, role: visiting ? "visiting_faculty" : "permanent_faculty", endsAt: visiting && endsOn ? new Date(`${endsOn}T23:59:59+05:30`) : null });
+    revalidatePath(`/${uni}/admin`, "layout");
+    return a.role === "visiting_faculty" && a.endsAt ? `Teacher added, until ${formatDate(a.endsAt.toISOString().slice(0, 10))}.` : "Teacher added.";
   });
 }
 
@@ -310,9 +339,9 @@ export async function removeFacultyAction(_: ActionState, data: FormData): Promi
   const batchId = str(data, "batchId");
   return attempt(async () => {
     const { sectionsWithoutFaculty: left } = await removeFaculty(actor, batchId, str(data, "userId"));
-    revalidatePath(`/${uni}/admin/products/batches/${batchId}`);
-    if (left.length === 0) return "Faculty removed.";
-    return `Faculty removed. ${left.join(", ")} now ${left.length === 1 ? "has" : "have"} no faculty: pick someone under Subjects and plan.`;
+    revalidatePath(`/${uni}/admin`, "layout");
+    if (left.length === 0) return "Teacher taken off the batch.";
+    return `Teacher taken off the batch. ${left.join(", ")} now ${left.length === 1 ? "has" : "have"} no teacher: pick someone under Plan.`;
   });
 }
 

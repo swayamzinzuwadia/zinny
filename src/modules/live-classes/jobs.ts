@@ -9,7 +9,7 @@
  *   after), tells each student below the threshold in a batch, and sends each HOD one
  *   summary for their department. Each person is alerted once per week.
  */
-import { and, eq, gte, isNull, lte } from "drizzle-orm";
+import { and, eq, gte, isNull, lte, sql } from "drizzle-orm";
 import { audit, hodsOf, notify, peopleLite, reach, scheduledBatches, withTenant, type Actor } from "@/server/core";
 import { ForbiddenError } from "@/server/errors";
 import type { Job } from "@/contracts/module";
@@ -70,6 +70,9 @@ export async function sendWeeklyAlerts(actor: Actor, opts: { now?: Date; force?:
   if (!reach(actor, "attendance.view", uniOf(actor)).all) throw new ForbiddenError();
   const now = opts.now ?? new Date();
   return withTenant(actor, async (tx) => {
+    // One run per institute at a time: two runs at once (the job and Send alerts now, or two
+    // clicks) would both read `already` before either wrote it and alert people twice.
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`live_alerts:${uniOf(actor)}`}, 0))`);
     const clock = await clockFor(tx, now);
     const week = weekStart(clock.today);
     const [settings] = await tx.select().from(liveSettings).where(eq(liveSettings.universityId, uniOf(actor)));
@@ -104,13 +107,19 @@ export async function sendWeeklyAlerts(actor: Actor, opts: { now?: Date; force?:
     let students = 0;
     for (const l of lows) {
       if (already.has(`student|${l.userId}|${l.batchId}`)) continue;
+      // The row first: only the run that writes it tells the person.
+      const [claimed] = await tx
+        .insert(liveAlerts)
+        .values({ universityId: uniOf(actor), week, kind: "student", userId: l.userId, scope: l.batchId })
+        .onConflictDoNothing()
+        .returning({ userId: liveAlerts.userId });
+      if (!claimed) continue;
       await notify(tx, uniOf(actor), [l.userId], {
         kind: "attendance.low",
         title: `Your attendance in ${l.courseTitle} is ${l.percent}%`,
         body: `You've attended ${l.attended} of ${l.held} live classes in ${l.batchName}. The minimum is ${threshold}%. Join the next classes on time to bring it up, or talk to your faculty if something is stopping you.`,
         data: { batchId: l.batchId, percent: l.percent, threshold },
       });
-      await tx.insert(liveAlerts).values({ universityId: uniOf(actor), week, kind: "student", userId: l.userId, scope: l.batchId }).onConflictDoNothing();
       students++;
     }
 
@@ -127,13 +136,18 @@ export async function sendWeeklyAlerts(actor: Actor, opts: { now?: Date; force?:
       const more = d.lows.length > 12 ? ` And ${d.lows.length - 12} more.` : "";
       for (const hod of await hodsOf(tx, departmentId)) {
         if (already.has(`hod|${hod}|${departmentId}`)) continue;
+        const [claimed] = await tx
+          .insert(liveAlerts)
+          .values({ universityId: uniOf(actor), week, kind: "hod", userId: hod, scope: departmentId })
+          .onConflictDoNothing()
+          .returning({ userId: liveAlerts.userId });
+        if (!claimed) continue;
         await notify(tx, uniOf(actor), [hod], {
           kind: "attendance.low_summary",
           title: `${d.lows.length} student${d.lows.length === 1 ? "" : "s"} in ${d.name} below ${threshold}% attendance`,
           body: `Week of ${formatDay(week, { year: true })}. ${lines.join("; ")}.${more}`,
           data: { departmentId, week, count: d.lows.length, threshold, students: d.lows.map((l) => ({ userId: l.userId, batchId: l.batchId, percent: l.percent })) },
         });
-        await tx.insert(liveAlerts).values({ universityId: uniOf(actor), week, kind: "hod", userId: hod, scope: departmentId }).onConflictDoNothing();
         hods++;
       }
     }
@@ -145,6 +159,16 @@ export async function sendWeeklyAlerts(actor: Actor, opts: { now?: Date; force?:
     await audit(tx, actor, "attendance.weekly_alerts", "live_settings", uniOf(actor), { week, threshold, students, hods });
     return { week, students, hods };
   });
+}
+
+/**
+ * Live classes › Attendance's "Send alerts now": this week's alerts at once, even if the job
+ * already sent them (each person still gets at most one per batch or department a week).
+ * Institute Admin only (`live.manage` across the institute), as for the threshold.
+ */
+export async function sendAlertsNow(actor: Actor, now = new Date()): Promise<AlertRun> {
+  if (!actor.universityId || !reach(actor, "live.manage", actor.universityId).all) throw new ForbiddenError("Only an Institute Admin can send the attendance alerts.");
+  return sendWeeklyAlerts(actor, { now, force: true });
 }
 
 export const jobs: Job[] = [

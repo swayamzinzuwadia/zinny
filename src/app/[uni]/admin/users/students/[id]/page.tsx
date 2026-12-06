@@ -324,7 +324,7 @@ export default async function StudentPage({
                             {x.note ? `: ${x.note}` : ""}
                           </span>
                         </span>
-                        <ActionLink href={`${base}/products/batches/${x.batchId}`}>Open batch</ActionLink>
+                        <ActionLink href={`${base}/live/batches/${x.batchId}`}>Open batch</ActionLink>
                       </li>
                     ))}
                 </ul>

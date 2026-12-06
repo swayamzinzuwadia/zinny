@@ -99,7 +99,7 @@ describe("PRD page 5: HOD sets up the course and its batches", () => {
   });
 
   it("a batch never drops to zero faculty", async () => {
-    await expect(removeFaculty(hod, weekend, faculty2Id)).rejects.toThrow(/at least one faculty/);
+    await expect(removeFaculty(hod, weekend, faculty2Id)).rejects.toThrow(/at least one teacher/);
   });
 });
 

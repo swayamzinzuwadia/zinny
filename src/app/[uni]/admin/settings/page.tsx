@@ -11,6 +11,7 @@ import { todayIn } from "@/server/lib/dates";
 import { hrefs } from "@/server/site/context";
 import { getJoinSettings } from "@/modules/identity/joining";
 import { getSignInSettings } from "@/modules/identity/settings";
+import { attendanceThreshold, canSetThreshold } from "@/modules/live-classes/staff";
 import { stateLabel } from "@/modules/payments/money";
 import { getInvoiceSettings } from "@/modules/payments/settings";
 import { instituteSeats, seatAccess } from "@/modules/zinny-team-panel/services/seat-packs";
@@ -61,13 +62,14 @@ export default async function SettingsOverview({ params }: { params: Promise<{ u
   const privacy = can(actor, "privacy.manage", at);
   const seats = seatAccess(actor).view;
   const none = Promise.resolve(null);
-  const [u, join, signIn, prefix, invoices, plan] = await Promise.all([
+  const [u, join, signIn, prefix, invoices, plan, threshold] = await Promise.all([
     ownInstitute(actor),
     manages ? getJoinSettings(actor).catch(() => null) : none,
     manages ? getSignInSettings(actor).catch(() => null) : none,
     manages ? getStudentNoPrefix(actor).catch(() => null) : none,
     money ? getInvoiceSettings(actor).catch(() => null) : none,
     seats ? instituteSeats(actor, todayIST()).catch(() => null) : none,
+    canSetThreshold(actor) ? attendanceThreshold(actor).catch(() => null) : none,
   ]);
   const yy = todayIn(university.timezone).slice(2, 4);
   // More students than the plan allows: said once, at the top, in the warning tone, with the way to fix it.
@@ -150,9 +152,10 @@ export default async function SettingsOverview({ params }: { params: Promise<{ u
       rows: [{ label: "Data requests and retention", value: "Requests from students and how long records are kept" }],
     });
 
-  const elsewhere: { label: string; where: string; href: string }[] = [
+  const elsewhere: { label: string; where: string; href: string; now?: string }[] = [
     ...(can(actor, "connection.manage", at) ? [{ label: "Your own website's connection", where: "Website › Connection", href: `${base}/settings/website` }] : []),
-    ...(reach(actor, "live.manage", university.id).all ? [{ label: "Attendance threshold", where: "Live classes › Settings", href: `${base}/live/settings` }] : []),
+    // Its one home is Live classes › Settings (admin redesign 4.13, part 8): this only points there.
+    ...(canSetThreshold(actor) ? [{ label: "Attendance threshold", where: "Live classes › Settings", href: `${base}/live/settings`, ...(threshold !== null && { now: `${threshold}% for every batch` }) }] : []),
     ...(reach(actor, "leaderboard.view", university.id).all ? [{ label: "How student names show on the leaderboard", where: "Courses › Leaderboard", href: `${base}/leaderboards` }] : []),
     ...(can(actor, "role.manage", at) ? [{ label: "What each role can do", where: "People › Roles and permissions", href: `${base}/users/roles` }] : []),
   ];
@@ -180,7 +183,7 @@ export default async function SettingsOverview({ params }: { params: Promise<{ u
                   <li key={e.label} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-3">
                     <span className="min-w-0">
                       <span className="block text-body text-ink">{e.label}</span>
-                      <span className="block text-meta text-muted">{e.where}</span>
+                      <span className="block text-meta text-muted">{e.now ? `${e.now} · ${e.where}` : e.where}</span>
                     </span>
                     <ActionLink href={e.href}>{`Open ${e.where.split(" › ").pop()}`}</ActionLink>
                   </li>

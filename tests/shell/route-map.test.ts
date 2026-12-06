@@ -52,18 +52,19 @@ function owners(areas: readonly Locatable[], rel: string): string[] {
 }
 
 describe.each([
-  { panel: "institute admin panel", dir: "src/app/[uni]/admin", areas: AREAS as readonly Locatable[], count: 103 },
+  { panel: "institute admin panel", dir: "src/app/[uni]/admin", areas: AREAS as readonly Locatable[], count: 109 },
   { panel: "Zinny team panel", dir: "src/app/platform", areas: PLATFORM_AREAS as readonly Locatable[], count: 39 },
 ])("the $panel", ({ dir, areas, count }) => {
   const found = pages(join(ROOT, dir));
 
   it("has the pages the route map was written for (update this count with the map)", () => {
     // 81 admin pages before part 5, plus Live classes › Today; part 7's Marketplace area (6 admin
-    // pages, 2 team pages); part 6's Live classes › Timetable and Batches. 39 team pages.
-    // Part 12 a-c: People › Admissions, Staff, a staff member, Parents; Home › Announcements;
-    // Finance › Overview and Refunds; Insights › Reports (moved) and Activity log; Settings ›
-    // Institute details, Sign-in and joining, Student records, Invoices and GST (13 admin pages;
-    // the old addresses stay as redirects).
+    // pages, 2 team pages); part 6's Live classes › Timetable and Batches; part 8's batch workspace,
+    // class page, Attendance, Class recordings, Changes and holidays and Settings (6 admin pages).
+    // 39 team pages. Part 12 a-c: People › Admissions, Staff, a staff member, Parents; Home ›
+    // Announcements; Finance › Overview and Refunds; Insights › Reports (moved) and Activity log;
+    // Settings › Institute details, Sign-in and joining, Student records, Invoices and GST (13 admin
+    // pages; the old addresses stay as redirects).
     expect(found.length).toBe(count);
   });
 

@@ -336,6 +336,22 @@ export const batchSlots = pgTable("batch_slots", {
   index("batch_slots_batch_idx").on(t.batchId),
 ]);
 
+/**
+ * A day or days off for many batches at once (admin redesign, part 8: Live classes › Changes and
+ * holidays). The holiday itself only names the dates and the reason; each class it calls off is
+ * a cancel in `session_overrides` carrying its `holiday_id`, so one class can be taken back on
+ * its own, or the whole holiday at once.
+ */
+export const holidays = pgTable("holidays", {
+  id: id(),
+  universityId: universityId(),
+  startsOn: date("starts_on").notNull(),
+  endsOn: date("ends_on").notNull(),
+  note: text("note").notNull().default(""),
+  createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+  createdAt: createdAt(),
+}, (t) => [check("holiday_dates", sql`${t.endsOn} >= ${t.startsOn}`), index("holidays_uni_starts_idx").on(t.universityId, t.startsOn)]);
+
 /** One-off changes to a batch's calendar: a holiday, a moved class, an extra class. */
 export const sessionOverrides = pgTable("session_overrides", {
   id: id(),
@@ -349,9 +365,11 @@ export const sessionOverrides = pgTable("session_overrides", {
   startTime: time("start_time"),
   endTime: time("end_time"),
   note: text("note"),
+  /** The holiday that called this class off, when it came from one (a cancel). */
+  holidayId: uuid("holiday_id").references(() => holidays.id, { onDelete: "set null" }),
   createdBy: uuid("created_by").references(() => users.id),
   createdAt: createdAt(),
-}, (t) => [index("session_overrides_batch_date_idx").on(t.batchId, t.date)]);
+}, (t) => [index("session_overrides_batch_date_idx").on(t.batchId, t.date), index("session_overrides_holiday_idx").on(t.holidayId)]);
 
 /**
  * A part of a batch's syllabus ("Direct tax", "GST", "Revision") taught by one faculty member.

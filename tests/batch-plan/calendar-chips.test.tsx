@@ -6,8 +6,8 @@
 import { readFileSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { BatchCalendar } from "@/app/[uni]/admin/products/batches/[id]/batch-calendar";
-import { SECTION_TONES } from "@/app/[uni]/admin/products/batches/[id]/plan-tab";
+import { BatchCalendar } from "@/components/batch/batch-calendar";
+import { SECTION_TONES } from "@/components/batch/plan-tab";
 import type { BatchTimetable } from "@/server/services/schedule";
 
 const css = readFileSync(new URL("../../src/app/globals.css", import.meta.url), "utf8");
@@ -50,7 +50,7 @@ describe("the batch calendar's class chips", () => {
   it("never fade a line: the section's name stands out by weight instead", () => {
     const html = renderToStaticMarkup(
       <BatchCalendar
-        base="/demo/admin/products/batches/b1"
+        base="/demo/admin/live/batches/b1"
         view={{ mode: "week", from: "2026-12-07" }}
         timetable={timetable}
         sections={sections}

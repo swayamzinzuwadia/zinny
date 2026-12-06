@@ -38,8 +38,10 @@ describe("a class's state words", () => {
       "src/modules/live-classes/components/staff.tsx",
       "src/modules/live-classes/components/learner.tsx",
       "src/modules/live-classes/components/today-panel.tsx",
-      "src/app/[uni]/admin/products/batches/[id]/attendance/page.tsx",
-      "src/app/[uni]/admin/products/batches/[id]/attendance/[date]/page.tsx",
+      // The batch's attendance and a class's page moved into Live classes (admin redesign, part 8).
+      "src/modules/live-classes/components/batch-attendance.tsx",
+      "src/app/[uni]/admin/live/classes/[batchId]/[date]/page.tsx",
+      "src/app/[uni]/admin/live/batches/[id]/page.tsx",
     ]) {
       expect(read(f), f).not.toMatch(/\bOn now\b|Opening now|Opens soon/);
     }

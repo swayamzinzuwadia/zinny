@@ -4,13 +4,10 @@ import { useState } from "react";
 import type { FormAction } from "@/components/forms";
 import { formatDate } from "@/components/format";
 import { Sheet, SheetForm } from "@/components/sheet";
-import { DateField, Field, Input, Select, TimeField, cx } from "@/components/ui";
+import { DateField, Field, Input, Select } from "@/components/ui";
 import type { NewBatchOptions } from "@/server/core";
 import { NEW_BATCH } from "../links";
-
-
-const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
-type Timing = { on: boolean; start: string; end: string };
+import { DayTimings } from "./day-timings";
 
 /**
  * New batch (admin redesign 4.4): course, name, timings for each day, dates, seats, teachers
@@ -31,18 +28,9 @@ export function NewBatchSheet({ uni, me, options, action, course }: { uni: strin
 
 function NewBatchFields({ me, options, course }: { me: string; options: NewBatchOptions; course?: string }) {
   const [courseId, setCourseId] = useState(options.courses.some((c) => c.id === course) ? course! : (options.courses[0]?.id ?? ""));
-  const [days, setDays] = useState<Timing[]>(DAYS.map(() => ({ on: false, start: "09:00", end: "11:00" })));
   const chosen = options.courses.find((c) => c.id === courseId);
   const dept = options.departments.find((d) => d.id === chosen?.departmentId);
   const staff = dept?.staff ?? [];
-
-  /** A day ticked for the first time takes the times of the last day set, so a weekday batch is five clicks. */
-  const toggle = (i: number) =>
-    setDays((all) => {
-      const last = [...all].reverse().find((d) => d.on);
-      return all.map((d, j) => (j === i ? { ...d, on: !d.on, ...(!d.on && last ? { start: last.start, end: last.end } : {}) } : d));
-    });
-  const set = (i: number, key: "start" | "end", value: string) => setDays((all) => all.map((d, j) => (j === i ? { ...d, [key]: value } : d)));
 
   if (options.courses.length === 0) return <p className="text-body text-muted">You can&apos;t add a batch to any course yet. A batch belongs to a course: create the course first.</p>;
 
@@ -61,36 +49,7 @@ function NewBatchFields({ me, options, course }: { me: string; options: NewBatch
         <Input name="name" placeholder="Weekday morning" required minLength={2} maxLength={80} autoComplete="off" />
       </Field>
 
-      <fieldset>
-        <legend className="mb-1.5 block text-meta font-medium">Days and times</legend>
-        <p className="mb-2 text-meta text-muted">Tick the days it meets. Each day can have its own times.</p>
-        <ul className="divide-y divide-line rounded-control border border-line">
-          {DAYS.map((label, i) => {
-            const d = days[i];
-            return (
-              <li key={label} className={cx("flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2", d.on && "bg-brand-tint/50")}>
-                <label className="flex min-w-28 items-center gap-2 text-body">
-                  <input type="checkbox" name="day" value={i + 1} checked={d.on} onChange={() => toggle(i)} className="size-4 accent-brand" />
-                  {label}
-                </label>
-                {d.on && (
-                  <span className="flex flex-1 items-center gap-2">
-                    <span className="min-w-0 flex-1">
-                      <TimeField name={`start${i + 1}`} aria-label={`${label}: starts at`} value={d.start} onChange={(e) => set(i, "start", e.target.value)} required />
-                    </span>
-                    <span aria-hidden className="text-faint">
-                      to
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      <TimeField name={`end${i + 1}`} aria-label={`${label}: ends at`} value={d.end} onChange={(e) => set(i, "end", e.target.value)} required />
-                    </span>
-                  </span>
-                )}
-              </li>
-            );
-          })}
-        </ul>
-      </fieldset>
+      <DayTimings />
 
       <div className="grid grid-cols-2 gap-3">
         <Field label="Starts on">

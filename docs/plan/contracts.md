@@ -23,6 +23,8 @@ export type ZinnyModule = {
   adminCourseSummary?: CourseSummary[];
   platformPanels?: PlatformPanel[];               // the Zinny team panel's slots
   platformAttention?: PlatformAttention[];
+  batchDeleteBlockers?: BatchDeleteBlocker[];     // section 8, added in the admin redesign, part 8
+  moneyIn?: (actor, months: { from, to }) => Promise<MonthMoney[]>;   // payments only; section 8, added in the admin redesign, part 12
   adminSearch?: (actor: Actor, q: string) => Promise<SearchHit[]>;   // section 3, "Module fields"
   entitlements?: (universityId: string) => Promise<Entitlements>;   // zinny-team-panel only
   reports?: ReportDefinition[];                   // section 4
@@ -120,7 +122,7 @@ Core pages render whatever the registry provides, ordered by `order`, and only f
 
 | Slot | Shows up on | Keys and order reserved per module |
 |---|---|---|
-| `adminCourseTabs` | Admin course page tabs (core keeps Batches and Settings) | `curriculum` 100 content-progress · `live` 200 live-classes · `assignments` 300 assignments-polls · `polls` 310 assignments-polls · `tests` 400 assessments · `certificates` 500 certificates · `fees` 600 payments (v2 fees) |
+| `adminCourseTabs` | Admin course page tabs (core keeps Batches and Settings) | `curriculum` 100 content-progress · `assignments` 300 assignments-polls · `polls` 310 assignments-polls · `tests` 400 assessments · `certificates` 500 certificates · `fees` 600 payments (v2 fees) |
 | `adminBatchSections` | Admin batch page, under the timetable | `progress` 100 content-progress (reserved, wave 1 integration) · `attendance` 200 live-classes · `assignments` 300 assignments-polls · `tests` 400 assessments |
 | `learnerCourseTabs` | `/[uni]/learn/my/[enrolmentId]` (course hub, built by foundation-lock) | `lessons` 100 · `live` 200 · `assignments` 300 · `tests` 400 · `certificate` 500 · `leaderboard` 600 |
 | `learnerHubSections` | `/[uni]/learn/my` below the course list | `assignment-grades` 300 · `test-results` 400 · `certificates` 500 · `xp` 600 · `fees` 690 payments (v2 fees) · `invoices` 700 payments |
@@ -146,7 +148,7 @@ Rules for these slots:
 
 - **The Zinny team's slots take a platform action** (`ZinnyTeamAction`, any `platform.*`), checked with `canPlatform`; `visibleSlots` and `slotsInReach` refuse them by type, and `platformSlots(name, staff)` reads them. Whatever a panel or a rows function reads across institutes goes through `withPlatformRead` (section 8) with that action, never `systemDb()`. A panel inside an institute calls the module's normal services with `inspect`.
 - **One row per kind of thing.** An attention row says one kind ("3 seller applications"), its `count` equals what its link opens lists, and its `href` is a team panel page. Rows sort danger, then attention, then warn; the Home badge counts attention rows only.
-- **`adminCourseTabs` keeps `live` and `marketplace` for now.** The course page loses them later in the redesign (parts 7 and 8), when their summary lines replace them.
+- **`adminCourseTabs` lost `live` and `marketplace`** in the redesign (parts 7 and 8): a course's batches open their Live classes workspaces, and the marketplace has its own area.
 
 | Slot | Shows up on | Keys and order reserved per module |
 |---|---|---|
@@ -571,6 +573,23 @@ The one way module code reads across institutes for the Zinny team (`CLAUDE.md` 
 - **Where it reads.** With `universityId`, on the app connection under that institute's row-level security, as the institute's own pages read (anything else is invisible); without one, on the system connection, which sees every institute. An id that isn't a uuid is `NotFoundError`.
 - `ZinnyTeamAction` (type, from `@/server/core`) is any `platform.*` action.
 
+### Added in the admin redesign, part 8 (Live classes)
+
+```ts
+// @/server/core
+previewHoliday(actor, HolidayInput) → HolidayPreview      // what a holiday would call off, and what it leaves (one-off classes keep running)
+addHoliday(actor, HolidayInput) → { holidayId, classes, batches }
+removeHoliday(actor, holidayId) → { restored, kept, batches }
+teacherClashes(actor, { batchId? }) → TeacherClash[]       // narrowed to a batch: the times are the other batch's
+annotateWithPlansTx(tx, universityId, ScheduledBatch[], Session[], viewerUserId?) → Session[]  // day number, section, its teachers, topic
+
+// src/contracts/module.ts: a module's records that keep a batch from being deleted
+ZinnyModule.batchDeleteBlockers?: BatchDeleteBlocker[]
+type BatchDeleteBlocker = { key: string; reason: (tx: Tx, batch: { id: string; courseId: string }) => Promise<string | null> }
+```
+
+**Deleting a batch asks every module first.** Core's `deleteBatch` (for a batch no student, order or switch request ever pointed at) calls each module's `batchDeleteBlockers` inside its own transaction, after locking the batch, under the batch's institute's row-level security. A blocker reads only its own module's tables and returns a clause that follows "This batch can't be deleted: " ("it is listed on the marketplace"), or null. Any reason refuses the delete with `ConflictError` code `"in_use"` and "Archive it instead", so nothing a module owns is lost to a cascade; core never reads module tables. Registered today: marketplace (a listing of the batch), payments (a fee plan of the batch), assessments (a test set for it, or attempts in it), assignments-polls (an assignment or poll set for it, or students' work in it) and gamification (a challenge for it). A module that adds a table referencing `batches` with `on delete cascade` adds a blocker for it.
+
 ### Added in the admin redesign, part 12 a-c (the institute areas completed)
 
 ```ts
@@ -586,7 +605,11 @@ listStaff(actor) → StaffRow[];  staffMember(actor, userId) → { person, batch
 listAnnouncements(actor, { limit? }) → AnnouncementRow[];  listParentsWithChildren(actor) → ParentWithChildren[]
 // src/server/services/departments.ts (exported for modules' admin pieces)
 listDepartments(actor) → the departments the actor's department.view reaches
+// @/server/core: money in by month, from payments' ZinnyModule.moneyIn (admin redesign 6.11)
+moneyByMonth(actor, { from, to }) → MonthMoney[];  moneyThisMonth(actor) → MonthMoney
 ```
+
+- **One Collected and one Revenue.** `ZinnyModule.moneyIn` (payments only) gives each month's Collected (money received, including GST, before refunds) and Revenue (the same before GST); Home, Insights and Finance › Overview all read it through core's `moneyByMonth` / `moneyThisMonth`, so the same name always shows the same number.
 
 - **`updateOwnInstitute`** checks `university.update` across the institute first, refuses a limited session, and writes on the owner connection (the app role may update only two `universities` columns), in one transaction with its `university.update` entry (fields, before, after) in the institute's own log. The web address, time zone and invoice prefix stay with Zinny (`updateUniversity`).
 - **`changeRole`** gives the new role and takes the old one back in one transaction, with the same rules as giving and taking a role (an admin any staff role; a HOD faculty roles in their department); a refusal of either half leaves both as they were, so nobody is left with no role. Your own Institute Admin role can't be changed. A scope wider than the old one (a batch to a department, a department to the whole institute) needs `widenScope`, which the form sends only when the person picked the scope themselves. Logged as `role.change`, with the usual `role.assign` and `role.revoke`.

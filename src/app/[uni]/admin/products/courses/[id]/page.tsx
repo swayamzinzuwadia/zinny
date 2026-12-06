@@ -1,10 +1,13 @@
 import Link from "next/link";
-import { DayTimePicker } from "@/components/day-picker";
 import { formatDate } from "@/components/format";
 import { ActionForm, SubmitButton } from "@/components/forms";
 import { SwitchRequests } from "@/components/switch-requests";
-import { EnrolmentRequests, SeatLimitForm } from "@/components/enrolment-requests";
-import { Badge, Card, CardTitle, DateField, Empty, Field, Input, Notice, PageHeader, SeatMap, Select, Tabs, actionClass, ButtonLabel } from "@/components/ui";
+import { EnrolmentRequests } from "@/components/enrolment-requests";
+import { Meter } from "@/components/meter";
+import { Morph, morphName } from "@/components/motion";
+import { Section } from "@/components/section";
+import { statusTone } from "@/components/status";
+import { Badge, Card, CardTitle, Empty, Field, Input, Notice, PageHeader, Select, Tabs, actionClass, ButtonLabel } from "@/components/ui";
 import { SlotOutlet } from "@/components/slots";
 import { can } from "@/server/authz/engine";
 import { spaceContext } from "@/server/context";
@@ -14,13 +17,9 @@ import { listBatches } from "@/server/services/batches";
 import { getCourse } from "@/server/services/courses";
 import { listEnrolmentRequests, listSwitchRequests } from "@/server/services/enrolment";
 import { formatINR } from "@/server/services/finance";
-import { canAddTeachers, teachersForDepartment } from "@/server/services/users";
 import { courseNextSteps } from "@/server/services/setup";
-import { batchDateDefaults } from "@/server/services/quick-course";
-import { todayIn } from "@/server/lib/dates";
 import { canAdmit } from "@/modules/identity/joining";
-import { ROLE_LABELS } from "@/server/authz/roles";
-import { createBatchAction, decideEnrolmentAction, seatLimitAction, setCourseStatusAction, updateCourseAction } from "../../../actions";
+import { decideEnrolmentAction, setCourseStatusAction, updateCourseAction } from "../../../actions";
 
 type Search = Record<string, string | string[] | undefined>;
 
@@ -50,13 +49,7 @@ export default async function CoursePage({ params, searchParams }: { params: Pro
 
   const batches = tab === "batches" ? await listBatches(actor, id) : [];
   const enrolRequests = tab === "batches" ? await listEnrolmentRequests(actor, { courseId: id }) : [];
-  const canEditBatches = can(actor, "batch.update", { universityId: university.id, departmentIds: [course.departmentId] });
   const requests = tab === "batches" && canAddBatch ? (await listSwitchRequests(actor)).filter((r) => r.courseId === id) : [];
-  const teachers = tab === "batches" && canAddBatch ? await teachersForDepartment(actor, course.departmentId) : [];
-  // The batch form can add a new teacher, or the person themselves, to the department's staff.
-  const canAddStaff = canAddBatch && canAddTeachers(actor, course.departmentId);
-  const iTeachHere = teachers.some((t) => t.id === actor.userId);
-  const dateDefaults = batchDateDefaults(todayIn(university.timezone));
   // Just made on the New course page: say so, and what to do next.
   const created = search.created === "1";
   const nextSteps = created && canEdit ? await courseNextSteps(actor, uni, id, { canInvite: canAdmit(actor) }) : [];
@@ -111,8 +104,19 @@ export default async function CoursePage({ params, searchParams }: { params: Pro
       <Tabs active={tab} tabs={tabs.map(({ key, label }) => ({ key, label, href: `${base}?tab=${key}`, count: key === "batches" && tab === "batches" ? batches.length : undefined }))} />
 
       {tab === "batches" && (
-        <div className="grid gap-6 grid-cols-1 xl:grid-cols-[minmax(0,1fr)_380px]">
-          <div className="space-y-6">
+        <div className="space-y-6">
+          {/* A short list: each batch's workspace lives in Live classes (admin redesign 4.4, part 8). */}
+          <Section
+            title="Batches"
+            description={batches.length ? "Each opens its workspace in Live classes: classes, students, plan, attendance and settings." : undefined}
+            action={
+              canAddBatch ? (
+                <Link href={here.app(`/admin/live/batches?sheet=new-batch&course=${id}`)} className={actionClass("New batch")}>
+                  <ButtonLabel icon="add">New batch</ButtonLabel>
+                </Link>
+              ) : undefined
+            }
+          >
             {batches.length === 0 ? (
               <Empty title="No batches yet">
                 {canAddBatch
@@ -120,125 +124,34 @@ export default async function CoursePage({ params, searchParams }: { params: Pro
                   : "Batches you teach show here. A head of department or institute admin adds batches."}
               </Empty>
             ) : (
-              <div className="grid gap-3 md:grid-cols-2 2xl:grid-cols-3">
+              <ul className="divide-y divide-line rounded-card border border-line bg-surface">
                 {batches.map((b) => (
-                  <Card key={b.batchId} className="h-full hover:border-brand/40">
-                    <Link href={`/${uni}/admin/products/batches/${b.batchId}`} className="block">
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="font-semibold">{b.batchName}</div>
-                        {b.status !== "open" && <Badge>{STATUS_LABEL[b.status] ?? b.status}</Badge>}
-                      </div>
-                      <div className="mt-1 text-body text-muted">{b.timings}</div>
-                      <div className="text-body text-muted">Starts {formatDate(b.startDate, { year: "auto", timeZone: university.timezone })}</div>
-                      <div className="mt-3 flex items-center justify-between text-body">
-                        <span className={b.seatsLeft === 0 ? "font-medium text-ink" : "font-medium text-brand"}>
-                          {b.seatsLeft === 0 ? "Full" : `${b.seatsLeft} ${b.seatsLeft === 1 ? "seat" : "seats"} left`}
+                  <li key={b.batchId}>
+                    <Morph name={morphName("batch", b.batchId)}>
+                      <Link href={here.app(`/admin/live/batches/${b.batchId}`)} className="flex min-w-0 flex-wrap items-center gap-x-6 gap-y-1 px-4 py-3 hover:bg-canvas">
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate text-body font-medium text-ink">{b.batchName}</span>
+                          <span className="block truncate text-meta text-muted">{b.timings || "No timings"} · Starts {formatDate(b.startDate, { year: "auto", timeZone: university.timezone })}</span>
                         </span>
-                        <span className="tabular text-muted">
-                          {b.seatsTaken}/{b.seatLimit}
+                        {b.status !== "open" && <BatchBadge status={b.status} />}
+                        <span className="w-32 shrink-0">
+                          <Meter value={b.seatsTaken} max={b.seatLimit} label={`Seats taken in ${b.batchName}`} />
                         </span>
-                      </div>
-                      <div className="mt-2">
-                        <SeatMap limit={b.seatLimit} taken={b.seatsTaken} />
-                      </div>
-                      <div className="mt-2 truncate text-caption text-muted">{b.faculty?.join(", ") || "No faculty"}</div>
-                      <div className="truncate text-caption text-muted">{b.incharge ? `Incharge: ${b.incharge}` : "No incharge yet"}</div>
-                    </Link>
-                    {canEditBatches && (
-                      <div className="mt-3 border-t border-line pt-3">
-                        <SeatLimitForm uni={uni} batchId={b.batchId} seatLimit={b.seatLimit} taken={b.seatsTaken} action={seatLimitAction} />
-                      </div>
-                    )}
-                  </Card>
+                      </Link>
+                    </Morph>
+                  </li>
                 ))}
-              </div>
+              </ul>
             )}
-            {typeof search.done === "string" && <p className="rounded-2xl bg-brand-soft px-4 py-3 text-body text-brand-strong">{search.done}</p>}
-            {enrolRequests.length > 0 && (
-              <Card>
-                <CardTitle>Waiting for a seat</CardTitle>
-                <EnrolmentRequests requests={enrolRequests} uni={uni} action={decideEnrolmentAction} back={`${base}?tab=batches`} showCourse={false} />
-              </Card>
-            )}
-            {canAddBatch && <SwitchRequests uni={uni} requests={requests} />}
-          </div>
-
-          {canAddBatch && (
-            <Card className="h-fit">
-              <CardTitle>Add a batch</CardTitle>
-              {teachers.length === 0 && !canAddStaff ? (
-                <Notice tone="warn">
-                  Nobody teaches in {department.name} yet, and every batch needs a teacher. Ask an institute admin to add teaching staff to {department.name}.
-                </Notice>
-              ) : (
-                <ActionForm action={createBatchAction} className="space-y-4">
-                  <input type="hidden" name="uni" value={uni} />
-                  <input type="hidden" name="courseId" value={id} />
-                  <Field label="Batch name">
-                    <Input name="name" placeholder="Weekday morning" required />
-                  </Field>
-                  <DayTimePicker />
-                  <div className="grid grid-cols-2 gap-3">
-                    <Field label="Start date">
-                      <DateField name="startDate" defaultValue={dateDefaults.startDate} required />
-                    </Field>
-                    <Field label="End date">
-                      <DateField name="endDate" defaultValue={dateDefaults.endDate} required />
-                    </Field>
-                  </div>
-                  <Field label="Seat limit">
-                    <Input type="number" name="seatLimit" min={1} defaultValue={30} required />
-                  </Field>
-                  <div>
-                    <span className="mb-1.5 block text-meta font-medium">Faculty</span>
-                    <div className="space-y-1.5">
-                      {teachers.map((t) => (
-                        <label key={t.id} className="flex items-center gap-2 text-body">
-                          <input type="checkbox" name="faculty" value={t.id} defaultChecked={teachers.length === 1} className="accent-brand" />
-                          {t.id === actor.userId ? `${t.name} (you)` : t.name} <span className="text-muted">{ROLE_LABELS[t.role]}</span>
-                        </label>
-                      ))}
-                      {canAddStaff && !iTeachHere && (
-                        <label className="flex items-start gap-2 text-body">
-                          <input type="checkbox" name="teachMyself" defaultChecked={teachers.length === 0} className="mt-0.5 accent-brand" />
-                          <span>
-                            <span className="font-medium">I&apos;ll teach it myself</span>
-                            <span className="block text-muted">You join {department.name}&apos;s teaching staff and this batch.</span>
-                          </span>
-                        </label>
-                      )}
-                    </div>
-                    {canAddStaff && (
-                      <details className="mt-2 rounded-xl border border-line px-3 py-2">
-                        <summary className={`${actionClass("Add")} cursor-pointer list-none`}>
-                          <ButtonLabel>Add a new teacher</ButtonLabel>
-                        </summary>
-                        <div className="mt-3 space-y-3 pb-1">
-                          <Field label="Name">
-                            <Input name="newTeacherName" placeholder="Priya Nair" />
-                          </Field>
-                          <Field label="Email" hint={`They join ${department.name}'s teaching staff and get an email invitation.`}>
-                            <Input name="newTeacherEmail" type="email" placeholder="priya@example.com" />
-                          </Field>
-                        </div>
-                      </details>
-                    )}
-                  </div>
-                  <Field label="Live class link" hint="Optional. Shown as the Join button on the timetable.">
-                    <Input name="meetingUrl" type="url" placeholder="https://meet.google.com/…" />
-                  </Field>
-                  <label className="flex items-start gap-2.5 text-body">
-                    <input type="checkbox" name="approvalRequired" defaultChecked className="mt-0.5 accent-brand" />
-                    <span>
-                      <span className="font-medium">Faculty approve each enrolment</span>
-                      <span className="block text-muted">Students ask for a seat, and the batch&apos;s faculty accept or decline. Untick for open enrolment.</span>
-                    </span>
-                  </label>
-                  <SubmitButton>Add batch</SubmitButton>
-                </ActionForm>
-              )}
+          </Section>
+          {typeof search.done === "string" && <Notice tone="brand">{search.done.slice(0, 300)}</Notice>}
+          {enrolRequests.length > 0 && (
+            <Card>
+              <CardTitle>Asked for a seat</CardTitle>
+              <EnrolmentRequests requests={enrolRequests} uni={uni} action={decideEnrolmentAction} back={`${base}?tab=batches`} showCourse={false} />
             </Card>
           )}
+          {canAddBatch && requests.length > 0 && <SwitchRequests uni={uni} requests={requests} />}
         </div>
       )}
 
@@ -318,4 +231,10 @@ export default async function CoursePage({ params, searchParams }: { params: Pro
       )}
     </>
   );
+}
+
+/** A batch that isn't open, in the batch kind's word and tone ("Enrolment closed", "Archived"). */
+function BatchBadge({ status }: { status: string }) {
+  const t = statusTone("batch", status);
+  return <Badge tone={t.tone}>{t.word}</Badge>;
 }

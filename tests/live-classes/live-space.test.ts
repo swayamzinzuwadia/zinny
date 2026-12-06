@@ -417,13 +417,17 @@ describe("the Live classes area", () => {
   it("opens Today, the Timetable and Batches, with Batches owning the batch pages", async () => {
     const s = await institute("Live Space Area U");
     const live = areasFor(s.faculty, s.uni.id).find((a) => a.key === "live")!;
-    expect(live.pages.map((p) => [p.label, p.href])).toEqual([
+    expect(live.pages.filter((p) => !p.hidden).map((p) => [p.label, p.href])).toEqual([
       ["Today", "/live"],
       ["Timetable", "/live/timetable"],
       ["Batches", "/live/batches"],
+      // Part 8, for faculty: their batches' attendance and class recordings (no Changes and holidays, no Settings).
+      ["Attendance", "/live/attendance"],
+      ["Class recordings", "/live/recordings"],
     ]);
     expect(live.href).toBe("/live");
-    expect(live.pages.find((p) => p.key === "batches")?.match).toEqual(["/products/batches"]);
+    // Batches owns the old batch addresses (which redirect) and each class's page.
+    expect(live.pages.find((p) => p.key === "batches")?.match).toEqual(["/products/batches", "/live/classes"]);
     // Accounts staff see no batch, so no Live classes.
     expect(areasFor(s.fees, s.uni.id).some((a) => a.key === "live")).toBe(false);
   });

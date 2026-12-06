@@ -142,7 +142,7 @@ async function findBatches(actor: Actor, term: string): Promise<AdminSearchHit[]
       .where(and(eq(batches.universityId, universityId), eq(batches.recorded, false), r.all ? undefined : or(...scope), or(ilike(batches.name, like), ilike(courses.title, like))))
       .orderBy(asc(courses.title), asc(batches.name))
       .limit(40);
-    return rank(rows, term, (b) => `${b.name} ${b.course}`).map((b) => ({ id: b.id, title: b.name, detail: b.course, path: `/admin/products/batches/${b.id}` }));
+    return rank(rows, term, (b) => `${b.name} ${b.course}`).map((b) => ({ id: b.id, title: b.name, detail: b.course, path: `/admin/live/batches/${b.id}` }));
   });
 }
 

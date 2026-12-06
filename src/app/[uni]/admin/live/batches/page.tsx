@@ -11,7 +11,7 @@ import { spaceContext } from "@/server/context";
 import { instituteBatches, newBatchOptions, type BatchPhase, type InstituteBatch } from "@/server/core";
 import { hrefs } from "@/server/site/context";
 import { NewBatchSheet } from "@/modules/live-classes/components/new-batch-sheet";
-import { NEW_BATCH, attendanceHref } from "@/modules/live-classes/links";
+import { BATCH_LINK, NEW_BATCH, attendanceHref, workspaceHref } from "@/modules/live-classes/links";
 import { batchRates } from "@/modules/live-classes/overview";
 import { slotsLine } from "@/modules/live-classes/timetable";
 import { newBatchAction } from "../actions";
@@ -44,7 +44,7 @@ function statusOf(b: InstituteBatch) {
  * Live classes › Batches (admin redesign 4.4): every batch across all courses in reach, with its
  * days and times, dates, teachers, seats, link and attendance. Filters by status, department,
  * course and teacher, and a search. New batch is a sheet in the address (also in Create). A row
- * opens the batch (its workspace in part 8), growing into its page.
+ * opens the batch's workspace (part 8), growing into its page; its quick action changes the batch's link.
  */
 export default async function Batches({ params, searchParams }: { params: Promise<{ uni: string }>; searchParams: Promise<Search> }) {
   const { uni } = await params;
@@ -106,6 +106,8 @@ export default async function Batches({ params, searchParams }: { params: Promis
   ];
 
   const attends = reach(actor, "attendance.view", university.id);
+  const updates = reach(actor, "batch.update", university.id);
+  const changes = (b: InstituteBatch) => updates.all || updates.departmentIds.has(b.departmentId) || updates.batchIds.has(b.batchId);
   const followsAttendance = (b: InstituteBatch) => attends.all || attends.departmentIds.has(b.departmentId) || attends.batchIds.has(b.batchId);
   const running = everything.batches.filter((b) => b.phase === "running").length;
   const upcoming = everything.batches.filter((b) => b.phase === "upcoming").length;
@@ -236,16 +238,18 @@ export default async function Batches({ params, searchParams }: { params: Promis
         columns={columns}
         rows={shown}
         rowKey={(b) => b.batchId}
-        rowHref={(b) => `${base}/products/batches/${b.batchId}`}
+        rowHref={(b) => workspaceHref(base, b.batchId)}
         rowMorph={(b) => morphName("batch", b.batchId)}
         rowLabel={(b) => `${b.courseTitle}, ${b.name}`}
         sort={{ key: sort, dir }}
         defaultSort={{ key: "course", dir: "asc" }}
         actions={(b) => ({
+          // The batch's link, one click from the list (admin redesign, part 8: "change a batch's link" in 3 clicks).
+          primary: changes(b) ? { label: b.hasLink ? "Change link" : "Set link", icon: "edit", href: workspaceHref(base, b.batchId, null, { sheet: BATCH_LINK }) } : null,
           more: [
             { label: "See classes this week", icon: "view", href: `${base}/live/timetable?batch=${b.batchId}` },
-            ...(followsAttendance(b) ? [{ label: "See attendance", href: attendanceHref(uni, b.batchId) }] : []),
-            { label: "Open its dated timetable", icon: "forward" as const, href: `${base}/products/batches/${b.batchId}?tab=timetable` },
+            ...(followsAttendance(b) ? [{ label: "See attendance", href: attendanceHref(base, b.batchId) }] : []),
+            { label: "Open its schedule", icon: "forward" as const, href: workspaceHref(base, b.batchId, "schedule") },
           ],
         })}
         empty={

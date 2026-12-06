@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { createContext, forwardRef, useActionState, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { ActionIcon } from "./action-icons";
+import { ActionIcon, type ActionIconName } from "./action-icons";
 import { ConfirmDialog, useIsClient } from "./dialog";
 import { useModal } from "./focus";
 import { SubmitButton, type ActionState, type FormAction } from "./forms";
@@ -12,7 +12,7 @@ import { MOTION, sheetKey, sheetMorphName, type SheetTarget } from "./motion-nam
 import { SheetMorph, ViewTransition, prefersReducedMotion } from "./motion-client";
 import { PopupLayer } from "./popup";
 import { toast } from "./toast";
-import { ButtonLabel, Notice, buttonClass, cx, iconButtonClass } from "./ui";
+import { ButtonLabel, Notice, buttonClass, cx, iconButtonClass, type ButtonVariant } from "./ui";
 import "./motion.css";
 
 /*
@@ -124,6 +124,25 @@ export function SheetLink({
     </SheetMorph>
   ) : (
     link
+  );
+}
+
+/**
+ * A page's button that opens a sheet (a header's "Add students"): drawn like ButtonLink, with its
+ * icon, and the sheet grows out of it and folds back into it (6.12).
+ */
+export function SheetButton({
+  sheet,
+  params,
+  variant = "primary",
+  size = "md",
+  icon,
+  children,
+}: SheetTarget & { variant?: ButtonVariant; size?: "md" | "sm"; icon?: ActionIconName | false; children: ReactNode }) {
+  return (
+    <SheetLink sheet={sheet} params={params} className={buttonClass(variant, size)}>
+      <ButtonLabel icon={icon}>{children}</ButtonLabel>
+    </SheetLink>
   );
 }
 

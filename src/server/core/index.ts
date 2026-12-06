@@ -52,11 +52,18 @@ export { scheduledBatches } from "../services/batches";
 export { expandSessions, findClashes, latestOverrides, usualClasses } from "../services/schedule";
 export type { Clash, ScheduledBatch, Session, Slot, Override } from "../services/schedule";
 export { studentTimetable } from "../services/timetable";
+// A batch's classes with their plan: day number, section, its teachers and the topic (admin redesign, part 8: a class's page).
+export { annotateWithPlansTx } from "../services/batch-plan";
 // The whole institute's batches and timetable, in reach for batch.view (admin redesign, part 6: Live classes)
 export { instituteBatches, newBatchOptions } from "../services/batches";
 export type { BatchFormTeacher, BatchPhase, BatchTeacher, InstituteBatch, InstituteBatchFilters, NewBatchOptions } from "../services/batches";
 export { instituteTimetable } from "../services/timetable";
 export type { InstituteTimetable, OffClass, TimetableFilters } from "../services/timetable";
+// Holidays for many batches at once, and teachers booked in two classes at once (admin redesign, part 8).
+export { addHoliday, previewHoliday, removeHoliday } from "../services/holidays";
+export type { HolidayInput, HolidayPreview, HolidayScope } from "../services/holidays";
+export { teacherClashes } from "../services/batches";
+export type { TeacherClash } from "../services/batches";
 
 // Messages and files
 export { notify, hodsOf, settleNotifications } from "../services/notifications";

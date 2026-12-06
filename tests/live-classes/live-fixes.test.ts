@@ -356,9 +356,10 @@ describe("Needs attention offers only what the person can do", () => {
     const base = `/${s.uni.slug}/admin`;
     const render = async (who: Actor) =>
       actionOf(await html(createElement(NeedsAttention, { uni: s.uni.slug, base, items: [noLink(s.batch.id)], ending: [], threshold: 75, powers: attentionPowers(who, batches) })), /with no link/);
-    for (const who of [s.admin, s.hod]) expect(await render(who), who.name).toEqual([`${base}/products/batches/${s.batch.id}`, "Set a link"]);
-    expect(await render(s.faculty)).toEqual([`${base}/products/batches/${s.batch.id}/attendance/${TUE}?start=09:00#class-links`, "Set a link"]);
-    expect(await render(board)).toEqual([`${base}/products/batches/${s.batch.id}`, "Open the batch"]);
+    // Moved with the pages (part 8): the batch's link on its workspace's Settings, the class's own on its class page.
+    for (const who of [s.admin, s.hod]) expect(await render(who), who.name).toEqual([`${base}/live/batches/${s.batch.id}?tab=settings#batch-link`, "Set a link"]);
+    expect(await render(s.faculty)).toEqual([`${base}/live/classes/${s.batch.id}/${TUE}?start=09:00#class-links`, "Set a link"]);
+    expect(await render(board)).toEqual([`${base}/live/batches/${s.batch.id}`, "Open the batch"]);
   });
 
   it("flags a running or upcoming batch with no teacher, with Assign faculty only for people who change it", async () => {
@@ -381,8 +382,8 @@ describe("Needs attention offers only what the person can do", () => {
       expect(markup).toContain("Nobody yet has no teacher");
       return actionOf(markup, /has no teacher/);
     };
-    expect(await render(s.hod)).toEqual([`${base}/products/batches/${bare.id}`, "Assign faculty"]);
-    expect(await render(s.faculty)).toEqual([`${base}/products/batches/${bare.id}`, "Open the batch"]);
+    expect(await render(s.hod)).toEqual([`${base}/live/batches/${bare.id}?tab=settings#teachers`, "Assign faculty"]);
+    expect(await render(s.faculty)).toEqual([`${base}/live/batches/${bare.id}`, "Open the batch"]);
   });
 });
 

@@ -78,7 +78,9 @@ export function BatchCalendar({
   today,
   batch,
   fallbackFaculty,
+  dayHref,
 }: {
+  /** The page the calendar is on, with any parameters to keep ("…?tab=schedule"). */
   base: string;
   view: CalendarView;
   timetable: BatchTimetable;
@@ -86,11 +88,13 @@ export function BatchCalendar({
   today: string;
   batch: { startDate: string; endDate: string };
   fallbackFaculty: string[];
+  /** Where a day of the month opens: the Change a class sheet for that date. Without it, the day's week. */
+  dayHref?: (date: string) => string;
 }) {
   const index = new Map(sections.map((s, i) => [s.id, i]));
   const byDate = new Map(timetable.days.map((d) => [d.date, d]));
   const offByDate = new Map(timetable.offDays.map((d) => [d.date, d]));
-  const link = (q: string) => `${base}?${q}`;
+  const link = (q: string) => `${base}${base.includes("?") ? "&" : "?"}${q}`;
 
   let days: string[];
   let title: string;
@@ -206,9 +210,9 @@ export function BatchCalendar({
                 return (
                   <Link
                     key={d}
-                    href={link(`week=${weekStart(d)}`)}
+                    href={dayHref ? dayHref(d) : link(`week=${weekStart(d)}`)}
                     scroll={false}
-                    aria-label={`${formatDate(d, { weekday: true })}${day ? `, Day ${day.dayNumber}` : ""}: open this week`}
+                    aria-label={`${formatDate(d, { weekday: true })}${day ? `, Day ${day.dayNumber}` : ""}: ${dayHref ? "change classes on this day" : "open this week"}`}
                     className={cx(
                       "block min-h-[86px] min-w-0 rounded-card border p-1.5 text-caption leading-snug transition hover:border-brand/50",
                       isToday ? "border-gold bg-surface ring-2 ring-gold-soft" : "border-line bg-surface/70",

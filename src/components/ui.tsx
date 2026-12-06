@@ -115,6 +115,7 @@ export function PageHeader({
   crumbs,
   status,
   facts,
+  wrapFacts,
   tabs,
   width,
   about,
@@ -126,8 +127,10 @@ export function PageHeader({
   crumbs?: Crumb[];
   /** A badge beside the title: the record's state. */
   status?: ReactNode;
-  /** One line of short facts, joined by " · ". It truncates rather than wrap. */
+  /** One line of short facts, joined by " · ". It truncates rather than wrap (see `wrapFacts`). */
   facts?: ReactNode[];
+  /** On a phone, let the facts wrap onto more lines instead of cutting them (a record whose facts all matter). */
+  wrapFacts?: boolean;
   /** Underline tabs for a record's pages. */
   tabs?: ReactNode;
   /** Keeps the header to the page's content width. */
@@ -171,7 +174,7 @@ export function PageHeader({
         <div className="mt-1 flex min-w-0 items-center gap-3 text-meta text-muted">
           {shownFacts.length > 0 && (
             // The whole line as a tooltip, since it truncates.
-            <p className="min-w-0 truncate" title={factsText(shownFacts)}>
+            <p className={cx("min-w-0", wrapFacts ? "max-sm:break-words sm:truncate" : "truncate")} title={factsText(shownFacts)}>
               {shownFacts.map((f, i) => (
                 <Fragment key={i}>
                   {i > 0 && " · "}

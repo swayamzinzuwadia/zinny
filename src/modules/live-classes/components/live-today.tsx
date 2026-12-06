@@ -9,8 +9,8 @@ import type { FormAction } from "@/components/forms";
 import { formatDate, formatRange } from "@/components/format";
 import { statusTone } from "@/components/status";
 import { ActionIcon, ActionLink, Badge, Card, cx } from "@/components/ui";
-import { can, type Actor, type InstituteBatch } from "@/server/core";
-import { attendanceHref, registerHref, startHref } from "../links";
+import { can, type Actor, type InstituteBatch, type TeacherClash } from "@/server/core";
+import { attendanceHref, registerHref, startHref, workspaceHref } from "../links";
 import type { AttentionItem, TodayClass } from "../overview";
 import { StateBadge } from "./bits";
 import { StartClassButton } from "./client";
@@ -34,6 +34,7 @@ const teachersOf = (s: TodayClass) => (s.sectionFaculty?.length ? s.sectionFacul
  */
 export function RightNow({
   uni,
+  at,
   actor,
   classes,
   day,
@@ -44,6 +45,8 @@ export function RightNow({
   lead,
 }: {
   uni: string;
+  /** The admin panel's root on this address, for links. */
+  at?: string;
   actor: Actor;
   classes: TodayClass[];
   day: TodayClass[];
@@ -68,7 +71,7 @@ export function RightNow({
                 <span className="tabular text-meta text-muted">{formatRange(s.startTime, s.endTime)}</span>
               </div>
               <div className="min-w-0">
-                <Link href={registerHref(uni, s.batchId, s.date, s.startTime)} className="block truncate text-lead font-medium text-ink hover:text-brand">
+                <Link href={registerHref(at ?? uni, s.batchId, s.date, s.startTime)} className="block truncate text-lead font-medium text-ink hover:text-brand">
                   {s.courseTitle}
                 </Link>
                 <p className="truncate text-meta text-muted">
@@ -94,7 +97,7 @@ export function RightNow({
                 </div>
               </dl>
               {/* The dashboard's own actions for the class. */}
-              <ClassActions uni={uni} actor={actor} s={s} day={day} today={today} tz={tz} cancelAction={cancelAction} moveAction={moveAction} from="live" lead={lead} className="mt-auto border-t border-line pt-3" />
+              <ClassActions uni={uni} at={at} actor={actor} s={s} day={day} today={today} tz={tz} cancelAction={cancelAction} moveAction={moveAction} from="live" lead={lead} className="mt-auto border-t border-line pt-3" />
             </Card>
           </li>
         );
@@ -106,6 +109,7 @@ export function RightNow({
 /** Later today and Ended today: the dashboard's own rows (Start class, the register, Mark everyone present, Cancel, Move). */
 export function ClassGroup({
   uni,
+  at,
   actor,
   classes,
   day,
@@ -118,6 +122,8 @@ export function ClassGroup({
   lead,
 }: {
   uni: string;
+  /** The admin panel's root on this address, for links. */
+  at?: string;
   actor: Actor;
   classes: TodayClass[];
   day: TodayClass[];
@@ -133,7 +139,7 @@ export function ClassGroup({
 }) {
   return (
     <Card>
-      <TodayPanel uni={uni} actor={actor} classes={classes} day={day} today={today} tz={tz} cancelAction={cancelAction} moveAction={moveAction} empty={empty} notice={notice} from="live" lead={lead} bare />
+      <TodayPanel uni={uni} at={at} actor={actor} classes={classes} day={day} today={today} tz={tz} cancelAction={cancelAction} moveAction={moveAction} empty={empty} notice={notice} from="live" lead={lead} bare />
     </Card>
   );
 }
@@ -180,22 +186,26 @@ export function attentionPowers(actor: Actor, batches: Pick<InstituteBatch, "bat
  * first thing to fix.
  */
 export function NeedsAttention({
-  uni,
   base,
   items,
   ending,
   threshold,
   powers,
+  clashes = [],
 }: {
   uni: string;
+  /** The admin panel's root on this address (hrefs(uni).app("/admin")). */
   base: string;
   items: AttentionItem[];
   ending: EndingAccess[];
   threshold: number;
   /** Each row offers only what the person can do; otherwise it opens the batch. */
   powers: AttentionPowers;
+  /** Teachers booked in two classes at once (teacherClashes): a warning, never a refusal. */
+  clashes?: TeacherClash[];
 }) {
-  const batchHref = (batchId: string) => `${base}/products/batches/${batchId}`;
+  const batchHref = (batchId: string) => workspaceHref(base, batchId);
+  const uni = base;
   const openBatch = (batchId: string) => ({ href: batchHref(batchId), label: "Open the batch", icon: "forward" as const });
   const rows = [
     ...items.map((it) => {
@@ -226,7 +236,7 @@ export function NeedsAttention({
               action={
                 // The batch's link, for people who change the batch; a teacher sets the class's own link on its register.
                 powers.updates(it.first.batchId)
-                  ? { href: batchHref(it.first.batchId), label: "Set a link", icon: "edit" }
+                  ? { href: `${workspaceHref(base, it.first.batchId, "settings")}#batch-link`, label: "Set a link", icon: "edit" }
                   : at && powers.setsClassLinks(it.first.batchId)
                     ? { href: `${at}#class-links`, label: "Set a link", icon: "edit" }
                     : openBatch(it.first.batchId)
@@ -271,7 +281,27 @@ export function NeedsAttention({
             ? `${e.batch.courseTitle} · Visiting faculty access ends on ${formatDate(e.endsOn)}, before the batch does`
             : `${e.batch.courseTitle} · ${e.batch.phase === "running" ? "Running" : `Starts on ${formatDate(e.batch.startDate)}`} with nobody to teach it`
         }
-        action={powers.updates(e.batch.batchId) ? { href: batchHref(e.batch.batchId), label: "Assign faculty", icon: "add" } : openBatch(e.batch.batchId)}
+        action={powers.updates(e.batch.batchId) ? { href: `${workspaceHref(base, e.batch.batchId, "settings")}#teachers`, label: "Assign faculty", icon: "add" } : openBatch(e.batch.batchId)}
+      />
+    )),
+    ...clashes.map((c) => (
+      <AttentionRow
+        stack
+        key={`teacher-${c.userId}-${c.batches[0].batchId}-${c.batches[1].batchId}`}
+        tone="warn"
+        icon={<ActionIcon name="extend" />}
+        title={`${c.name} is booked in two classes at once`}
+        detail={`${c.batches[0].label} and ${c.batches[1].label} · ${c.clashes
+          .slice(0, 2)
+          .map((x) => x.when)
+          .join("; ")}${c.clashes.length > 2 ? ` and ${c.clashes.length - 2} more` : ""}`}
+        action={
+          powers.updates(c.batches[1].batchId)
+            ? { href: `${workspaceHref(base, c.batches[1].batchId, "settings")}#teachers`, label: "Change a teacher", icon: "edit" }
+            : powers.updates(c.batches[0].batchId)
+              ? { href: `${workspaceHref(base, c.batches[0].batchId, "settings")}#teachers`, label: "Change a teacher", icon: "edit" }
+              : openBatch(c.batches[0].batchId)
+        }
       />
     )),
   ];
@@ -287,7 +317,7 @@ export function NeedsAttention({
  * Home's compact Today list (admin redesign 4.3): up to 5 classes, one action each (Start
  * class while it can start, else the register), then a link to Live classes › Today.
  */
-export function TodayList({ uni, base, classes, limit = 5 }: { uni: string; base: string; classes: TodayClass[]; limit?: number }) {
+export function TodayList({ base, classes, limit = 5 }: { uni: string; base: string; classes: TodayClass[]; limit?: number }) {
   // What's on and next first; ended classes last.
   const order = { live: 0, open: 1, upcoming: 2, ended: 3 } as const;
   const shown = [...classes].sort((a, b) => order[a.state] - order[b.state] || a.startTime.localeCompare(b.startTime)).slice(0, limit);
@@ -306,15 +336,15 @@ export function TodayList({ uni, base, classes, limit = 5 }: { uni: string; base
                     <span className="tabular text-meta text-muted">{formatRange(s.startTime, s.endTime)}</span>
                     {(s.state === "live" || s.state === "open") && <StateBadge state={s.state} />}
                   </div>
-                  <Link href={registerHref(uni, s.batchId, s.date, s.startTime)} className={cx("block truncate text-body font-medium hover:text-brand", s.state === "ended" && "text-muted")}>
+                  <Link href={registerHref(base, s.batchId, s.date, s.startTime)} className={cx("block truncate text-body font-medium hover:text-brand", s.state === "ended" && "text-muted")}>
                     {s.courseTitle}, {s.batchName}
                   </Link>
                 </div>
                 <div className="shrink-0">
                   {start ? (
-                    <StartClassButton action={startHref(uni, s.batchId, s.date)} startTime={s.startTime} variant={s.state === "live" ? "gold" : "quiet"} />
+                    <StartClassButton action={startHref(base, s.batchId, s.date)} startTime={s.startTime} variant={s.state === "live" ? "gold" : "quiet"} />
                   ) : s.canMark && s.state !== "upcoming" ? (
-                    <ActionLink href={registerHref(uni, s.batchId, s.date, s.startTime)} icon={s.live?.lockedAt ? "view" : "check"}>
+                    <ActionLink href={registerHref(base, s.batchId, s.date, s.startTime)} icon={s.live?.lockedAt ? "view" : "check"}>
                       {registerButton(s)}
                     </ActionLink>
                   ) : s.state === "ended" && !s.recorded ? (

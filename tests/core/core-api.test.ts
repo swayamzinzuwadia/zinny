@@ -20,6 +20,8 @@ const CONTRACT_EXPORTS = [
   "scheduledBatches", "expandSessions", "studentTimetable",
   // Admin redesign, part 6: the whole institute's batches and timetable (Live classes).
   "instituteBatches", "instituteTimetable", "newBatchOptions",
+  // Admin redesign, part 8: holidays across batches, and teachers in two classes at once.
+  "previewHoliday", "addHoliday", "removeHoliday", "teacherClashes", "annotateWithPlansTx",
   // ... and where the admin panel opens for someone (Today for faculty, else Home).
   "adminLanding", "adminLandingFor",
   "notify", "hodsOf", "storage", "sendEmail", "sendSms", "gateway",

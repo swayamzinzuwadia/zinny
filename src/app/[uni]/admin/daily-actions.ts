@@ -27,7 +27,7 @@ async function ctx(data: FormData) {
 
 function refresh(uni: string, batchId?: string) {
   revalidatePath(`/${uni}/admin`, "layout");
-  if (batchId) revalidatePath(`/${uni}/admin/products/batches/${batchId}`);
+  if (batchId) revalidatePath(`/${uni}/admin/live`, "layout");
 }
 
 /**

@@ -150,7 +150,7 @@ export default async function StaffMemberPage({ params, searchParams }: { params
                       <span className="min-w-0 truncate">
                         <span className="font-medium">{b.course}</span> <span className="text-muted">· {b.name}</span>
                       </span>
-                      <ActionLink href={`${base}/products/batches/${b.batchId}`}>Open batch</ActionLink>
+                      <ActionLink href={`${base}/live/batches/${b.batchId}`}>Open batch</ActionLink>
                     </li>
                   ))}
                 </ul>
