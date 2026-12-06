@@ -17,6 +17,7 @@ import { todayIn } from "@/components/format";
 import { overviewAction, zinnyMarketplaceOverview } from "@/modules/marketplace/analytics";
 import { sellerDetail, sellerQueue, applyToSell, decideSeller } from "@/modules/marketplace/seller";
 import { startPurchase } from "@/modules/marketplace/service";
+import { salesSummary } from "@/modules/marketplace/listings";
 import { ordersAction, zinnyMarketplaceBuyers, zinnyMarketplaceOrder, zinnyMarketplaceOrders } from "@/modules/marketplace/zinny";
 import { ZINNY_MARKETPLACE_PAGES } from "@/modules/marketplace/components/zinny-nav";
 import { seedMarketplaceManager } from "@/modules/zinny-team-panel/seed";
@@ -63,6 +64,17 @@ describe("who opens which page", () => {
     // The page strip shows each page by the same rules.
     expect(ZINNY_MARKETPLACE_PAGES.filter((p) => p.allowed(finance)).map((p) => p.key)).toEqual(["orders"]);
     expect(ZINNY_MARKETPLACE_PAGES.filter((p) => p.allowed(manager)).map((p) => p.key)).toEqual(["overview", "sellers", "orders", "buyers"]);
+  });
+
+  it("Analytics readers (an Account Manager, a Support Agent) read the Overview's figures through platform.view_analytics", async () => {
+    for (const who of [c.accountManager, c.supportAgent]) {
+      expect(overviewAction(who)).toBe("platform.view_analytics");
+      const o = await zinnyMarketplaceOverview(who);
+      expect(o.figures.orders).toBeGreaterThanOrEqual(1);
+      // Reading only: the orders and the sellers stay with platform.marketplace.
+      await expect(zinnyMarketplaceOrders(who)).rejects.toMatchObject({ status: 403 });
+      await expect(sellerQueue(who)).rejects.toMatchObject({ status: 403 });
+    }
   });
 
   it("never for someone signed in as another person, nor viewing as one", async () => {
@@ -113,11 +125,43 @@ describe("the Overview's figures", () => {
   });
 });
 
+describe("sums of money past ₹2.15 crore", () => {
+  it("add up in bigint, so a big seller's figures don't overflow", async () => {
+    const s = await shop("Crore College");
+    const big = 1_200_000_000; // ₹1.2 crore before GST, twice: more than a 32-bit integer holds.
+    const ids: string[] = [];
+    for (const i of [1, 2]) {
+      const userId = await learner(`crore${i}`);
+      const [o] = await systemDb()
+        .insert(orders)
+        .values({ universityId: s.uni.id, userId, courseId: s.course.id, batchId: s.recorded.batchId, basePaise: big, gstPaise: 0, totalPaise: big, status: "paid", channel: "marketplace", gatewayPaymentId: `pay_crore_${i}_${uniqueCode()}`, paidAt: new Date() })
+        .returning({ id: orders.id });
+      ids.push(o.id);
+    }
+    try {
+      const today = todayIn("Asia/Kolkata");
+      expect(await salesSummary(s.admin, today)).toMatchObject({ earnedPaise: 2 * big, earnedThisMonthPaise: 2 * big });
+      expect((await sellerDetail(c.superAdmin, s.uni.id)).numbers).toMatchObject({ salesPaise: 2 * big, salesThisMonthPaise: 2 * big, sales30Paise: 2 * big });
+      expect((await sellerQueue(c.superAdmin)).rows.find((r) => r.id === s.uni.id)?.sales30Paise).toBe(2 * big);
+    } finally {
+      // Other tests' sums across every institute shouldn't meet these.
+      await systemDb().delete(orders).where(inArray(orders.id, ids));
+    }
+  });
+});
+
 describe("the seller pages", () => {
   it("read across institutes only through withPlatformRead, never the system connection", () => {
     const source = readFileSync(new URL("../../src/modules/marketplace/seller.ts", import.meta.url), "utf8");
     expect(source).not.toMatch(/systemDb/);
     const zinny = readFileSync(new URL("../../src/modules/marketplace/zinny.ts", import.meta.url), "utf8");
     expect(zinny).not.toMatch(/systemDb/);
+  });
+
+  it("talk to other modules only through core: the marketplace's Zinny pages import no other module", () => {
+    for (const page of ["page.tsx", "orders/page.tsx", "buyers/page.tsx", "sellers/page.tsx", "sellers/[universityId]/page.tsx"]) {
+      const source = readFileSync(new URL(`../../src/app/platform/marketplace/${page}`, import.meta.url), "utf8");
+      expect(source.match(/from "@\/modules\/([a-z-]+)/g)?.filter((m) => !m.endsWith("/marketplace")) ?? [], page).toEqual([]);
+    }
   });
 });

@@ -207,8 +207,8 @@ export async function salesSummary(actor: Actor, today: string) {
     );
     const [money] = await tx
       .select({
-        total: sql<number>`coalesce(sum(${orders.basePaise}), 0)::int`,
-        month: sql<number>`coalesce(sum(${orders.basePaise}) filter (where ${gte(orders.paidAt, new Date(monthStart))}), 0)::int`,
+        total: sql<number>`coalesce(sum(${orders.basePaise}), 0)::bigint`,
+        month: sql<number>`coalesce(sum(${orders.basePaise}) filter (where ${gte(orders.paidAt, new Date(monthStart))}), 0)::bigint`,
       })
       .from(orders)
       .where(and(sold, eq(orders.status, "paid"), isNotNull(orders.gatewayPaymentId)));
@@ -219,8 +219,8 @@ export async function salesSummary(actor: Actor, today: string) {
       liveBatches: mine.filter((l) => l.status === "live" && l.kind === "batch").length,
       paused: mine.filter((l) => l.status === "paused").length,
       buyers,
-      earnedPaise: money.total,
-      earnedThisMonthPaise: money.month,
+      earnedPaise: Number(money.total),
+      earnedThisMonthPaise: Number(money.month),
     };
   });
 }

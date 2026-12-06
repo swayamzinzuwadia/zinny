@@ -5,8 +5,9 @@ import "server-only";
  *
  *  - Marketplace sales: Σ orders.base_paise (before GST) of marketplace orders with a gateway
  *    payment id, paid, refund due or refunded, paid in the period. GST collected: their GST.
- *  - Refunded: Σ mkt_refunds.base_paise by refunded_at in the period (the payments module's
- *    refunds are never read). Net sales: sales − refunded.
+ *  - Refunded: Σ mkt_refunds.base_paise of the orders paid in the period, whenever the money
+ *    went back (the payments module's refunds are never read), as Finance › Orders counts every
+ *    refund against its order's day. So a closed month never changes. Net sales: sales − refunded.
  *  - Days are the institute's own (its time zone), so a month starts at its midnight.
  *
  * So for any period the figures agree with Finance › Orders filtered to the Marketplace channel
@@ -23,6 +24,7 @@ import { MINUS, formatDate, formatPercent, todayIn } from "@/components/format";
 import { addDays } from "@/server/lib/dates";
 import { audit, canPlatform, reach, withPlatformRead, withTenant, type Actor } from "@/server/core";
 import { ForbiddenError } from "@/server/errors";
+import { SELL_LABEL } from "./kinds";
 import { mktCodes, mktLearners, mktListings, mktRedemptions, mktRefunds, mktSellerApplications, type ListingKind } from "./schema";
 
 /* ───────────────────────────── The metric dictionary (6.11) ───────────────────────────── */
@@ -31,7 +33,7 @@ import { mktCodes, mktLearners, mktListings, mktRedemptions, mktRefunds, mktSell
 export const METRICS = {
   sales: { label: "Marketplace sales", definition: "The base price (before GST) of paid marketplace orders, by the day they were paid." },
   gst: { label: "GST collected", definition: "The GST on those same orders." },
-  refunded: { label: "Refunds", definition: "Money sent back on marketplace orders, before GST, by the day it was refunded." },
+  refunded: { label: "Refunds", definition: "Money sent back on marketplace orders, before GST, counted in the period the order was paid, as Finance › Orders counts it." },
   net: { label: "Net sales", definition: "Marketplace sales minus refunds, before GST." },
   orders: { label: "Orders", definition: "Paid marketplace orders in the period." },
   buyers: { label: "Buyers", definition: "People who paid for at least one marketplace order in the period." },
@@ -64,6 +66,21 @@ export type Range = { from: string; to: string };
 export type Period = Range & { key: PeriodKey; label: string; previous: Range & { label: string }; days: number };
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+/** A real calendar day as YYYY-MM-DD: 2026-02-30 and 2026-13-01 are not. */
+export function isCalendarDay(value: string | undefined): value is string {
+  if (!value || !DATE.test(value)) return false;
+  const [y, m, d] = value.split("-").map(Number);
+  const at = new Date(Date.UTC(y, m - 1, d));
+  return at.getUTCFullYear() === y && at.getUTCMonth() === m - 1 && at.getUTCDate() === d;
+}
+
+/** The same day a year earlier, or that month's last day (29 Feb goes to 28 Feb). */
+function yearBefore(day: string): string {
+  const month = `${Number(day.slice(0, 4)) - 1}${day.slice(4, 7)}`;
+  const same = `${month}${day.slice(7)}`;
+  return same > lastDayOf(month) ? lastDayOf(month) : same;
+}
 
 /** Days from `from` to `to`, both included. */
 export function daysBetween(from: string, to: string): number {
@@ -125,13 +142,13 @@ export function periodFor(key: string | undefined, today: string, custom: { from
     }
     case "fy": {
       range = { from: fyStart(today), to: today };
-      const lastYear = `${Number(range.from.slice(0, 4)) - 1}${range.from.slice(4)}`;
-      previous = { from: lastYear, to: `${Number(today.slice(0, 4)) - 1}${today.slice(4)}` };
+      previous = { from: yearBefore(range.from), to: yearBefore(today) };
       break;
     }
     case "custom": {
-      const from = custom.from && DATE.test(custom.from) ? custom.from : addDays(today, -29);
-      const to = custom.to && DATE.test(custom.to) ? custom.to : today;
+      // A day that isn't on the calendar (30 February) falls back to the default, as a missing one does.
+      const from = isCalendarDay(custom.from) ? custom.from : addDays(today, -29);
+      const to = isCalendarDay(custom.to) ? custom.to : today;
       range = from <= to ? { from, to } : { from: to, to: from };
       // At most two years, so a mistyped year can't ask for every order there is.
       if (daysBetween(range.from, range.to) > 731) range = { from: addDays(range.to, -730), to: range.to };
@@ -256,7 +273,8 @@ async function listingFacts(tx: Tx, ids: string[]) {
   return out;
 }
 
-type RefundRow = { orderId: string; listingId: string; universityId: string; amountPaise: number; basePaise: number; refundedAt: Date; kind: ListingKind | null; title: string | null; departmentId: string | null };
+/** A marketplace order's refunds so far, with the moment its order was paid: refunds count in that order's period. */
+type RefundRow = { orderId: string; listingId: string; universityId: string; amountPaise: number; basePaise: number; paidAt: Date; kind: ListingKind | null; title: string | null; departmentId: string | null };
 
 async function refundsBetween(tx: Tx, start: Date, end: Date, scope: Scope | "everywhere"): Promise<RefundRow[]> {
   const rows = await tx
@@ -266,15 +284,16 @@ async function refundsBetween(tx: Tx, start: Date, end: Date, scope: Scope | "ev
       universityId: mktRefunds.universityId,
       amountPaise: mktRefunds.amountPaise,
       basePaise: mktRefunds.basePaise,
-      refundedAt: mktRefunds.refundedAt,
+      paidAt: orders.paidAt,
     })
     .from(mktRefunds)
-    .where(and(gte(mktRefunds.refundedAt, start), lt(mktRefunds.refundedAt, end)));
+    .innerJoin(orders, eq(orders.id, mktRefunds.orderId))
+    .where(and(gte(orders.paidAt, start), lt(orders.paidAt, end)));
   const listings = await listingFacts(tx, rows.map((r) => r.listingId));
   return rows
     .map((r) => {
       const l = listings.get(r.listingId);
-      return { ...r, kind: l?.kind ?? null, title: l?.title ?? null, departmentId: l?.departmentId ?? null };
+      return { ...r, paidAt: r.paidAt!, kind: l?.kind ?? null, title: l?.title ?? null, departmentId: l?.departmentId ?? null };
     })
     .filter((r) => inScope(scope, r.departmentId));
 }
@@ -309,7 +328,7 @@ export type Figures = {
 function figuresOf(all: MarketOrder[], refunds: RefundRow[], b: { start: Date; end: Date }, now: Date): Figures {
   const sales = all.filter((o) => isSale(o) && within(o.paidAt, b));
   const started = all.filter((o) => within(o.createdAt, b));
-  const refunded = refunds.filter((r) => within(r.refundedAt, b));
+  const refunded = refunds.filter((r) => within(r.paidAt, b));
   const salesPaise = sales.reduce((n, o) => n + o.basePaise, 0);
   const refundedPaise = refunded.reduce((n, r) => n + r.basePaise, 0);
   return {
@@ -390,7 +409,7 @@ function seriesOf(orders: MarketOrder[], refunds: RefundRow[], period: Period, t
       if (totals.has(k)) totals.set(k, totals.get(k)! + o.basePaise);
     }
     for (const r of refunds) {
-      const day = todayIn(timezone, r.refundedAt);
+      const day = todayIn(timezone, r.paidAt);
       if (day < range.from || day > range.to) continue;
       const k = bucketKey(day, bucket);
       if (totals.has(k)) totals.set(k, totals.get(k)! - r.basePaise);
@@ -464,7 +483,7 @@ export async function marketplaceAnalytics(actor: Actor, opts: { period?: string
     const previous = figuresOf(all, refunds, prev, now);
     const sales = all.filter((o) => isSale(o) && within(o.paidAt, cur));
     const started = all.filter((o) => within(o.createdAt, cur));
-    const refundedNow = refunds.filter((r) => within(r.refundedAt, cur));
+    const refundedNow = refunds.filter((r) => within(r.paidAt, cur));
 
     // Per listing: sales, refunds, net, orders and the paid share of its checkouts.
     const byListing = new Map<string, ListingFigures>();
@@ -579,22 +598,27 @@ async function liveSeatsTx(tx: Tx, scope: Scope): Promise<LiveSeats[]> {
     }));
 }
 
+/**
+ * One CSV cell. A spreadsheet runs text starting with = + - @ as a formula, so such text gets a
+ * ' in front; numbers (-84.74 included) stay numbers.
+ */
+export function csvCell(v: unknown): string {
+  let s = v === null || v === undefined ? "" : String(v);
+  if (/^[=+\-@\t\r]/.test(s) && !/^-?\d+(\.\d+)?$/.test(s)) s = `'${s}`;
+  return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+}
+
 /** The analytics as CSV: one line per listing, then the totals. Money in rupees with paise. Logged. */
 export async function analyticsCsv(actor: Actor, opts: { period?: string; from?: string; to?: string }): Promise<{ csv: string; filename: string }> {
   const a = await marketplaceAnalytics(actor, opts);
   const rupees = (p: number) => (p / 100).toFixed(2);
-  const cell = (v: unknown) => {
-    let s = v === null || v === undefined ? "" : String(v);
-    if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
-    return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-  };
   const head = ["Listing", "Kind", "Orders", "Marketplace sales (INR)", "Refunds (INR)", "Net sales (INR)", "Checkouts started", "Paid (%)"];
-  const lines = [head.map(cell).join(",")];
+  const lines = [head.map(csvCell).join(",")];
   for (const l of a.listings) {
-    lines.push([l.title, l.kind, l.orders, rupees(l.salesPaise), rupees(l.refundedPaise), rupees(l.netPaise), l.checkouts, l.paidRate === null ? "" : Math.round(l.paidRate * 100)].map(cell).join(","));
+    lines.push([l.title, SELL_LABEL[l.kind], l.orders, rupees(l.salesPaise), rupees(l.refundedPaise), rupees(l.netPaise), l.checkouts, l.paidRate === null ? "" : Math.round(l.paidRate * 100)].map(csvCell).join(","));
   }
   const f = a.figures;
-  lines.push(["Total", "", f.orders, rupees(f.salesPaise), rupees(f.refundedPaise), rupees(f.netPaise), f.checkouts, f.checkouts ? Math.round((f.checkoutsPaid / f.checkouts) * 100) : ""].map(cell).join(","));
+  lines.push(["Total", "", f.orders, rupees(f.salesPaise), rupees(f.refundedPaise), rupees(f.netPaise), f.checkouts, f.checkouts ? Math.round((f.checkoutsPaid / f.checkouts) * 100) : ""].map(csvCell).join(","));
   await withTenant(actor, (tx) => audit(tx, actor, "marketplace.analytics_export", "mkt_listings", null, { from: a.period.from, to: a.period.to, rows: a.listings.length }));
   return { csv: `﻿${lines.join("\r\n")}\r\n`, filename: `marketplace-${a.period.from}-to-${a.period.to}.csv` };
 }
@@ -667,7 +691,7 @@ export async function zinnyMarketplaceOverview(actor: Actor, opts: { period?: st
     const figures = figuresOf(all, refunds, cur, now);
     const previous = figuresOf(all, refunds, prev, now);
     const sales = all.filter((o) => isSale(o) && within(o.paidAt, cur));
-    const refundedNow = refunds.filter((r) => within(r.refundedAt, cur));
+    const refundedNow = refunds.filter((r) => within(r.paidAt, cur));
 
     const unis = await tx.select({ id: universities.id, name: universities.name, slug: universities.slug }).from(universities);
     const uniOf = new Map(unis.map((u) => [u.id, u]));

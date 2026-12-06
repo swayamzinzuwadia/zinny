@@ -61,11 +61,11 @@ export async function recordMarketplaceRefund(tx: Tx, orderId: string) {
   const listingId = await listingOfOrder(tx, order);
   if (!listingId) return null;
   const [done] = await tx
-    .select({ amount: sql<number>`coalesce(sum(${payRefunds.amountPaise}), 0)::int`, at: sql<Date | null>`max(${payRefunds.processedAt})` })
+    .select({ amount: sql<number>`coalesce(sum(${payRefunds.amountPaise}), 0)::bigint`, at: sql<Date | null>`max(${payRefunds.processedAt})` })
     .from(payRefunds)
     .where(and(eq(payRefunds.orderId, orderId), eq(payRefunds.status, "processed")));
-  if (!done || done.amount <= 0) return null;
-  const amountPaise = Math.min(done.amount, order.totalPaise);
+  if (!done || Number(done.amount) <= 0) return null;
+  const amountPaise = Math.min(Number(done.amount), order.totalPaise);
   const row = {
     universityId: order.universityId,
     listingId,
@@ -104,10 +104,10 @@ export const handlers: EventHandler[] = [
         if (!sale) return;
       }
       const [{ refunded }] = await tx
-        .select({ refunded: sql<number>`coalesce(sum(${payRefunds.amountPaise}), 0)::int` })
+        .select({ refunded: sql<number>`coalesce(sum(${payRefunds.amountPaise}), 0)::bigint` })
         .from(payRefunds)
         .where(and(eq(payRefunds.orderId, orderId), eq(payRefunds.status, "processed")));
-      if (refunded < order.totalPaise) return;
+      if (Number(refunded) < order.totalPaise) return;
       await tx
         .update(enrolments)
         .set({ status: "cancelled" })

@@ -1,3 +1,4 @@
+import { morphName } from "@/components/motion";
 import { redirect } from "next/navigation";
 import { ActionIcon } from "@/components/action-icons";
 import { AttentionList, AttentionRow } from "@/components/attention-row";
@@ -14,6 +15,7 @@ import { ListingStatusBadge, MarketplaceAreaNav } from "@/modules/marketplace/co
 import { SELL_LABEL } from "@/modules/marketplace/components/listing-sheets";
 import { MarketplaceNoAccess } from "@/modules/marketplace/components/no-access";
 import { nullIfForbidden, sellerGate } from "@/modules/marketplace/gate";
+import { marketplaceLinks } from "@/modules/marketplace/public-links";
 
 export const metadata = { title: "Marketplace" };
 
@@ -28,6 +30,7 @@ export default async function MarketplaceOverview({ params }: { params: Promise<
   const gate = await sellerGate(actor).catch(nullIfForbidden);
   if (!gate) return <MarketplaceNoAccess title="Marketplace" />;
   const here = await hrefs(uni);
+  const market = await marketplaceLinks();
   if (gate.locked) redirect(here.app("/admin/marketplace/seller"));
 
   const [month, needs, rows] = await Promise.all([marketplaceAnalytics(actor, { period: "month" }), needsYou(actor), listingRows(actor)]);
@@ -112,7 +115,7 @@ export default async function MarketplaceOverview({ params }: { params: Promise<
         actions={
           <>
             {!gate.paused && (
-              <ActionLink href={`/marketplace/institutes/${university.slug}`} icon="view" size="md">
+              <ActionLink href={market(`/marketplace/institutes/${university.slug}`)} icon="view" size="md">
                 See your storefront
               </ActionLink>
             )}
@@ -147,6 +150,7 @@ export default async function MarketplaceOverview({ params }: { params: Promise<
             rows={top}
             rowKey={(r) => r.id}
             rowHref={(r) => listing(r.id)}
+            rowMorph={(r) => morphName("listing", r.id)}
             rowLabel={(r) => r.title}
             empty={
               <div className="py-6 text-center">

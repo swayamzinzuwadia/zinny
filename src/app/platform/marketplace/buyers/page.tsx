@@ -3,12 +3,11 @@ import { FilterBar } from "@/components/filter-bar";
 import { formatDate, formatMoney } from "@/components/format";
 import { Pagination, pageSizeFrom } from "@/components/pagination";
 import { PageHeader } from "@/components/ui";
-import { canPlatform } from "@/server/core";
+import { canPlatform, hasRole } from "@/server/core";
 import { platformContext } from "@/server/context";
 import { ZINNY_TZ } from "@/modules/marketplace/analytics";
 import { ZinnyMarketplaceNav, ZinnyNoAccess } from "@/modules/marketplace/components/zinny-nav";
 import { zinnyMarketplaceBuyers, type ZinnyBuyerRow } from "@/modules/marketplace/zinny";
-import { isSuperAdmin } from "@/modules/zinny-team-panel/lib/access";
 
 export const metadata = { title: "Marketplace buyers" };
 
@@ -25,7 +24,8 @@ export default async function ZinnyMarketplaceBuyers({ searchParams }: { searchP
   if (!canPlatform(actor, "platform.marketplace")) return <ZinnyNoAccess title="Marketplace buyers" who="people who decide on sellers" />;
   const sp: Search = (await searchParams) ?? {};
   const data = await zinnyMarketplaceBuyers(actor, { q: one(sp.q), page: Number(one(sp.page)) || 1, size: pageSizeFrom(one(sp.size), 50) });
-  const opensPeople = isSuperAdmin(actor);
+  // The person's page (People) opens for Super Admins only; no platform action says that, so ask core for the role.
+  const opensPeople = hasRole(actor, ["super_admin"]);
 
   const columns: Column<ZinnyBuyerRow>[] = [
     { key: "name", header: "Buyer", priority: 1, width: "minmax(180px, 1.5fr)", render: (b) => <RowTitle title={b.name} meta={b.email} /> },

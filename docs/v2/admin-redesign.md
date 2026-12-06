@@ -843,7 +843,7 @@ Typing the web address uses the Dialog component (part 4). Until then, it is a f
 |---|---|---|
 | Sales | Σ `orders.base_paise` (before GST) for `channel = 'marketplace'`, with a gateway payment id, status paid, refund due or refunded, and `paid_at` in the period | Core `orders` |
 | GST collected | Σ `orders.gst_paise` of the same orders | Core `orders` |
-| Refunded | Σ `mkt_refunds.base_paise` by `refunded_at` in the period, and the count | `mkt_refunds` |
+| Refunded | Σ `mkt_refunds.base_paise` of the orders paid in the period (refunds count in the period of the order's payment, whenever the money went back, as Finance › Orders counts them, so a closed month never changes), and the count | `mkt_refunds`, core `orders` |
 | Net sales | Sales − Refunded | — |
 | Orders; Buyers | The count of those orders; their distinct buyers | Core `orders` |
 | Average order | Sales ÷ Orders | — |
@@ -1004,7 +1004,7 @@ Layout:
 | Batch | Upcoming (info) · Running (brand) · Full, Enrolment closed, Ended, Archived (neutral) |
 | Class | Upcoming (neutral) · Opens soon (info) · Live now (gold, pulsing dot) · Ended (neutral) · Not recorded (warn) · Cancelled (neutral, time struck through) · Moved, Extra (neutral) |
 | Register | Not taken (warn, once the class has ended) · Taken (brand) · Locked (neutral) |
-| Order | Waiting for payment · Paid (brand) · Failed · Expired · Refund due (warn) · Refunded · Part refunded |
+| Order | Waiting for payment · Abandoned (still waiting after 1 hour) · Paid (brand) · Failed · Expired · Refund due (warn) · Refunded · Part refunded |
 | Fee or invoice | Unpaid · Due today (warn) · Overdue (danger) · Paid (brand) · Cancelled |
 | Job or delivery | Working or Sent (brand) · Running or Queued (info) · Failing or Failed (danger) · Late, Never ran here (warn) · Skipped (neutral) |
 | Support session | Open, 1 h 20 min left (gold) · Ended · Timed out |

@@ -76,7 +76,7 @@ export default async function MarketplaceOrders({ params, searchParams }: { para
       <PageHeader
         title="Orders"
         subtitle={SUBTITLE}
-        about={{ label: "About these orders", content: "Amounts include GST. Abandoned checkouts (still waiting after an hour, expired or failed) stay here with their status. Every marketplace order is also in Finance, Orders, filtered to the Marketplace channel." }}
+        about={{ label: "About these orders", content: "Amounts include GST. A checkout still waiting for payment after an hour shows as Abandoned; with expired and failed ones, these make up Abandoned in Analytics. Every marketplace order is also in Finance, Orders, filtered to the Marketplace channel." }}
       />
       <FilterBar
         search={{ label: "Search orders", placeholder: "Buyer's name or email, or a listing" }}

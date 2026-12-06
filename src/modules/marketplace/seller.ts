@@ -437,7 +437,7 @@ export async function sellerQueue(actor: Actor): Promise<SellerQueue> {
         .where(eq(mktListings.status, "live"))
         .groupBy(mktListings.universityId),
       db
-        .select({ universityId: orders.universityId, paise: sql<number>`coalesce(sum(${orders.basePaise}), 0)::int` })
+        .select({ universityId: orders.universityId, paise: sql<number>`coalesce(sum(${orders.basePaise}), 0)::bigint` })
         .from(orders)
         .where(and(eq(orders.channel, "marketplace"), eq(orders.status, "paid"), isNotNull(orders.gatewayPaymentId), gte(orders.paidAt, since)))
         .groupBy(orders.universityId),
@@ -446,7 +446,7 @@ export async function sellerQueue(actor: Actor): Promise<SellerQueue> {
   const accessOf = new Map(access.map((a) => [a.universityId, a]));
   const appOf = new Map(apps.map((a) => [a.universityId, a]));
   const listedOf = new Map(listed.map((l) => [l.universityId, l.n]));
-  const salesOf = new Map(sales.map((s) => [s.universityId, s.paise]));
+  const salesOf = new Map(sales.map((s) => [s.universityId, Number(s.paise)]));
   const rows: SellerRow[] = unis.map((u) => {
     const a = accessOf.get(u.id);
     const app = appOf.get(u.id);
@@ -547,9 +547,9 @@ async function numbersTx(tx: Tx): Promise<SellerNumbers> {
       .from(mktListings),
     tx
       .select({
-        total: sql<number>`coalesce(sum(${orders.basePaise}), 0)::int`,
-        month: sql<number>`coalesce(sum(${orders.basePaise}) filter (where ${paidOn} >= ${firstOfMonth}::date), 0)::int`,
-        last30: sql<number>`coalesce(sum(${orders.basePaise}) filter (where ${gte(orders.paidAt, since)}), 0)::int`,
+        total: sql<number>`coalesce(sum(${orders.basePaise}), 0)::bigint`,
+        month: sql<number>`coalesce(sum(${orders.basePaise}) filter (where ${paidOn} >= ${firstOfMonth}::date), 0)::bigint`,
+        last30: sql<number>`coalesce(sum(${orders.basePaise}) filter (where ${gte(orders.paidAt, since)}), 0)::bigint`,
       })
       .from(orders)
       .where(and(eq(orders.channel, "marketplace"), eq(orders.status, "paid"), isNotNull(orders.gatewayPaymentId))),
@@ -558,9 +558,9 @@ async function numbersTx(tx: Tx): Promise<SellerNumbers> {
     live: listing?.live ?? 0,
     paused: listing?.paused ?? 0,
     buyers: listing?.buyers ?? 0,
-    salesPaise: money?.total ?? 0,
-    salesThisMonthPaise: money?.month ?? 0,
-    sales30Paise: money?.last30 ?? 0,
+    salesPaise: Number(money?.total ?? 0),
+    salesThisMonthPaise: Number(money?.month ?? 0),
+    sales30Paise: Number(money?.last30 ?? 0),
   };
 }
 

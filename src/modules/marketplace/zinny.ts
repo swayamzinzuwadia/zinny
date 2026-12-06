@@ -9,12 +9,11 @@ import { sql } from "drizzle-orm";
 import type { Tx } from "@/db/client";
 import { canPlatform, withPlatformRead, type Actor } from "@/server/core";
 import { ForbiddenError, NotFoundError } from "@/server/errors";
-import { ZINNY_TZ, isAbandoned } from "./analytics";
-import { ORDER_STATES, orderState, type OrderState } from "./area";
+import { ZINNY_TZ, isAbandoned, isCalendarDay } from "./analytics";
+import { ORDER_STATES, orderState, orderStateCond, type OrderState } from "./area";
 import type { ListingKind } from "./schema";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 /** Reading marketplace orders across institutes: platform.marketplace, or platform.finance (3.2). */
 export function ordersAction(actor: Actor): "platform.marketplace" | "platform.finance" | null {
@@ -99,7 +98,7 @@ function rowOf(r: Raw, now: Date): ZinnyOrderRow {
     gstPaise: r.gst_paise,
     totalPaise: r.total_paise,
     refundedPaise: r.refunded,
-    state: orderState(r.status, r.refunded, r.total_paise),
+    state: orderState(r.status, r.refunded, r.total_paise, { createdAt, now }),
     abandoned: isAbandoned({ status: r.status, createdAt }, now),
     gatewayPaymentId: r.gateway_payment_id,
   };
@@ -118,20 +117,10 @@ export async function zinnyMarketplaceOrders(actor: Actor, f: ZinnyOrderFilters 
     const state = f.state && (ORDER_STATES as readonly string[]).includes(f.state) ? (f.state as OrderState) : null;
     const where = sql`o.channel = 'marketplace'
       and ${f.institute && UUID.test(f.institute) ? sql`o.university_id = ${f.institute}::uuid` : sql`true`}
-      and ${f.from && DATE.test(f.from) ? sql`${day} >= ${f.from}::date` : sql`true`}
-      and ${f.to && DATE.test(f.to) ? sql`${day} <= ${f.to}::date` : sql`true`}
+      and ${isCalendarDay(f.from) ? sql`${day} >= ${f.from}::date` : sql`true`}
+      and ${isCalendarDay(f.to) ? sql`${day} <= ${f.to}::date` : sql`true`}
       and ${like ? sql`(u.name ilike ${like} or u.email ilike ${like} or l.title ilike ${like} or un.name ilike ${like})` : sql`true`}
-      and ${
-        state === "part_refunded"
-          ? sql`o.status = 'paid' and coalesce(r.amount_paise, 0) > 0 and r.amount_paise < o.total_paise`
-          : state === "paid"
-            ? sql`o.status = 'paid' and coalesce(r.amount_paise, 0) = 0`
-            : state === "refunded"
-              ? sql`(o.status = 'refunded' or (o.status = 'paid' and r.amount_paise >= o.total_paise))`
-              : state
-                ? sql`o.status = ${state}`
-                : sql`true`
-      }`;
+      and ${orderStateCond(state)}`;
     const [{ n }] = await tx.execute<{ n: number }>(sql`select count(*)::int as n from ${FROM} where ${where}`);
     const pages = Math.max(1, Math.ceil(n / size));
     const page = Math.min(Math.max(1, f.page ?? 1), pages);

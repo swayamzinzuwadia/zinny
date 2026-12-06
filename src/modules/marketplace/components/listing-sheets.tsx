@@ -18,6 +18,7 @@ import { ActionLink, ButtonLabel, Field, Input, Notice, Select, actionClass } fr
 import { SubmitButton } from "@/components/forms";
 import { createCodeAction, newListingAction, updateListingAction, updateStorefrontAction } from "../actions";
 import type { MarketOrderDetail, NewListingOptions } from "../area";
+import { SELL_LABEL } from "../kinds";
 import type { ListingKind } from "../schema";
 import { LateJoinInput, ListingFieldsInputs, NO_LIVE_SEATS_REASON } from "./admin";
 import { OrderStatusBadge } from "./area";
@@ -30,13 +31,13 @@ const NEW_LISTING_PARAMS = ["sell", "source", "course"];
 
 /** The kinds in the order the sheet offers them, in the words of 4.14. */
 export const SELL_KINDS: { kind: ListingKind; label: string; what: string }[] = [
-  { kind: "course", label: "Recorded course", what: "Every recorded lesson of one course" },
-  { kind: "lecture", label: "Recorded lecture", what: "One video lesson on its own" },
-  { kind: "combo", label: "Combo", what: "Two or more courses' recordings at one price" },
-  { kind: "batch", label: "Seat in a live batch", what: "A seat in one of your real batches" },
+  { kind: "course", label: SELL_LABEL.course, what: "Every recorded lesson of one course" },
+  { kind: "lecture", label: SELL_LABEL.lecture, what: "One video lesson on its own" },
+  { kind: "combo", label: SELL_LABEL.combo, what: "Two or more courses' recordings at one price" },
+  { kind: "batch", label: SELL_LABEL.batch, what: "A seat in one of your real batches" },
 ];
 
-export const SELL_LABEL: Record<ListingKind, string> = { course: "Recorded course", lecture: "Recorded lecture", combo: "Combo", batch: "Seat in a live batch" };
+export { SELL_LABEL };
 
 /** What each kind can sell now, or why not: step 1 says it for each. */
 export function kindReadiness(o: NewListingOptions, liveAllowed: boolean): Record<ListingKind, { ready: boolean; text: string }> {
@@ -45,8 +46,14 @@ export function kindReadiness(o: NewListingOptions, liveAllowed: boolean): Recor
   const batches = o.batches.filter((b) => !b.problem).length;
   const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
   return {
-    course: whole ? { ready: true, text: `${plural(whole, "course is", "courses are")} ready to sell` } : { ready: false, text: "No course with a ready video lesson is left to list. Upload a video lesson to a course first." },
-    lecture: lectures ? { ready: true, text: `${plural(lectures, "video lesson is", "video lessons are")} ready to sell on its own` } : { ready: false, text: "No video lesson is left to list. Upload one to a course first." },
+    course: whole
+      ? { ready: true, text: `${plural(whole, "course is", "courses are")} ready to sell` }
+      : o.allCoursesListed
+        ? { ready: false, text: "Every course with a ready video lesson is already listed." }
+        : { ready: false, text: "No course with a ready video lesson is left to list. Upload a video lesson to a course first." },
+    lecture: lectures
+      ? { ready: true, text: lectures === 1 ? "1 video lesson is ready to sell on its own" : `${lectures} video lessons are ready to sell on their own` }
+      : { ready: false, text: "No video lesson is left to list. Upload one to a course first." },
     combo:
       o.comboCourses.length >= 2
         ? { ready: true, text: `Choose 2 to 10 of ${plural(o.comboCourses.length, "course", "courses")} with recordings` }
@@ -91,6 +98,7 @@ function ChoiceRow({ type, name, value, label, detail, checked }: { type: "radio
 export function NewListingSheet({
   uni,
   listingsHref,
+  batchesHref,
   search,
   options,
   liveAllowed,
@@ -102,6 +110,8 @@ export function NewListingSheet({
   uni: string;
   /** This page's address (Listings), for the steps' links and forms. */
   listingsHref: string;
+  /** Admin › Batches on this address (`hrefs(uni).app(...)`), for each batch's Open the batch. */
+  batchesHref: string;
   search: Search;
   options: NewListingOptions;
   liveAllowed: boolean;
@@ -227,7 +237,7 @@ export function NewListingSheet({
                         </span>
                         <span className="block">{b.problem}</span>
                         <span className="mt-1 block">
-                          <ActionLink href={`/${uni}/admin/products/batches/${b.id}`} icon="forward">
+                          <ActionLink href={`${batchesHref}/${b.id}`} icon="forward">
                             Open the batch
                           </ActionLink>
                         </span>

@@ -15,7 +15,7 @@ import { todayIn } from "@/components/format";
 import { addDays } from "@/server/lib/dates";
 import { can, withTenant, type Actor } from "@/server/core";
 import { NotFoundError } from "@/server/errors";
-import { assertMarketplaceScope, isAbandoned, type Scope } from "./analytics";
+import { assertMarketplaceScope, isAbandoned, isCalendarDay, type Scope } from "./analytics";
 import { comboSources, getListing, listableBatches, listableSources, listCodes, listListings, type BatchListingInfo, type BatchListingState } from "./listings";
 import { mktCodes, mktListings, mktRedemptions, mktRefunds, type ListingKind, type ListingStatus } from "./schema";
 
@@ -147,7 +147,8 @@ export async function listingRecord(actor: Actor, listingId: string): Promise<Li
 
 /* ───────────────────────────── Orders ───────────────────────────── */
 
-export const ORDER_STATES = ["pending", "paid", "part_refunded", "refund_due", "refunded", "failed", "expired"] as const;
+/** Each order's one status word. Abandoned is a checkout still waiting for payment after 1 hour. */
+export const ORDER_STATES = ["pending", "abandoned", "paid", "part_refunded", "refund_due", "refunded", "failed", "expired"] as const;
 export type OrderState = (typeof ORDER_STATES)[number];
 
 export type MarketOrderRow = {
@@ -172,12 +173,35 @@ export type MarketOrderRow = {
 
 export type OrderFilters = { q?: string; state?: string; from?: string; to?: string; listing?: string; page?: number; size?: number };
 
-const DATE = /^\d{4}-\d{2}-\d{2}$/;
-
-/** The order's status word: a paid order with money sent back is part refunded. */
-export function orderState(status: string, refundedPaise: number, totalPaise: number): OrderState {
+/**
+ * The order's status word: a paid order with money sent back is part refunded, and a checkout
+ * still waiting for payment after 1 hour is abandoned (with expired and failed ones, the
+ * Abandoned figure in Analytics).
+ */
+export function orderState(status: string, refundedPaise: number, totalPaise: number, started?: { createdAt: Date; now: Date }): OrderState {
   if (status === "paid" && refundedPaise > 0) return refundedPaise >= totalPaise ? "refunded" : "part_refunded";
-  return (ORDER_STATES as readonly string[]).includes(status) ? (status as OrderState) : "pending";
+  if (status === "pending" && started && isAbandoned({ status, createdAt: started.createdAt }, started.now)) return "abandoned";
+  return status !== "abandoned" && (ORDER_STATES as readonly string[]).includes(status) ? (status as OrderState) : "pending";
+}
+
+/** The SQL condition for a status filter on `orders o` left joined to `mkt_refunds r`. */
+export function orderStateCond(state: OrderState | null) {
+  switch (state) {
+    case null:
+      return sql`true`;
+    case "part_refunded":
+      return sql`o.status = 'paid' and coalesce(r.amount_paise, 0) > 0 and r.amount_paise < o.total_paise`;
+    case "paid":
+      return sql`o.status = 'paid' and coalesce(r.amount_paise, 0) = 0`;
+    case "refunded":
+      return sql`(o.status = 'refunded' or (o.status = 'paid' and r.amount_paise >= o.total_paise))`;
+    case "pending":
+      return sql`o.status = 'pending' and o.created_at >= now() - interval '1 hour'`;
+    case "abandoned":
+      return sql`o.status = 'pending' and o.created_at < now() - interval '1 hour'`;
+    default:
+      return sql`o.status = ${state}`;
+  }
 }
 
 /**
@@ -192,20 +216,11 @@ export async function marketplaceOrders(actor: Actor, f: OrderFilters = {}): Pro
     const day = sql`(coalesce(o.paid_at, o.created_at) at time zone ${timezone})::date`;
     const like = f.q?.trim() ? `%${f.q.trim().slice(0, 80).replace(/[\\%_]/g, (c) => `\\${c}`)}%` : null;
     const state = f.state && (ORDER_STATES as readonly string[]).includes(f.state) ? (f.state as OrderState) : null;
-    const stateCond =
-      state === "part_refunded"
-        ? sql`o.status = 'paid' and coalesce(r.amount_paise, 0) > 0 and r.amount_paise < o.total_paise`
-        : state === "paid"
-          ? sql`o.status = 'paid' and coalesce(r.amount_paise, 0) = 0`
-          : state === "refunded"
-            ? sql`(o.status = 'refunded' or (o.status = 'paid' and r.amount_paise >= o.total_paise))`
-            : state
-              ? sql`o.status = ${state}`
-              : sql`true`;
+    const stateCond = orderStateCond(state);
     const where = sql`o.channel = 'marketplace'
       and ${inDepartments(scope, "c.department_id")}
-      and ${f.from && DATE.test(f.from) ? sql`${day} >= ${f.from}::date` : sql`true`}
-      and ${f.to && DATE.test(f.to) ? sql`${day} <= ${f.to}::date` : sql`true`}
+      and ${isCalendarDay(f.from) ? sql`${day} >= ${f.from}::date` : sql`true`}
+      and ${isCalendarDay(f.to) ? sql`${day} <= ${f.to}::date` : sql`true`}
       and ${f.listing && UUID.test(f.listing) ? sql`x.listing_id = ${f.listing}::uuid` : sql`true`}
       and ${like ? sql`(u.name ilike ${like} or u.email ilike ${like} or l.title ilike ${like})` : sql`true`}
       and ${stateCond}`;
@@ -257,7 +272,7 @@ export async function marketplaceOrders(actor: Actor, f: OrderFilters = {}): Pro
           gstPaise: r.gst_paise,
           totalPaise: r.total_paise,
           refundedPaise: r.refunded,
-          state: orderState(r.status, r.refunded, r.total_paise),
+          state: orderState(r.status, r.refunded, r.total_paise, { createdAt, now }),
           abandoned: isAbandoned({ status: r.status, createdAt }, now),
         };
       }),
@@ -332,7 +347,7 @@ export async function marketplaceOrder(actor: Actor, orderId: string): Promise<M
       gstPaise: r.gst_paise,
       totalPaise: r.total_paise,
       refundedPaise: refunded,
-      state: orderState(r.status, refunded, r.total_paise),
+      state: orderState(r.status, refunded, r.total_paise, { createdAt, now: new Date() }),
       abandoned: isAbandoned({ status: r.status, createdAt }, new Date()),
       invoiceNumber: inv?.number ?? null,
       gatewayPaymentId: r.gateway_payment_id,
@@ -530,16 +545,22 @@ export type NewListingOptions = {
   sources: Awaited<ReturnType<typeof listableSources>>;
   comboCourses: Awaited<ReturnType<typeof comboSources>>;
   batches: Awaited<ReturnType<typeof listableBatches>>;
+  /** There are courses with a ready video lesson, and every one is already listed as a recorded course. */
+  allCoursesListed: boolean;
 };
 
 /** Everything this person could put on sale, of one course (`courseId`) or of all theirs. */
 export async function newListingOptions(actor: Actor, courseId?: string): Promise<NewListingOptions> {
   const course = courseId && UUID.test(courseId) ? courseId : undefined;
   const [sources, comboCourses, batches] = await Promise.all([listableSources(actor), comboSources(actor), listableBatches(actor, course)]);
+  const mine = course ? sources.filter((s) => s.id === course) : sources;
+  // comboSources is every course in reach with a ready video lesson, listed or not.
+  const withVideo = course ? comboCourses.filter((c) => c.id === course) : comboCourses;
   return {
-    sources: course ? sources.filter((s) => s.id === course) : sources,
+    sources: mine,
     comboCourses,
     batches,
+    allCoursesListed: withVideo.length > 0 && !mine.some((s) => s.canSellWhole),
   };
 }
 

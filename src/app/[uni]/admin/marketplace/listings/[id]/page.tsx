@@ -24,6 +24,7 @@ import { codeTakesOff, codeWhen } from "@/modules/marketplace/components/codes";
 import { EditListingSheet, NewCodeSheet, SELL_LABEL } from "@/modules/marketplace/components/listing-sheets";
 import { MarketplaceNoAccess } from "@/modules/marketplace/components/no-access";
 import { nullIfForbidden, sellerGate } from "@/modules/marketplace/gate";
+import { marketplaceLinks } from "@/modules/marketplace/public-links";
 
 export const metadata = { title: "Listing" };
 
@@ -48,6 +49,7 @@ export default async function ListingPage({ params, searchParams }: { params: Pr
   if (!gate) return <MarketplaceNoAccess title="Listing" />;
   if (gate.locked) return <LockedAreaPage uni={uni} active="listings" title="Listing" gate={gate} />;
   const here = await hrefs(uni);
+  const market = await marketplaceLinks();
   const l = await listingRecord(actor, id).catch((e) => {
     if (e instanceof NotFoundError) notFound();
     throw e;
@@ -64,7 +66,7 @@ export default async function ListingPage({ params, searchParams }: { params: Pr
   const toLive = l.status !== "live";
   const refusal = toLive ? putOnSaleRefusal(gate, l.kind) : null;
   const more: MenuEntry[] = [];
-  if (stand.key === "live") more.push({ label: "See it as buyers do", icon: "view", href: `/marketplace/${l.id}` });
+  if (stand.key === "live") more.push({ label: "See it as buyers do", icon: "view", href: market(`/marketplace/${l.id}`) });
   if (sells && !removed) {
     if (!toLive) more.push({ label: "Pause", icon: "pause", action: setListingStatusAction, fields: { uni, listingId: l.id, status: "paused" } });
     more.push({ label: "Make a code for it", icon: "add", href: `${record}?tab=codes&sheet=new-code&listing=${l.id}` });

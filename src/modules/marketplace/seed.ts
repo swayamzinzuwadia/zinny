@@ -10,10 +10,10 @@
  * (the onboarding seed's sign-up) applies, so Zinny has an application to review. Both are there
  * after the first seed run.
  */
-import { and, eq, inArray, ne } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, ne, sql } from "drizzle-orm";
 import type { SeedContext } from "@/contracts/module";
 import { systemDb } from "@/db/client";
-import { courses, departments, orders, roleAssignments, universities, users } from "@/db/schema";
+import { courses, departments, orders, roleAssignments, students, universities, users } from "@/db/schema";
 import { hashPassword } from "@/server/auth/passwords";
 import { confirmPayment, loadActor, marketplaceAccessOf, type Actor } from "@/server/core";
 import { addDays } from "@/server/lib/dates";
@@ -175,6 +175,18 @@ async function seedSalesHistory(ctx: SeedContext) {
       await confirmPayment(ctx.universityId, { orderId, gatewayPaymentId: `mock_pay_seed_${orderId.slice(0, 8)}` });
       const when = at(daysAgo, n);
       await db.update(orders).set({ createdAt: new Date(when.getTime() - 4 * 60_000), paidAt: when }).where(eq(orders.id, orderId));
+    }
+    // They signed up just before their first purchase, and became the institute's students with
+    // it, so "New to you" in Analytics and Buyers' first purchase tell the same story.
+    const [first] = await db
+      .select({ at: sql<Date | null>`min(${orders.paidAt})` })
+      .from(orders)
+      .where(and(eq(orders.userId, u.id), eq(orders.universityId, ctx.universityId), eq(orders.channel, "marketplace"), isNotNull(orders.paidAt)));
+    if (first?.at) {
+      const firstPaid = new Date(first.at);
+      const signedUp = new Date(firstPaid.getTime() - 10 * 60_000);
+      await db.update(students).set({ createdAt: firstPaid }).where(and(eq(students.userId, u.id), eq(students.universityId, ctx.universityId)));
+      await db.update(mktLearners).set({ createdAt: signedUp }).where(eq(mktLearners.userId, u.id));
     }
   }
   // A checkout left unpaid a day ago (abandoned), and one started minutes ago (still in its first hour).

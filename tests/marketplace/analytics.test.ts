@@ -15,7 +15,8 @@ import { addDays } from "@/server/lib/dates";
 import { createCourse } from "@/server/services/courses";
 import { payRefunds } from "@/modules/payments/schema";
 import { salesOverview } from "@/modules/payments/sales";
-import { bucketFor, bucketKey, changeOf, isAbandoned, marketplaceAnalytics, median, periodFor } from "@/modules/marketplace/analytics";
+import { statusTone } from "@/components/status";
+import { analyticsCsv, bucketFor, bucketKey, changeOf, csvCell, isAbandoned, marketplaceAnalytics, median, periodFor } from "@/modules/marketplace/analytics";
 import { listingRows, marketplaceBuyers, marketplaceOrder, marketplaceOrders } from "@/modules/marketplace/area";
 import { handlers, refundBasePaise } from "@/modules/marketplace/events";
 import { createListing, salesSummary } from "@/modules/marketplace/listings";
@@ -36,8 +37,8 @@ async function buy(universityId: string, listingId: string, name = "buyer") {
 }
 
 /** A processed refund, delivered to the marketplace's payment.refunded handler as the payments module would. */
-async function refund(universityId: string, orderId: string, amountPaise: number, opts: { full?: boolean } = {}) {
-  await systemDb().insert(payRefunds).values({ universityId, orderId, amountPaise, reason: "Test refund", status: "processed", gateway: "mock", processedAt: new Date() });
+async function refund(universityId: string, orderId: string, amountPaise: number, opts: { full?: boolean; at?: Date } = {}) {
+  await systemDb().insert(payRefunds).values({ universityId, orderId, amountPaise, reason: "Test refund", status: "processed", gateway: "mock", processedAt: opts.at ?? new Date() });
   if (opts.full) await systemDb().update(orders).set({ status: "refunded" }).where(eq(orders.id, orderId));
   const sys = systemActorFor(universityId);
   await withTenant(sys, (tx) =>
@@ -53,6 +54,11 @@ describe("periods", () => {
     expect(periodFor("last_month", "2026-01-15")).toMatchObject({ from: "2025-12-01", to: "2025-12-31", previous: { from: "2025-11-01", to: "2025-11-30" } });
     expect(periodFor("fy", "2027-02-10")).toMatchObject({ from: "2026-04-01", to: "2027-02-10", previous: { from: "2025-04-01", to: "2026-02-10" } });
     expect(periodFor("custom", "2026-12-06", { from: "2026-12-05", to: "2026-12-01" })).toMatchObject({ from: "2026-12-01", to: "2026-12-05", previous: { from: "2026-11-26", to: "2026-11-30" } });
+    // 29 February has no day a year before: the comparison ends on the 28th.
+    expect(periodFor("fy", "2028-02-29")).toMatchObject({ from: "2027-04-01", to: "2028-02-29", previous: { from: "2026-04-01", to: "2027-02-28" } });
+    // A day that isn't on the calendar falls back to the default, as a missing one does.
+    expect(periodFor("custom", "2026-12-06", { from: "2026-02-30", to: "2026-13-01" })).toMatchObject({ from: "2026-11-07", to: "2026-12-06" });
+    expect(periodFor("custom", "2026-12-06", { from: "2026-02-28", to: "2026-02-31" })).toMatchObject({ from: "2026-02-28", to: "2026-12-06" });
     // Anything else is the last 30 days.
     expect(periodFor("forever", "2026-12-06")).toMatchObject({ key: "30d", from: "2026-11-07" });
   });
@@ -119,6 +125,23 @@ describe("the totals agree with Finance › Orders, filtered to the Marketplace 
     expect(everything.totals.grossPaise).toBe((await salesOverview(s.admin, { channel: "marketplace", from: today, to: today })).totals.grossPaise + 91_777);
   });
 
+  it("a mistyped day such as 30 February reads as the default period, not an error", async () => {
+    const a = await marketplaceAnalytics(s.admin, { period: "custom", from: "2026-02-30", to: "2026-02-31" });
+    expect(a.period).toMatchObject({ from: addDays(today, -29), to: today });
+    expect(a.figures.orders).toBe(5);
+    expect((await marketplaceOrders(s.admin, { from: "2026-02-30", to: "2026-02-31" })).total).toBe(5);
+  });
+
+  it("downloads as CSV with the kinds in words, numbers as numbers and formulas made harmless", async () => {
+    const { csv } = await analyticsCsv(s.admin, { period: "custom", from: today, to: today });
+    expect(csv).toContain(`"Data Analytics, recorded",Recorded course,`);
+    expect(csv).toContain(",Seat in a live batch,");
+    expect(csv).not.toMatch(/,(course|batch),/);
+    expect([csvCell("-84.74"), csvCell(-5), csvCell("-0.50"), csvCell(12.5)]).toEqual(["-84.74", "-5", "-0.50", "12.5"]);
+    expect([csvCell("=SUM(A1:A9)"), csvCell("-rm"), csvCell("+91 98200"), csvCell("@here"), csvCell("-1e3")]).toEqual(["'=SUM(A1:A9)", "'-rm", "'+91 98200", "'@here", "'-1e3"]);
+    expect(csvCell('Tally, "the basics"')).toBe('"Tally, ""the basics"""');
+  });
+
   it("the partial refund's part before GST is rounded down, and a full refund takes back the whole base", async () => {
     const [part] = await systemDb().select().from(orders).where(eq(orders.id, paid[0]));
     expect(refundBasePaise(33_333, part)).toBe(Math.floor((33_333 * part.basePaise) / part.totalPaise));
@@ -143,6 +166,50 @@ describe("the totals agree with Finance › Orders, filtered to the Marketplace 
     expect(o.rows.find((r) => r.id === paid[1])?.state).toBe("refunded");
     expect((await marketplaceOrders(s.admin, { state: "part_refunded" })).rows.map((r) => r.id)).toEqual([paid[0]]);
     expect(await marketplaceOrder(s.admin, paid[0])).toMatchObject({ refundedBasePaise: refundBasePaise(33_333, (await systemDb().select().from(orders).where(eq(orders.id, paid[0])))[0]) });
+  });
+});
+
+describe("refunds count in the period their order was paid, as Finance › Orders counts them", () => {
+  it("an order paid 15 Nov and part refunded on 3 Dec: November and December each equal Finance", async () => {
+    const s = await shop("Refund Month College");
+    const { orderId } = await buy(s.uni.id, s.recorded.id, "nov");
+    const paidAt = new Date("2026-11-15T06:00:00Z");
+    await systemDb().update(orders).set({ paidAt, createdAt: new Date(paidAt.getTime() - 60_000) }).where(eq(orders.id, orderId));
+    const [order] = await systemDb().select().from(orders).where(eq(orders.id, orderId));
+    const nov = { from: "2026-11-01", to: "2026-11-30" };
+    const dec = { from: "2026-12-01", to: "2026-12-31" };
+    const both = async (range: { from: string; to: string }) => ({
+      a: (await marketplaceAnalytics(s.admin, { period: "custom", ...range })).figures,
+      fin: (await salesOverview(s.admin, { channel: "marketplace", ...range })).totals,
+    });
+    const agree = async (range: { from: string; to: string }) => {
+      const { a, fin } = await both(range);
+      expect(a.salesPaise, range.from).toBe(fin.grossPaise - fin.gstPaise);
+      expect(a.refundedTotalPaise, range.from).toBe(fin.refundsPaise);
+      expect(a.orders, range.from).toBe(fin.paidOrders);
+      return a;
+    };
+
+    await refund(s.uni.id, orderId, 10_000, { at: new Date("2026-12-03T06:00:00Z") });
+    const november = await agree(nov);
+    expect(november).toMatchObject({ orders: 1, salesPaise: order.basePaise, refundedTotalPaise: 10_000, refunds: 1, netPaise: order.basePaise - refundBasePaise(10_000, order) });
+    expect(await agree(dec)).toMatchObject({ orders: 0, refundedTotalPaise: 0, refunds: 0, netPaise: 0 });
+    // The chart puts the refund on the order's day too, so its points still add up to the net.
+    const chart = await marketplaceAnalytics(s.admin, { period: "custom", ...nov });
+    expect(chart.series.reduce((n, p) => n + p.value, 0)).toBe(november.netPaise);
+
+    // A December order part refunded in December leaves November as it was.
+    const second = await buy(s.uni.id, s.recorded.id, "dec");
+    const decPaid = new Date("2026-12-04T06:00:00Z");
+    await systemDb().update(orders).set({ paidAt: decPaid, createdAt: new Date(decPaid.getTime() - 60_000) }).where(eq(orders.id, second.orderId));
+    await refund(s.uni.id, second.orderId, 5_000, { at: new Date("2026-12-05T06:00:00Z") });
+    expect(await agree(nov)).toEqual(november);
+    expect(await agree(dec)).toMatchObject({ orders: 1, refundedTotalPaise: 5_000, refunds: 1 });
+
+    // A second part refund of the November order in December still counts in November, as Finance has it.
+    await refund(s.uni.id, orderId, 7_000, { at: new Date("2026-12-06T06:00:00Z") });
+    expect(await agree(nov)).toMatchObject({ refundedTotalPaise: 17_000, refunds: 1 });
+    expect(await agree(dec)).toMatchObject({ refundedTotalPaise: 5_000, refunds: 1 });
   });
 });
 
@@ -184,6 +251,15 @@ describe("Abandoned", () => {
     expect(isAbandoned({ status: "pending", createdAt: new Date(now - 59 * 60_000) }, new Date(now))).toBe(false);
     expect(isAbandoned({ status: "pending", createdAt: new Date(now - 61 * 60_000) }, new Date(now))).toBe(true);
     expect(isAbandoned({ status: "paid", createdAt: new Date(0) }, new Date(now))).toBe(false);
+
+    // Orders says Abandoned for the checkout still waiting after an hour, and filters by it.
+    const rows = (await marketplaceOrders(s.admin)).rows;
+    expect(rows.find((r) => r.id === started[0])?.state).toBe("pending");
+    expect(rows.find((r) => r.id === started[1])?.state).toBe("abandoned");
+    expect(statusTone("order", "abandoned")).toMatchObject({ word: "Abandoned", tone: "neutral" });
+    expect((await marketplaceOrders(s.admin, { state: "abandoned" })).rows.map((r) => r.id)).toEqual([started[1]]);
+    expect((await marketplaceOrders(s.admin, { state: "pending" })).rows.map((r) => r.id)).toEqual([started[0]]);
+    expect((await marketplaceOrder(s.admin, started[1])).state).toBe("abandoned");
   });
 });
 

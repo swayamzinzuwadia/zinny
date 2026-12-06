@@ -12,11 +12,11 @@ import { removeListingAction, setListingStatusAction } from "@/modules/marketpla
 import { gstPercentOf, listingRows, newListingOptions, standOf, type StandKey } from "@/modules/marketplace/area";
 import { putOnSaleRefusal } from "@/modules/marketplace/components/admin";
 import { ListingStatusBadge, LockedAreaPage, MarketplaceAreaNav } from "@/modules/marketplace/components/area";
-import { KIND_LABEL } from "@/modules/marketplace/components/price";
 import { NEW_LISTING, NewListingSheet, SELL_KINDS, SELL_LABEL, sourceCourseId } from "@/modules/marketplace/components/listing-sheets";
 import { MarketplaceNoAccess } from "@/modules/marketplace/components/no-access";
 import { nullIfForbidden, sellerGate } from "@/modules/marketplace/gate";
 import type { ListingKind } from "@/modules/marketplace/schema";
+import { marketplaceLinks } from "@/modules/marketplace/public-links";
 
 export const metadata = { title: "Listings" };
 
@@ -52,6 +52,7 @@ export default async function Listings({ params, searchParams }: { params: Promi
   if (!gate) return <MarketplaceNoAccess title="Listings" />;
   if (gate.locked) return <LockedAreaPage uni={uni} active="listings" title="Listings" subtitle={SUBTITLE} gate={gate} />;
   const here = await hrefs(uni);
+  const market = await marketplaceLinks();
   const listingsHref = here.app("/admin/marketplace/listings");
 
   const all = (await listingRows(actor)).map((r) => ({ ...r, stand: standOf(gate, r) }));
@@ -102,10 +103,10 @@ export default async function Listings({ params, searchParams }: { params: Promi
       width: "minmax(220px, 3fr)",
       render: (r) => <RowTitle title={r.title} meta={r.includes.length ? r.includes.join(" + ") : r.batch ? `${r.batch.batchName} · ${r.batch.seatsTaken} of ${r.batch.seatLimit} seats taken` : r.description || SELL_LABEL[r.kind]} />,
     },
-    { key: "kind", header: "Kind", priority: 3, width: 96, render: (r) => KIND_LABEL[r.kind] },
+    { key: "kind", header: "Kind", priority: 3, width: 160, render: (r) => SELL_LABEL[r.kind] },
     {
       key: "price",
-      header: university.gstEnabled ? "Price + GST" : "Price",
+      header: university.gstEnabled ? "Price before GST" : "Price",
       align: "right",
       priority: 2,
       width: 152,
@@ -127,7 +128,7 @@ export default async function Listings({ params, searchParams }: { params: Promi
     const more: MenuEntry[] = [];
     if (sells(r)) more.push({ label: "Edit listing", href: `${record}?sheet=edit-listing` });
     more.push({ label: "Open the listing", icon: "forward", href: record });
-    if (r.stand.key === "live") more.push({ label: "See it as buyers do", icon: "view", href: `/marketplace/${r.id}` });
+    if (r.stand.key === "live") more.push({ label: "See it as buyers do", icon: "view", href: market(`/marketplace/${r.id}`) });
     if (sells(r)) more.push({ label: "Make a code for it", icon: "add", href: here.app(`/admin/marketplace/codes?sheet=new-code&listing=${r.id}`) });
     if (sells(r) && r.kind === "batch")
       more.push({
@@ -222,6 +223,7 @@ export default async function Listings({ params, searchParams }: { params: Promi
         <NewListingSheet
           uni={uni}
           listingsHref={listingsHref}
+          batchesHref={here.app("/admin/products/batches")}
           search={sp}
           options={options}
           liveAllowed={gate.access.liveAllowed}

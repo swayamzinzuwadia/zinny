@@ -1,3 +1,4 @@
+import { morphName } from "@/components/motion";
 import { BarChart } from "@/components/charts";
 import { DataTable, RowTitle, type Column } from "@/components/data-table";
 import { formatCount, formatDate, formatMoney, formatPercent } from "@/components/format";
@@ -127,6 +128,7 @@ export default async function MarketplaceAnalytics({ params, searchParams }: { p
             rows={listings}
             rowKey={(l) => l.listingId}
             rowHref={(l) => here.app(`/admin/marketplace/listings/${l.listingId}`)}
+            rowMorph={(l) => morphName("listing", l.listingId)}
             rowLabel={(l) => l.title}
             sort={{ key: sort, dir: dir === 1 ? "asc" : "desc" }}
             defaultSort={{ key: "net", dir: "desc" }}

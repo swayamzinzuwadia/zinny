@@ -12,6 +12,7 @@ import { StorefrontSheet } from "@/modules/marketplace/components/listing-sheets
 import { MarketplaceNoAccess } from "@/modules/marketplace/components/no-access";
 import { nullIfForbidden, sellerGate } from "@/modules/marketplace/gate";
 import { getStorefront } from "@/modules/marketplace/storefront";
+import { marketplaceLinks } from "@/modules/marketplace/public-links";
 
 export const metadata = { title: "Storefront" };
 
@@ -29,6 +30,7 @@ export default async function Storefront({ params }: { params: Promise<{ uni: st
   if (!gate) return <MarketplaceNoAccess title="Storefront" />;
   if (gate.locked) return <LockedAreaPage uni={uni} active="storefront" title="Storefront" subtitle={SUBTITLE} gate={gate} />;
   const here = await hrefs(uni);
+  const market = await marketplaceLinks();
   const s = await getStorefront(actor);
   const edits = reach(actor, "marketplace.manage", university.id).all;
   const page = here.app("/admin/marketplace/storefront");
@@ -43,7 +45,7 @@ export default async function Storefront({ params }: { params: Promise<{ uni: st
         actions={
           <>
             {!gate.paused && (
-              <ActionLink href={`/marketplace/institutes/${university.slug}`} icon="open" size="md">
+              <ActionLink href={market(`/marketplace/institutes/${university.slug}`)} icon="open" size="md">
                 Open storefront
               </ActionLink>
             )}

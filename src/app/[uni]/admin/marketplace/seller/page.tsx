@@ -22,6 +22,7 @@ import { salesSummary } from "@/modules/marketplace/listings";
 import { METRICS, marketplaceAnalytics } from "@/modules/marketplace/analytics";
 import { MarketplaceAreaNav } from "@/modules/marketplace/components/area";
 import { sellerStatus, type SellerApplication } from "@/modules/marketplace/seller";
+import { marketplaceLinks } from "@/modules/marketplace/public-links";
 
 export const metadata = { title: "Seller status" };
 
@@ -41,6 +42,7 @@ export default async function SellerStatusPage({ params, searchParams }: { param
   const { uni } = await params;
   const { done } = (await searchParams) ?? {};
   const { actor, university } = await spaceContext(uni);
+  const market = await marketplaceLinks();
   const status = await sellerStatus(actor).catch((e) => {
     if (e instanceof ForbiddenError) return null;
     throw e;
@@ -211,7 +213,7 @@ export default async function SellerStatusPage({ params, searchParams }: { param
           Open the overview
         </ButtonLink>
         {!paused && (
-          <ButtonLink href={`/marketplace/institutes/${uni}`} variant="secondary" icon="view">
+          <ButtonLink href={market(`/marketplace/institutes/${university.slug}`)} variant="secondary" icon="view">
             See it as buyers do
           </ButtonLink>
         )}
