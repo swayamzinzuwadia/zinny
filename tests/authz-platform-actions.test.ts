@@ -111,10 +111,10 @@ describe("the abilities and the panel", () => {
     expect(platformAreasFor(only).map((s) => s.key)).toEqual(["home"]);
   });
 
-  it("leaves the built-in roles' menus as they were", () => {
+  it("leaves the built-in roles' menus as they were, plus the Marketplace's Overview for those who read analytics (part 7)", () => {
     const keys = (role: RoleName) => platformAreasFor(member(role)).map((s) => s.key);
-    expect(keys("support_agent")).toEqual(["home", "institutes", "monitor", "analytics"]);
-    expect(keys("account_manager")).toEqual(["home", "institutes", "people", "billing", "content", "analytics"]);
+    expect(keys("support_agent")).toEqual(["home", "institutes", "marketplace", "monitor", "analytics"]);
+    expect(keys("account_manager")).toEqual(["home", "institutes", "marketplace", "people", "billing", "content", "analytics"]);
     expect(keys("content_qa")).toEqual(["home", "content"]);
   });
 });

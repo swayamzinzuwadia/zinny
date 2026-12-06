@@ -6,7 +6,7 @@ import { PageHeader } from "@/components/ui";
 import { canPlatform, hasRole } from "@/server/core";
 import { platformContext } from "@/server/context";
 import { ZINNY_TZ } from "@/modules/marketplace/analytics";
-import { ZinnyMarketplaceNav, ZinnyNoAccess } from "@/modules/marketplace/components/zinny-nav";
+import { ZinnyNoAccess } from "@/modules/marketplace/components/zinny-nav";
 import { zinnyMarketplaceBuyers, type ZinnyBuyerRow } from "@/modules/marketplace/zinny";
 
 export const metadata = { title: "Marketplace buyers" };
@@ -49,7 +49,6 @@ export default async function ZinnyMarketplaceBuyers({ searchParams }: { searchP
 
   return (
     <>
-      <ZinnyMarketplaceNav actor={actor} active="buyers" />
       <PageHeader title="Buyers" subtitle="Everyone who paid for something on the marketplace, at any institute. Spent is before GST." />
       <FilterBar search={{ label: "Search buyers", placeholder: "Name or email" }} count={data.total} noun={["buyer", "buyers"]} />
       <DataTable

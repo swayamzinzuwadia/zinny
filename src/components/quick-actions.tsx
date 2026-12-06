@@ -4,7 +4,8 @@ import { usePathname, useSearchParams } from "next/navigation";
 import { createContext, useActionState, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import { ActionForm, SubmitButton, type ActionState, type FormAction } from "./forms";
 import type { ActionIconName } from "./action-icons";
-import { ButtonLabel, Card, Field, Input, Select, Textarea, actionClass, cx } from "./ui";
+import { useAppBase } from "./app-base";
+import { ButtonLabel, ButtonLink, Card, Field, Input, Select, Textarea, actionClass, cx } from "./ui";
 
 export type QuickBatch = {
   id: string;
@@ -34,6 +35,8 @@ export type QuickActionsProps = {
 };
 
 type Key = "student" | "fee" | "announce" | "extra" | "invite";
+const KEYS: readonly Key[] = ["student", "fee", "announce", "extra", "invite"];
+const LABEL: Record<Key, string> = { student: "Add a student", fee: "Record a fee payment", announce: "Send an announcement", extra: "Add an extra class", invite: "Invite students" };
 
 const rupees = (paise: number) => (paise / 100).toLocaleString("en-IN", { maximumFractionDigits: 2 });
 
@@ -48,19 +51,21 @@ const QuickCtx = createContext<Ctx | null>(null);
  * `invite` is the joining code and its sharing options, for the people who accept students.
  */
 export function QuickActions({ invite, children, ...p }: QuickActionsProps & { invite?: ReactNode; children: ReactNode }) {
-  const offered: { key: Key; label: string }[] = [
-    ...(p.place.length || p.departments.length ? [{ key: "student" as const, label: "Add a student" }] : []),
-    ...(p.fee && p.fee.students.length ? [{ key: "fee" as const, label: "Record a fee payment" }] : []),
-    ...(p.announce.length ? [{ key: "announce" as const, label: "Send an announcement" }] : []),
-    ...(p.schedule.length ? [{ key: "extra" as const, label: "Add an extra class" }] : []),
-    ...(invite ? [{ key: "invite" as const, label: "Invite students" }] : []),
-  ];
+  const ready: Record<Key, boolean> = {
+    student: p.place.length > 0 || p.departments.length > 0,
+    fee: !!p.fee && p.fee.students.length > 0,
+    announce: p.announce.length > 0,
+    extra: p.schedule.length > 0,
+    invite: !!invite,
+  };
+  const offered = KEYS.filter((k) => ready[k]).map((key) => ({ key, label: LABEL[key] }));
   // The open form follows the address (?quick=student), so the top bar's Create menu and the
-  // command palette open exactly the form these buttons open, and Back closes it.
+  // command palette open exactly the form these buttons open, and Back closes it. A form that
+  // can't open yet (no students to record a payment for) opens what to do first instead.
   const params = useSearchParams();
   const pathname = usePathname();
   const asked = params.get("quick");
-  const fromAddress = offered.some((o) => o.key === asked) ? (asked as Key) : null;
+  const fromAddress = KEYS.includes(asked as Key) && (asked !== "invite" || ready.invite) ? (asked as Key) : null;
   const [open, setOwn] = useState<Key | null>(fromAddress);
   useEffect(() => {
     setOwn(fromAddress);
@@ -111,12 +116,61 @@ export function QuickActionButtons() {
   );
 }
 
+/**
+ * What to do before a quick form can open, for a Create item or palette command whose form
+ * has nothing to work with yet: what is missing, and a button to where it is made.
+ */
+const FIRST: Record<Exclude<Key, "invite">, { line: string; label: string; href: (admin: string, c: Ctx) => string }> = {
+  student: {
+    line: "Add a department before adding a student. Each student belongs to a department, and joins a batch of one of its courses.",
+    label: "Add a department",
+    href: (admin) => `${admin}/users/departments`,
+  },
+  fee: {
+    line: "Add a student before recording a payment. A payment is recorded against a student's fee.",
+    label: "Add a student",
+    href: (admin, c) => (c.offered.some((o) => o.key === "student") ? `${admin}?quick=student` : `${admin}/users/students`),
+  },
+  announce: {
+    line: "Start a batch before sending an announcement. Announcements go to the students of a running batch.",
+    label: "Open courses",
+    href: (admin) => `${admin}/products/courses`,
+  },
+  extra: {
+    line: "Add a running batch before adding an extra class. An extra class belongs to a batch.",
+    label: "Open courses",
+    href: (admin) => `${admin}/products/courses`,
+  },
+};
+
 /** The opened quick action's form, in a card under the board. */
 export function QuickActionPanel() {
   const c = useContext(QuickCtx);
+  const admin = `${useAppBase()}/admin`;
   if (!c || !c.open) return null;
   const { p, open } = c;
-  const label = c.offered.find((o) => o.key === open)?.label ?? "";
+  const label = LABEL[open];
+  if (open !== "invite" && !c.offered.some((o) => o.key === open)) {
+    const first = FIRST[open];
+    return (
+      <Card id="quick-action-panel">
+        <div className="flex items-baseline justify-between gap-3">
+          <h2 className="text-lead font-medium">{label}</h2>
+          <button type="button" onClick={() => c.setOpen(null)} className={actionClass()}>
+            <ButtonLabel icon="close">Close</ButtonLabel>
+          </button>
+        </div>
+        <p className="mt-2 text-body text-muted" data-quick-first={open}>
+          {first.line}
+        </p>
+        <div className="mt-4">
+          <ButtonLink href={first.href(admin, c)} variant="secondary" size="sm" icon="forward">
+            {first.label}
+          </ButtonLink>
+        </div>
+      </Card>
+    );
+  }
   return (
     <Card id="quick-action-panel">
       <div className="flex items-baseline justify-between gap-3">

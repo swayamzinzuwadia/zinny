@@ -11,7 +11,7 @@ import { spaceContext } from "@/server/context";
 import { hrefs } from "@/server/site/context";
 import { METRICS, changeOf, marketplaceAnalytics } from "@/modules/marketplace/analytics";
 import { listingRows, needsYou, standOf, type ListingRow } from "@/modules/marketplace/area";
-import { ListingStatusBadge, MarketplaceAreaNav } from "@/modules/marketplace/components/area";
+import { ListingStatusBadge } from "@/modules/marketplace/components/area";
 import { SELL_LABEL } from "@/modules/marketplace/components/listing-sheets";
 import { MarketplaceNoAccess } from "@/modules/marketplace/components/no-access";
 import { nullIfForbidden, sellerGate } from "@/modules/marketplace/gate";
@@ -106,7 +106,6 @@ export default async function MarketplaceOverview({ params }: { params: Promise<
 
   return (
     <>
-      <MarketplaceAreaNav uni={uni} active="overview" />
       <PageHeader
         title="Marketplace"
         width="standard"

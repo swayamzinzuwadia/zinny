@@ -173,9 +173,14 @@ export type BannerPlace = "everywhere" | "home" | "settings" | readonly AdminAre
  * show nothing.
  */
 export type AdminBannerProps = SlotContext & {
-  /** The area of the page being shown. */
+  /**
+   * The area of the page the panel was first drawn for. The admin layout draws its banners once
+   * and keeps them while the person moves between pages, so a banner that differs by page
+   * returns `PlacedBanner` (`@/components/app-shell/banners`) with both its forms, and the
+   * browser picks one for the page on screen; `where` places it by area the same way.
+   */
   area: AdminArea;
-  /** The page as a path inside the institute's app, whatever address served it: "/admin/settings/seats". */
+  /** That page as a path inside the institute's app, whatever address served it: "/admin/settings/seats". */
   path: string;
   /** Today in the institute's time zone, "YYYY-MM-DD". */
   today: string;

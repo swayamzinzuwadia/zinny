@@ -7,7 +7,7 @@ import { reach } from "@/server/core";
 import { spaceContext } from "@/server/context";
 import { hrefs } from "@/server/site/context";
 import { removeStorefrontLogoAction, storefrontLogoAction, storefrontWebsiteAction } from "@/modules/marketplace/actions";
-import { LockedAreaPage, MarketplaceAreaNav } from "@/modules/marketplace/components/area";
+import { LockedAreaPage } from "@/modules/marketplace/components/area";
 import { StorefrontSheet } from "@/modules/marketplace/components/listing-sheets";
 import { MarketplaceNoAccess } from "@/modules/marketplace/components/no-access";
 import { nullIfForbidden, sellerGate } from "@/modules/marketplace/gate";
@@ -28,7 +28,7 @@ export default async function Storefront({ params }: { params: Promise<{ uni: st
   const { actor, university } = await spaceContext(uni);
   const gate = await sellerGate(actor).catch(nullIfForbidden);
   if (!gate) return <MarketplaceNoAccess title="Storefront" />;
-  if (gate.locked) return <LockedAreaPage uni={uni} active="storefront" title="Storefront" subtitle={SUBTITLE} gate={gate} />;
+  if (gate.locked) return <LockedAreaPage uni={uni} title="Storefront" subtitle={SUBTITLE} gate={gate} />;
   const here = await hrefs(uni);
   const market = await marketplaceLinks();
   const s = await getStorefront(actor);
@@ -37,7 +37,6 @@ export default async function Storefront({ params }: { params: Promise<{ uni: st
 
   return (
     <>
-      <MarketplaceAreaNav uni={uni} active="storefront" />
       <PageHeader
         title="Storefront"
         subtitle={SUBTITLE}

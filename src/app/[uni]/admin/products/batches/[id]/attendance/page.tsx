@@ -35,15 +35,6 @@ export default async function AttendancePage({ params }: { params: Promise<{ uni
   return (
     <>
       <RefreshEvery seconds={60} />
-      <div className="mb-2 text-body text-muted">
-        <Link href={`/${uni}/admin/products/courses/${data.batch.courseId}?tab=live`} className="hover:text-ink">
-          {data.courseTitle}
-        </Link>{" "}
-        /{" "}
-        <Link href={`/${uni}/admin/products/batches/${id}`} className="hover:text-ink">
-          {data.batch.name}
-        </Link>
-      </div>
       <PageHeader
         crumbs={[
           { label: "Courses", href: here.app("/admin/products/courses") },

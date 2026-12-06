@@ -590,20 +590,15 @@ describe("look inside: the cookie and spaceContext", () => {
     const agent = await team("Sid Support", "support_agent");
     const { uni } = await setupCourse({ name: "Read Actions U" });
     // Next gives every server action its id ($$id); vitest doesn't, so the test does.
-    const banners = await import("@/app/[uni]/admin/banner-actions");
     const certs = await import("@/modules/certificates/actions");
     const idOf = (fn: unknown, id: string) => {
       if (!(fn as { $$id?: string }).$$id) Object.defineProperty(fn, "$$id", { value: id });
       return (fn as { $$id: string }).$$id;
     };
-    const bannersId = idOf(banners.bannersAction, "40aa01banners");
     const previewId = idOf(certs.previewTemplateAction, "40aa02preview");
     const restoreId = idOf(certs.restoreTemplateAction, "40aa03restore");
     await browserOf(agent.userId, { universityId: uni.id });
 
-    // The banners action runs and answers.
-    browser.headers = { "next-action": bannersId, "x-site-method": "POST", "content-type": "text/plain;charset=UTF-8" };
-    await expect(banners.bannersAction(uni.slug, "/users/students")).resolves.not.toThrow();
     // The template preview gets past spaceContext (its answer is the service's, not a refusal).
     browser.headers = { "next-action": previewId, "x-site-method": "POST" };
     expect((await spaceContext(uni.slug)).inspecting).not.toBeNull();
@@ -616,7 +611,7 @@ describe("look inside: the cookie and spaceContext", () => {
     data.set("uni", uni.slug);
     data.set("templateId", "00000000-0000-4000-8000-000000000000");
     await expect(certs.restoreTemplateAction({} as never, data)).rejects.toThrow(/looking inside Read Actions U, read only/);
-    for (const like of [`${bannersId}x`, bannersId.slice(0, -1), bannersId.toUpperCase(), ""]) {
+    for (const like of [`${previewId}x`, previewId.slice(0, -1), previewId.toUpperCase(), ""]) {
       browser.headers = { "next-action": like || "0", "x-site-method": "POST" };
       await expect(spaceContext(uni.slug), like).rejects.toBeInstanceOf(ForbiddenError);
     }

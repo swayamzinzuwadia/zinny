@@ -7,7 +7,7 @@ import { spaceContext } from "@/server/context";
 import { hrefs } from "@/server/site/context";
 import { setCodeStatusAction } from "@/modules/marketplace/actions";
 import { codeRows, listingRows, type CodeRow } from "@/modules/marketplace/area";
-import { LockedAreaPage, MarketplaceAreaNav } from "@/modules/marketplace/components/area";
+import { LockedAreaPage } from "@/modules/marketplace/components/area";
 import { codeTakesOff, codeWhen } from "@/modules/marketplace/components/codes";
 import { NewCodeSheet } from "@/modules/marketplace/components/listing-sheets";
 import { MarketplaceNoAccess } from "@/modules/marketplace/components/no-access";
@@ -29,7 +29,7 @@ export default async function Codes({ params, searchParams }: { params: Promise<
   const { actor, university } = await spaceContext(uni);
   const gate = await sellerGate(actor).catch(nullIfForbidden);
   if (!gate) return <MarketplaceNoAccess title="Discount codes" />;
-  if (gate.locked) return <LockedAreaPage uni={uni} active="codes" title="Discount codes" subtitle={SUBTITLE} gate={gate} />;
+  if (gate.locked) return <LockedAreaPage uni={uni} title="Discount codes" subtitle={SUBTITLE} gate={gate} />;
   const here = await hrefs(uni);
   const [codes, listings] = await Promise.all([codeRows(actor), listingRows(actor)]);
   const everything = reach(actor, "marketplace.manage", university.id).all;
@@ -68,7 +68,6 @@ export default async function Codes({ params, searchParams }: { params: Promise<
 
   return (
     <>
-      <MarketplaceAreaNav uni={uni} active="codes" />
       <PageHeader
         title="Discount codes"
         subtitle={SUBTITLE}

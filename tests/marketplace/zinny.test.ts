@@ -20,6 +20,7 @@ import { startPurchase } from "@/modules/marketplace/service";
 import { salesSummary } from "@/modules/marketplace/listings";
 import { ordersAction, zinnyMarketplaceBuyers, zinnyMarketplaceOrder, zinnyMarketplaceOrders } from "@/modules/marketplace/zinny";
 import { ZINNY_MARKETPLACE_PAGES } from "@/modules/marketplace/components/zinny-nav";
+import { platformAreasFor } from "@/modules/zinny-team-panel/lib/access";
 import { seedMarketplaceManager } from "@/modules/zinny-team-panel/seed";
 import { person, uniqueCode } from "../fixtures";
 import { cast, learner, shop } from "../marketplace-access/helpers";
@@ -61,9 +62,12 @@ describe("who opens which page", () => {
     for (const who of [contentQa, c.accountManager, c.admin]) await expect(zinnyMarketplaceOrders(who)).rejects.toMatchObject({ status: 403 });
     expect((await zinnyMarketplaceBuyers(manager)).total).toBeGreaterThanOrEqual(1);
     for (const who of [finance, contentQa, c.admin]) await expect(zinnyMarketplaceBuyers(who)).rejects.toMatchObject({ status: 403 });
-    // The page strip shows each page by the same rules.
+    // The shell's Marketplace area shows each page by the same rules.
+    const shell = (a: typeof finance) => platformAreasFor(a).find((x) => x.key === "marketplace")?.pages.map((p) => p.key) ?? [];
     expect(ZINNY_MARKETPLACE_PAGES.filter((p) => p.allowed(finance)).map((p) => p.key)).toEqual(["orders"]);
     expect(ZINNY_MARKETPLACE_PAGES.filter((p) => p.allowed(manager)).map((p) => p.key)).toEqual(["overview", "sellers", "orders", "buyers"]);
+    expect(shell(finance)).toEqual(["orders"]);
+    expect(shell(manager)).toEqual(["overview", "sellers", "orders", "buyers"]);
   });
 
   it("Analytics readers (an Account Manager, a Support Agent) read the Overview's figures through platform.view_analytics", async () => {

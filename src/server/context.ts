@@ -193,9 +193,6 @@ async function lookingInside(signedIn: Actor, universityId: string): Promise<{ a
 const LOOK_INSIDE_READ_ACTIONS: readonly (() => Promise<unknown>)[] = [
   // The certificate template editor's live preview: draws the draft as SVG, writes nothing.
   async () => (await import("@/modules/certificates/actions")).previewTemplateAction,
-  // The shell's banners for the page the browser moved to: each banner only reads. If part 5
-  // replaces this round trip with none, the entry simply never matches; it can stay.
-  async () => (await import("@/app/[uni]/admin/banner-actions")).bannersAction,
 ];
 
 /** Is `id` one of LOOK_INSIDE_READ_ACTIONS? */
