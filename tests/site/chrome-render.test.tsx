@@ -23,7 +23,7 @@ vi.mock("@/modules/website-builder/cached", () => ({ getSite: async (slug: strin
 vi.mock("@/modules/website-builder/components/site/chrome", () => ({ SiteHeader: () => null, SiteFooter: () => null }));
 
 const { AppBaseProvider } = await import("@/components/app-base");
-const { PageTrail } = await import("@/components/page-trail");
+const { LearnTrail } = await import("@/app/[uni]/learn/trail");
 const { shortAppPath } = await import("@/server/site/paths");
 const { cookieNoticeShows, PUBLIC_PAGE_ATTRIBUTE } = await import("@/modules/privacy/components/cookie-banner");
 const { learnAccountLinks, learnTabProps } = await import("@/app/[uni]/learn/chrome");
@@ -119,21 +119,22 @@ describe("the chrome on a slug path the browser was left on", () => {
     expect(shortAppPath("/sun/admin", undefined)).toBe("/sun/admin");
   });
 
-  const trail = (base: string) => <PageTrail base={base} parents={[{ prefix: "/products/courses", href: "/products/courses", label: "Courses" }]} />;
+  // The learner app's way back (the admin panels have the shell's crumbs instead).
+  const trail = (base: string) => <LearnTrail base={base} parents={[{ prefix: "/courses", href: "/courses", label: "Courses" }]} />;
 
   it("keeps the trail on the institute's own address", () => {
     nav.params = { uni: "sun" };
-    nav.path = "/sun/admin/products/courses/abc";
-    expect(hrefsIn(at("", trail("/admin")))).toEqual(["/admin/products/courses"]);
-    nav.path = "/admin/products/courses/abc";
-    expect(hrefsIn(at("", trail("/admin")))).toEqual(["/admin/products/courses"]);
+    nav.path = "/sun/learn/courses/abc";
+    expect(hrefsIn(at("", trail("/learn")))).toEqual(["/learn/courses"]);
+    nav.path = "/learn/courses/abc";
+    expect(hrefsIn(at("", trail("/learn")))).toEqual(["/learn/courses"]);
   });
 
   it("is unchanged on Zinny's address", () => {
     nav.params = { uni: "sun" };
-    nav.path = "/sun/admin/products/courses/abc";
-    expect(hrefsIn(at("/sun", trail("/sun/admin")))).toEqual(["/sun/admin/products/courses"]);
-    expect(hrefsIn(renderToStaticMarkup(trail("/sun/admin")))).toEqual(["/sun/admin/products/courses"]);
+    nav.path = "/sun/learn/courses/abc";
+    expect(hrefsIn(at("/sun", trail("/sun/learn")))).toEqual(["/sun/learn/courses"]);
+    expect(hrefsIn(renderToStaticMarkup(trail("/sun/learn")))).toEqual(["/sun/learn/courses"]);
   });
 
   it("highlights the learner tab", () => {

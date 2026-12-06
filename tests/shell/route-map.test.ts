@@ -1,0 +1,96 @@
+/**
+ * The route map (admin redesign 6.13, part 5): every page under /admin and /platform maps to
+ * exactly one area and page, so the shell always knows what to light up and which crumbs to
+ * show. The test lists the page.tsx files when it runs, so a new page can't be forgotten.
+ */
+import { readdirSync, statSync } from "node:fs";
+import { join, relative, sep } from "node:path";
+import { fileURLToPath } from "node:url";
+import { describe, expect, it } from "vitest";
+import { locate, type Locatable } from "@/server/authz/area-map";
+import { AREAS } from "@/server/authz/menu";
+import { PLATFORM_AREAS } from "@/modules/zinny-team-panel/lib/access";
+
+const ROOT = fileURLToPath(new URL("../..", import.meta.url));
+
+/** Every page.tsx below `dir`, as a route pattern relative to it: "/users/students/[id]". */
+function pages(dir: string): string[] {
+  const out: string[] = [];
+  const walk = (d: string) => {
+    for (const name of readdirSync(d)) {
+      const full = join(d, name);
+      if (statSync(full).isDirectory()) {
+        // Parallel-route slots (@banners) and route groups aren't pages of their own.
+        if (name.startsWith("@")) continue;
+        walk(full);
+      } else if (name === "page.tsx") {
+        const rel = relative(dir, d).split(sep).filter((s) => s && !/^\(.*\)$/.test(s));
+        out.push(rel.length ? `/${rel.join("/")}` : "");
+      }
+    }
+  };
+  walk(dir);
+  return out.sort();
+}
+
+const UUID = "00000000-0000-4000-8000-000000000000";
+/** A real path for a pattern: each [param] becomes an id. Catch-alls are the panels' not-found pages. */
+const sample = (pattern: string) => pattern.replace(/\[[^\]]+\]/g, UUID);
+const isCatchAll = (pattern: string) => /\[\[?\.\.\./.test(pattern);
+
+/** Every page whose address or match covers `rel`, with how specific the match is. */
+function owners(areas: readonly Locatable[], rel: string): string[] {
+  const hit = locate(areas, rel);
+  if (!hit) return [];
+  // Ties: another page that would match exactly as well.
+  const same = areas.flatMap((a) =>
+    a.pages
+      .filter((p) => p !== hit.page && (p.href === hit.page.href || (p.match ?? []).some((m) => hit.page.match?.includes(m) && locate([{ key: a.key, pages: [p] }], rel))))
+      .map((p) => `${a.key}/${p.key}`),
+  );
+  return [`${hit.area.key}/${hit.page.key}`, ...same];
+}
+
+describe.each([
+  { panel: "institute admin panel", dir: "src/app/[uni]/admin", areas: AREAS as readonly Locatable[], count: 82 },
+  { panel: "Zinny team panel", dir: "src/app/platform", areas: PLATFORM_AREAS as readonly Locatable[], count: 37 },
+])("the $panel", ({ dir, areas, count }) => {
+  const found = pages(join(ROOT, dir));
+
+  it("has the pages the route map was written for (update this count with the map)", () => {
+    // 81 admin pages before part 5, plus Live classes › Today; 37 team pages.
+    expect(found.length).toBe(count);
+  });
+
+  it.each(found.filter((p) => !isCatchAll(p)))("maps %s to exactly one area and page", (pattern) => {
+    expect(owners(areas, sample(pattern)), pattern).toHaveLength(1);
+  });
+
+  it("gives every page a unique address, and every menu page an existing page.tsx", () => {
+    const hrefs = areas.flatMap((a) => a.pages.map((p) => p.href));
+    expect(new Set(hrefs).size).toBe(hrefs.length);
+    const served = (href: string) => found.some((f) => !isCatchAll(f) && new RegExp(`^${f.replace(/\[[^\]]+\]/g, "[^/]+")}$`).test(href));
+    for (const href of hrefs) expect(served(href), href).toBe(true);
+  });
+});
+
+describe("the map itself", () => {
+  it("keeps batch pages with All courses, and the old marketplace pages with Listings", () => {
+    const at = (rel: string) => {
+      const hit = locate(AREAS, rel)!;
+      return `${hit.area.key}/${hit.page.key}`;
+    };
+    expect(at(`/products/batches/${UUID}`)).toBe("courses/all");
+    expect(at(`/products/batches/${UUID}/attendance/2026-12-07`)).toBe("courses/all");
+    expect(at(`/products/marketplace/${UUID}`)).toBe("marketplace/listings");
+    expect(at(`/marketplace/${UUID}`)).toBe("marketplace/listings");
+    expect(at("/marketplace/codes")).toBe("marketplace/codes");
+    expect(at("/choose-plan")).toBe("settings/plan");
+    expect(at("/users/teaching")).toBe("people/teaching");
+    expect(at("/users/administration")).toBe("people/administration");
+    expect(at("/settings/website")).toBe("website/connection");
+    expect(at("/finance/reports")).toBe("insights/reports");
+    expect(at("")).toBe("home/overview");
+    expect(locate(AREAS, "/nowhere")).toBeNull();
+  });
+});

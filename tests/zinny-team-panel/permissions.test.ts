@@ -5,7 +5,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { closeDb } from "@/db/client";
 import type { Actor } from "@/server/authz/engine";
-import { isZinnyTeam, navFor } from "@/modules/zinny-team-panel/lib/access";
+import { isZinnyTeam, platformAreasFor } from "@/modules/zinny-team-panel/lib/access";
 import { analytics } from "@/modules/zinny-team-panel/services/analytics";
 import { listInvoices } from "@/modules/zinny-team-panel/services/billing";
 import { flagCourse, listOpenFlags, markReviewed, reviewQueue } from "@/modules/zinny-team-panel/services/content";
@@ -93,21 +93,24 @@ describe("each section allows its roles and refuses everyone else", () => {
   });
 });
 
-describe("the sidebar shows only the sections a person's roles allow", () => {
-  const keys = (a: Actor) => navFor(a).map((s) => s.key);
+describe("the shell shows only the areas a person's roles allow", () => {
+  const keys = (a: Actor) => platformAreasFor(a).map((s) => s.key);
+  const labels = (a: Actor, area: string) => platformAreasFor(a).find((s) => s.key === area)!.pages.map((i) => i.label);
   it("per role", () => {
     // Marketplace (admin redesign, part 1): who sells is the Super Admin's decision for now.
-    expect(keys(sa)).toEqual(["overview", "universities", "marketplace", "billing", "people", "support", "content", "privacy", "analytics", "data", "team"]);
-    expect(navFor(sa).find((s) => s.key === "marketplace")!.items).toEqual([{ label: "Sellers", href: "/marketplace/sellers" }]);
-    expect(keys(sup)).toEqual(["overview", "support", "analytics"]);
-    expect(keys(qa)).toEqual(["overview", "content"]);
-    // Plans, licences and invoices live together under "Plans and billing".
-    expect(keys(fin)).toEqual(["overview", "billing"]);
-    expect(navFor(fin).find((s) => s.key === "billing")!.items.map((i) => i.label)).toEqual(["Plans and prices", "Licences", "Invoices", "Billing settings", "Fees"]);
-    expect(keys(am)).toEqual(["overview", "universities", "billing", "content", "privacy", "analytics"]);
-    expect(navFor(am).find((s) => s.key === "billing")!.items.map((i) => i.label)).toEqual(["Plans and prices", "Licences"]);
-    expect(navFor(am).find((s) => s.key === "universities")!.items.map((i) => i.label)).toEqual(["Institutes"]);
-    expect(navFor(am).find((s) => s.key === "content")!.access).toBe("View");
+    expect(keys(sa)).toEqual(["home", "institutes", "marketplace", "monitor", "people", "billing", "content", "analytics", "system", "team"]);
+    expect(platformAreasFor(sa).find((s) => s.key === "marketplace")!.pages.map((p) => [p.label, p.href])).toEqual([["Sellers", "/marketplace/sellers"]]);
+    expect(keys(sup)).toEqual(["home", "institutes", "monitor", "analytics"]);
+    expect(labels(sup, "institutes")).toEqual(["Support sessions"]);
+    expect(keys(qa)).toEqual(["home", "content"]);
+    // Plans, licences and invoices live together under Billing.
+    expect(keys(fin)).toEqual(["home", "billing"]);
+    expect(labels(fin, "billing")).toEqual(["Plans and prices", "Licences", "Invoices", "Fee rules", "Billing settings"]);
+    expect(keys(am)).toEqual(["home", "institutes", "people", "billing", "content", "analytics"]);
+    expect(labels(am, "billing")).toEqual(["Plans and prices", "Licences"]);
+    expect(labels(am, "institutes")).toEqual(["All institutes", "Sign-ups"]);
+    expect(labels(am, "people")).toEqual(["Privacy requests", "Breach register"]);
+    expect(platformAreasFor(am).find((s) => s.key === "content")!.reach).toBe("View only");
     // Partners was taken out of the panel, so the Partnerships role on its own opens nothing.
     expect(keys(par)).toEqual([]);
     expect(isZinnyTeam(par)).toBe(false);

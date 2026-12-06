@@ -82,6 +82,10 @@ export default async function BatchPage({ params, searchParams }: { params: Prom
   return (
     <>
       <PageHeader
+        crumbs={[
+          { label: "Courses", href: here.app("/admin/products/courses") },
+          { label: course.title, href: here.app(`/admin/products/courses/${course.id}`) },
+        ]}
         title={batch.recorded ? RECORDED_BATCH_LABEL : batch.name}
         subtitle={
           <>

@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { ActionForm, SubmitButton } from "@/components/forms";
 import { Badge, Card, CardTitle, Empty, Field, Input, PageHeader, Stat, Table, Td, cx, ActionLink } from "@/components/ui";
 import { spaceContext } from "@/server/context";
+import { hrefs } from "@/server/site/context";
 import { ForbiddenError, NotFoundError } from "@/server/errors";
 import { setThresholdAction } from "@/modules/live-classes/actions";
 import { KindNote, Pct, PctBar, StateBadge, classStatus } from "@/modules/live-classes/components/bits";
@@ -20,6 +21,7 @@ export const dynamic = "force-dynamic";
 export default async function AttendancePage({ params }: { params: Promise<{ uni: string; id: string }> }) {
   const { uni, id } = await params;
   const { actor } = await spaceContext(uni);
+  const here = await hrefs(uni);
   const data = await batchAttendance(actor, id).catch((e) => {
     if (e instanceof NotFoundError) notFound();
     if (e instanceof ForbiddenError) return null;
@@ -42,7 +44,13 @@ export default async function AttendancePage({ params }: { params: Promise<{ uni
           {data.batch.name}
         </Link>
       </div>
-      <PageHeader title={`Attendance, ${data.batch.name}`} subtitle={`${data.courseTitle}. Students below ${data.threshold}% are highlighted and get a reminder each Monday.`} />
+      <PageHeader
+        crumbs={[
+          { label: "Courses", href: here.app("/admin/products/courses") },
+          { label: `${data.courseTitle}, ${data.batch.name}`, href: here.app(`/admin/products/batches/${id}`) },
+        ]}
+        title={`Attendance, ${data.batch.name}`}
+        subtitle={`${data.courseTitle}. Students below ${data.threshold}% are highlighted and get a reminder each Monday.`} />
 
       {onNow && (
         <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-card bg-gold-soft px-5 py-4">

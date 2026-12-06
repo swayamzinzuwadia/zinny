@@ -142,7 +142,8 @@ export default async function InstitutesPage({ searchParams }: { searchParams: P
             )}
           </Empty>
         ) : (
-          <div role="table" aria-label="Institutes" aria-rowcount={view.matching} className="rounded-2xl border border-line bg-surface">
+          // On a phone the columns are wider than the screen: the table scrolls inside its card, never the page.
+          <div role="table" aria-label="Institutes" aria-rowcount={view.matching} className="overflow-x-auto rounded-2xl border border-line bg-surface max-sm:[&>*]:min-w-[560px]">
             <div role="rowgroup" className="sticky top-14 z-10 rounded-t-2xl border-b border-line bg-surface/95 backdrop-blur">
               <div role="row" className={cx(GRID, "py-3 text-meta text-muted")}>
                 <Head f={f} k="name">

@@ -1,0 +1,68 @@
+/**
+ * Two clicks (admin redesign 6.13): every page is within 2 clicks of its area's first page, at
+ * every layout. With the page column, every page of the area is listed: 1 click. As top-bar
+ * tabs (tablets, or the column hidden), a page is a tab (1 click) or under More, under the
+ * same group labels (2 clicks). On a phone, Menu opens the area's pages: 2 clicks. Pages
+ * below a menu page (a record, a form) belong to it in the route map, so the menus light it up.
+ */
+import { describe, expect, it } from "vitest";
+import type { RoleName } from "@/db/schema";
+import { MORE_WIDTH } from "@/components/app-shell/area-tabs";
+import { groupedPages } from "@/components/app-shell/context";
+import { fitTabs } from "@/components/app-shell/tabs-fit";
+import { menuPages, type ShellArea } from "@/server/authz/area-map";
+import type { Actor, Assignment } from "@/server/authz/engine";
+import { areasFor } from "@/server/authz/menu";
+import { platformAreasFor } from "@/modules/zinny-team-panel/lib/access";
+
+const U = "uni-1";
+const actor = (universityId: string | null, a: Partial<Assignment>): Actor => ({
+  userId: "me",
+  name: "Me",
+  email: "me@x",
+  universityId,
+  supportSessionId: null,
+  assignments: [{ role: "student" as RoleName, scopeType: "university", universityId, departmentId: null, batchId: null, startsAt: new Date(0), endsAt: null, ...a }],
+});
+
+const PEOPLE: [string, ShellArea[]][] = [
+  ["Institute Admin", areasFor(actor(U, { role: "institute_admin" }), U)],
+  ["HOD", areasFor(actor(U, { role: "hod", scopeType: "department", departmentId: "cs" }), U)],
+  ["Faculty", areasFor(actor(U, { role: "permanent_faculty", scopeType: "batch", batchId: "b1" }), U)],
+  ["Super Admin", platformAreasFor(actor(null, { role: "super_admin", scopeType: "platform" }))],
+];
+
+/** A tab's width at 14/500 with 12 px padding, generously: 8 px a letter. */
+const tabWidth = (label: string) => label.length * 8 + 24;
+
+/** Clicks from an area's first page to `page`, in each layout. */
+function clicks(area: ShellArea, key: string, room: number): { column: number; tabs: number; phone: number } {
+  const pages = menuPages(area);
+  const at = pages.findIndex((p) => p.key === key);
+  const shown = fitTabs(
+    pages.map((p) => tabWidth(p.label)),
+    room,
+    0,
+    MORE_WIDTH,
+  );
+  return { column: at === 0 ? 0 : 1, tabs: at === 0 ? 0 : shown.includes(at) ? 1 : 2, phone: 2 };
+}
+
+describe.each(PEOPLE)("for the %s", (_name, areas) => {
+  it.each([400, 600, 900])("every page is within 2 clicks of its area's first page, with %i px for tabs", (room) => {
+    for (const area of areas) {
+      expect(area.href, area.key).toBe(menuPages(area)[0].href);
+      for (const page of menuPages(area)) {
+        const c = clicks(area, page.key, room);
+        expect(Math.max(c.column, c.tabs, c.phone), `${area.label} › ${page.label}`).toBeLessThanOrEqual(2);
+      }
+    }
+  });
+
+  it("lists every page under More in its group, in order, so nothing folds away", () => {
+    for (const area of areas) {
+      const grouped = groupedPages(area).flatMap((g) => g.pages.map((p) => p.key));
+      expect(grouped).toEqual(menuPages(area).map((p) => p.key));
+    }
+  });
+});

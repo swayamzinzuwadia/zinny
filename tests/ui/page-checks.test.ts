@@ -43,7 +43,8 @@ const BUTTONS = ["SubmitButton", "ButtonLink", "ActionButton"];
 const where = (f: string, sf: ts.SourceFile, n: ts.Node) => `${f}:${sf.getLineAndCharacterOfPosition(n.getStart()).line + 1}`;
 
 describe("the panel shells", () => {
-  const SHELLS = ["src/app/platform/layout.tsx", "src/app/[uni]/admin/layout.tsx", "src/app/[uni]/learn/layout.tsx", "src/app/[uni]/profile/layout.tsx"];
+  // Both panels draw their frame in the app shell (admin redesign, part 5).
+  const SHELLS = ["src/components/app-shell/shell.tsx", "src/app/[uni]/learn/layout.tsx", "src/app/[uni]/profile/layout.tsx"];
 
   it("set the body size with a line height that scales, so text not on a token yet isn't held to 20 px", () => {
     for (const f of SHELLS) {

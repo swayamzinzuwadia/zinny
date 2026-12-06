@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { AppBaseProvider } from "@/components/app-base";
-import { PageTrail } from "@/components/page-trail";
+import { LearnTrail } from "./trail";
 import { Logo } from "@/components/ui";
 import { signOut } from "@/server/auth/session";
 import { spaceContext } from "@/server/context";
@@ -111,7 +111,7 @@ export default async function LearnLayout({ children, params }: { children: Reac
         <div className="mx-auto max-w-6xl px-4 pt-6 sm:px-6 sm:pt-8">
           {!buyerOnly && (
             <div data-learn-chrome>
-              <PageTrail base={base} parents={LEARN_PARENTS} />
+              <LearnTrail base={base} parents={LEARN_PARENTS} />
             </div>
           )}
           <main>{children}</main>

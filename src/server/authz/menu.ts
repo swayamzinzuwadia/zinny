@@ -3,11 +3,13 @@
  * Hiding a section is only for convenience — every action is still checked
  * on the server by the engine.
  */
+import type { AdminArea } from "@/contracts/module";
 import type { RoleName } from "@/db/schema";
 import { sectionAccess } from "./abilities";
+import type { ShellArea, ShellAreaBadge, ShellPage } from "./area-map";
 import type { Actor } from "./engine";
 import { can, isActive, reach } from "./engine";
-import { GRANTS_ONLY_AT } from "./roles";
+import { GRANTS_ONLY_AT, type Action } from "./roles";
 
 export type SectionKey =
   | "dashboard"
@@ -234,4 +236,284 @@ export function menuFor(actor: Actor, universityId: string, now = new Date()) {
       .map((s) => (s.key === "settings" && !can(actor, "connection.manage", { universityId }, now) ? { ...s, items: s.items.filter((i) => i.href !== "/settings/website") } : s))
       .filter((s) => s.items.length > 0)
   );
+}
+
+/* ───────────────── The shell's areas (admin redesign, part 5: sections 4.1 and 6.6) ─────────────────
+ *
+ * `MENU` and `menuFor` above are the menu as it was before the shell; the access-parity test
+ * (tests/shell/access-parity.test.ts) holds the areas to it, and Settings still reads it.
+ * The shell itself reads `areasFor`: every area and page is worked out from the actor's
+ * actions (reach and can), never from role names, so custom and edited roles get exactly
+ * what they grant. Areas sit over today's addresses; Live classes gets its own pages in
+ * part 6 and Marketplace in part 7. Adding a page is one line in its area's `pages`.
+ */
+
+/** How far one of the actor's actions reaches in the institute: everywhere, a department, a batch, or not at all. */
+export type ReachLevel = "all" | "dept" | "batch" | null;
+
+/** What a page's rule gets: how far each action reaches for this person here. */
+export type AreaCtx = {
+  /** The strongest reach of `action`. */
+  level(action: Action): ReachLevel;
+  /** `action` reaches at least `min`: "all" (the whole institute), "dept" (a department or more), "batch" (anything). */
+  has(action: Action, min?: "all" | "dept" | "batch"): boolean;
+  /** Teaches a batch of their own (batch.teach on a batch), whatever else reaches further: a HOD who also teaches one. */
+  teachesBatch: boolean;
+};
+
+export type AreaPageDef = Omit<ShellPage, "count"> & {
+  /**
+   * The action the page's own service checks (or any of several): the access-parity test holds
+   * every page shown to someone to it. `needs` defaults to holding it anywhere. Null for a page
+   * open to everyone in the panel (Home), which shows only beside another area.
+   */
+  action: Action | readonly Action[] | null;
+  needs?: (c: AreaCtx) => boolean;
+};
+
+export type AreaDef = {
+  key: AdminArea;
+  label: string;
+  icon: string;
+  foot?: boolean;
+  /** Actions that change things in this area: one of them across the institute is full access. */
+  writes: readonly Action[];
+  /** Actions that only look. */
+  reads: readonly Action[];
+  pages: readonly AreaPageDef[];
+};
+
+const anyOf =
+  (...actions: Action[]) =>
+  (c: AreaCtx) =>
+    actions.some((a) => c.has(a));
+
+/** The institute admin panel's areas, in rail order (4.1). */
+export const AREAS: readonly AreaDef[] = [
+  {
+    key: "home",
+    label: "Home",
+    icon: "home",
+    writes: [],
+    reads: [],
+    pages: [
+      { key: "overview", label: "Overview", href: "", icon: "home", keywords: ["Dashboard", "Home"], action: null, needs: () => true },
+      // Faculty reach "My public profile" from the account menu.
+      { key: "my-profile", label: "My public profile", href: "/website/profile/me", icon: "user", keywords: ["My profile page"], action: null, hidden: true, needs: () => true },
+    ],
+  },
+  {
+    key: "live",
+    label: "Live classes",
+    icon: "live",
+    writes: ["live.manage", "attendance.mark", "batch.update"],
+    reads: ["batch.view", "attendance.view"],
+    pages: [
+      { key: "today", label: "Today", href: "/live", icon: "calendar", keywords: ["Live classes", "Classes today", "Start class"], action: "batch.view" },
+      // A teacher's own timetable: their batch-scoped teaching, the way the page reads it.
+      { key: "timetable", label: "Timetable", href: "/products/timetable", icon: "clock", keywords: ["My timetable", "Schedule"], action: "batch.teach", needs: (c) => c.teachesBatch },
+    ],
+  },
+  {
+    key: "people",
+    label: "People",
+    icon: "people",
+    writes: ["user.manage_roles", "user.admit", "user.import"],
+    reads: ["user.view"],
+    pages: [
+      { key: "students", label: "Students", href: "/users/students", group: "Students", icon: "student", keywords: ["Learners", "Users"], action: "user.view", needs: (c) => c.has("user.view", "dept") },
+      { key: "paid", label: "Paid, no seat yet", href: "/arrivals", group: "Students", icon: "seat", keywords: ["Arrivals", "Waiting for a seat", "Website orders"], action: "user.admit", needs: (c) => c.has("user.admit", "dept") },
+      { key: "join", label: "Join requests", href: "/users/requests", group: "Students", icon: "inbox", keywords: ["Asked to join", "Joining code"], action: "user.admit", needs: (c) => c.has("user.admit", "dept") },
+      { key: "import", label: "Import", href: "/users/import", group: "Students", icon: "upload", keywords: ["Bulk import", "Import students", "CSV"], action: "user.import", needs: (c) => c.has("user.import", "all") },
+      { key: "administration", label: "Administration", href: "/users/administration", group: "Staff", icon: "people", keywords: ["Staff", "Admins", "Office"], match: ["/users/[group]"], action: "user.view", needs: (c) => c.has("user.view", "all") },
+      { key: "teaching", label: "Teaching", href: "/users/teaching", group: "Staff", icon: "teach", keywords: ["Staff", "Faculty", "Teachers"], action: "user.view", needs: (c) => c.has("user.view", "dept") },
+      { key: "departments", label: "Departments", href: "/users/departments", group: "Staff", icon: "building", keywords: ["HOD", "Head of department"], action: "user.view", needs: (c) => c.has("user.view", "dept") },
+      { key: "invites", label: "Invitations", href: "/users/invites", group: "Staff", icon: "mail", keywords: ["Invite staff", "Sign-in options"], action: "user.manage_roles", needs: (c) => c.has("user.manage_roles", "dept") },
+      { key: "roles", label: "Roles and permissions", href: "/users/roles", group: "Staff", icon: "shield", keywords: ["Roles & permissions", "Custom role", "Access"], action: "role.manage", needs: (c) => c.has("role.manage", "all") },
+    ],
+  },
+  {
+    key: "courses",
+    label: "Courses",
+    icon: "courses",
+    writes: ["course.create", "course.update", "batch.create", "batch.update", "assess.manage", "assignment.manage", "content.manage"],
+    reads: ["course.view"],
+    pages: [
+      // Batches sit inside their course until part 6 moves them to Live classes, so a batch page lights up Courses.
+      { key: "all", label: "All courses", href: "/products/courses", group: "Courses", icon: "courses", keywords: ["Products", "Batches", "New course"], match: ["/products/batches"], action: "course.view" },
+      { key: "progress", label: "Progress", href: "/products/content", group: "Courses", icon: "progress", keywords: ["Learning progress", "Lessons", "Content"], action: "content.view_progress" },
+      { key: "tests", label: "Tests", href: "/products/tests", group: "Assessments", icon: "test", keywords: ["Exams", "Quizzes", "Results"], action: "assess.view_results" },
+      { key: "pool", label: "Question pool", href: "/products/tests/pool", group: "Assessments", icon: "list", keywords: ["Questions", "Question bank"], action: "assess.manage" },
+      { key: "grading", label: "Grading", href: "/products/tests/grading", group: "Assessments", icon: "check", keywords: ["To grade", "Marking"], action: "assess.grade" },
+      { key: "assignments", label: "Assignments", href: "/products/assignments", group: "Assessments", icon: "file", keywords: ["Homework", "Submissions"], action: "assignment.view" },
+      // Faculty see certificates on each course's Certificates tab; this page is for people who issue them or set up templates.
+      { key: "certificates", label: "Certificates", href: "/products/certificates", group: "Recognition", icon: "award", keywords: ["Templates", "Issued"], action: "cert.view", needs: (c) => c.has("cert.view", "dept") || c.has("cert.issue") || c.has("cert.manage") },
+      { key: "leaderboard", label: "Leaderboard", href: "/leaderboards", group: "Recognition", icon: "trophy", keywords: ["Ranking", "XP"], action: "leaderboard.view" },
+      { key: "xp-rules", label: "XP rules", href: "/leaderboards/xp-rules", group: "Recognition", icon: "spark", keywords: ["Points", "XP"], action: "leaderboard.view" },
+      { key: "badges", label: "Badges", href: "/leaderboards/badges", group: "Recognition", icon: "badge", keywords: ["XP"], action: "leaderboard.view" },
+      { key: "challenges", label: "Challenges", href: "/leaderboards/challenges", group: "Recognition", icon: "flag", keywords: ["XP"], action: "leaderboard.view" },
+    ],
+  },
+  {
+    key: "finance",
+    label: "Finance",
+    icon: "finance",
+    writes: ["finance.manage", "finance.refund"],
+    reads: ["finance.view"],
+    pages: [
+      { key: "sales", label: "Sales", href: "/finance/sales", icon: "cart", keywords: ["Orders", "Payments", "Refunds", "Invoice settings", "GST"], action: "finance.view", needs: (c) => c.has("finance.view", "all") },
+      { key: "invoices", label: "Invoices", href: "/finance/invoices", icon: "invoice", keywords: ["Bills", "Categories", "Create an invoice"], action: "finance.view", needs: (c) => c.has("finance.view", "all") },
+      { key: "fees", label: "Fees", href: "/finance/fees", icon: "money", keywords: ["Fee plans", "Dues", "Instalments", "Record a payment"], action: "finance.view", needs: (c) => c.has("finance.view", "all") },
+    ],
+  },
+  {
+    key: "marketplace",
+    label: "Marketplace",
+    icon: "store",
+    writes: ["marketplace.manage"],
+    reads: ["marketplace.view"],
+    pages: [
+      // The area's home until part 7's Overview: where the institute applies, and what Zinny decided.
+      { key: "seller", label: "Seller status", href: "/marketplace/seller", icon: "shield", keywords: ["Apply to sell", "Selling"], action: "marketplace.view", needs: anyOf("marketplace.view", "marketplace.manage") },
+      // The old marketplace pages under Courses (products) belong here too.
+      { key: "listings", label: "Listings", href: "/marketplace", icon: "tag", keywords: ["Recorded course", "New listing", "On sale"], match: ["/products/marketplace"], action: "marketplace.view", needs: anyOf("marketplace.view", "marketplace.manage") },
+      { key: "combos", label: "Combos", href: "/marketplace/combos", icon: "stack", keywords: ["Bundles"], action: "marketplace.view", needs: anyOf("marketplace.view", "marketplace.manage") },
+      { key: "codes", label: "Discount codes", href: "/marketplace/codes", icon: "ticket", keywords: ["Coupons", "Promo codes", "New discount code"], action: "marketplace.view", needs: anyOf("marketplace.view", "marketplace.manage") },
+    ],
+  },
+  {
+    key: "website",
+    label: "Website",
+    icon: "website",
+    writes: ["website.manage", "connection.manage"],
+    reads: [],
+    pages: [
+      { key: "profile", label: "Profile", href: "/website/profile", group: "Hosted by Zinny", icon: "user", keywords: ["Manage profile", "About"], action: "website.manage", needs: (c) => c.has("website.manage", "all") },
+      { key: "builder", label: "Home page", href: "/website/profile/builder", group: "Hosted by Zinny", icon: "layout", keywords: ["Builder", "Website builder"], action: "website.manage", needs: (c) => c.has("website.manage", "all") },
+      { key: "sections", label: "Sections", href: "/website/sections", group: "Hosted by Zinny", icon: "list", keywords: ["Website sections", "Blog", "Gallery", "Enquiries", "Reviews"], action: "website.manage", needs: (c) => c.has("website.manage", "all") },
+      { key: "faculty", label: "Faculty profiles", href: "/website/profile/faculty", group: "Hosted by Zinny", icon: "teach", keywords: ["Teachers on the website"], action: "website.manage", needs: (c) => c.has("website.manage", "all") },
+      { key: "connection", label: "Connection", href: "/settings/website", group: "Your own site", icon: "link", keywords: ["Website connection", "API key", "Own website"], action: "connection.manage", needs: (c) => c.has("connection.manage", "all") },
+    ],
+  },
+  {
+    key: "insights",
+    label: "Insights",
+    icon: "insights",
+    writes: [],
+    reads: ["insights.view", "finance.view"],
+    pages: [
+      { key: "overview", label: "Overview", href: "/insights", icon: "chart", keywords: ["Insights", "Analytics"], action: "insights.view" },
+      // Reports keep their address under Finance until part 12; each report keeps its own permission.
+      { key: "reports", label: "Reports", href: "/finance/reports", icon: "report", keywords: ["Download", "CSV", "Export"], action: ["finance.view", "insights.view"], needs: (c) => c.has("finance.view", "all") || c.has("insights.view") },
+    ],
+  },
+  {
+    key: "settings",
+    label: "Settings",
+    icon: "settings",
+    foot: true,
+    writes: ["settings.manage", "privacy.manage", "university.update"],
+    reads: [],
+    pages: [
+      { key: "all", label: "All settings", href: "/settings", icon: "settings", keywords: ["Settings", "Student ID", "Attendance threshold"], action: "settings.manage", needs: settingsSection },
+      { key: "notifications", label: "Notifications", href: "/settings/notifications", icon: "bell", keywords: ["Email", "SMS", "WhatsApp", "My notifications"], action: "settings.manage", needs: settingsSection },
+      { key: "plan", label: "Plan and usage", href: "/settings/seats", icon: "meter", keywords: ["Seats", "Licence", "Renew", "Choose a plan"], match: ["/choose-plan"], action: "settings.manage", needs: settingsSection },
+      { key: "privacy", label: "Privacy", href: "/settings/privacy", icon: "lock", keywords: ["DPDP", "Data requests"], action: "privacy.manage", needs: settingsSection },
+      { key: "documents", label: "Documents", href: "/choose-plan/documents", icon: "file", keywords: ["KYC", "PAN", "GST certificate"], action: "settings.manage", needs: settingsSection },
+    ],
+  },
+];
+
+/** The Settings area, as the menu before the shell had it: whoever may change an institute-wide setting. */
+function settingsSection(c: AreaCtx) {
+  return c.has("settings.manage", "all") || c.has("privacy.manage", "all") || c.has("university.update", "all");
+}
+
+/** A page's actions as a list (none for a page open to everyone in the panel). */
+export const actionsOf = (a: AreaPageDef["action"]): readonly Action[] => (a === null ? [] : typeof a === "string" ? [a] : a);
+
+const LEVEL_RANK: Record<Exclude<ReachLevel, null>, number> = { all: 3, dept: 2, batch: 1 };
+
+export const REACH_LABEL = { full: undefined, view: "View only", dept: "Own department", batches: "Own batches" } as const;
+
+/** The context a page's rule reads, from the actor's actions here today. */
+export function areaCtx(actor: Actor, universityId: string, now = new Date()): AreaCtx {
+  const memo = new Map<Action, ReachLevel>();
+  const level = (action: Action): ReachLevel => {
+    if (!memo.has(action)) {
+      const r = reach(actor, action, universityId, now);
+      memo.set(action, r.all ? "all" : r.departmentIds.size > 0 ? "dept" : r.batchIds.size > 0 ? "batch" : null);
+    }
+    return memo.get(action)!;
+  };
+  // The timetable lists the batches someone teaches as a batch's own faculty (src/server/services/timetable.ts).
+  const teachesBatch = reach(actor, "batch.teach", universityId, now).batchIds.size > 0;
+  return {
+    level,
+    has: (action, min = "batch") => {
+      const l = level(action);
+      return l !== null && LEVEL_RANK[l] >= LEVEL_RANK[min];
+    },
+    teachesBatch,
+  };
+}
+
+/** How far this person reaches in an area: full, view only, their department or their batches. */
+export function areaReach(def: AreaDef, c: AreaCtx): keyof typeof REACH_LABEL {
+  if (def.writes.some((a) => c.has(a, "all"))) return "full";
+  // An area that only shows (Insights) is full for someone who changes things across the
+  // institute elsewhere, and view only for someone who only looks (Board).
+  if (def.writes.length === 0 && def.reads.some((a) => c.has(a, "all")) && AREAS.some((d) => d.writes.some((a) => c.has(a, "all")))) return "full";
+  const all = [...def.writes, ...def.reads];
+  if (def.reads.some((a) => c.has(a, "all"))) return "view";
+  if (all.some((a) => c.has(a, "dept"))) return "dept";
+  if (all.some((a) => c.has(a, "batch"))) return "batches";
+  return "full";
+}
+
+export type AreasOptions = {
+  /** Counts on pages, by "area/page" key: `{ "people/paid": 3 }`. */
+  counts?: Record<string, number | undefined>;
+  /** Rail badges, by area. */
+  badges?: Partial<Record<AdminArea, ShellAreaBadge>>;
+  now?: Date;
+};
+
+/**
+ * The areas this person sees, each with the pages their actions open, in rail order. An area
+ * with no page for them is left out. Home's reach is the strongest of the others.
+ */
+export function areasFor(actor: Actor, universityId: string, opts: AreasOptions = {}): ShellArea[] {
+  const c = areaCtx(actor, universityId, opts.now);
+  const shown: ShellArea[] = [];
+  for (const def of AREAS) {
+    const pages = def.pages
+      .filter((p) => (p.needs ? p.needs(c) : actionsOf(p.action).some((a) => c.has(a))))
+      .map<ShellPage>((p) => ({
+        key: p.key,
+        label: p.label,
+        href: p.href,
+        group: p.group,
+        icon: p.icon,
+        keywords: p.keywords,
+        match: p.match,
+        hidden: p.hidden,
+        count: opts.counts?.[`${def.key}/${p.key}`] || undefined,
+      }));
+    if (pages.filter((p) => !p.hidden).length === 0) continue;
+    const first = pages.find((p) => !p.hidden)!;
+    const r = def.key === "home" ? null : areaReach(def, c);
+    shown.push({ key: def.key, label: def.label, icon: def.icon, foot: def.foot, href: first.href, reach: r ? REACH_LABEL[r] : undefined, badge: opts.badges?.[def.key], pages });
+  }
+  // Home opens beside another area only: someone with nothing else here has no admin panel.
+  if (shown.every((a) => a.key === "home")) return [];
+  // Home: the strongest reach anywhere else.
+  const home = shown.find((a) => a.key === "home");
+  if (home) {
+    const reaches = AREAS.filter((d) => d.key !== "home" && shown.some((a) => a.key === d.key)).map((d) => areaReach(d, c));
+    const order = ["full", "view", "dept", "batches"] as const;
+    const best = order.find((o) => reaches.includes(o)) ?? "full";
+    home.reach = REACH_LABEL[best];
+  }
+  return shown;
 }

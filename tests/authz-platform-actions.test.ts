@@ -13,7 +13,7 @@ import { canPlatform, type Actor, type Assignment } from "@/server/authz/engine"
 import { ACTIONS, ROLE_GRANTS, type ZinnyTeamAction } from "@/server/authz/roles";
 import { withPlatformRead } from "@/server/core";
 import { ForbiddenError } from "@/server/errors";
-import { PLATFORM_ACTIONS, isZinnyTeam, navFor } from "@/modules/zinny-team-panel/lib/access";
+import { PLATFORM_ACTIONS, isZinnyTeam, platformAreasFor } from "@/modules/zinny-team-panel/lib/access";
 import { MARKETPLACE_MANAGER } from "@/modules/zinny-team-panel/seed";
 
 afterAll(closeDb);
@@ -108,13 +108,13 @@ describe("the abilities and the panel", () => {
     const only = member("custom_platform", [action]);
     expect(canPlatform(only, action)).toBe(true);
     expect(isZinnyTeam(only)).toBe(true);
-    expect(navFor(only).map((s) => s.key)).toEqual(["overview"]);
+    expect(platformAreasFor(only).map((s) => s.key)).toEqual(["home"]);
   });
 
   it("leaves the built-in roles' menus as they were", () => {
-    const keys = (role: RoleName) => navFor(member(role)).map((s) => s.key);
-    expect(keys("support_agent")).toEqual(["overview", "support", "analytics"]);
-    expect(keys("account_manager")).toEqual(["overview", "universities", "billing", "content", "privacy", "analytics"]);
-    expect(keys("content_qa")).toEqual(["overview", "content"]);
+    const keys = (role: RoleName) => platformAreasFor(member(role)).map((s) => s.key);
+    expect(keys("support_agent")).toEqual(["home", "institutes", "monitor", "analytics"]);
+    expect(keys("account_manager")).toEqual(["home", "institutes", "people", "billing", "content", "analytics"]);
+    expect(keys("content_qa")).toEqual(["home", "content"]);
   });
 });

@@ -53,12 +53,15 @@ describe("keyword lookup", () => {
     expect(top("pan")).toContain("/platform/signups");
     expect(top("trial")).toContain("/platform/signups");
   });
-  it("finds the right page for dpdp, consent, breach, role and refund", () => {
+  it("finds the right page for dpdp, consent, breach, role and suspend", () => {
     expect(top("breach")[0]).toBe("/platform/privacy/breaches");
     expect(top("consent")).toContain("/platform/privacy");
     expect(top("dpdp")).toEqual(expect.arrayContaining(["/platform/privacy", "/platform/privacy/breaches"]));
     expect(top("permission")).toContain("/platform/roles");
-    expect(top("refund")).toContain("/platform/billing");
+    // Old names still find their pages (3.7).
+    expect(top("users")).toContain("/platform/people");
+    expect(top("activity log")).toContain("/platform/support/log");
+    expect(top("data")).toContain("/platform/data");
     expect(top("suspend")).toContain("/platform/institutes");
   });
   it("puts a label that starts with the word first", () => {
@@ -81,10 +84,16 @@ describe("ranking", () => {
   });
 });
 
+describe("promises only what exists (3.7)", () => {
+  it("finds nothing for bank details, refunds, exports or MRR", () => {
+    for (const q of ["bank details", "refund", "export", "mrr"]) expect(searchPages(pagesFor(sa), q), q).toEqual([]);
+  });
+});
+
 describe("what each role is offered", () => {
   it("gives content QA content review but no invoices, people or institutes", () => {
     const labels = pagesFor(qa).map((p) => p.label);
-    expect(labels).toContain("Content review");
+    expect(labels).toContain("Course review");
     expect(labels).not.toContain("Invoices");
     expect(labels).not.toContain("Users");
     expect(labels).not.toContain("Institutes");

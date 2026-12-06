@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { ActionForm, SubmitButton } from "@/components/forms";
 import { Badge, Card, CardTitle, Field, Input, Notice, PageHeader, Stat, cx, ActionLink } from "@/components/ui";
 import { spaceContext } from "@/server/context";
+import { hrefs } from "@/server/site/context";
 import { AppError, ForbiddenError, NotFoundError } from "@/server/errors";
 import { lockRegisterAction, saveLinksAction, unlockRegisterAction } from "@/modules/live-classes/actions";
 import { KindNote, LinkText, StateBadge } from "@/modules/live-classes/components/bits";
@@ -46,6 +47,7 @@ export default async function RegisterPage({
   const { uni, id, date } = await params;
   const { start, notice } = await searchParams;
   const { actor } = await spaceContext(uni);
+  const here = await hrefs(uni);
   const now = new Date();
   const result = await register(actor, { batchId: id, date, startTime: start && /^\d{2}:\d{2}$/.test(start) ? start : null }, now).catch((e) => {
     if (e instanceof NotFoundError) notFound();
@@ -94,16 +96,12 @@ export default async function RegisterPage({
   return (
     <>
       {(s.state === "live" || s.state === "open") && <RefreshEvery seconds={30} />}
-      <div className="mb-2 text-body text-muted">
-        <Link href={`/${uni}/admin/products/batches/${id}`} className="hover:text-ink">
-          {r.courseTitle}, {r.batch.name}
-        </Link>{" "}
-        /{" "}
-        <Link href={attendanceHref(uni, id)} className="hover:text-ink">
-          Attendance
-        </Link>
-      </div>
       <PageHeader
+        crumbs={[
+          { label: "Courses", href: here.app("/admin/products/courses") },
+          { label: `${r.courseTitle}, ${r.batch.name}`, href: here.app(`/admin/products/batches/${id}`) },
+          { label: "Attendance", href: attendanceHref(uni, id) },
+        ]}
         title={`${formatDay(s.date)}, ${formatTime(s.startTime)} to ${formatTime(s.endTime)}`}
         subtitle={
           <span className="flex flex-wrap items-center gap-2">

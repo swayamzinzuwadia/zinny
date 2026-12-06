@@ -111,6 +111,7 @@ describe("the words in the redesign's table", () => {
     expect(words("class")).toEqual({
       upcoming: "Upcoming (neutral)",
       opens_soon: "Opens soon (info)",
+      open: "Opening (info)",
       live: "Live now (gold)",
       ended: "Ended (neutral)",
       not_recorded: "Not recorded (warn)",

@@ -74,6 +74,8 @@ export const STATUS = {
   class: {
     upcoming: { word: "Upcoming", tone: "neutral" },
     opens_soon: { word: "Opens soon", tone: "info" },
+    /** Students can already join: the joining window has opened, the class hasn't started. */
+    open: { word: "Opening", tone: "info" },
     live: { word: "Live now", tone: "gold", pulse: true },
     ended: { word: "Ended", tone: "neutral" },
     not_recorded: { word: "Not recorded", tone: "warn" },

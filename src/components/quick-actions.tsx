@@ -1,6 +1,7 @@
 "use client";
 
-import { createContext, useActionState, useContext, useEffect, useState, type ReactNode } from "react";
+import { usePathname, useSearchParams } from "next/navigation";
+import { createContext, useActionState, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import { ActionForm, SubmitButton, type ActionState, type FormAction } from "./forms";
 import type { ActionIconName } from "./action-icons";
 import { ButtonLabel, Card, Field, Input, Select, Textarea, actionClass, cx } from "./ui";
@@ -54,7 +55,29 @@ export function QuickActions({ invite, children, ...p }: QuickActionsProps & { i
     ...(p.schedule.length ? [{ key: "extra" as const, label: "Add an extra class" }] : []),
     ...(invite ? [{ key: "invite" as const, label: "Invite students" }] : []),
   ];
-  const [open, setOpen] = useState<Key | null>(null);
+  // The open form follows the address (?quick=student), so the top bar's Create menu and the
+  // command palette open exactly the form these buttons open, and Back closes it.
+  const params = useSearchParams();
+  const pathname = usePathname();
+  const asked = params.get("quick");
+  const fromAddress = offered.some((o) => o.key === asked) ? (asked as Key) : null;
+  const [open, setOwn] = useState<Key | null>(fromAddress);
+  useEffect(() => {
+    setOwn(fromAddress);
+    if (fromAddress) document.getElementById("quick-action-panel")?.scrollIntoView?.({ block: "nearest", behavior: "smooth" });
+  }, [fromAddress]);
+  const setOpen = useCallback(
+    (k: Key | null) => {
+      setOwn(k);
+      const next = new URLSearchParams(params.toString());
+      if (k) next.set("quick", k);
+      else next.delete("quick");
+      const q = next.toString();
+      // The browser's own history: Next keeps useSearchParams in step, with no trip to the server.
+      window.history.replaceState(null, "", `${pathname}${q ? `?${q}` : ""}`);
+    },
+    [params, pathname],
+  );
   return <QuickCtx.Provider value={{ p, invite, offered, open, setOpen }}>{children}</QuickCtx.Provider>;
 }
 

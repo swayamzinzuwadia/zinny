@@ -23,7 +23,7 @@ import {
   updateRow,
 } from "@/modules/zinny-team-panel/data-console";
 import { decodeRowKey, encodeRowKey } from "@/modules/zinny-team-panel/lib/data-links";
-import { navFor } from "@/modules/zinny-team-panel/lib/access";
+import { platformAreasFor } from "@/modules/zinny-team-panel/lib/access";
 import { activityLog, actionLabel, describeDetails } from "@/modules/zinny-team-panel/services/support";
 import { makeUniversity, makeUser, person, uniqueCode } from "../fixtures";
 import { team } from "../zinny-team-panel/helpers";
@@ -58,7 +58,7 @@ describe("who can use the data console", () => {
   it("lets a Super Admin in, and shows Data in their sidebar", async () => {
     const groups = await listTables(sa);
     expect(groups.length).toBeGreaterThan(3);
-    expect(navFor(sa).some((s) => s.items.some((i) => i.href === "/data"))).toBe(true);
+    expect(platformAreasFor(sa).some((s) => s.pages.some((i) => i.href === "/data"))).toBe(true);
   });
 
   it("refuses every other platform role and institute admins, for every action", async () => {
@@ -77,7 +77,7 @@ describe("who can use the data console", () => {
       for (const [name, call] of calls) {
         await expect(call(), `${label} ${name}`).rejects.toBeInstanceOf(ForbiddenError);
       }
-      expect(navFor(actor).some((s) => s.items.some((i) => i.href === "/data")), label).toBe(false);
+      expect(platformAreasFor(actor).some((s) => s.pages.some((i) => i.href === "/data")), label).toBe(false);
     }
     const [still] = await systemDb().select().from(departments).where(eq(departments.id, dept.id));
     expect(still.name).toBe("Guarded");

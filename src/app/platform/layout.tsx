@@ -1,38 +1,32 @@
 import { cookies } from "next/headers";
-import Link from "next/link";
 import { redirect } from "next/navigation";
-import { CollapsibleAside, SidebarToggle } from "@/components/collapsible-sidebar";
-import { modeFromCookie } from "@/components/sidebar-mode";
-import { SidebarAccount } from "@/components/sidebar-account";
-import { Logo, LogoMark } from "@/components/ui";
+import { ActionIcon } from "@/components/action-icons";
+import { ShellBar } from "@/components/app-shell/bars";
+import { shellCommands } from "@/components/app-shell/commands";
+import { ZinnyMark } from "@/components/app-shell/marks";
+import { AppShell } from "@/components/app-shell/shell";
 import { ActionForm } from "@/components/forms";
 import { signOut } from "@/server/auth/session";
 import { canPlatform } from "@/server/core";
 import { platformContext } from "@/server/context";
 import { leaveSupportAction } from "@/modules/zinny-team-panel/actions";
 import { ImpersonationBanner } from "@/modules/zinny-team-panel/components/impersonation-banner";
-import { PlatformNav } from "@/modules/zinny-team-panel/components/platform-nav";
-import { withSignups } from "@/modules/zinny-team-panel/components/platform-sections";
-import { PlatformTopbar } from "@/modules/zinny-team-panel/components/platform-topbar";
-import { isSuperAdmin, isZinnyTeam, navFor } from "@/modules/zinny-team-panel/lib/access";
+import { isSuperAdmin, isZinnyTeam, platformAreasFor } from "@/modules/zinny-team-panel/lib/access";
 import { PLATFORM_ROLE_LABELS, isPlatformRole } from "@/modules/zinny-team-panel/lib/constants";
 import { timeUntil } from "@/modules/zinny-team-panel/lib/format";
+import { platformActionsFor } from "@/modules/zinny-team-panel/lib/search-index";
 import { activeSessions } from "@/modules/zinny-team-panel/services/support";
 
 export const metadata = { title: { default: "Zinny team", template: "%s · Zinny team" } };
 
-/** The Zinny team panel (PRD page 2): a separate super-admin panel, outside any university. */
+/** The Zinny team panel (PRD page 2): a separate super-admin panel, outside any university, in the same shell as the admin panel. */
 export default async function PlatformLayout({ children }: { children: React.ReactNode }) {
   const actor = await platformContext();
   // People without a Zinny team role go back to the space picker.
   if (!isZinnyTeam(actor)) redirect("/");
 
-  const sections = navFor(actor);
-  const sidebarMode = modeFromCookie((await cookies()).get("zinny-sb-platform")?.value);
-  const parents = withSignups(sections)
-    .flatMap((s) => s.items)
-    .filter((i) => i.href !== "")
-    .map((i) => ({ prefix: i.href, href: i.href, label: i.label }));
+  const areas = platformAreasFor(actor);
+  const actions = platformActionsFor(actor);
   const now = new Date();
   const roles = [
     ...new Set(
@@ -42,6 +36,7 @@ export default async function PlatformLayout({ children }: { children: React.Rea
     ),
   ];
   const mine = canPlatform(actor, "platform.support_mode") ? (await activeSessions(actor)).filter((s) => s.staffUserId === actor.userId) : [];
+  const columnHidden = (await cookies()).get("zinny-sb-platform")?.value === "1";
 
   async function logout() {
     "use server";
@@ -49,70 +44,56 @@ export default async function PlatformLayout({ children }: { children: React.Rea
     redirect("/login");
   }
 
-  const sidebar = (
-    <div className="flex h-full flex-col">
-      <Link href="/platform" aria-label="Zinny team home" className="zs-head mb-6 block px-3 pt-1">
-        <span className="zs-wide-only block">
-          <Logo height={28} tone="cream" />
-          <span className="mt-2 block text-meta text-canvas/55">Zinny team</span>
-        </span>
-        <span className="zs-rail-only">
-          <LogoMark size={32} />
-        </span>
-      </Link>
-      <div className="sidebar-scroll -mr-2 flex-1 overflow-y-auto py-2 pr-1">
-        <PlatformNav sections={sections} />
-      </div>
-      <SidebarToggle />
-      <SidebarAccount name={actor.name} roles={roles.join(", ")} logout={logout} />
-    </div>
+  const bars = (
+    <>
+      <ImpersonationBanner variant="bar" />
+      {mine.map((s) => (
+        <ShellBar
+          key={s.id}
+          tone="gold"
+          label="Support mode"
+          actions={
+            <>
+              <a href={`/${s.slug}/admin`} className="shell-bar-button">
+                <ActionIcon name="forward" />
+                Go to {s.universityName}
+              </a>
+              <ActionForm action={leaveSupportAction} className="inline-flex">
+                <input type="hidden" name="sessionId" value={s.id} />
+                <button className="shell-bar-button">
+                  <ActionIcon name="close" />
+                  Leave support mode
+                </button>
+              </ActionForm>
+            </>
+          }
+        >
+          You are in support mode at <b>{s.universityName}</b>. It ends in {timeUntil(s.expiresAt)} unless you leave first.
+        </ShellBar>
+      ))}
+    </>
   );
 
   return (
-    // The panel's body size. text-body alone fixes the line at 20 px for everything inside, which
-    // clips larger text not on a size token yet; leading-snug keeps it a ratio, about the tokens' own.
-    <div className="min-h-dvh text-body leading-snug">
-      <ImpersonationBanner />
-      {mine.map((s) => (
-        <div key={s.id} className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 bg-gold px-4 py-2 text-meta text-brand-deep">
-          <span>
-            You are in support mode at {s.universityName}. It ends in {timeUntil(s.expiresAt)} unless you leave first.
-          </span>
-          <a href={`/${s.slug}/admin`} className="font-semibold underline underline-offset-2">
-            Go to {s.universityName}
-          </a>
-          <ActionForm action={leaveSupportAction} className="inline">
-            <input type="hidden" name="sessionId" value={s.id} />
-            <button className="font-semibold underline underline-offset-2">Leave support mode</button>
-          </ActionForm>
-        </div>
-      ))}
-      <div className="flex">
-        <CollapsibleAside cookie="zinny-sb-platform" initial={sidebarMode}>
-          {sidebar}
-        </CollapsibleAside>
-        <div className="min-w-0 flex-1">
-          <details className="group border-b border-line bg-brand-deep md:hidden">
-            <summary className="flex cursor-pointer list-none items-center justify-between px-4 py-3">
-              <Logo height={26} tone="cream" />
-              <span className="text-meta text-canvas/80">Menu</span>
-            </summary>
-            <div className="max-h-[75dvh] overflow-y-auto px-3 pb-4">{sidebar}</div>
-          </details>
-          <PlatformTopbar
-            parents={parents}
-            name={actor.name}
-            email={actor.email}
-            roles={roles.join(", ")}
-            canSearch={canPlatform(actor, "platform.manage_universities")}
-            links={isSuperAdmin(actor) ? [{ label: "Team and roles", href: "/platform/team" }] : []}
-            logout={logout}
-          />
-          <main className="mx-auto max-w-[1280px] px-5 py-8 lg:px-10 lg:py-10">
-            {children}
-          </main>
-        </div>
-      </div>
-    </div>
+    <AppShell
+      panel="platform"
+      base="/platform"
+      areas={areas}
+      columnHidden={columnHidden}
+      columnCookie="zinny-sb-platform"
+      logo={<ZinnyMark />}
+      homeLabel="Zinny team home"
+      orgName="Zinny team"
+      bars={bars}
+      // The panel's own Create items: the actions that make something new.
+      create={actions.filter((a) => a.key === "institute" || a.key === "invoice")}
+      help={{ lines: ["Find any page, institute or person with Ctrl K, or press /."] }}
+      account={{ name: actor.name, email: actor.email, roles: roles.join(", "), links: isSuperAdmin(actor) ? [{ label: "Members and roles", href: "/platform/team" }] : [], signOut: logout }}
+      commands={shellCommands("/platform", areas, actions, "Actions")}
+      searchUrl="/platform/search"
+      recentKey="zinny.palette.platform"
+    >
+      {children}
+    </AppShell>
   );
 }

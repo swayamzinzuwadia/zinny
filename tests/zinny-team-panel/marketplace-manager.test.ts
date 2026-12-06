@@ -15,7 +15,7 @@ import { ACTIONS, type Action } from "@/server/authz/roles";
 import { grantPlatformRole, listRoles, saveRole, withPlatformRead } from "@/server/core";
 import { applyToSell, decideSeller, sellerDetail, sellerQueue, type ApplicationInput } from "@/modules/marketplace/seller";
 import { mktSellerApplications } from "@/modules/marketplace/schema";
-import { isZinnyTeam, navFor } from "@/modules/zinny-team-panel/lib/access";
+import { isZinnyTeam, platformAreasFor } from "@/modules/zinny-team-panel/lib/access";
 import { listTables, listRows, updateRow } from "@/modules/zinny-team-panel/data-console";
 import { MARKETPLACE_MANAGER, seedMarketplaceManager } from "@/modules/zinny-team-panel/seed";
 import { setPersonPassword, startImpersonation } from "@/modules/zinny-team-panel/services/accounts";
@@ -89,8 +89,8 @@ describe("the seeded role", () => {
 
   it("opens the panel on Home, Marketplace and Analytics only", () => {
     expect(isZinnyTeam(manager)).toBe(true);
-    expect(navFor(manager).map((s) => s.key)).toEqual(["overview", "marketplace", "analytics"]);
-    expect(navFor(manager).find((s) => s.key === "marketplace")!.items).toEqual([{ label: "Sellers", href: "/marketplace/sellers" }]);
+    expect(platformAreasFor(manager).map((s) => s.key)).toEqual(["home", "marketplace", "analytics"]);
+    expect(platformAreasFor(manager).find((s) => s.key === "marketplace")!.pages.map((p) => [p.label, p.href])).toEqual([["Sellers", "/marketplace/sellers"]]);
   });
 });
 

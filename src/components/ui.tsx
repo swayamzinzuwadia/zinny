@@ -140,7 +140,8 @@ export function PageHeader({
   return (
     <header className={cx("mb-6", width && WIDTH[width])}>
       {crumbs && crumbs.length > 0 && (
-        <nav aria-label="Breadcrumb" className="mb-2 flex min-w-0 items-center gap-1.5 text-meta text-muted">
+        // data-page-crumbs: the shell's own crumbs (area / page) step aside for these, which name the records above.
+        <nav aria-label="Breadcrumb" data-page-crumbs className="mb-2 flex min-w-0 items-center gap-1.5 text-meta text-muted">
           {crumbs.map((c, i) => (
             <Fragment key={`${i}-${c.label}`}>
               {i > 0 && (
@@ -169,7 +170,8 @@ export function PageHeader({
       {(shownFacts.length > 0 || (aboutPanel && !subtitle)) && (
         <div className="mt-1 flex min-w-0 items-center gap-3 text-meta text-muted">
           {shownFacts.length > 0 && (
-            <p className="min-w-0 truncate">
+            // The whole line as a tooltip, since it truncates.
+            <p className="min-w-0 truncate" title={factsText(shownFacts)}>
               {shownFacts.map((f, i) => (
                 <Fragment key={i}>
                   {i > 0 && " · "}
@@ -195,6 +197,14 @@ export function PageHeader({
       {tabs && <div className="mt-4 [&>*:last-child]:mb-0">{tabs}</div>}
     </header>
   );
+}
+
+/** The facts line as plain text, for its tooltip: the words of each fact, joined by " · ". */
+function factsText(facts: ReactNode[]): string | undefined {
+  const text = (n: ReactNode): string =>
+    typeof n === "string" || typeof n === "number" ? String(n) : Array.isArray(n) ? n.map(text).join("") : isValidElement<{ children?: ReactNode }>(n) ? text(n.props.children) : "";
+  const joined = facts.map(text).filter((t) => t.trim() !== "").join(" · ");
+  return joined || undefined;
 }
 
 /**
@@ -328,6 +338,8 @@ const BTN = {
    */
   dangerSolid: "bg-danger text-canvas hover:brightness-95 active:brightness-90",
   onDark: "border border-canvas/25 text-canvas hover:bg-canvas/10 active:bg-canvas/15",
+  /** The one main button on a dark board (the Today board): cream fill, dark green words. */
+  onDarkPrimary: "bg-canvas text-brand-deep hover:bg-surface active:bg-sunken",
   /** A row's action (Edit, Archive, Open…): an icon and a label, with a soft pill on hover. */
   quiet: "text-brand hover:bg-brand-soft active:bg-brand-soft/80",
   /** A row's destructive action (Delete, Remove). */
@@ -353,6 +365,7 @@ const DESTRUCTIVE: Record<ButtonVariant, ButtonVariant> = {
   primary: "dangerSolid",
   gold: "dangerSolid",
   onDark: "dangerSolid",
+  onDarkPrimary: "dangerSolid",
   dangerSolid: "dangerSolid",
   secondary: "secondaryDanger",
   secondaryDanger: "secondaryDanger",

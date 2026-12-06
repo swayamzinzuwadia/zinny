@@ -3,6 +3,7 @@
  * Hiding a section is only for convenience: every service function checks again.
  */
 import { assertPlatform, canPlatform, type Action, type Actor } from "@/server/core";
+import type { ShellArea, ShellPage } from "@/server/authz/area-map";
 import { ForbiddenError } from "@/server/errors";
 
 /**
@@ -57,80 +58,98 @@ export function assertSeeContentFlags(actor: Actor) {
 
 export { assertPlatform, canPlatform };
 
-/* ─────────────────────────── Navigation ─────────────────────────── */
+/* ─────────────────────────── The panel's areas (admin redesign 3.2, part 5) ─────────────────────────── */
 
-export type PlatformNavItem = { label: string; href: string };
-export type PlatformNavSection = { key: string; label: string; access?: string; items: PlatformNavItem[] };
-
-type Entry = { label: string; href: string; allowed: (actor: Actor) => boolean };
-type Section = { key: string; label: string; entries: Entry[]; access?: (actor: Actor) => string | undefined };
+type PageDef = Omit<ShellPage, "count"> & { allowed: (actor: Actor) => boolean };
+type AreaDef = { key: string; label: string; icon: string; foot?: boolean; pages: PageDef[]; reach?: (actor: Actor) => string | undefined };
 
 const can = (action: PlatformAction) => (actor: Actor) => canPlatform(actor, action);
 
-const SECTIONS: Section[] = [
-  { key: "overview", label: "Overview", entries: [{ label: "Home", href: "", allowed: isZinnyTeam }] },
-  { key: "universities", label: "Institutes", entries: [{ label: "Institutes", href: "/institutes", allowed: can("platform.manage_universities") }] },
-  // Who may sell on the marketplace (the marketplace module's pages, admin redesign part 1):
-  // whoever holds the action, never a role check, so the Marketplace Manager decides here too.
-  { key: "marketplace", label: "Marketplace", entries: [{ label: "Sellers", href: "/marketplace/sellers", allowed: can("platform.marketplace") }] },
-  // What Zinny sells, to whom, and how it gets paid: one place for plans, licences and invoices.
+/**
+ * The Zinny team panel's areas in rail order, over today's addresses. Each page opens for
+ * whoever holds the action its own page checks; Super Admin-only pages (no platform action
+ * names them) check the Super Admin role, as their services do. Adding a page is one line.
+ */
+export const PLATFORM_AREAS: readonly AreaDef[] = [
+  { key: "home", label: "Home", icon: "home", pages: [{ key: "overview", label: "Overview", href: "", icon: "home", keywords: ["Home", "Dashboard", "Today", "Alerts"], allowed: isZinnyTeam }] },
+  {
+    key: "institutes",
+    label: "Institutes",
+    icon: "institutes",
+    pages: [
+      { key: "all", label: "All institutes", href: "/institutes", icon: "building", keywords: ["Institutes", "Universities", "Control room", "New institute"], allowed: can("platform.manage_universities") },
+      { key: "signups", label: "Sign-ups", href: "/signups", icon: "inbox", keywords: ["Self sign-ups", "KYC", "Trial"], allowed: can("platform.manage_universities") },
+      { key: "support", label: "Support sessions", href: "/support", icon: "support", keywords: ["Support mode", "Help an institute"], allowed: can("platform.support_mode") },
+    ],
+  },
+  // Who sells on the marketplace (the marketplace module's pages): whoever holds the action, never a role check.
+  {
+    key: "marketplace",
+    label: "Marketplace",
+    icon: "store",
+    pages: [{ key: "sellers", label: "Sellers", href: "/marketplace/sellers", icon: "shield", keywords: ["Selling requests", "Review sellers", "Applications"], match: ["/marketplace"], allowed: can("platform.marketplace") }],
+  },
+  {
+    key: "monitor",
+    label: "Monitor",
+    icon: "monitor",
+    // Monitor › Activity moves to /platform/monitor/activity in part 11; today's log checks support mode.
+    pages: [{ key: "activity", label: "Activity", href: "/support/log", icon: "clock", keywords: ["Activity log", "Audit", "History", "Who did what"], allowed: can("platform.support_mode") }],
+  },
+  {
+    key: "people",
+    label: "People",
+    icon: "people",
+    pages: [
+      { key: "accounts", label: "Accounts", href: "/people", icon: "people", keywords: ["Users", "People", "Sign in as", "Password"], allowed: isSuperAdmin },
+      { key: "privacy", label: "Privacy requests", href: "/privacy", group: "Privacy", icon: "lock", keywords: ["DPDP", "Consent", "Erasure"], allowed: can("platform.manage_universities") },
+      { key: "breaches", label: "Breach register", href: "/privacy/breaches", group: "Privacy", icon: "warn", keywords: ["Breach", "Incident"], allowed: can("platform.manage_universities") },
+    ],
+  },
+  // What Zinny sells, to whom, and how it gets paid.
   {
     key: "billing",
-    label: "Plans and billing",
-    entries: [
-      { label: "Plans and prices", href: "/plans", allowed: can("platform.licences") },
-      { label: "Licences", href: "/licences", allowed: can("platform.licences") },
-      { label: "Invoices", href: "/billing", allowed: can("platform.finance") },
-      { label: "Billing settings", href: "/billing/settings", allowed: (a) => isSuperAdmin(a) || canPlatform(a, "platform.finance") || canPlatform(a, "platform.seat_pricing") },
-      // The rules institutes' student fees follow (v2 fees): reminders, late fees, limits, templates, concessions.
-      { label: "Fees", href: "/fees", allowed: can("platform.finance") },
+    label: "Billing",
+    icon: "billing",
+    pages: [
+      { key: "plans", label: "Plans and prices", href: "/plans", icon: "stack", keywords: ["Plans", "Pricing"], allowed: can("platform.licences") },
+      { key: "licences", label: "Licences", href: "/licences", icon: "meter", keywords: ["Renewals", "Caps", "Seats"], allowed: can("platform.licences") },
+      { key: "invoices", label: "Invoices", href: "/billing", icon: "invoice", keywords: ["Zinny invoices", "GST", "Overdue"], allowed: can("platform.finance") },
+      { key: "fees", label: "Fee rules", href: "/fees", icon: "money", keywords: ["Fees", "Late fee", "Reminders", "Concessions"], allowed: can("platform.finance") },
+      { key: "settings", label: "Billing settings", href: "/billing/settings", icon: "settings", keywords: ["Seat packs", "GSTIN"], allowed: (a) => isSuperAdmin(a) || canPlatform(a, "platform.finance") || canPlatform(a, "platform.seat_pricing") },
     ],
   },
-  { key: "people", label: "Users", entries: [{ label: "Users", href: "/people", allowed: isSuperAdmin }] },
-  {
-    key: "support",
-    label: "Support",
-    entries: [
-      { label: "Support mode", href: "/support", allowed: can("platform.support_mode") },
-      { label: "Activity log", href: "/support/log", allowed: can("platform.support_mode") },
-    ],
-  },
-  // A section with one page is labelled like that page, so the menu, the page title and
-  // the way back all use the same name.
+  // Account Managers read the flags to follow up with institutes.
   {
     key: "content",
-    label: "Content review",
-    entries: [{ label: "Content review", href: "/content", allowed: canSeeContentFlags }],
-    access: (actor) => (canPlatform(actor, "platform.content_review") ? undefined : "View"),
+    label: "Content",
+    icon: "content",
+    pages: [{ key: "review", label: "Course review", href: "/content", icon: "check", keywords: ["Content review", "Flags", "Flagged"], allowed: canSeeContentFlags }],
+    reach: (actor) => (canPlatform(actor, "platform.content_review") ? undefined : "View only"),
   },
-  // DPDP: Zinny's own privacy requests, every institute's queue, and the breach register (privacy module).
-  {
-    key: "privacy",
-    label: "Privacy",
-    entries: [
-      { label: "Privacy requests", href: "/privacy", allowed: can("platform.manage_universities") },
-      { label: "Breach register", href: "/privacy/breaches", allowed: can("platform.manage_universities") },
-    ],
-  },
-  { key: "analytics", label: "Analytics", entries: [{ label: "Analytics", href: "/analytics", allowed: can("platform.view_analytics") }] },
+  { key: "analytics", label: "Analytics", icon: "analytics", pages: [{ key: "overview", label: "Overview", href: "/analytics", icon: "chart", keywords: ["Analytics", "Growth", "Revenue", "Usage"], allowed: can("platform.view_analytics") }] },
   // Every table in the database, for Super Admins only (see data-console.ts).
-  { key: "data", label: "Data", entries: [{ label: "Data", href: "/data", allowed: isSuperAdmin }] },
+  { key: "system", label: "System", icon: "system", foot: true, pages: [{ key: "data", label: "Data console", href: "/data", icon: "data", keywords: ["Data", "Database", "Tables"], allowed: isSuperAdmin }] },
   {
     key: "team",
     label: "Team",
-    entries: [
-      { label: "Team and roles", href: "/team", allowed: isSuperAdmin },
-      { label: "Roles & permissions", href: "/roles", allowed: isSuperAdmin },
+    icon: "team",
+    foot: true,
+    pages: [
+      { key: "members", label: "Members", href: "/team", icon: "people", keywords: ["Team and roles", "Invite a team member"], allowed: isSuperAdmin },
+      { key: "roles", label: "Roles and permissions", href: "/roles", icon: "shield", keywords: ["Roles & permissions", "Custom role"], allowed: isSuperAdmin },
     ],
   },
 ];
 
-/** The sidebar for this person: only the sections their platform roles allow. */
-export function navFor(actor: Actor): PlatformNavSection[] {
-  return SECTIONS.map((s) => ({
-    key: s.key,
-    label: s.label,
-    access: s.access?.(actor),
-    items: s.entries.filter((e) => e.allowed(actor)).map(({ label, href }) => ({ label, href })),
-  })).filter((s) => s.items.length > 0);
+/** The areas this team member sees, with the pages their actions open; an area with none is left out. */
+export function platformAreasFor(actor: Actor): ShellArea[] {
+  const out: ShellArea[] = [];
+  for (const a of PLATFORM_AREAS) {
+    const pages = a.pages.filter((p) => p.allowed(actor)).map<ShellPage>((p) => ({ key: p.key, label: p.label, href: p.href, group: p.group, icon: p.icon, keywords: p.keywords, match: p.match, hidden: p.hidden }));
+    const first = pages.find((p) => !p.hidden);
+    if (!first) continue;
+    out.push({ key: a.key, label: a.label, icon: a.icon, foot: a.foot, href: first.href, reach: a.reach?.(actor), pages });
+  }
+  return out;
 }

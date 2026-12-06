@@ -10,7 +10,7 @@ import { systemActorFor } from "@/server/actor";
 import type { Actor } from "@/server/authz/engine";
 import { ForbiddenError, ValidationError } from "@/server/errors";
 import { notifDeliveries } from "@/modules/notifications-delivery/schema";
-import { navFor } from "@/modules/zinny-team-panel/lib/access";
+import { platformAreasFor } from "@/modules/zinny-team-panel/lib/access";
 import { addDays, todayIST } from "@/modules/zinny-team-panel/lib/format";
 import { termEnd } from "@/modules/zinny-team-panel/lib/licence";
 import { platAlerts, platBillingSettings, platInvoices, platLicences } from "@/modules/zinny-team-panel/schema";
@@ -302,15 +302,15 @@ describe("run billing now", () => {
 
 describe("the menu", () => {
   it("shows Plans and billing to licence and finance roles, not to support or content QA", () => {
-    const billing = (a: Actor) => navFor(a).find((s) => s.key === "billing");
-    expect(billing(sa)?.label).toBe("Plans and billing");
-    expect(billing(sa)?.items.map((i) => i.href)).toEqual(["/plans", "/licences", "/billing", "/billing/settings", "/fees"]);
-    expect(billing(fin)?.items.map((i) => i.label)).toEqual(["Plans and prices", "Licences", "Invoices", "Billing settings", "Fees"]);
-    expect(billing(am)?.items.map((i) => i.label)).toEqual(["Plans and prices", "Licences"]);
+    const billing = (a: Actor) => platformAreasFor(a).find((s) => s.key === "billing");
+    expect(billing(sa)?.label).toBe("Billing");
+    expect(billing(sa)?.pages.map((i) => i.href)).toEqual(["/plans", "/licences", "/billing", "/fees", "/billing/settings"]);
+    expect(billing(fin)?.pages.map((i) => i.label)).toEqual(["Plans and prices", "Licences", "Invoices", "Fee rules", "Billing settings"]);
+    expect(billing(am)?.pages.map((i) => i.label)).toEqual(["Plans and prices", "Licences"]);
     expect(billing(sup)).toBeUndefined();
     expect(billing(qa)).toBeUndefined();
     // Invoices are no longer a separate item.
-    expect(navFor(sa).flatMap((s) => s.items.map((i) => i.label))).not.toContain("Zinny invoices");
+    expect(platformAreasFor(sa).flatMap((s) => s.pages.map((i) => i.label))).not.toContain("Zinny invoices");
   });
 });
 

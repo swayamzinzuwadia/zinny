@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { can, canPlatform, type Actor, type Assignment } from "@/server/authz/engine";
 import type { Action } from "@/server/authz/roles";
-import { menuFor } from "@/server/authz/menu";
-import { activeHref } from "@/components/admin-nav";
+import { areasFor, menuFor } from "@/server/authz/menu";
+import { locate, relativeTo } from "@/server/authz/area-map";
 import type { RoleName } from "@/db/schema";
 
 const U = "uni-1";
@@ -127,17 +127,24 @@ describe("PRD page 3: who sees what in the admin menu", () => {
   });
 });
 
-describe("admin sidebar: one active item", () => {
-  const hrefs = menuFor(admin, U).flatMap((s) => s.items.map((i) => i.href));
+describe("admin shell: one active item", () => {
+  // The shell lights up one page: the one whose address is the longest prefix of the path.
+  const areas = areasFor(admin, U);
   const base = "/demo/admin";
+  const activeHref = (path: string) => {
+    const rel = relativeTo(path, base);
+    return rel === null ? null : (locate(areas, rel)?.page.href ?? null);
+  };
   it("marks the closest item only (Badges, not Leaderboard too)", () => {
-    expect(activeHref(`${base}/leaderboards/badges`, base, hrefs)).toBe("/leaderboards/badges");
-    expect(activeHref(`${base}/leaderboards/challenges/abc`, base, hrefs)).toBe("/leaderboards/challenges");
-    expect(activeHref(`${base}/leaderboards`, base, hrefs)).toBe("/leaderboards");
-    expect(activeHref(`${base}/settings/notifications`, base, hrefs)).toBe("/settings/notifications");
-    expect(activeHref(`${base}/products/courses/x`, base, hrefs)).toBe("/products/courses");
-    expect(activeHref(base, base, hrefs)).toBe("");
-    expect(activeHref(`${base}/nowhere`, base, hrefs)).toBeNull();
+    expect(activeHref(`${base}/leaderboards/badges`)).toBe("/leaderboards/badges");
+    expect(activeHref(`${base}/leaderboards/challenges/abc`)).toBe("/leaderboards/challenges");
+    expect(activeHref(`${base}/leaderboards`)).toBe("/leaderboards");
+    expect(activeHref(`${base}/settings/notifications`)).toBe("/settings/notifications");
+    expect(activeHref(`${base}/products/courses/x`)).toBe("/products/courses");
+    // A batch sits inside its course: its pages light up All courses.
+    expect(activeHref(`${base}/products/batches/b1/attendance`)).toBe("/products/courses");
+    expect(activeHref(base)).toBe("");
+    expect(activeHref(`${base}/nowhere`)).toBeNull();
   });
 });
 

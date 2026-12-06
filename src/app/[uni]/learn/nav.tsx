@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useAppPath } from "@/components/app-base";
 import { useNavPath } from "@/components/nav-progress";
 import { cx } from "@/components/ui";
-import type { TrailParent } from "@/components/page-trail";
+import type { TrailParent } from "./trail";
 import { ZINNY_SHOP, type ShopLinks } from "./shop";
 
 type Item = { href: string; label: string };

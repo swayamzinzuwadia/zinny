@@ -86,7 +86,7 @@ function currentRoute(): string | null {
  * doesn't say (outside a request). On an institute's own address it may be the short path or
  * the slug path the proxy rewrote it to; hrefs().fromLegacy makes either the short one.
  */
-function requestedPath(): string | null {
+export function requestedPath(): string | null {
   try {
     const store = workUnitAsyncStorage.getStore();
     if (store?.type !== "request") return null;
