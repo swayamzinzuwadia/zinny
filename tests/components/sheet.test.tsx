@@ -9,9 +9,10 @@
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { FormAction } from "@/components/forms";
-import { Sheet, SheetForm, SheetLink, closedHref, sheetHref } from "@/components/sheet";
-import { ToastProvider, resetToasts } from "@/components/toast";
-import { $, at, byRole, cleanup, click, navigations, press, render, router, settle } from "./harness";
+import { Select } from "@/components/select";
+import { Sheet, SheetForm, SheetLink, closedHref, noteSheetOpened, sheetHref } from "@/components/sheet";
+import { ToastProvider, resetToasts, toast } from "@/components/toast";
+import { $, $$, at, byRole, cleanup, click, navigations, press, render, router, settle } from "./harness";
 
 vi.mock("next/navigation", async () => (await import("./harness")).navigation);
 vi.mock("next/link", async () => (await import("./harness")).link);
@@ -34,6 +35,10 @@ function Page() {
           <label>
             Seats <input name="seats" defaultValue="15" />
           </label>
+          <Select name="course" aria-label="Course" defaultValue="Data Analytics">
+            <option>Data Analytics</option>
+            <option>Web Development</option>
+          </Select>
         </SheetForm>
       </Sheet>
     </>
@@ -44,7 +49,11 @@ const sheet = () => byRole("dialog", "New batch") ?? document.querySelector<HTML
 /** Long enough for the sheet's leaving animation (no view transitions in jsdom). */
 const LEAVE = 260;
 
-beforeEach(() => at("/batches"));
+beforeEach(() => {
+  at("/batches");
+  // No sheet opened by a button from an earlier test.
+  noteSheetOpened("/", null);
+});
 afterEach(() => {
   cleanup();
   resetToasts();
@@ -187,6 +196,89 @@ describe("Sheet", () => {
     await settle(30);
     expect(sheet()).toBeNull();
     expect(document.activeElement?.textContent).toBe("New batch");
+  });
+
+  it("closes on a click on the scrim, which the open sheet keeps live", async () => {
+    at("/batches?sheet=new-batch");
+    render(<Page />);
+    await settle();
+    const scrim = $("[data-sheet-scrim]")!;
+    // The page behind goes inert; the scrim, drawn beside the panel on the page body, is the
+    // sheet's own, so it must not.
+    expect(byRole("button", "Something else")!.closest("[inert]")).not.toBeNull();
+    expect(scrim.parentElement).toBe(document.body);
+    expect(scrim.closest("[inert]")).toBeNull();
+    click(scrim);
+    await settle(LEAVE);
+    expect(sheet()).toBeNull();
+    expect(window.location.search).toBe("");
+  });
+
+  it("asks first when a click on the scrim would throw away a change", async () => {
+    at("/batches?sheet=new-batch");
+    render(<Page />);
+    await settle();
+    const input = $<HTMLInputElement>('input[name="name"]')!;
+    act(() => {
+      input.value = "Weekend";
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    click($("[data-sheet-scrim]"));
+    await settle();
+    expect(byRole("alertdialog", "Discard your changes?")).not.toBeNull();
+    click(byRole("button", "Keep editing"));
+    await settle(LEAVE);
+    expect(sheet()).not.toBeNull();
+  });
+
+  it("keeps the toasts live while it is open, so a toast raised then is read out and can be pressed", async () => {
+    at("/batches?sheet=new-batch");
+    render(<Page />);
+    await settle();
+    act(() => void toast("Weekday morning is archived.", { undo: () => {} }));
+    const region = byRole("status", "Notifications")!;
+    expect(region.textContent).toContain("Weekday morning is archived.");
+    expect(region.closest("[inert]")).toBeNull();
+    expect(region.parentElement).toBe(document.body);
+  });
+
+  it("opens a dropdown in the sheet above the sheet, and Escape there closes only the dropdown", async () => {
+    at("/batches?sheet=new-batch");
+    render(<Page />);
+    await settle();
+    const course = byRole("combobox", "Course")!;
+    click(course);
+    const list = $$("[data-popup]").at(-1)!;
+    expect(byRole("listbox", "Course")).not.toBeNull();
+    // Drawn on the page body like every popup, one layer above the sheet (not under it).
+    expect(list.style.zIndex).toBe("calc(var(--z-sheet) + 1)");
+    expect(list.closest("[inert]")).toBeNull();
+    expect(list.contains(document.activeElement)).toBe(true);
+    press("Escape");
+    await settle();
+    expect(byRole("listbox", "Course")).toBeNull();
+    expect(sheet()).not.toBeNull();
+    expect(document.activeElement).toBe(course);
+  });
+
+  it("leaves keys alone that a popup opened from it, or something inside it, has handled", async () => {
+    at("/batches?sheet=new-batch");
+    render(<Page />);
+    await settle();
+    // In Next, React's own listener is on the document, beside the sheet's: a picker can't stop
+    // an Escape from reaching the sheet, it can only mark it as handled.
+    const handled = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
+    handled.preventDefault();
+    act(() => void document.dispatchEvent(handled));
+    await settle(LEAVE);
+    expect(sheet()).not.toBeNull();
+    // While focus is in a popup opened from the sheet, the popup's keys are its own.
+    click(byRole("combobox", "Course"));
+    act(() => void document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })));
+    await settle(LEAVE);
+    expect(sheet()).not.toBeNull();
+    act(() => void document.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true })));
+    expect($$("[data-popup]").at(-1)!.contains(document.activeElement)).toBe(true);
   });
 
   it("closes after its form succeeds, and shows the message as a toast", async () => {

@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import * as React from "react";
-import { Children, isValidElement, useState, type ComponentProps, type ComponentType, type ReactNode, type ViewTransitionProps } from "react";
+import { Children, isValidElement, useState, useSyncExternalStore, type ComponentProps, type ComponentType, type ReactNode, type ViewTransitionProps } from "react";
 import { MOTION, sheetKey, sheetMorphName, type SheetTarget } from "./motion-names";
 import "./motion.css";
 
@@ -31,10 +31,36 @@ export function addTransitionType(type: string) {
   (React as unknown as { addTransitionType?: (t: string) => void }).addTransitionType?.(type);
 }
 
-/** One half of a morph: the same `name` (from `morphName`) on a row and on its page makes one grow into the other. */
+const REDUCED = "(prefers-reduced-motion: reduce)";
+const subscribeReduced = (change: () => void) => {
+  const query = window.matchMedia?.(REDUCED);
+  query?.addEventListener?.("change", change);
+  return () => query?.removeEventListener?.("change", change);
+};
+
+/** Whether the person asked for less motion, now (false on the server). */
+export function prefersReducedMotion(): boolean {
+  return typeof window !== "undefined" && !!window.matchMedia?.(REDUCED).matches;
+}
+
+/**
+ * Whether the person asked for less motion, following the setting as it changes. Then nothing
+ * morphs: a morph's frame would jump to its new size and place at once, which is a cut, not a
+ * fade. False while rendering on the server.
+ */
+export function useReducedMotion(): boolean {
+  return useSyncExternalStore(subscribeReduced, prefersReducedMotion, () => false);
+}
+
+/**
+ * One half of a morph: the same `name` (from `morphName`) on a row and on its page makes one
+ * grow into the other. With reduced motion there is no name, and the page simply fades. (A
+ * boundary whose name comes or goes is a new one, as React expects names to stay put.)
+ */
 export function Morph({ name, children }: { name: string; children: ReactNode }) {
+  const reduced = useReducedMotion();
   return (
-    <ViewTransition name={name} share="morph" default="none">
+    <ViewTransition key={reduced ? "still" : "named"} name={reduced ? undefined : name} share="morph" default="none">
       {children}
     </ViewTransition>
   );
@@ -106,14 +132,18 @@ export function sheetIsOpen(params: URLSearchParams | null | undefined, target: 
  * The button a sheet grows from and folds back into. While its sheet is closed it carries the
  * sheet's view-transition name; when the sheet opens, the name moves to the sheet, so the
  * button grows into it (and back again on the way out). `target` is the sheet it opens; a
- * menu sets it when one of its items is chosen.
+ * menu sets it when one of its items is chosen. `opener` is the button's own key (the
+ * `data-sheet-return` it passes to `openSheet`): it goes into the name, so only the button that
+ * was used pairs with the sheet, and two buttons for one sheet never share a name. With
+ * reduced motion there is no name: the sheet fades in on its own.
  */
-export function SheetMorph({ target, children }: { target?: SheetTarget | null; children: ReactNode }) {
+export function SheetMorph({ target, opener, children }: { target?: SheetTarget | null; opener?: string | null; children: ReactNode }) {
   const params = useSearchParams();
+  const reduced = useReducedMotion();
   const key = target ? sheetKey(target.sheet, target.params) : null;
-  const named = !!key && !!target && !sheetIsOpen(params, target);
+  const named = !reduced && !!key && !!target && !sheetIsOpen(params, target);
   return (
-    <ViewTransition key={named ? `to-${key}` : "plain"} name={named ? sheetMorphName(key) : undefined} share="sheet-morph" default="none">
+    <ViewTransition key={named ? `to-${key}` : "plain"} name={named ? sheetMorphName(key, opener) : undefined} share="sheet-morph" default="none">
       {children}
     </ViewTransition>
   );

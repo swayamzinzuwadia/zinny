@@ -239,7 +239,7 @@ export function Menu({
 
   return (
     <>
-      <SheetMorph target={morphTo}>
+      <SheetMorph target={morphTo} opener={returnKey}>
         <button
           ref={trigger_}
           type="button"
@@ -318,10 +318,12 @@ export function Menu({
         </Popup>
       )}
 
-      {confirming?.confirm && <ConfirmDialog open onClose={() => setConfirming(null)} spec={confirming.confirm} action={confirming.action} fields={confirming.fields} />}
+      {/* The item that opened these has gone with the menu: focus comes back to the menu's button. */}
+      {confirming?.confirm && <ConfirmDialog open onClose={() => setConfirming(null)} spec={confirming.confirm} action={confirming.action} fields={confirming.fields} returnFocus={() => trigger_.current} />}
       <Dialog
         open={!!failure}
         onClose={() => setFailure(null)}
+        returnFocus={() => trigger_.current}
         title="That didn't work"
         footer={
           <button type="button" className={buttonClass("secondary")} onClick={() => setFailure(null)}>

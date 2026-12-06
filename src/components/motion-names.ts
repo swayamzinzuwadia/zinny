@@ -45,5 +45,9 @@ export function sheetKey(sheet: string, params?: Record<string, string | null | 
   return [sheet, ...values].join(":");
 }
 
-/** The view-transition name a sheet and the button that opened it share. */
-export const sheetMorphName = (key: string) => morphName("sheet", key);
+/**
+ * The view-transition name a sheet and the button that opened it share. `opener` is that
+ * button's own key (its `data-sheet-return`), so two buttons that open one sheet (New batch in
+ * the header and in the empty state, Edit on two rows of one person) never share a name.
+ */
+export const sheetMorphName = (key: string, opener?: string | null) => morphName("sheet", opener ? `${key}@${opener}` : key);

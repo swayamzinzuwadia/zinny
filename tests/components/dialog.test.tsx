@@ -10,6 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ConfirmButton, typedMatches } from "@/components/dialog";
 import type { FormAction } from "@/components/forms";
 import { ToastProvider, resetToasts } from "@/components/toast";
+import { confirmTextMatches } from "@/components/typed-confirm";
 import { $, at, byRole, cleanup, click, press, render, settle, type } from "./harness";
 
 vi.mock("next/navigation", async () => (await import("./harness")).navigation);
@@ -28,6 +29,20 @@ describe("typed confirmation", () => {
     expect(typedMatches("  Delete   Riverside College ", "delete Riverside College")).toBe(true);
     expect(typedMatches("riverside.zinny", "riverside.zinny.in")).toBe(false);
     expect(typedMatches("", "")).toBe(false);
+  });
+
+  it("gives the server the same check, on what the form posted", () => {
+    const form = (typed?: string) => {
+      const data = new FormData();
+      data.set("universityId", "u1");
+      if (typed !== undefined) data.set("confirmText", typed);
+      return data;
+    };
+    expect(confirmTextMatches(form("Riverside.Zinny.in "), "riverside.zinny.in")).toBe(true);
+    expect(confirmTextMatches(form("riverside"), "riverside.zinny.in")).toBe(false);
+    // Nothing typed, or a posted form without the box at all, never passes.
+    expect(confirmTextMatches(form(""), "riverside.zinny.in")).toBe(false);
+    expect(confirmTextMatches(form(), "riverside.zinny.in")).toBe(false);
   });
 });
 
@@ -87,6 +102,40 @@ describe("ConfirmButton", () => {
     await settle(200);
     expect(byRole("alertdialog")).toBeNull();
     expect(byRole("status", "Notifications")!.textContent).toContain("Riverside College is suspended.");
+  });
+
+  it("can't be sent with Enter before the text matches", async () => {
+    const action = vi.fn<FormAction>(async () => ({ ok: "Riverside College is suspended.", at: 1 }));
+    render(suspend(action));
+    click(byRole("button", "Suspend institute"));
+    const dialog = byRole("alertdialog")!;
+    const box = $<HTMLInputElement>('input[name="confirmText"]', dialog)!;
+    const form = box.form!;
+    const confirm = () => [...dialog.querySelectorAll("button")].find((b) => b.textContent?.includes("Suspend institute"))!;
+    type(box, "riverside");
+    // The waiting button is still the form's default button, disabled: the browser won't send
+    // a form with Enter when its default button is disabled (with no submit button at all and
+    // one text field, it would).
+    expect(confirm().type).toBe("submit");
+    expect(confirm().disabled).toBe(true);
+    expect(form.querySelector('button[type="submit"]')).toBe(confirm());
+    // And should the form be sent anyway (Enter in an older browser, a script), nothing runs.
+    await act(async () => {
+      form.requestSubmit();
+      await new Promise((r) => setTimeout(r, 20));
+    });
+    expect(action).not.toHaveBeenCalled();
+    await settle(200);
+    expect(byRole("alertdialog")).not.toBeNull();
+    expect(byRole("status", "Notifications")!.textContent).not.toContain("suspended");
+    // Once it matches, Enter sends it.
+    type(box, "riverside.zinny.in");
+    await act(async () => {
+      form.requestSubmit();
+      await new Promise((r) => setTimeout(r, 20));
+    });
+    expect(action).toHaveBeenCalledTimes(1);
+    expect(action.mock.calls[0][1].get("confirmText")).toBe("riverside.zinny.in");
   });
 
   it("keeps an error in the dialog", async () => {

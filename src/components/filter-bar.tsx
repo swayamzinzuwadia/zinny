@@ -87,16 +87,25 @@ export function FilterBar({
   const searchKey = search?.key ?? "q";
   const urlText = params?.get(searchKey) ?? "";
 
-  // The box follows the address (Back, Clear), and the address follows the box after a pause.
+  // The address follows the box after a pause, and the box follows the address when something
+  // else changes it (Back, Clear, a link). The searches the box sent itself are remembered
+  // until the address shows them: when one lands, whatever was typed since stays in the box
+  // (and a trailing space stays too), instead of the box jumping back to the older words.
   const [text, setText] = useState(urlText);
   const [synced, setSynced] = useState(urlText);
+  const [sent, setSent] = useState<string[]>([]);
   if (urlText !== synced) {
     setSynced(urlText);
-    setText(urlText);
+    const mine = sent.indexOf(urlText);
+    if (mine >= 0) setSent(sent.slice(mine + 1));
+    else {
+      setText(urlText);
+      setSent([]);
+    }
   }
-  const latest = useRef(nav);
+  const latest = useRef({ nav, text });
   useEffect(() => {
-    latest.current = nav;
+    latest.current = { nav, text };
   });
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const stopTimer = () => {
@@ -104,9 +113,15 @@ export function FilterBar({
     timer.current = null;
   };
   useEffect(() => stopTimer, []);
+  /** Puts the words in the address (trimmed), remembering that the box sent them. */
+  const send = (value: string, via: Nav) => {
+    const words = value.trim();
+    if (words !== (via.params?.get(searchKey) ?? "")) setSent((s) => [...s.slice(-4), words]);
+    via.apply({ [searchKey]: words || null });
+  };
   const searchNow = (value: string) => {
     stopTimer();
-    nav.apply({ [searchKey]: value.trim() || null });
+    send(value, nav);
   };
   const type = (value: string) => {
     setText(value);
@@ -114,7 +129,10 @@ export function FilterBar({
     // Built when it fires, from the address as it is then.
     timer.current = setTimeout(() => {
       timer.current = null;
-      if (value.trim() !== (latest.current.params?.get(searchKey) ?? "").trim()) latest.current.apply({ [searchKey]: value.trim() || null });
+      const { nav: now, text: shown } = latest.current;
+      // The address changed the box since (Back, a link): that wins over the typing.
+      if (shown !== value) return;
+      if (value.trim() !== (now.params?.get(searchKey) ?? "").trim()) send(value, now);
     }, SEARCH_DELAY);
   };
 
@@ -129,6 +147,7 @@ export function FilterBar({
   const clearAll = () => {
     stopTimer();
     setText("");
+    if (urlText) setSent((s) => [...s.slice(-4), ""]);
     nav.apply(Object.fromEntries(own.map((k) => [k, null])));
   };
 

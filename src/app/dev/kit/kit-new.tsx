@@ -19,6 +19,7 @@ import { Sheet, SheetBody, SheetClose, SheetFooter, SheetForm, SheetLink } from 
 import { statusTone } from "@/components/status";
 import { Timeline } from "@/components/timeline";
 import { toast } from "@/components/toast";
+import { confirmTextMatches } from "@/components/typed-confirm";
 import { Badge, ButtonLabel, DateField, Empty, Field, Input, Select, buttonClass } from "@/components/ui";
 import { BATCHES, COURSES, HISTORY, NOW, TEACHERS, type Batch, type BatchState } from "./kit-data";
 
@@ -34,6 +35,14 @@ const done =
   (message: string): FormAction =>
   async () => {
     await wait(700);
+    return { ok: message, at: Date.now() };
+  };
+/** Behind a typed confirmation, as every such server action must: check what was typed again. */
+const typedDone =
+  (expected: string, message: string): FormAction =>
+  async (_prev, data) => {
+    await wait(700);
+    if (!confirmTextMatches(data, expected)) return { error: `What you typed doesn't match. Type “${expected}” exactly.`, at: Date.now() };
     return { ok: message, at: Date.now() };
   };
 
@@ -76,7 +85,7 @@ function rowMenu(b: Batch): MenuEntry[] {
     { label: "Archive", action: done(`${b.name} is archived.`), confirm: { title: `Archive ${b.name}?`, body: "It closes to new students; classes already held stay on record.", confirmLabel: "Archive batch" } },
     {
       label: "Delete",
-      action: done(`${b.name} is deleted.`),
+      action: typedDone(`delete ${b.name}`, `${b.name} is deleted.`),
       confirm: { title: `Delete ${b.name}?`, body: `Its timetable and the attendance of its ${b.students} students go for good.`, confirmLabel: "Delete batch", destructive: true, typed: `delete ${b.name}` },
     },
   ];
@@ -326,7 +335,7 @@ export function KitDialogs() {
         destructive
         typed="riverside.zinny.in"
         typedLabel="Type the web address, riverside.zinny.in, to confirm"
-        action={done("Riverside College is suspended.")}
+        action={typedDone("riverside.zinny.in", "Riverside College is suspended.")}
       >
         Suspend institute
       </ConfirmButton>
@@ -337,7 +346,7 @@ export function KitDialogs() {
         confirmLabel="Delete institute"
         destructive
         typed="delete Riverside College"
-        action={done("Riverside College is deleted.")}
+        action={typedDone("delete Riverside College", "Riverside College is deleted.")}
       >
         Delete institute
       </ConfirmButton>

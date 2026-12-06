@@ -32,6 +32,38 @@ const bar = (count = 312) => (
 
 const lastReplace = () => router.replace.mock.calls.at(-1)?.[0];
 
+/** A press with a mouse or a finger: pointerdown first (popups close on it), then the click, as separate turns. */
+function tap(el: Element | null | undefined) {
+  if (!el) throw new Error("Nothing to tap");
+  act(() => {
+    el.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, cancelable: true }));
+  });
+  act(() => {
+    (el as HTMLElement).click();
+  });
+}
+
+/** The popup opened last (popups are drawn on the page body, newest last). */
+const newestPopup = () => $$("[data-popup]").at(-1)!;
+
+/**
+ * Searches that land late, as they do over the network: router.replace only records the
+ * address, and `land()` shows it, as Next does when the new rows arrive.
+ */
+function landLate() {
+  const waiting: string[] = [];
+  const original = router.replace.getMockImplementation()!;
+  router.replace.mockImplementation((href: string, options?: unknown) => {
+    navigations.push({ kind: "replace", href, options });
+    waiting.push(href);
+  });
+  return {
+    waiting,
+    land: () => act(() => window.history.replaceState({}, "", waiting.shift()!)),
+    restore: () => router.replace.mockImplementation(original),
+  };
+}
+
 beforeEach(() => at("/platform/people"));
 afterEach(() => {
   cleanup();
@@ -88,7 +120,7 @@ describe("FilterBar", () => {
     expect(lastReplace()).toBe("/platform/people");
   });
 
-  it("keeps the rarer filters under More filters, applying each as it changes", async () => {
+  it("keeps the rarer filters under More filters; a pick in its dropdown with a mouse or a finger applies at once", async () => {
     render(bar());
     expect(byRole("button", /Mobile number/)).toBeNull();
     click(byRole("button", /More filters/));
@@ -96,15 +128,43 @@ describe("FilterBar", () => {
     expect(panel.textContent).toContain("Mobile number");
     expect(panel.textContent).toContain("Joined from");
     expect(panel.textContent).toContain("Joined to");
-    const select = $<HTMLSelectElement>("select", panel)!;
-    act(() => {
-      select.value = "yes";
-      select.dispatchEvent(new Event("change", { bubbles: true }));
-    });
+    // The dropdown's list is a popup of its own on the page body, outside the panel: a press
+    // in it must not close the panel (and the list with it) before the click lands.
+    click($('button[role="combobox"]', panel));
+    const list = newestPopup();
+    expect(panel.contains(list)).toBe(false);
+    tap($$('[role="option"]', list).find((o) => o.textContent === "Has a mobile number"));
     expect(lastReplace()).toBe("/platform/people?phone=yes");
     await settle();
+    expect(byRole("dialog", "More filters")).not.toBeNull();
     // The button counts what's set inside it.
     expect(byRole("button", /More filters/)!.textContent).toContain("1");
+    // A press outside both still closes the panel.
+    tap(document.body);
+    expect(byRole("dialog", "More filters")).toBeNull();
+  });
+
+  it("takes a day picked with a mouse or a finger in More filters' calendar", async () => {
+    render(bar());
+    click(byRole("button", /More filters/));
+    const panel = byRole("dialog", "More filters")!;
+    // "Joined from" opens a calendar, another popup on the page body.
+    click($$('button[aria-haspopup="dialog"]', panel)[0]);
+    const day = $<HTMLButtonElement>("[data-day]:not([aria-disabled])", newestPopup())!;
+    tap(day);
+    expect(lastReplace()).toBe(`/platform/people?from=${day.dataset.day}`);
+    await settle();
+    expect(byRole("dialog", "More filters")).not.toBeNull();
+  });
+
+  it("takes a day picked with a pointer in a dates pill's calendar", async () => {
+    render(<FilterBar filters={[{ kind: "dates", label: "Joined", fromKey: "from", toKey: "to" }]} />);
+    click(byRole("button", "Joined"));
+    const panel = newestPopup();
+    click($$('button[aria-haspopup="dialog"]', panel)[1]);
+    const day = $<HTMLButtonElement>("[data-day]:not([aria-disabled])", newestPopup())!;
+    tap(day);
+    expect(lastReplace()).toBe(`/platform/people?to=${day.dataset.day}`);
   });
 
   it("sorts from its menu, leaving the default sort out of the address", async () => {
@@ -124,6 +184,54 @@ describe("FilterBar", () => {
     click(byRole("button", "Clear"));
     expect(lastReplace()).toBe("/platform/people?group=staff");
     expect($<HTMLInputElement>('input[type="search"]')!.value).toBe("");
+  });
+
+  it("keeps what was typed after a search it sent, when that search lands late", () => {
+    vi.useFakeTimers();
+    const late = landLate();
+    try {
+      render(bar());
+      const box = $<HTMLInputElement>('input[type="search"]')!;
+      type(box, "Riya");
+      act(() => vi.advanceTimersByTime(SEARCH_DELAY));
+      expect(late.waiting).toEqual(["/platform/people?q=Riya"]);
+      // The list is still loading; typing goes on.
+      type(box, "Riya Sha");
+      late.land();
+      expect(box.value).toBe("Riya Sha");
+      act(() => vi.advanceTimersByTime(SEARCH_DELAY));
+      expect(late.waiting).toEqual(["/platform/people?q=Riya+Sha"]);
+      late.land();
+      expect(box.value).toBe("Riya Sha");
+    } finally {
+      late.restore();
+    }
+  });
+
+  it("keeps a trailing space while the search lands, so the next word doesn't run into the last", () => {
+    vi.useFakeTimers();
+    render(bar());
+    const box = $<HTMLInputElement>('input[type="search"]')!;
+    type(box, "Riya ");
+    act(() => vi.advanceTimersByTime(SEARCH_DELAY));
+    expect(lastReplace()).toBe("/platform/people?q=Riya");
+    expect(box.value).toBe("Riya ");
+    type(box, "Riya Sharma");
+    act(() => vi.advanceTimersByTime(SEARCH_DELAY));
+    expect(lastReplace()).toBe("/platform/people?q=Riya+Sharma");
+    expect(box.value).toBe("Riya Sharma");
+  });
+
+  it("drops typing still waiting when the address changes from outside", () => {
+    vi.useFakeTimers();
+    render(bar());
+    const box = $<HTMLInputElement>('input[type="search"]')!;
+    type(box, "dev");
+    // Back, before the pause is over: the address wins, and the typing isn't sent after it.
+    act(() => window.history.pushState({}, "", "/platform/people?q=kabir"));
+    expect(box.value).toBe("kabir");
+    act(() => vi.advanceTimersByTime(SEARCH_DELAY * 2));
+    expect(router.replace).not.toHaveBeenCalled();
   });
 
   it("follows the address when it changes from outside (Back, a link)", async () => {

@@ -175,6 +175,22 @@
 }
 
 /*
+ * Reduced motion: only opacity changes, in 100 ms or less. The rows dim in 100 ms (still after
+ * 160 ms), and the skeleton keeps its 160 ms wait, then fades in without pulsing (globals.css
+ * turns .page-skeleton off altogether, which would show it at once).
+ */
+@media (prefers-reduced-motion: reduce) {
+  .dt-body .dt-row[data-row] {
+    transition:
+      background-color var(--dur-press) ease-out,
+      opacity 100ms linear;
+  }
+  .dt .dt-body .dt-row.page-skeleton {
+    animation: skeleton-in 100ms linear 160ms backwards;
+  }
+}
+
+/*
  * Phones: each row is a block: the name and the status on top, two key values under them, and
  * the row's actions beside the values. In a narrow card (an upright phone) the actions take a
  * line of their own, so the values keep their width. Rows wrap as flex lines; the row's own

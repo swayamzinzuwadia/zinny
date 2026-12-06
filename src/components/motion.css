@@ -173,6 +173,12 @@ html:active-view-transition-type(list-filter)::view-transition-new(root) {
   ::view-transition-group(*) {
     animation: none !important;
   }
+  /* Nothing morphs (Morph and SheetMorph drop their names). Should a sheet's pair form all the
+     same, its frame isn't painted: no white panel or box snaps into place, the pictures fade. */
+  ::view-transition-group(.sheet-morph) {
+    background: none;
+    box-shadow: none;
+  }
   ::view-transition-old(*) {
     animation: 100ms linear both kit-fade-out !important;
   }

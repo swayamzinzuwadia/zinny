@@ -48,14 +48,15 @@ export function trapTab(e: KeyboardEvent | ReactKeyboardEvent, root: HTMLElement
 }
 
 /**
- * Makes everything on the page except `keep` inert (no clicks, no focus, hidden from screen
- * readers). Elements marked `data-stay-live` (the toasts) stay usable. Returns the undo.
+ * Makes everything on the page except `keep` (and `also`, such as a scrim drawn beside the
+ * panel) inert: no clicks, no focus, hidden from screen readers. Elements marked
+ * `data-stay-live` (the toasts) stay usable. Returns the undo.
  */
-export function inertOthers(keep: Element): () => void {
-  const host = keep.parentElement === document.body ? keep : keep.closest("body > *");
+export function inertOthers(keep: Element, also: (Element | null | undefined)[] = []): () => void {
+  const hosts = [keep, ...also].filter((el): el is Element => !!el).map((el) => (el.parentElement === document.body ? el : el.closest("body > *")));
   const changed: Element[] = [];
   for (const el of Array.from(document.body.children)) {
-    if (el === host || el.hasAttribute("inert") || el.hasAttribute("data-stay-live") || el.tagName === "SCRIPT") continue;
+    if (hosts.includes(el) || el.hasAttribute("inert") || el.hasAttribute("data-stay-live") || el.tagName === "SCRIPT") continue;
     el.setAttribute("inert", "");
     changed.push(el);
   }
@@ -72,14 +73,24 @@ export type ModalOptions = {
   initialFocus?: RefObject<HTMLElement | null>;
   /** Where focus goes back to when it closes, when the element that had focus is gone. */
   returnFocus?: () => HTMLElement | null | undefined;
+  /**
+   * The overlay's other parts on the page body that must stay usable while the rest goes
+   * inert: a scrim drawn beside the panel (the Sheet's), whose click closes it.
+   */
+  alsoLive?: RefObject<HTMLElement | null>[];
 };
 
 /**
  * Turns `ref` into a modal while it is mounted: focus moves in, Tab is trapped, Escape calls
  * `onEscape` (only for the top modal), the page behind is inert, and on unmount focus returns
- * to what had it before (or to `returnFocus()`).
+ * to what had it before (or to `returnFocus()`). Keys something inside already handled
+ * (`preventDefault`), and keys pressed in a popup opened from it, are left alone.
+ *
+ * Everything else on the page body goes inert, so a modal's own scrim must sit in the same
+ * host element as its panel (as Dialog's does) or be named in `alsoLive` (as Sheet's is), or
+ * clicks on it never arrive.
  */
-export function useModal(ref: RefObject<HTMLElement | null>, { onEscape, initialFocus, returnFocus }: ModalOptions) {
+export function useModal(ref: RefObject<HTMLElement | null>, { onEscape, initialFocus, returnFocus, alsoLive }: ModalOptions) {
   const escape = useRef(onEscape);
   const back = useRef(returnFocus);
   // What had focus before it opened. A ref, so React's development double run keeps it.
@@ -96,13 +107,18 @@ export function useModal(ref: RefObject<HTMLElement | null>, { onEscape, initial
     stack.push(me);
     const before = document.activeElement as HTMLElement | null;
     if (before && before !== document.body && !root.contains(before)) opener.current = before;
-    const undoInert = inertOthers(root);
+    const undoInert = inertOthers(root, (alsoLive ?? []).map((r) => r.current));
 
     const target = initialFocus?.current ?? focusableIn(root).find((el) => el.matches("input,select,textarea,[contenteditable='true']")) ?? root;
     target.focus({ preventScroll: true });
 
     const onKey = (e: KeyboardEvent) => {
-      if (stack[stack.length - 1] !== me) return;
+      // Handled already, by something inside: a menu, list or calendar closing itself.
+      if (stack[stack.length - 1] !== me || e.defaultPrevented) return;
+      // A popup opened from inside (drawn on the page body, outside the panel) keeps its own
+      // keys while focus is in it: Escape closes it, not the sheet, and Tab stays in it.
+      const at = document.activeElement;
+      if (at && !root.contains(at) && at.closest("[data-popup]")) return;
       if (e.key === "Escape") {
         e.preventDefault();
         e.stopPropagation();

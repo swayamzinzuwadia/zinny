@@ -6,6 +6,7 @@ import { createPortal } from "react-dom";
 import { ActionIcon, type ActionIconName } from "./action-icons";
 import { useIsClient } from "./dialog";
 import { useModal } from "./focus";
+import { PopupLayer } from "./popup";
 import { cx } from "./ui";
 import "./motion.css";
 
@@ -170,7 +171,13 @@ export function CommandPalette({
   }, [hotkey, open, setOpen]);
 
   if (!client || !open) return null;
-  return createPortal(<PalettePanel groups={groups} search={search} placeholder={placeholder} recentKey={recentKey} label={label} onClose={() => setOpen(false)} />, document.body);
+  // A picker opened from inside the palette opens above it.
+  return createPortal(
+    <PopupLayer z="var(--z-dialog)">
+      <PalettePanel groups={groups} search={search} placeholder={placeholder} recentKey={recentKey} label={label} onClose={() => setOpen(false)} />
+    </PopupLayer>,
+    document.body,
+  );
 }
 
 type Row = { command: Command; group: string };

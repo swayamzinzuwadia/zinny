@@ -9,7 +9,8 @@ import { ConfirmDialog, useIsClient } from "./dialog";
 import { useModal } from "./focus";
 import { SubmitButton, type ActionState, type FormAction } from "./forms";
 import { MOTION, sheetKey, sheetMorphName, type SheetTarget } from "./motion-names";
-import { SheetMorph, ViewTransition } from "./motion-client";
+import { SheetMorph, ViewTransition, prefersReducedMotion } from "./motion-client";
+import { PopupLayer } from "./popup";
 import { toast } from "./toast";
 import { ButtonLabel, Notice, buttonClass, cx, iconButtonClass } from "./ui";
 import "./motion.css";
@@ -117,7 +118,13 @@ export function SheetLink({
       {children}
     </Link>
   );
-  return morph ? <SheetMorph target={target}>{link}</SheetMorph> : link;
+  return morph ? (
+    <SheetMorph target={target} opener={returnKey}>
+      {link}
+    </SheetMorph>
+  ) : (
+    link
+  );
 }
 
 type SheetApi = {
@@ -204,6 +211,7 @@ function SheetFrame({
   const pathname = usePathname() ?? "";
   const search = useSearchParams();
   const panel = useRef<HTMLDivElement>(null);
+  const scrim = useRef<HTMLDivElement>(null);
   const titleId = useId();
   const [dirty, setDirty] = useState(false);
   const [asking, setAsking] = useState(false);
@@ -212,10 +220,15 @@ function SheetFrame({
   const here = normal(pathname, new URLSearchParams(search?.toString() ?? ""));
   const ownValues = Object.fromEntries(params.map((k) => [k, search?.get(k) ?? ""]));
   const key = sheetKey(id, ownValues);
+  // The button that opened it, when one on this page did.
+  const [opener] = useState(() => (!onClose && opened.href === here ? opened.returnKey : null));
   // Opened by a button here, the sheet grows out of it (a view transition). Opened straight
   // from an address (a refresh, a shared link) it slides in on its own.
   const [fromAddress] = useState(() => !!onClose || opened.href !== here || !supportsViewTransitions());
-  const returnKey = useRef(onClose ? null : opened.returnKey);
+  // Only that button carries the same name; with reduced motion nothing morphs. Settled when
+  // it opens, so the panel's name stays put while it is open.
+  const [reduced] = useState(prefersReducedMotion);
+  const morph = reduced ? undefined : sheetMorphName(key, fromAddress ? null : opener);
 
   const leave = useCallback(() => {
     if (onClose) return onClose();
@@ -249,7 +262,10 @@ function SheetFrame({
   useModal(panel, {
     onEscape: () => close(),
     // The button may have been drawn again while the sheet was open: find it by its mark.
-    returnFocus: () => [...document.querySelectorAll<HTMLElement>("[data-sheet-return]")].find((el) => el.dataset.sheetReturn === returnKey.current) ?? null,
+    returnFocus: () => (opener ? ([...document.querySelectorAll<HTMLElement>("[data-sheet-return]")].find((el) => el.dataset.sheetReturn === opener) ?? null) : null),
+    // The scrim sits beside the panel on the page body (each has its own view transition, which
+    // React only runs when no element wraps them): it stays live, so a click on it arrives.
+    alsoLive: [scrim],
   });
 
   const api = useMemo<SheetApi>(() => ({ close, setDirty, description }), [close, description]);
@@ -257,9 +273,9 @@ function SheetFrame({
   return (
     <>
       <ViewTransition enter={fromAddress ? "none" : "scrim-in"} exit="scrim-out" default="none">
-        <div aria-hidden className={cx("fixed inset-0 z-(--z-scrim) bg-ink/30", leaving ? "kit-fade-leave" : fromAddress && "kit-scrim-enter")} onClick={() => close()} />
+        <div ref={scrim} aria-hidden data-sheet-scrim="" className={cx("fixed inset-0 z-(--z-scrim) bg-ink/30", leaving ? "kit-fade-leave" : fromAddress && "kit-scrim-enter")} onClick={() => close()} />
       </ViewTransition>
-      <ViewTransition name={sheetMorphName(key)} share="sheet-morph" enter={fromAddress ? "none" : "sheet-in"} exit="sheet-out" default="none">
+      <ViewTransition name={morph} share="sheet-morph" enter={fromAddress ? "none" : "sheet-in"} exit="sheet-out" default="none">
         <div
           ref={panel}
           role="dialog"
@@ -281,7 +297,10 @@ function SheetFrame({
               <ActionIcon name="close" />
             </button>
           </header>
-          <SheetContext.Provider value={api}>{children}</SheetContext.Provider>
+          {/* Dropdowns, date pickers and menus opened in the sheet open above it. */}
+          <PopupLayer z="var(--z-sheet)">
+            <SheetContext.Provider value={api}>{children}</SheetContext.Provider>
+          </PopupLayer>
         </div>
       </ViewTransition>
       <ConfirmDialog

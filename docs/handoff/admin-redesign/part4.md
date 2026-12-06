@@ -17,14 +17,15 @@ Lane C, branch `wt/lane-c`, from 7f15687. Spec: `docs/v2/admin-redesign.md` 6.8,
 - **DataTable** (`data-table.tsx`, `data-table-client.tsx`, `data-table.css`): `<DataTable label columns rows rowKey rowHref? rowMorph? rowLabel? actions? select? sort? defaultSort? keys? density? empty? loading?>` with `Column = { key, header, align?, width?: number|string, priority: 1|2|3, sortable?, render, stack?: "status"|"value"|false }`. `actions(row)` returns `{ primary?: MenuAction, more?: MenuEntry[] }`, and `select` is `{ actions: BulkAction[], noun? }`. `RowTitle({ title, meta?, lead? })` is the two-line first cell.
 - **FilterBar** (`filter-bar.tsx`): `<FilterBar search?={{ key?, label, placeholder }} filters={FilterDef[]} sort?={SortDef} count? noun pageKey?>`. A `FilterDef` is a choice (`{ key, label, options, anyLabel?, more? }`) or a date range (`{ kind: "dates", label, fromKey, toKey, more? }`). `SortDef` is `{ options, defaultKey, defaultDir?, key?, dirKey? }`.
 - **Pagination** (`pagination.tsx`, which re-exports `pagination-client.tsx` and `paging.ts`): `<Pagination page pageSize total sizes? defaultSize? pageKey? sizeKey? noun?>` for numbered pages, or `<Pagination cursor={{ newer, older }} newerKey? olderKey? shown?>` for cursor pages. Helpers: `PAGE_SIZES`, `pageSizeFrom(value, fallback)` and `pageRange(page, size, total)`.
-- **Sheet** (`sheet.tsx`): `<Sheet id params? title description? size="simple"|"default"|"wide">` holds `<SheetForm action submitLabel pendingText? cancelLabel?>`, or `<SheetBody>` plus `<SheetFooter>`. `<SheetLink sheet params? morph?>` opens one. Also exported: `SheetClose`, `useSheet()` (which gives `close({ force })`, `setDirty` and `description`), `sheetHref`, `closedHref` and `openSheet(router, href)`. Without `open`/`onClose` a sheet follows the address (`?sheet=<id>&<params>`).
-- **Dialog** (`dialog.tsx`): `<Dialog open onClose title footer? role?>` is the frame. `<ConfirmDialog open onClose spec action? fields? onConfirm? onSuccess?>` and `<ConfirmButton {...ConfirmSpec} action? fields? variant? size? icon?>` use `ConfirmSpec = { title, body?, confirmLabel, cancelLabel?, destructive?, typed?, typedLabel? }`. Also exported: `typedMatches(typed, expected)` and `useIsClient()`.
+- **Sheet** (`sheet.tsx`): `<Sheet id params? title description? size="simple"|"default"|"wide">` holds `<SheetForm action submitLabel pendingText? cancelLabel?>`, or `<SheetBody>` plus `<SheetFooter>`. `<SheetLink sheet params? morph?>` opens one. Also exported: `SheetClose`, `useSheet()` (which gives `close({ force })`, `setDirty` and `description`), `sheetHref`, `closedHref`, `openSheet(router, href, returnKey?)` and `noteSheetOpened(href, returnKey)`. Without `open`/`onClose` a sheet follows the address (`?sheet=<id>&<params>`). Dropdowns, date pickers and menus opened in a sheet open above it (`PopupLayer`).
+- **Dialog** (`dialog.tsx`): `<Dialog open onClose title footer? role? returnFocus?>` is the frame. `<ConfirmDialog open onClose spec action? fields? onConfirm? onSuccess? returnFocus?>` and `<ConfirmButton {...ConfirmSpec} action? fields? variant? size? icon?>` use `ConfirmSpec = { title, body?, confirmLabel, cancelLabel?, destructive?, typed?, typedLabel? }`. `returnFocus()` is where focus goes on closing when what opened the dialog has left the page (a menu item). Also exported: `typedMatches(typed, expected)` and `useIsClient()`.
+- **Typed confirmation, on the server** (`typed-confirm.ts`, no "use client"): `typedMatches(typed, expected)` and `confirmTextMatches(formData, expected)`. A typed confirmation posts what was typed as `confirmText`, and **its server action must check it again** with `confirmTextMatches` and refuse otherwise; the dialog's check is only a convenience. The kit's typed demos do this.
 - **Menu** (`menu.tsx`, types and helpers in `menu-items.ts`): `<Menu items={MenuEntry[]} label trigger?="more"|{ label, icon?, variant?, size?, caret? } align? searchable? size? onOpenChange?>`. `MenuAction = { label, icon?, href?, sheet?, action?, fields?, confirm?, onSelect?, destructive?, disabled?, hint?, checked? }`, and an entry is also `{ divider: true }` or `{ heading }`. `orderEntries()` puts destructive items last; `menuGroups()` builds headed groups. Built on `Popup`.
-- **Toast** (`toast.tsx`): `toast(message, { undo?, undoLabel?, duration? })` returns an id. Also `dismissToast(id)`, `useToast()`, `<ToastProvider />` (the first one mounted draws the region; later ones stay silent), `TOAST_DURATION` (5000) and `resetToasts()` (for tests).
+- **Toast** (`toast.tsx`): `toast(message, { undo?, undoLabel?, duration? })` returns an id. Also `dismissToast(id)`, `useToast()`, `<ToastProvider />` (the first one mounted draws the region; later ones stay silent), `TOAST_DURATION` (5000) and `resetToasts()` (for tests). The region is drawn straight on the page body, marked `data-stay-live`, so it stays live (read out, Undo pressable) while a sheet, dialog or the palette makes the rest of the page inert.
 - **CommandPalette** (`command-palette.tsx`): `<CommandPalette groups={CommandGroup[]} search?={(q, signal) => Promise<CommandGroup[]>} open? onOpenChange? hotkey? placeholder? recentKey? label?>`, where `Command = { id, label, detail?, keywords?, icon?, href?, onSelect?, hint? }`. Also `openCommandPalette()`, `filterCommands()` and `commandScore()`. It is **not** mounted in any layout.
 - **BarChart / LineChart** (`charts/`): `<BarChart title hint? data={ChartPoint[]} currentKey? unit="count"|"money"|"percent" size="main"|"small" valueLabel? previousLabel? empty? bare?>`, where `ChartPoint = { key, label, value, display?, previous?, previousDisplay? }`. `LineChart` takes the same props. `charts/index.ts` also exports `ChartTable`, `axisLabel`, `fullLabel`, `niceTicks` and `CHART_HEIGHTS`. The charts are pure SVG.
-- **Motion** (`motion.tsx`, which re-exports `motion-names.ts` and `motion-client.tsx`, plus `motion.css`): `morphName(kind, id)`, `<Morph name>`, `<MorphLink direction?="open"|"close"|"none" {...Link props}>`, `<MoveList>` and `<MoveItem>`, `<SheetMorph target>`, `MOTION` (the transition types `morph-open`, `morph-close`, `list-filter` and `sheet-open`), and `ViewTransition` and `addTransitionType` (both safe when React lacks them).
-- **Helpers:** `focus.ts` (`useModal(ref, { onEscape, initialFocus?, returnFocus? })`, which traps focus, makes the rest of the page inert and returns focus to the opener; also `focusableIn`, `trapTab` and `inertOthers`) and `list-nav.ts` (`useListNav()` returns `{ params, pathname, go, hrefWith }`; `withParams()` and `useListPending()`).
+- **Motion** (`motion.tsx`, which re-exports `motion-names.ts` and `motion-client.tsx`, plus `motion.css`): `morphName(kind, id)`, `<Morph name>`, `<MorphLink direction?="open"|"close"|"none" {...Link props}>`, `<MoveList>` and `<MoveItem>`, `<SheetMorph target opener?>` (`opener` is the button's `data-sheet-return` key, the one it passes to `openSheet`: it goes into the name, `sheetMorphName(key, opener?)`, so only the button used pairs with the sheet and two buttons for one sheet never share a name), `useReducedMotion()` and `prefersReducedMotion()`, `MOTION` (the transition types `morph-open`, `morph-close`, `list-filter` and `sheet-open`), and `ViewTransition` and `addTransitionType` (both safe when React lacks them).
+- **Helpers:** `focus.ts` (`useModal(ref, { onEscape, initialFocus?, returnFocus?, alsoLive? })`, which traps focus, makes the rest of the page inert (except `alsoLive`, such as the sheet's scrim beside its panel) and returns focus to the opener; it leaves alone keys something inside already handled (`preventDefault`) and keys pressed while focus is in a popup opened from it; also `focusableIn`, `trapTab` and `inertOthers(keep, also?)`), `popup.tsx` (`<PopupLayer z>`: popups opened inside open one layer above `z`; a popup opened from inside another one counts as inside it, so a press in it doesn't close the older one; panels carry `data-popup`) and `list-nav.ts` (`useListNav()` returns `{ params, pathname, go, hrefWith }`; `withParams()` and `useListPending()`).
 
 **How they behave**
 
@@ -40,7 +41,8 @@ Lane C, branch `wt/lane-c`, from 7f15687. Spec: `docs/v2/admin-redesign.md` 6.8,
   - While new rows load, the old ones dim after 160 ms (`loading` shows 8 skeleton rows). The empty state sits inside the card.
   - Sorting goes through the address (`?sort=name&dir=desc`), and the default sort stays out of the address.
 - **FilterBar:**
-  - The search box is 288 px. Typing applies it after 250 ms, Enter applies it at once, and Clear stops a pending search.
+  - The search box is 288 px. Typing applies it after 250 ms, Enter applies it at once, and Clear stops a pending search. When a search the box sent lands, whatever was typed since stays in the box (a trailing space too); only a change from elsewhere (Back, Clear, a link) replaces the text, and it drops typing still waiting.
+  - A dropdown or calendar inside "More filters" or a dates pill takes a mouse or finger pick: the panel no longer closes on the press.
   - Each filter is a 32 px pill ("Role: Student") that opens a Menu. "More filters" is a popover with a count of the active ones.
   - Sort sits on the right ("Sort: Name, descending"), next to the result count and Clear (which clears only the bar's own parameters).
   - Every change is `router.replace` inside a transition, and there is no Apply button.
@@ -51,15 +53,15 @@ Lane C, branch `wt/lane-c`, from 7f15687. Spec: `docs/v2/admin-redesign.md` 6.8,
   - The header is 56 px with a close button, the body is padded 24 px and scrolls, and the footer is a sticky 64 px with Cancel and then the primary.
   - **It follows the address:** Back closes it, a refresh keeps it, and a link shares it.
   - Opened from a button, it grows out of the button through a view transition, and closing steps Back. Opened from a link or a refresh, it slides 24 px and fades, and closing takes it off the address.
-  - Focus is trapped. Escape closes it, asking "Discard your changes?" when a field changed. Focus returns to the opener.
+  - Focus is trapped. Escape, or a click on the scrim, closes it, asking "Discard your changes?" when a field changed. Focus returns to the opener. Escape and Tab in a dropdown or calendar opened in the sheet stay with that popup.
   - `SheetForm` keeps what was typed when the action returns an error (shown at the top), and on success it closes and shows a toast.
-- **Dialog:** 440 px. A typed confirmation keeps the confirm button off until the text matches (case and spaces are forgiven). A destructive dialog uses `role="alertdialog"` and the solid red button, which appears only here. A failure stays in the dialog, and a success closes it and shows a toast.
+- **Dialog:** 440 px. A typed confirmation keeps the confirm button off until the text matches (case and spaces are forgiven), and Enter in the box does nothing until then (the waiting button is a disabled submit button, and the form refuses to submit). A destructive dialog uses `role="alertdialog"` and the solid red button, which appears only here. A failure stays in the dialog, and a success closes it and shows a toast.
 - **Menu:**
   - 220 to 320 px wide, with 36 px items and 16 px icons. Destructive items come last, after a divider, in red.
   - Keys: the arrows, Home and End, Enter and Space, Escape and Tab (focus goes back to the button), and type-ahead (typing the same letter again moves on).
   - With 9 or more items it gets a search box. An item marked `checked` shows a check.
   - It opens with a 0.96 scale and a fade.
-  - An item can open a sheet that grows from the menu's button, open a page, or post an action. With `confirm` the action asks first, success shows a toast, and a failure opens a dialog.
+  - An item can open a sheet that grows from the menu's button, open a page, or post an action. With `confirm` the action asks first, success shows a toast, and a failure opens a dialog. When that confirmation or failure dialog closes, focus comes back to the menu's button.
 - **Toast:** 360 px at the bottom right, or full width at the bottom on phones. It stays 5 s and pauses while the pointer or focus is on it. It has an optional Undo, at most 3 show at once, and the region is `role="status"`.
 - **CommandPalette:**
   - 640 px wide, 15% from the top. Ctrl K or Cmd K toggles it and Escape closes it.
@@ -72,7 +74,7 @@ Lane C, branch `wt/lane-c`, from 7f15687. Spec: `docs/v2/admin-redesign.md` 6.8,
   - Bars are brand at 85% with a 4 px rounded top, the current period is gold, and the previous period is a dashed line in line-strong.
   - Axis figures are compact Indian (₹3.6L, 1.2K), with full figures in the tooltip and the table.
   - Hover, or focus and use the arrow keys, to see a tooltip. "Show as a table" in the header shows the same numbers as a table.
-- **Motion:** moving rows animate their place and arriving or leaving rows scale from 0.98 and fade (200 ms). Under reduced motion only opacity changes (100 ms or less) and nothing morphs. The browser check reported the sheet at `kit-fade-in 0.1s`, no animation on the view-transition group, and a 100 ms fade on the old view.
+- **Motion:** moving rows animate their place and arriving or leaving rows scale from 0.98 and fade (200 ms). Under reduced motion only opacity changes (100 ms or less) and nothing morphs: `Morph`, `SheetMorph` and the sheet carry no view-transition name (and the sheet-morph frame paints nothing if a pair forms anyway); a table's rows dim in 100 ms and its skeleton still waits 160 ms, then fades in. The browser check reported the sheet at `kit-fade-in 0.1s`, no animation on the view-transition group, and a 100 ms fade on the old view.
 
 **The Users page (`/platform/people`), rebuilt on DataTable, FilterBar and Pagination**
 
@@ -141,11 +143,12 @@ None.
 2. **Core kit (`ui.tsx`):** a `morph` prop on `PageHeader`, so a record page can share its row's view-transition name. Today `/platform/people/[id]` wraps its header block in `<Morph>`, because `ui.tsx` is outside this part.
 3. **`forms.tsx` (ActionForm):** check in a browser that typed values survive an action that returns an error. In this part's jsdom tests, React's own `onResetCapture` did not run when React reset the form after the action; React turns its events off while it commits. `SheetForm` therefore uses a native capturing `reset` listener, and ActionForm may need the same.
 4. **IA and nav parts:** rename Users to Accounts when the nav changes. The page itself needs only its title.
-5. **Popup (`popup.tsx`):** this part added an optional `align?: "start" | "end"` prop (additive, default unchanged), so More menus line up with their button's right edge.
+5. **Popup (`popup.tsx`):** this part added an optional `align?: "start" | "end"` prop (additive, default unchanged), so More menus line up with their button's right edge, and (in the build check fixes) `PopupLayer`, nesting between popups, `data-popup` on the panel and `preventDefault` on its Escape. No prop changed.
 
 ## Known issues
 - **Lane B may conflict on these pages:** `src/app/platform/{plans,content,billing,licences,analytics,support,support/log}/page.tsx` and `src/app/platform/page.tsx` changed because PanelTable went away.
 - **Toasts on phones:** a toast sits over the bottom of an open full-screen sheet for its 5 s.
+- **A sheet that a button opened doesn't fold back into it on closing.** Closing steps Back (`router.back()`), and React runs no view transition for a Back (popstate) update, so the sheet goes at once; only a sheet opened straight from an address, which closes with `replaceState`, animates out. Found while checking the build check fixes; not changed here.
 - **Browser support:**
   - DataTable needs CSS subgrid and `:has()`: Safari 16 or later and Firefox 121 or later.
   - Morphs need view transitions. Without them, sheets slide and fade, and pages change without a morph.
@@ -159,18 +162,22 @@ None.
   | File | Tests |
   |---|---|
   | `data-table.test.tsx` | 13 |
-  | `filter-bar.test.tsx` | 8 |
+  | `filter-bar.test.tsx` | 13 |
   | `pagination.test.tsx` | 8 |
-  | `sheet.test.tsx` | 12 |
-  | `dialog.test.tsx` | 6 |
-  | `menu.test.tsx` | 8 |
-  | `toast.test.tsx` | 6 |
+  | `sheet.test.tsx` | 17 |
+  | `dialog.test.tsx` | 8 |
+  | `menu.test.tsx` | 9 |
+  | `toast.test.tsx` | 7 |
   | `command-palette.test.tsx` | 9 |
   | `charts.test.tsx` | 8 |
+  | `motion.test.tsx` | 5 |
 
 - `tests/zinny-team-panel/people-paging.test.ts` (4 tests): the total across pages and the page size, the total under filters, an empty page past the end (still with the total), and 50 rows for a size it doesn't offer.
 - `tests/ui/kit.test.tsx`: the new section ids, and the new kit rendering on the server.
-- **Browser check:** `tests/components/e2e/data-table-widths.cjs` (a Playwright Node script; run it with `npm run dev` going). At 820 and 1280 px it checks that priority 3 hides at 820 and shows at 1280, that no head runs past the table, and that the page never scrolls sideways. Last run: every check passed.
+- **Browser checks** (Playwright Node scripts; run them with `npm run dev` going):
+  - `tests/components/e2e/data-table-widths.cjs`: at 820 and 1280 px, priority 3 hides at 820 and shows at 1280, no head runs past the table, and the page never scrolls sideways.
+  - `tests/components/e2e/overlays.cjs` (added by the build check fixes), on the kit page, for what jsdom can't show: Enter in a typed confirmation, mouse picks in More filters' dropdown and calendar, a dropdown in a sheet opening above it (Escape and Tab staying with it), the scrim closing the sheet (asking first after a change), toasts staying live under a sheet, focus coming back to a menu's button, unique view-transition names, and reduced motion (no morph, the table's waits and fades).
+  - Last run of both: every check passed.
 
 ## Screenshots (`docs/handoff/admin-redesign/part4/`)
 - **Kit sections**, each at 390, 820, 1024, 1280 and 1440: `kit-display-*`, `kit-data-table-*`, `kit-overlays-*` and `kit-charts-*`.

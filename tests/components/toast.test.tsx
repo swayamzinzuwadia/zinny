@@ -6,6 +6,7 @@
  */
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { inertOthers } from "@/components/focus";
 import { TOAST_DURATION, ToastProvider, dismissToast, resetToasts, toast } from "@/components/toast";
 import { $$, byRole, cleanup, click, render } from "./harness";
 
@@ -87,6 +88,29 @@ describe("Toast", () => {
     click($$("[data-toast]")[0].querySelector('button[aria-label="Close"]'));
     act(() => vi.advanceTimersByTime(200));
     expect(shown()).toEqual(["Four", "Five"]);
+  });
+
+  it("sits on the page body, so a sheet or dialog that makes the page inert leaves it live", () => {
+    const { host } = render(
+      <main>
+        <ToastProvider />
+      </main>,
+    );
+    act(() => void toast("Saved Aditi Rao's details.", { undo: () => {} }));
+    const r = region()!;
+    expect(r.parentElement).toBe(document.body);
+    expect(host.contains(r)).toBe(false);
+    // What a sheet does when it opens: everything on the body but itself goes inert.
+    const sheet = document.createElement("div");
+    document.body.appendChild(sheet);
+    const undo = inertOthers(sheet);
+    try {
+      expect(host.hasAttribute("inert")).toBe(true);
+      expect(r.closest("[inert]")).toBeNull();
+      expect(r.textContent).toContain("Saved Aditi Rao's details.");
+    } finally {
+      undo();
+    }
   });
 
   it("works from anywhere through toast(), with one region however many providers", () => {

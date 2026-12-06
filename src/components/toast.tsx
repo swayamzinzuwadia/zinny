@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { ActionIcon } from "./action-icons";
 import { buttonClass, cx, iconButtonClass } from "./ui";
 import "./motion.css";
@@ -113,6 +114,12 @@ export function ToastProvider({ children }: { children?: ReactNode }) {
   );
 }
 
+/**
+ * The toasts' live region. It is drawn straight on the page body, marked `data-stay-live`: while
+ * a sheet, dialog or the palette is open everything else on the body goes inert, and a toast
+ * raised then (a sheet's form saved) must still be read out and its Undo still pressed.
+ * Mounted only in the browser (the provider claims it in an effect), so `document` is there.
+ */
 function ToastRegion() {
   const all = useSyncExternalStore(subscribe, snapshot, () => EMPTY);
   // Toasts raised long before a region was on the page are out of date: drop them.
@@ -123,7 +130,7 @@ function ToastRegion() {
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
   const paused = hovered || focused;
-  return (
+  return createPortal(
     <div
       role="status"
       aria-live="polite"
@@ -140,7 +147,8 @@ function ToastRegion() {
       {all.map((t) => (
         <ToastCard key={t.id} item={t} paused={paused} />
       ))}
-    </div>
+    </div>,
+    document.body,
   );
 }
 

@@ -4,6 +4,7 @@
  * End, type-ahead, Escape and Tab; focus back on its button.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { FormAction } from "@/components/forms";
 import { Menu, orderEntries, type MenuEntry } from "@/components/menu";
 import { $$, at, byRole, cleanup, click, press, render, settle, type } from "./harness";
 
@@ -96,6 +97,32 @@ describe("Menu", () => {
     expect(byRole("menu")).toBeNull();
     expect(document.activeElement).toBe(trigger);
     expect(trigger.getAttribute("aria-expanded")).toBe("false");
+  });
+
+  it("gives focus back to its button after an item's question closes, though the item has gone", async () => {
+    const archive = vi.fn<FormAction>(async () => ({ ok: "Weekday morning is archived.", at: 1 }));
+    const items: MenuEntry[] = [
+      { label: "Edit batch", onSelect: () => chosen.push("edit") },
+      { label: "Archive", action: archive, confirm: { title: "Archive Weekday morning?", confirmLabel: "Archive batch" } },
+    ];
+    render(<Menu label="More actions for Weekday morning" items={items} />);
+    for (const how of ["Escape", "Cancel"] as const) {
+      const trigger = open();
+      press("ArrowDown");
+      expect(focused()).toBe("Archive");
+      press("Enter");
+      await settle();
+      const dialog = byRole("dialog", "Archive Weekday morning?")!;
+      expect(dialog).not.toBeNull();
+      expect(byRole("menu")).toBeNull();
+      expect(dialog.contains(document.activeElement)).toBe(true);
+      if (how === "Escape") press("Escape");
+      else click(byRole("button", "Cancel"));
+      await settle(200);
+      expect(byRole("dialog")).toBeNull();
+      expect(document.activeElement).toBe(trigger);
+    }
+    expect(archive).not.toHaveBeenCalled();
   });
 
   it("closes on Tab, back on its button so Tab carries on from there", async () => {
