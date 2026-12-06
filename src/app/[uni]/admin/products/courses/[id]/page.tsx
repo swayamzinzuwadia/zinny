@@ -6,6 +6,7 @@ import { EnrolmentRequests } from "@/components/enrolment-requests";
 import { Meter } from "@/components/meter";
 import { Morph, morphName } from "@/components/motion";
 import { Section } from "@/components/section";
+import { statusTone } from "@/components/status";
 import { Badge, Card, CardTitle, Empty, Field, Input, Notice, PageHeader, Select, Tabs, actionClass, ButtonLabel } from "@/components/ui";
 import { SlotOutlet } from "@/components/slots";
 import { can } from "@/server/authz/engine";
@@ -132,7 +133,7 @@ export default async function CoursePage({ params, searchParams }: { params: Pro
                           <span className="block truncate text-body font-medium text-ink">{b.batchName}</span>
                           <span className="block truncate text-meta text-muted">{b.timings || "No timings"} · Starts {formatDate(b.startDate, { year: "auto", timeZone: university.timezone })}</span>
                         </span>
-                        {b.status !== "open" && <Badge>{STATUS_LABEL[b.status] ?? b.status}</Badge>}
+                        {b.status !== "open" && <BatchBadge status={b.status} />}
                         <span className="w-32 shrink-0">
                           <Meter value={b.seatsTaken} max={b.seatLimit} label={`Seats taken in ${b.batchName}`} />
                         </span>
@@ -230,4 +231,10 @@ export default async function CoursePage({ params, searchParams }: { params: Pro
       )}
     </>
   );
+}
+
+/** A batch that isn't open, in the batch kind's word and tone ("Enrolment closed", "Archived"). */
+function BatchBadge({ status }: { status: string }) {
+  const t = statusTone("batch", status);
+  return <Badge tone={t.tone}>{t.word}</Badge>;
 }

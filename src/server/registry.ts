@@ -9,6 +9,7 @@ import type {
   AdmissionsQueue,
   ApiRoute,
   BannerPlace,
+  BatchDeleteBlocker,
   CourseSummary,
   InstituteSlotName,
   Job,
@@ -87,6 +88,11 @@ export function slotsInReach<N extends InstituteSlotName>(name: N, actor: Actor,
  */
 export function platformSlots<N extends PlatformSlotName>(name: N, staff: Actor): SlotMap[N][] {
   return slot(name).filter((s) => canPlatform(staff, s.action));
+}
+
+/** What may keep a batch from being deleted (admin redesign, part 8): every module's checks, by module id then key. */
+export function batchDeleteBlockers(): (BatchDeleteBlocker & { module: ModuleId })[] {
+  return modules().flatMap((m) => (m.batchDeleteBlockers ?? []).map((b) => ({ ...b, module: m.id })).sort((a, b) => a.key.localeCompare(b.key)));
 }
 
 /* ───────────── The slots added in the admin redesign, part 2 (contracts.md section 3) ───────────── */

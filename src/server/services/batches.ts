@@ -7,6 +7,7 @@ import { and, asc, eq, exists, gt, gte, inArray, isNull, lt, lte, ne, or, sql, t
 import type { Tx } from "@/db/client";
 import {
   batchSlots,
+  batchSwitchRequests,
   batches,
   courses,
   departments,
@@ -23,6 +24,7 @@ import { assertCan, can, reach, type Actor, type Target } from "../authz/engine"
 import { ConflictError, NotFoundError, ValidationError } from "../errors";
 import { addDays, earliestStart, formatDate, formatTime, isoWeekday, minutesNowIn, normaliseTime, timesOverlap, todayIn, toMinutes } from "../lib/dates";
 import { audit, withTenant } from "../tenant";
+import { batchDeleteBlockers } from "../registry";
 import { clearFacultyFromSectionsTx } from "./batch-plan";
 import { loadCourse } from "./courses";
 import { hodsOf, notify } from "./notifications";
@@ -1295,10 +1297,31 @@ export async function deleteBatch(actor: Actor, batchId: string): Promise<{ name
       );
     const [{ paid }] = await tx.select({ paid: sql<number>`count(*)::int` }).from(orders).where(eq(orders.batchId, batchId));
     if (paid > 0) throw new ConflictError("An order points to this batch, so it can't be deleted. Archive it instead.", "has_orders");
+    const [{ asked }] = await tx
+      .select({ asked: sql<number>`count(*)::int` })
+      .from(batchSwitchRequests)
+      .where(or(eq(batchSwitchRequests.fromBatchId, batchId), eq(batchSwitchRequests.toBatchId, batchId)));
+    if (asked > 0)
+      throw new ConflictError(
+        `${asked === 1 ? "A student has" : `${asked} students have`} asked to switch into or out of this batch, so it can't be deleted. Archive it instead.`,
+        "has_requests",
+      );
+    // Modules' records that hang on the batch (a listing, a fee plan, a test set for it) would
+    // go with it: each module says why it can't go, and core never reads their tables.
+    const reasons: string[] = [];
+    for (const b of batchDeleteBlockers()) {
+      const why = await b.reason(tx, { id: batchId, courseId: batch.courseId });
+      if (why) reasons.push(why);
+    }
+    if (reasons.length > 0) throw new ConflictError(`This batch can't be deleted: ${listAnd(reasons)}. Archive it instead.`, "in_use");
     await tx.delete(batches).where(eq(batches.id, batchId));
     await audit(tx, actor, "batch.delete", "batch", batchId, { name: batch.name, courseId: batch.courseId });
     return { name: batch.name, courseId: batch.courseId };
   });
+}
+
+function listAnd(items: string[]): string {
+  return items.length <= 1 ? (items[0] ?? "") : `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`;
 }
 
 /* ─────────────────────────── Teachers in two classes at once (admin redesign, part 8) ─────────────────────────── */
@@ -1350,7 +1373,8 @@ export async function teacherClashes(actor: Actor, opts: { batchId?: string } = 
     const sched = new Map((await scheduledBatches(tx, [...new Set(busy.flatMap((t) => [...t.batchIds]))])).map((b) => [b.batchId, b]));
     const out: TeacherClash[] = [];
     for (const [userId, t] of byTeacher) {
-      // In a fixed order (course, then batch): each pair reads the same way every time, its times the second batch's.
+      // In a fixed order (course, then batch): each pair reads the same way every time, its times the
+      // second batch's (narrowed to one batch: the other batch's, so the page can say "which meets …").
       const name = (id: string) => `${sched.get(id)!.courseTitle}\u0000${sched.get(id)!.batchName}\u0000${id}`;
       const ids = [...t.batchIds].filter((id) => sched.has(id) && sched.get(id)!.endDate >= today).sort((x, y) => name(x).localeCompare(name(y)));
       for (let i = 0; i < ids.length; i++)
@@ -1358,7 +1382,9 @@ export async function teacherClashes(actor: Actor, opts: { batchId?: string } = 
           const a = sched.get(ids[i])!;
           const b = sched.get(ids[j])!;
           if (opts.batchId && a.batchId !== opts.batchId && b.batchId !== opts.batchId) continue;
-          const clashes = findClashes(a, [b], { from: today }).filter((c) => !c.date || c.date >= today);
+          // The times are the other batch's: the second's, or, narrowed to the second, the first's.
+          const [mine, other] = opts.batchId === b.batchId ? [b, a] : [a, b];
+          const clashes = findClashes(mine, [other], { from: today }).filter((c) => !c.date || c.date >= today);
           if (clashes.length === 0) continue;
           const label = (x: ScheduledBatch) => ({ batchId: x.batchId, label: `${x.courseTitle}, ${x.batchName}`, departmentId: dept.get(x.batchId)! });
           out.push({ userId, name: t.name, batches: [label(a), label(b)], clashes });

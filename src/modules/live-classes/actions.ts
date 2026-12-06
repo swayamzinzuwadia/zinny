@@ -4,9 +4,9 @@ import { revalidatePath } from "next/cache";
 import type { ActionState } from "@/components/forms";
 import { attempt, str } from "@/server/action";
 import { spaceContext } from "@/server/context";
-import { ValidationError } from "@/server/errors";
+import { ConflictError, NotFoundError, ValidationError } from "@/server/errors";
 import { lockRegister, markAttendance, markRestPresent, setAttendanceThreshold, unlockRegister, updateSessionLinks, type Mark } from "./staff";
-import { ATTENDANCE_STATUSES, type AttendanceStatus } from "./time";
+import { ATTENDANCE_STATUSES, formatDay, isIsoDate, type AttendanceStatus } from "./time";
 
 async function ctx(data: FormData) {
   const uni = str(data, "uni");
@@ -85,6 +85,34 @@ export async function saveLinksAction(_: ActionState, data: FormData): Promise<A
     });
     refresh(uni);
     return "Links saved.";
+  });
+}
+
+/**
+ * Create's "Set a link for one class": the batch, the day and the link, saved as that day's
+ * class's own link (the day's first class when it has two) through `updateSessionLinks`, which
+ * checks `live.manage` on the batch first.
+ */
+export async function setClassLinkAction(_: ActionState, data: FormData): Promise<ActionState> {
+  const { uni, actor, ref } = await ctx(data);
+  return attempt(async () => {
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(ref.batchId)) throw new ValidationError("Pick the batch.");
+    if (!isIsoDate(ref.date)) throw new ValidationError("Pick the day of the class.");
+    const meetingUrl = str(data, "meetingUrl");
+    if (!meetingUrl) throw new ValidationError("Paste the link for this class, starting with https://.");
+    try {
+      await updateSessionLinks(actor, ref, { meetingUrl });
+    } catch (e) {
+      if (e instanceof NotFoundError) throw new ValidationError(`The batch has no class on ${formatDay(ref.date)}. Pick a day it meets.`);
+      if (e instanceof ConflictError && e.code === "cancelled") throw new ValidationError(`Classes on ${formatDay(ref.date)} are cancelled. Pick another day.`);
+      if (e instanceof ConflictError && e.code === "moved") {
+        const to = (e.details as { to?: { date: string } } | undefined)?.to;
+        throw new ValidationError(`The class on ${formatDay(ref.date)} moved${to ? ` to ${formatDay(to.date)}` : ""}. Pick that day instead.`);
+      }
+      throw e;
+    }
+    refresh(uni);
+    return `Link saved for the class on ${formatDay(ref.date)}. Students join there; the batch's other classes keep the batch's link.`;
   });
 }
 

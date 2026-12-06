@@ -63,11 +63,12 @@ afterEach(() => cleanup());
 
 describe("every Create item for a fresh institute", () => {
   it("is the full menu for its Institute Admin", () => {
-    expect(create.map((c) => c.label)).toEqual(["Add a student", "Import students", "New course", "New batch", "Add an extra class", "Add a holiday", "Record a payment", "Create an invoice", "Send an announcement", "Invite staff"]);
+    expect(create.map((c) => c.label)).toEqual(["Add a student", "Import students", "New course", "New batch", "Add an extra class", "Set a link for one class", "Add a holiday", "Record a payment", "Create an invoice", "Send an announcement", "Invite staff"]);
     // Live classes' own items open their sheets there, so people stay in Live classes.
     expect(create.find((c) => c.key === "batch")?.href).toBe("/live/batches?sheet=new-batch");
     expect(create.find((c) => c.key === "extra")?.href).toBe("/live?sheet=extra-class");
     expect(create.find((c) => c.key === "holiday")?.href).toBe("/live/changes?sheet=add-holiday");
+    expect(create.find((c) => c.key === "class-link")?.href).toBe("/live?sheet=class-link");
   });
 
   it("Add an extra class's sheet says what to do first with no batch, and is the form once there is one", async () => {

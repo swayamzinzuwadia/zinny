@@ -417,7 +417,7 @@ describe("the Live classes area", () => {
   it("opens Today, the Timetable and Batches, with Batches owning the batch pages", async () => {
     const s = await institute("Live Space Area U");
     const live = areasFor(s.faculty, s.uni.id).find((a) => a.key === "live")!;
-    expect(live.pages.map((p) => [p.label, p.href])).toEqual([
+    expect(live.pages.filter((p) => !p.hidden).map((p) => [p.label, p.href])).toEqual([
       ["Today", "/live"],
       ["Timetable", "/live/timetable"],
       ["Batches", "/live/batches"],

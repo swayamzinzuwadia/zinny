@@ -6,24 +6,28 @@
  * old addresses (with the old POST Start class). The `holidays` table gets its isolation test.
  */
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { closeDb, systemDb } from "@/db/client";
-import { holidays, notifications, roleAssignments, sessionOverrides, universities } from "@/db/schema";
+import { batches, holidays, notifications, roleAssignments, sessionOverrides, universities } from "@/db/schema";
 import type { Actor } from "@/server/authz/engine";
 import { createMenuFor } from "@/server/authz/create-menu";
 import { AREAS, areaCtx, areasFor } from "@/server/authz/menu";
 import { addHoliday, loadActor, previewHoliday, removeHoliday, teacherClashes } from "@/server/core";
-import { ConflictError, ForbiddenError } from "@/server/errors";
+import { ConflictError, ForbiddenError, ValidationError } from "@/server/errors";
 import { todayIn } from "@/server/lib/dates";
 import { addSessionOverride, batchStudents, createBatch, deleteBatch, listSessionChanges, removeFaculty, removeSessionChange, updateBatch } from "@/server/services/batches";
 import { instituteChanges } from "@/server/services/holidays";
+import { requestSwitch } from "@/server/services/enrolment";
 import { revokeRole } from "@/server/services/users";
+import { mktListings } from "@/modules/marketplace/schema";
+import { payFeePlans } from "@/modules/payments/schema";
 import { SITE_HEADERS } from "@/server/site/hosts";
 import { sendAlertsNow } from "@/modules/live-classes/jobs";
 import { classRecordings, instituteAttendance } from "@/modules/live-classes/overview";
 import { expectTenantIsolated } from "../helpers/isolation";
 import { grant, makeDepartment, makeUser, person, slots, uniqueCode } from "../fixtures";
-import { enrol, liveSetup, MEET } from "./helpers";
+import { enrol, ist, liveSetup, MEET, TUE, WED } from "./helpers";
+import { register } from "@/modules/live-classes/staff";
 
 const ctx = vi.hoisted(() => ({ actor: null as unknown, university: null as unknown, headers: {} as Record<string, string> }));
 vi.mock("next/headers", () => ({
@@ -194,6 +198,57 @@ describe("holidays", () => {
     await expect(previewHoliday(s.hod, { startsOn: HOL_FROM, endsOn: HOL_FROM, note: "", scope: { kind: "all" } })).rejects.toThrow(/Give a reason/);
   });
 
+  it("checks what was typed before it reaches the database: a bad date or a batch id that isn't one is a ValidationError", async () => {
+    const s = await liveSetup("Holiday Input U", { students: 0 });
+    await expect(addHoliday(s.admin, { startsOn: "2030-02-30", endsOn: "2030-02-30", note: "Bad", scope: { kind: "all" } })).rejects.toBeInstanceOf(ValidationError);
+    await expect(addHoliday(s.admin, { startsOn: "soon", endsOn: "", note: "Bad", scope: { kind: "all" } })).rejects.toBeInstanceOf(ValidationError);
+    await expect(addHoliday(s.admin, { startsOn: HOL_FROM, endsOn: HOL_FROM, note: "Bad", scope: { kind: "batches", batchIds: ["not-a-batch"] } })).rejects.toBeInstanceOf(ValidationError);
+    await expect(addHoliday(s.admin, { startsOn: HOL_FROM, endsOn: HOL_FROM, note: "Bad", scope: { kind: "departments", departmentIds: ["x'; drop"] } })).rejects.toBeInstanceOf(ValidationError);
+    await expect(previewHoliday(s.admin, { startsOn: HOL_FROM, endsOn: HOL_FROM, note: "Bad", scope: { kind: "batches", batchIds: ["not-a-batch"] } })).rejects.toBeInstanceOf(ValidationError);
+    expect(await systemDb().select().from(holidays).where(eq(holidays.universityId, s.uni.id))).toEqual([]);
+  });
+
+  it("a holiday covers up to 31 days: 31 is allowed, 32 refused", async () => {
+    const s = await liveSetup("Holiday Length U", { students: 0 });
+    const day31 = "2031-01-22"; // 23 Dec 2030 + 30 days
+    expect((await previewHoliday(s.admin, { startsOn: HOL_FROM, endsOn: day31, note: "Winter", scope: { kind: "all" } })).classes).toBeGreaterThan(0);
+    await expect(previewHoliday(s.admin, { startsOn: HOL_FROM, endsOn: "2031-01-23", note: "Winter", scope: { kind: "all" } })).rejects.toThrow(/at most 31 days/);
+    await expect(addHoliday(s.admin, { startsOn: HOL_FROM, endsOn: "2031-01-23", note: "Winter", scope: { kind: "all" } })).rejects.toBeInstanceOf(ValidationError);
+    expect(await addHoliday(s.admin, { startsOn: HOL_FROM, endsOn: day31, note: "Winter", scope: { kind: "all" } })).toMatchObject({ batches: 1 });
+  });
+
+  it("an extra class or a class moved onto a holiday day keeps running, and the preview says so", async () => {
+    const s = await liveSetup("Holiday One Off U", { students: 1 });
+    await addSessionOverride(s.hod, s.batch.id, { date: HOL_FROM, kind: "extra", startTime: "14:00", endTime: "15:00" });
+    await addSessionOverride(s.hod, s.batch.id, { date: "2030-12-27", kind: "rescheduled", newDate: "2030-12-24", startTime: "14:00", endTime: "16:00" });
+    const input = { startsOn: HOL_FROM, endsOn: HOL_TO, note: "Christmas", scope: { kind: "all" as const } };
+    const p = await previewHoliday(s.hod, input);
+    // The usual Mon, Tue and Wed mornings go; the two one-off classes stay, each with its reason.
+    expect(p.classes).toBe(3);
+    expect(p.batches[0].untouched).toEqual([
+      { date: HOL_FROM, why: expect.stringMatching(/^An extra class that day \(2.*3.*\) stays; change it on its own$/), oneOff: true },
+      { date: "2030-12-24", why: expect.stringMatching(/^Moved here from Fri, 27 Dec \(2.*4.*\): it stays; change it on its own$/), oneOff: true },
+    ]);
+    await addHoliday(s.hod, input);
+    const standing = await listSessionChanges(s.hod, s.batch.id);
+    expect(standing.filter((c) => c.kind === "extra" || c.kind === "rescheduled").map((c) => [c.kind, c.date])).toEqual(
+      expect.arrayContaining([
+        ["extra", HOL_FROM],
+        ["rescheduled", "2030-12-27"],
+      ]),
+    );
+  });
+
+  it("taking a holiday back keeps a class moved by hand on one of its days", async () => {
+    const s = await liveSetup("Holiday Keep Move U", { students: 1 });
+    const r = await addHoliday(s.hod, { startsOn: HOL_FROM, endsOn: HOL_TO, note: "Christmas", scope: { kind: "all" } });
+    // After the holiday, Tue 24's class is moved by hand to Sat 28 (the move is the day's latest change).
+    await addSessionOverride(s.hod, s.batch.id, { date: "2030-12-24", kind: "rescheduled", newDate: "2030-12-28", startTime: "10:00", endTime: "12:00" });
+    expect(await removeHoliday(s.hod, r.holidayId)).toMatchObject({ restored: 2, kept: 0 });
+    const standing = await listSessionChanges(s.hod, s.batch.id);
+    expect(standing.map((c) => [c.kind, c.date, c.newDate ?? null])).toEqual([["rescheduled", "2030-12-24", "2030-12-28"]]);
+  });
+
   it("lists every standing change across batches, upcoming first, for people who change batches only", async () => {
     const s = await threeBatches("Holiday List U");
     await addHoliday(s.admin, { startsOn: HOL_FROM, endsOn: HOL_FROM, note: "Christmas", scope: { kind: "all" } });
@@ -354,6 +409,21 @@ describe("teachers on a batch", () => {
     await expect(removeFaculty(s.hod, s.batch.id, second.user.id)).rejects.toMatchObject({ code: "last_teacher" });
   });
 
+  it("two teachers taken off at once (the batch's Settings and People's Remove role): exactly one is refused as the last", async () => {
+    const s = await liveSetup("Teacher Race U", { students: 0 });
+    const second = await person("Second Sam", "permanent_faculty", { universityId: s.uni.id, departmentId: s.dept.id });
+    const { assignFaculty } = await import("@/server/services/batches");
+    await assignFaculty(s.hod, s.batch.id, { userId: second.user.id, role: "permanent_faculty" });
+    const [b] = await systemDb().select().from(roleAssignments).where(and(eq(roleAssignments.userId, second.user.id), eq(roleAssignments.batchId, s.batch.id)));
+    const results = await Promise.allSettled([removeFaculty(s.hod, s.batch.id, s.facultyUserId), revokeRole(s.admin, b.id)]);
+    const refused = results.filter((r) => r.status === "rejected");
+    expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+    expect(refused).toHaveLength(1);
+    expect((refused[0] as PromiseRejectedResult).reason).toMatchObject({ code: "last_teacher" });
+    const left = (await systemDb().select().from(roleAssignments).where(eq(roleAssignments.batchId, s.batch.id))).filter((a) => !a.revokedAt);
+    expect(left).toHaveLength(1);
+  });
+
   it("finds a teacher booked in two classes at once, as a warning, in reach", async () => {
     const s = await liveSetup("Teacher Twice U", { students: 0 });
     const { createCourse } = await import("@/server/services/courses");
@@ -364,6 +434,9 @@ describe("teachers on a batch", () => {
     expect(clashes.map((c) => [c.name, c.batches.map((b) => b.label).sort(), c.clashes.map((x) => x.when)])).toEqual([["Faculty Farah", ["Data Analytics, Weekday morning", "Statistics, Wednesday"].sort(), ["Wed 10 am–12 pm"]]]);
     // Narrowed to one batch: the same pair; a batch with no clash: none.
     expect((await teacherClashes(s.hod, { batchId: overlap.id })).length).toBe(1);
+    // Narrowed, the times are always the other batch's (the workspace says "Also teaches X, which meets …").
+    expect((await teacherClashes(s.hod, { batchId: s.batch.id }))[0].clashes.map((x) => x.when)).toEqual(["Wed 10 am–12 pm"]);
+    expect((await teacherClashes(s.hod, { batchId: overlap.id }))[0].clashes.map((x) => x.when)).toEqual(["Wed 9 am–11 am"]);
     // A student sees nothing.
     const student = await s.student("Student Sid");
     expect(await teacherClashes(student)).toEqual([]);
@@ -382,6 +455,42 @@ describe("attendance, recordings, settings and deleting a batch", () => {
     await expect(sendAlertsNow(s.hod)).rejects.toBeInstanceOf(ForbiddenError);
     const board = await (await person("Board Bharat", "board_owner", { universityId: s.uni.id })).actor();
     await expect(sendAlertsNow(board)).rejects.toBeInstanceOf(ForbiddenError);
+  });
+
+  it("a class's page reads its day of the plan: Day N and the topic, and the section's teacher", async () => {
+    const s = await liveSetup("Class Plan Day U", { students: 1 });
+    const { createSection } = await import("@/server/services/batch-plan");
+    await createSection(s.hod, s.batch.id, { title: "SQL", facultyUserId: s.facultyUserId, days: [{ dayNumber: 1 }, { dayNumber: 2, topic: "Joins and unions" }, { dayNumber: 3 }] });
+    const r = await register(s.faculty, { batchId: s.batch.id, date: TUE }, ist(TUE, "08:00"));
+    expect(r.session).toMatchObject({ dayNumber: 2, topic: "Joins and unions", section: "SQL", sectionFaculty: ["Faculty Farah"] });
+    // A day with no topic still gets its day number; the other class that day too.
+    expect((await register(s.faculty, { batchId: s.batch.id, date: WED }, ist(TUE, "08:00"))).session).toMatchObject({ dayNumber: 3, section: "SQL" });
+  });
+
+  it("Create's Set a link for one class saves that class's own link (live.manage first), and says why a day can't take one", async () => {
+    const s = await liveSetup("Class Link U", { students: 1 });
+    const { setClassLinkAction } = await import("@/modules/live-classes/actions");
+    const { liveSessions } = await import("@/modules/live-classes/schema");
+    const send = (fields: Record<string, string>) => setClassLinkAction(null, form({ uni: s.uni.slug, batchId: s.batch.id, ...fields }));
+    // Allow: the HOD sets the link for one Thursday's class; nothing else changes.
+    await signedIn(s.hod);
+    expect((await send({ date: "2030-11-28", meetingUrl: "https://meet.google.com/one-class" }))?.ok).toMatch(/^Link saved for the class on Thu, 28 Nov/);
+    const rows = await systemDb().select().from(liveSessions).where(eq(liveSessions.batchId, s.batch.id));
+    expect(rows.map((r) => [r.date, r.startTime.slice(0, 5), r.meetingUrl])).toEqual([["2030-11-28", "09:00", "https://meet.google.com/one-class"]]);
+    // A day the batch doesn't meet, a bad day, no link: said plainly.
+    expect((await send({ date: "2030-11-30", meetingUrl: "https://meet.google.com/x" }))?.error).toBe("The batch has no class on Sat, 30 Nov. Pick a day it meets.");
+    expect((await send({ date: "someday", meetingUrl: "https://meet.google.com/x" }))?.error).toBe("Pick the day of the class.");
+    expect((await send({ date: "2030-11-28", meetingUrl: "" }))?.error).toMatch(/^Paste the link/);
+    expect((await send({ date: "2030-11-28", meetingUrl: "javascript:alert(1)" }))?.error).toMatch(/https:/);
+    // Deny: a student can't.
+    await signedIn(s.students[0]);
+    expect((await send({ date: "2030-11-29", meetingUrl: "https://meet.google.com/x" }))?.error).toBeTruthy();
+    expect((await systemDb().select().from(liveSessions).where(eq(liveSessions.batchId, s.batch.id))).length).toBe(1);
+    // Create offers it to people who change batches, as a sheet on Today.
+    const item = (a: Actor) => createMenuFor(areaCtx(a, s.uni.id)).find((i) => i.key === "class-link");
+    expect(item(s.admin)).toMatchObject({ label: "Set a link for one class", href: "/live?sheet=class-link" });
+    expect(item(s.hod)).toBeTruthy();
+    expect(item(s.students[0])).toBeUndefined();
   });
 
   it("Attendance and Class recordings read in each person's reach; only people who run a class edit its recording", async () => {
@@ -403,6 +512,43 @@ describe("attendance, recordings, settings and deleting a batch", () => {
     // Allow: the HOD deletes the empty one.
     expect(await deleteBatch(s.hod, empty.id)).toMatchObject({ name: "Spare" });
   });
+
+  it("a batch a student asked to switch into can't be deleted (no raw key error): archive it instead", async () => {
+    const s = await liveSetup("Delete Switch U", { students: 1 });
+    const other = await createBatch(s.hod, { courseId: s.course.id, name: "Saturday", startDate: "2030-11-04", endDate: "2031-01-31", seatLimit: 5, slots: slots([6], "09:00", "10:00"), faculty: [{ userId: s.facultyUserId, role: "permanent_faculty" }] });
+    expect(await requestSwitch(s.students[0], { enrolmentId: s.enrolments[0], toBatchId: other.id })).toMatchObject({ status: "requested" });
+    const refusal = await deleteBatch(s.hod, other.id).catch((e) => e);
+    expect(refusal).toBeInstanceOf(ConflictError);
+    expect(refusal).toMatchObject({ code: "has_requests" });
+    expect(refusal.message).toContain("Archive it instead");
+    expect(await systemDb().select({ id: batches.id }).from(batches).where(eq(batches.id, other.id))).toHaveLength(1);
+  });
+
+  it("a batch with a marketplace listing or a fee plan can't be deleted, and nothing of it goes; a truly empty one still does", async () => {
+    const s = await liveSetup("Delete Blockers U", { students: 0 });
+    const make = (name: string) =>
+      createBatch(s.hod, { courseId: s.course.id, name, startDate: "2030-11-04", endDate: "2031-01-31", seatLimit: 5, slots: slots([6], "09:00", "10:00"), faculty: [{ userId: s.facultyUserId, role: "permanent_faculty" }] });
+    const listed = await make("Listed");
+    const planned = await make("Planned");
+    const empty = await make("Empty");
+    await systemDb().insert(mktListings).values({ universityId: s.uni.id, courseId: s.course.id, batchId: listed.id, kind: "batch", title: "Seats in Listed", pricePaise: 100_000 });
+    await systemDb().insert(payFeePlans).values({ universityId: s.uni.id, courseId: s.course.id, batchId: planned.id, feePaise: 500_000, schedule: "after_seat", instalments: [] });
+    const both = await make("Both");
+    await systemDb().insert(mktListings).values({ universityId: s.uni.id, courseId: s.course.id, batchId: both.id, kind: "batch", title: "Seats in Both", pricePaise: 100_000 });
+    await systemDb().insert(payFeePlans).values({ universityId: s.uni.id, courseId: s.course.id, batchId: both.id, feePaise: 500_000, schedule: "after_seat", instalments: [] });
+
+    await expect(deleteBatch(s.hod, listed.id)).rejects.toMatchObject({ code: "in_use", message: "This batch can't be deleted: it is listed on the marketplace. Archive it instead." });
+    await expect(deleteBatch(s.hod, planned.id)).rejects.toMatchObject({ code: "in_use", message: "This batch can't be deleted: it has its own fee plan. Archive it instead." });
+    await expect(deleteBatch(s.hod, both.id)).rejects.toMatchObject({ message: "This batch can't be deleted: it is listed on the marketplace and it has its own fee plan. Archive it instead." });
+    // Nothing went: the batches, the listings and the plans are all still there.
+    const ids = [listed.id, planned.id, both.id];
+    expect(await systemDb().select({ id: batches.id }).from(batches).where(inArray(batches.id, ids))).toHaveLength(3);
+    expect(await systemDb().select({ id: mktListings.id }).from(mktListings).where(inArray(mktListings.batchId, ids))).toHaveLength(2);
+    expect(await systemDb().select({ id: payFeePlans.id }).from(payFeePlans).where(inArray(payFeePlans.batchId, ids))).toHaveLength(2);
+    // Allow: a batch nothing points to.
+    expect(await deleteBatch(s.hod, empty.id)).toMatchObject({ name: "Empty" });
+    expect(await systemDb().select({ id: batches.id }).from(batches).where(eq(batches.id, empty.id))).toHaveLength(0);
+  });
 });
 
 /* ─────────────────────────── The area, Create, and the course page ─────────────────────────── */
@@ -413,11 +559,17 @@ describe("Live classes in the shell", () => {
     expect(live.pages.map((p) => p.label)).toEqual(["Today", "Timetable", "Batches", "Attendance", "Class recordings", "Changes and holidays", "Settings"]);
     const s = await liveSetup("Area Pages U", { students: 0 });
     const board = await (await person("Board Bharat", "board_owner", { universityId: s.uni.id })).actor();
-    const pages = (a: Actor) => areasFor(a, s.uni.id).find((x) => x.key === "live")?.pages.map((p) => p.key) ?? [];
+    const pages = (a: Actor) => areasFor(a, s.uni.id).find((x) => x.key === "live")?.pages.filter((p) => !p.hidden).map((p) => p.key) ?? [];
     expect(pages(s.admin)).toEqual(["today", "timetable", "batches", "attendance", "recordings", "changes", "settings"]);
     expect(pages(s.hod)).toEqual(["today", "timetable", "batches", "attendance", "recordings", "changes"]);
     expect(pages(s.faculty)).toEqual(["today", "timetable", "batches", "attendance", "recordings"]);
     expect(pages(board)).toEqual(["today", "timetable", "batches", "attendance", "recordings", "settings"]);
+    // A page someone can't open still owns its address (hidden): a HOD on /live/settings reads "Live classes / Settings", not Today highlighted.
+    const { locate } = await import("@/server/authz/area-map");
+    expect(locate(areasFor(s.hod, s.uni.id), "/live/settings")).toMatchObject({ area: { key: "live" }, page: { key: "settings", hidden: true }, exact: true });
+    expect(locate(areasFor(s.faculty, s.uni.id), "/live/changes")?.page).toMatchObject({ key: "changes", hidden: true });
+    expect(locate(areasFor(s.admin, s.uni.id), "/live/settings")?.page).toMatchObject({ key: "settings" });
+    expect(locate(areasFor(s.admin, s.uni.id), "/live/settings")?.page.hidden).toBeUndefined();
     // Create's Add a holiday: for whoever changes batches across a department or more.
     const holiday = (a: Actor) => createMenuFor(areaCtx(a, s.uni.id)).some((i) => i.key === "holiday");
     expect([holiday(s.admin), holiday(s.hod), holiday(s.faculty), holiday(board)]).toEqual([true, true, false, false]);
@@ -449,6 +601,9 @@ describe("old addresses", () => {
     expect(await outcome(() => page("page", {}))).toBe(`/demo/admin/live/batches/${B} 308`);
     expect(await outcome(() => page("page", {}, { tab: "timetable", week: "2030-11-04" }))).toBe(`/demo/admin/live/batches/${B}?tab=schedule&week=2030-11-04 308`);
     expect(await outcome(() => page("page", {}, { tab: "plan" }))).toBe(`/demo/admin/live/batches/${B}?tab=plan 308`);
+    // A week or a month without a tab: the calendar, on Schedule.
+    expect(await outcome(() => page("page", {}, { week: "2030-11-04" }))).toBe(`/demo/admin/live/batches/${B}?tab=schedule&week=2030-11-04 308`);
+    expect(await outcome(() => page("page", {}, { month: "2030-12" }))).toBe(`/demo/admin/live/batches/${B}?tab=schedule&month=2030-12 308`);
     expect(await outcome(() => page("attendance/page", {}))).toBe(`/demo/admin/live/batches/${B}?tab=attendance 308`);
     expect(await outcome(() => page("attendance/[date]/page", { date: "2030-11-04" }, { start: "09:00" }))).toBe(`/demo/admin/live/classes/${B}/2030-11-04?start=09:00 308`);
   });

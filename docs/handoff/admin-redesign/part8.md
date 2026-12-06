@@ -52,10 +52,10 @@ Every class job now lives in Live classes: a batch's workspace, a class's page, 
 - **Fee state on the roster**: fees are the payments module's data; a core-and-live-classes page may not read them (rule 6). Needs a slot or contract (request 3).
 - **Holidays as full-day bands on the Timetable** and **clicking an empty slot to add an extra class**: the Timetable is unchanged apart from Month; a holiday shows as its cancelled classes (struck through). Small follow-up.
 - **"Add a holiday" on Today's board**: Create and Changes and holidays have it; Today's board keeps its two buttons.
-- **Setting a link for a class 3 weeks away in 3 clicks from anywhere**: it is 2 clicks from the Timetable (Month, the class), 4 from another area (Live classes, Timetable, Month, the class). A "go to date" or a Missing link list over the next weeks would bring it to 3; not built.
 
 ## Contracts used / provided
-- New core API: `previewHoliday`, `addHoliday`, `removeHoliday`, `teacherClashes` (types `HolidayInput`, `HolidayPreview`, `HolidayScope`, `TeacherClash`), listed in `tests/core/core-api.test.ts`.
+- New core API: `previewHoliday`, `addHoliday`, `removeHoliday`, `teacherClashes` (types `HolidayInput`, `HolidayPreview`, `HolidayScope`, `TeacherClash`), and (build check) `annotateWithPlansTx`, listed in `tests/core/core-api.test.ts`.
+- **New contract (build check): the `batchDeleteBlockers` module field** (`src/contracts/module.ts`, `batchDeleteBlockers()` in `src/server/registry.ts`, documented in `docs/plan/contracts.md` section 8, "Added in the admin redesign, part 8"). `deleteBatch` asks each module, inside its transaction after locking the batch, why the batch can't go; any reason refuses with `ConflictError` `"in_use"` ("This batch can't be deleted: it is listed on the marketplace and it has its own fee plan. Archive it instead."). Implemented by marketplace (listing), payments (fee plan), assessments (test set for it, attempts in it), assignments-polls (assignment or poll set for it, work in it) and gamification (challenge for it), each in its module's `batch-delete.ts`.
 - New core table `holidays`; column `session_overrides.holiday_id`. No migration (db:push).
 - Notification kind used: `timetable.changed` (one per batch per holiday or take-back).
 - Slots: `adminCourseTabs` entry `live` removed (appendix A); `adminBatchSections` still drawn on the workspace's Overview.
@@ -76,11 +76,41 @@ None.
 5. **Integrator**: `docs/plan/contracts.md` still lists live-classes' `adminCourseTabs` `live` entry; it is gone. New core table `holidays` and column `session_overrides.holiday_id` need the migration.
 
 ## Known issues
+- `npm run check:ownership` doesn't know the lane agent `lead-b` ("Unknown agent"), as for the earlier parts; nothing was checked by it.
+- Set a link for one class puts the link on the day's first class when a batch meets twice that day (the sheet says so; the other is set from its page).
 - Turbopack dev once kept a stale chunk that put `live-classes/jobs.ts` into a cycle ("Cannot access 'jobs' before initialization") after `actions.ts` imported it; the import is now inside Send alerts now's action (dynamic), and a fresh `.next/dev` showed no error.
-- A deleted batch takes rows that cascade from it in modules (a marketplace listing of it, payments' fee plans of it); `deleteBatch` only runs for a batch no student, request or order ever pointed at.
 - The workspace's Schedule tab is long for a long batch: the dated timetable lists every class day (as the old Timetable tab did).
 - `tests/notifications-delivery/delivery.test.ts`'s quiet-hours retry test can fail at some times of day (see Results).
 - Full-page screenshots draw month-calendar days outside the month (opacity 45%) in cyan in headless Chromium; the page itself shows them faded.
+
+## Fixes from the build check
+
+Rules and data (each with a test that fails without the fix):
+- **R1 Send alerts now, run twice at once**: `sendWeeklyAlerts` takes a transaction-scoped advisory lock per institute (`live_alerts:<uni>`) and writes each `live_alerts` row first (`onConflictDoNothing().returning()`), telling the person only when the row came back. Test: five runs at once (the job and four Send alerts now) give exactly one alert per student and one summary per HOD (`tests/live-classes/overview.test.ts`).
+- **R2 Deleting a batch someone asked to switch into or out of**: `deleteBatch` counts `batch_switch_requests` (from or to) and refuses with `ConflictError` `"has_requests"` ("… Archive it instead.") instead of a raw key error. Deny test.
+- **R3 Deleting a batch other modules hang on**: the `batchDeleteBlockers` contract above; core reads no module table. Tests: a batch with a marketplace listing, with a fee plan, and with both is refused with their reasons and nothing is deleted (batches, listings and plans all still there); a truly empty batch still deletes.
+- **R4 Holiday input reached SQL first**: `addHoliday` runs `checkInput` before any batch query; a bad date, a batch or department id that isn't a uuid, a missing scope or reason are `ValidationError`s ("One of the batches picked doesn't exist. Pick them again from the list."). Test.
+- **R5 One-off classes on holiday days**: the preview's untouched list now names extra classes on those days ("An extra class that day (2 pm–3 pm) stays; change it on its own") and classes moved onto them ("Moved here from Fri, 27 Dec (2 pm–4 pm): it stays; change it on its own"), marked `oneOff`; the sheet shows them as their own line (and no longer lowercases "Sat, 28 Dec" in "Already moved to …"). Test: the preview lists both, and after the holiday both still stand.
+- **R6 Tests added**: removing the last two teachers at once (`removeFaculty` and People's `revokeRole` in parallel: exactly one refused with `last_teacher`, one teacher left); a 31-day holiday allowed, 32 refused; taking a holiday back keeps a class moved by hand off one of its days.
+
+Screens (checked in the browser, see below):
+- **S1** The class page reads "Day 20 · Regression · Hema Head": `register()` (and every class reference in `staff.ts`) annotates the class with the batch's plan through the new core export `annotateWithPlansTx`. Test.
+- **S2** A teacher-clash notice prints the other batch's times: `teacherClashes(actor, { batchId })` computes the clash from the narrowed batch's side, and the notice reads "Also teaches Data Analytics, Weekday morning, which meets Mon 9 am–11 am, … over this batch's classes." Test.
+- **S3** "Change a teacher" (a link to the Settings tab's teachers) only for people who staff the batch; others read "Ask your HOD to change a teacher if it is a mistake."
+- **S4** The stat strip loads its summary on every tab (seats, attendance %, below the threshold, next class): the same four on all six tabs.
+- **S5** `statusTone` has a `seat` kind (Active brand, **Paying now gold**, Accepted, not paid info, Completed neutral); `GOLD_USES` adds `seat.held`; the roster uses it. `tests/ui/status-tone.test.ts` updated.
+- **S6** Extra and Moved on the workspace agenda, the class page and the Changes column, and "Enrolment closed" / "Archived" on the course page's batch list, come from `statusTone` (`class` and `batch` kinds).
+- **S7** Sheets with nothing to submit show the reason and only Close: Move to another batch with no open batch, Add a teacher with nobody left, Add students to a full batch, Set a link for one class with no batch. jsdom tests (`tests/live-classes/workspace-sheets.test.tsx`).
+- **S8** Roster row menus read "More actions for Arjun Singh" (`rowLabel`).
+- **S9** Header buttons that open sheets (Add students, Change a class, Change this class, Add a holiday) are the kit's new `SheetButton` (`src/components/sheet.tsx`: a `SheetLink` drawn as a button), so the sheet grows out of the button and folds back into it.
+- **S10** Old `?week=` / `?month=` batch links without a tab land on `?tab=schedule` with the calendar. Test.
+- **S11** Next class reads "7 Dec, 10 am" (no weekday; the full day in its tooltip) and wraps on a phone; the workspace's and class page's facts wrap on a phone (`PageHeader`'s new opt-in `wrapFacts`), and the agenda's topics and notes wrap below 640 px. Checked at 1024, 1280 and 390: nothing cut.
+- **S12** The holidays column says "Classes off". A HOD (or faculty) on a Live classes page they can't open (Settings, Changes and holidays) no longer gets Today highlighted: such pages are given to them as hidden pages (`claimWhenDenied` in `src/server/authz/menu.ts`), so the address reads as itself, and the page keeps its calm refusal. Test with `locate()`.
+- **S13** Create has **Set a link for one class** (`batch.update`): a sheet on Live classes › Today (`?sheet=class-link`, `batch=<id>` preselects) with the batch, the day (DateField) and the link, saved by `setClassLinkAction` through `updateSessionLinks` (which checks `live.manage` on the batch first). A day the batch doesn't meet, a cancelled or moved day, a bad day and a missing or non-https link each say what to do. Create now has 11 items for the Institute Admin; `tests/shell/create-menu.test.tsx` updated. Click count from anywhere: **2** (Create, the item).
+
+Results after the fixes: `npm test` (whole suite) 290 files, **3447 tests, all passed** (the notifications-delivery quiet-hours test passed this time; nothing changed there). `npx tsx scripts/gen-registry.ts && npm run typecheck` clean; `npm run lint` 0 errors, 1119 warnings (baseline unchanged).
+
+Browser check (`npm run dev` on 3102, session script `p8fix/check.cjs`): asha at 1024, 1280 and 390; hema at 1280 and 390; farah at 1280 and 390. Every page 200, no error overlay, 0 px sideways scroll. Retaken screenshots in `docs/handoff/admin-redesign/part8/`: `admin-{class-past,workspace-overview,workspace-students,changes}-{1024,1280,390}.png`, `admin-settings-1280.png`, `admin-sheet-{add-students,move-student,add-teacher,class-link}-1280.png`, `hod-{settings,workspace-overview}-1280.png`, `hod-settings-390.png`, `faculty-{class-past,workspace-overview}-{1280,390}.png`.
 
 ## Done when: click counts
 Counted in the browser (asha@demo.edu, 1280, `npm run dev`), as part 6 counted: each click that moves you, up to the form or page where the job is done (typing and the final Save or Confirm not counted). Script: the session's `p8/flows.cjs`; screenshots `flow-*.png`.
@@ -90,7 +120,7 @@ Counted in the browser (asha@demo.edu, 1280, `npm run dev`), as part 6 counted: 
 | Open a past register | From Home: Live classes on the rail (Today), Attendance in the page column, the class in Latest registers (any class ended in the last 14 days) → its class page with the register | **3** |
 | Change a batch's link | From Home: Live classes, Batches, the row's **Change link** → the workspace with the Class link sheet open | **3** |
 | Cancel next Friday's class from the Timetable | Next week, Friday's class (its page), **Change this class** → the sheet open on "Cancel classes on Fri 11 Dec" | **3** |
-| Set a link for a class 3 weeks away | From the Timetable: Month, the class on 28 Dec → its page with "Link for this class only" | **2** (4 from another area: see Not built) |
+| Set a link for a class 3 weeks away | From anywhere: **Create**, **Set a link for one class** → the sheet (batch, day, link) open on Live classes › Today; pick the batch and 28 Dec, paste, Save (build check) | **2** (was 4 from another area) |
 
 The threshold has one home: Live classes › Settings. The batch attendance page's form is gone, and the Settings hub only points there.
 
@@ -104,7 +134,7 @@ The threshold has one home: Live classes › Settings. The batch attendance page
   - Old addresses: the batch page (tabs, week), attendance, a register (keeping `?start=`) redirect (308) on Zinny's address and to short paths on an institute's own; the timetable CSV answers 308 keeping the query; **Start class from the old form** (308 to the new route) **and the new one** (303 to the meeting), and a class that can't start yet goes back to its page with `notice=too_early`.
 - Moved with the pages, not skipped: `tests/live-classes/live-fixes.test.ts` (Needs attention's links now the workspace and class pages), `tests/live-classes/slots.test.tsx` (no course tab; the batch section links the workspace's Attendance), `tests/live-classes/state-words.test.tsx` (the new class page, workspace and attendance body), `tests/live-classes/live-space.test.ts` (Live classes' pages for faculty; Batches owns `/live/classes`), `tests/security/doors.test.ts` (look-inside refuses the new Start class route; the proxy refuses both start addresses), `tests/batch-plan/calendar-chips.test.tsx` (components moved), `tests/shell/route-map.test.ts` (90 → 96 admin pages), `tests/shell/access-parity.test.ts` (guards and new pages for part 8, a `dept` level), `tests/shell/create-menu.test.tsx` (Add a holiday), `tests/core/core-api.test.ts` (the four new core exports).
 - `tests/enrolment.test.ts`: the last-teacher refusal now reads "A batch needs at least one teacher…".
-- `tests/ui/lint-baseline.json`: `zinny/no-button-class` 188 → 181.
+- `tests/ui/lint-baseline.json`: `zinny/no-button-class` 188 → 181. Build check: no rule's count went up or down (1119 warnings, 0 errors).
 
 ## Results
 - `npm test` (whole suite): 289 files, 3432 tests; 3430 passed. The two failures: `tests/enrolment.test.ts` "a batch never drops to zero faculty" (it matched the old refusal's words; updated to the new message, and the file passes), and `tests/notifications-delivery/delivery.test.ts` "a text that comes due during quiet hours (a retry) waits for the morning too", which passes alone (it depends on the time of day; this part doesn't touch notifications-delivery). Both files rerun green (39 tests).

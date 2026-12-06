@@ -7,7 +7,7 @@
  * Today's homes: the quick forms on Home open in place (`/admin?quick=<key>`, the same panel
  * as the board's buttons), the rest are pages or sheets in the address (New batch opens Live
  * classes › Batches with its sheet, Add a holiday Live classes › Changes and holidays with its
- * sheet). Items whose home arrives later (New listing as a sheet) join with that part, one line each.
+ * sheet, Set a link for one class Live classes › Today with its sheet). Items whose home arrives later (New listing as a sheet) join with that part, one line each.
  */
 import type { Action } from "./roles";
 import type { AreaCtx } from "./menu";
@@ -36,6 +36,7 @@ export const CREATE_ITEMS: readonly CreateItem[] = [
   { key: "course", label: "New course", href: "/products/courses/new", area: "Courses", keywords: ["Create course", "Add course"], action: "course.create", needs: (c) => c.has("course.create", "dept") },
   { key: "batch", label: "New batch", href: "/live/batches?sheet=new-batch", area: "Live classes", keywords: ["Add a batch", "Create batch"], action: "batch.create", needs: (c) => c.has("batch.create", "dept") },
   { key: "extra", label: "Add an extra class", href: "/live?sheet=extra-class", area: "Live classes", keywords: ["Extra class", "Schedule a class"], action: "batch.update" },
+  { key: "class-link", label: "Set a link for one class", href: "/live?sheet=class-link", area: "Live classes", keywords: ["Class link", "Meeting link", "Link for a class", "Google Meet", "Zoom"], action: "batch.update" },
   { key: "holiday", label: "Add a holiday", href: "/live/changes?sheet=add-holiday", area: "Live classes", keywords: ["Holiday", "Cancel classes for a day", "Day off"], action: "batch.update", needs: (c) => c.has("batch.update", "dept") },
   { key: "fee", label: "Record a payment", href: quickHref("fee"), area: "Finance", keywords: ["Fee payment", "Cash", "Receipt"], action: "finance.manage", needs: (c) => c.has("finance.manage", "all") },
   { key: "invoice", label: "Create an invoice", href: "/finance/invoices/new", area: "Finance", keywords: ["New invoice", "Bill"], action: "finance.manage", needs: (c) => c.has("finance.manage", "all") },

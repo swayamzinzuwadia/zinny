@@ -48,8 +48,11 @@ export type HolidayBatch = {
   label: string;
   departmentId: string;
   classes: HolidayClass[];
-  /** Days with a class the holiday can't call off: already changed, or a class there has ended. */
-  untouched: { date: string; why: string }[];
+  /**
+   * Days with a class the holiday can't call off: already changed, or a class there has ended;
+   * and one-off classes (`oneOff`: an extra class, or one moved onto a holiday day), which keep running.
+   */
+  untouched: { date: string; why: string; oneOff?: true }[];
 };
 
 export type HolidayPreview = {
@@ -70,17 +73,19 @@ export function holidayDates(startsOn: string, endsOn: string): string {
 }
 
 function checkInput(input: HolidayInput, today: string) {
-  if (!isIsoDate(input.startsOn) || !isIsoDate(input.endsOn)) throw new ValidationError("Pick the holiday's date, or its first and last days.");
+  if (typeof input.startsOn !== "string" || typeof input.endsOn !== "string" || !isIsoDate(input.startsOn) || !isIsoDate(input.endsOn)) throw new ValidationError("Pick the holiday's date, or its first and last days.");
   if (input.endsOn < input.startsOn) throw new ValidationError("The last day comes before the first. Check the dates.");
   if (input.startsOn < today) throw new ValidationError("A holiday starts today or later. Classes that have gone by stay as they were.");
   if (addDays(input.startsOn, HOLIDAY_MAX_DAYS - 1) < input.endsOn)
     throw new ValidationError(`A holiday covers at most ${HOLIDAY_MAX_DAYS} days. For a longer break, change the batches' dates.`);
-  const note = input.note.replace(/\s+/g, " ").trim();
+  const note = String(input.note ?? "").replace(/\s+/g, " ").trim();
   if (note.length < 2) throw new ValidationError("Give a reason, like Diwali. Students see it with the change.");
   if (note.length > HOLIDAY_NOTE_MAX) throw new ValidationError(`Keep the reason under ${HOLIDAY_NOTE_MAX} characters.`);
+  if (!input.scope || !["all", "departments", "batches"].includes(input.scope.kind)) throw new ValidationError("Pick which batches the holiday is for.");
   const ids = input.scope.kind === "departments" ? input.scope.departmentIds : input.scope.kind === "batches" ? input.scope.batchIds : [];
   if (input.scope.kind !== "all" && ids.length === 0) throw new ValidationError(input.scope.kind === "departments" ? "Pick at least one department." : "Pick at least one batch.");
-  if (ids.some((id) => !UUID.test(id))) throw new NotFoundError(input.scope.kind === "departments" ? "Department" : "Batch");
+  if (!Array.isArray(ids) || ids.some((id) => typeof id !== "string" || !UUID.test(id)))
+    throw new ValidationError(input.scope.kind === "departments" ? "One of the departments picked doesn't exist. Pick them again from the list." : "One of the batches picked doesn't exist. Pick them again from the list.");
   return note;
 }
 
@@ -119,12 +124,21 @@ async function holidayBatchesTx(tx: Tx, actor: Actor, input: HolidayInput) {
   return picked;
 }
 
+const timeRange = (start: string | null, end: string | null) => (start && end ? ` (${formatTime(start)}–${formatTime(end)})` : "");
+
 /** What the holiday would call off in one batch, from its timings and the changes that stand. */
 function planFor(b: { id: string; startDate: string; endDate: string }, slots: Slot[], standing: OverrideRow[], input: HolidayInput, now: Now) {
   const sched = { startDate: b.startDate, endDate: b.endDate, slots };
   const classes: HolidayClass[] = [];
   const untouched: HolidayBatch["untouched"] = [];
   for (let d = input.startsOn; d <= input.endsOn; d = addDays(d, 1)) {
+    // One-off classes that day (an extra class, or one moved here) aren't usual classes: the
+    // holiday's cancel leaves them running, so the preview says so.
+    for (const o of standing) {
+      const at = timeRange(o.startTime, o.endTime);
+      if (o.kind === "extra" && o.date === d) untouched.push({ date: d, why: `An extra class that day${at} stays; change it on its own`, oneOff: true });
+      if (o.kind === "rescheduled" && o.newDate === d) untouched.push({ date: d, why: `Moved here from ${day(o.date)}${at}: it stays; change it on its own`, oneOff: true });
+    }
     const usual = usualClasses(sched, d);
     if (usual.length === 0) continue;
     const own = standing.find((o) => o.kind !== "extra" && o.date === d);
@@ -182,6 +196,8 @@ export async function addHoliday(actor: Actor, input: HolidayInput): Promise<{ h
   return withTenant(actor, async (tx) => {
     // Lock every batch's changes first (in one order), then work out the classes, so a change
     // saved meanwhile can't slip in between the preview and the cancels.
+    // Check what was typed before any of it reaches a query (a bad date or id is the person's mistake, not a crash).
+    checkInput(input, (await nowAt(tx, uni(actor))).today);
     const first = await holidayBatchesTx(tx, actor, input);
     for (const { batch } of first) await lockOverrides(tx, batch.id);
     const preview = await previewTx(tx, actor, input);

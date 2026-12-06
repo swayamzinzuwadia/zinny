@@ -13,7 +13,7 @@ import { KeyValue } from "@/components/key-value";
 import { Menu, type MenuEntry } from "@/components/menu";
 import { Morph, morphName } from "@/components/motion";
 import { Section } from "@/components/section";
-import { SheetLink } from "@/components/sheet";
+import { SheetButton, SheetLink } from "@/components/sheet";
 import { SlotList } from "@/components/slots";
 import { StatStrip } from "@/components/stat-strip";
 import { statusTone } from "@/components/status";
@@ -64,13 +64,6 @@ const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 /** How a student came to be the institute's student, as a badge on the roster. */
 const SOURCE: Record<string, string> = { website: "Website", staff: "Added by staff", import: "Imported", joining_code: "Joining code", marketplace: "Marketplace" };
-/** A seat's state, in words; only the in-between states need attention. */
-const SEAT: Record<RosterStudent["status"], { word: string; tone: "brand" | "neutral" | "warn" }> = {
-  active: { word: "Active", tone: "brand" },
-  completed: { word: "Completed", tone: "neutral" },
-  held: { word: "Paying now", tone: "warn" },
-  approved: { word: "Accepted, not paid", tone: "warn" },
-};
 
 /**
  * A batch's workspace (admin redesign 4.4, part 8): everything about one batch in Live classes.
@@ -116,10 +109,11 @@ export default async function BatchWorkspace({ params, searchParams }: { params:
   const tab: WorkspaceTab = tabs.some((t) => t.key === requested) && WORKSPACE_TABS.includes(requested) ? requested : tabs[0].key;
   const sheet = one(sp.sheet);
 
-  // Read only what the tab on screen (and the sheet open) needs.
+  // Read only what the tab on screen (and the sheet open) needs, and the stat strip.
   const [plan, attendance, roster, changes, clashes] = await Promise.all([
     batch.recorded ? null : getBatchPlan(actor, id),
-    seesAttendance && !batch.recorded && (tab === "attendance" || tab === "overview" || tab === "students") ? batchAttendance(actor, id) : null,
+    // Every tab: the stat strip (seats, attendance, below the threshold, next class) never changes between tabs.
+    seesAttendance && !batch.recorded ? batchAttendance(actor, id) : null,
     canRoster && (tab === "students" || sheet === MOVE_STUDENT || sheet === REMOVE_STUDENT) ? batchStudents(actor, id) : ([] as RosterStudent[]),
     canEdit && !batch.recorded ? listSessionChanges(actor, id) : ([] as SessionChange[]),
     !batch.recorded && tab === "overview" ? teacherClashes(actor, { batchId: id }) : [],
@@ -170,6 +164,7 @@ export default async function BatchWorkspace({ params, searchParams }: { params:
                 ]
           }
           title={batch.recorded ? RECORDED_BATCH_LABEL : batch.name}
+          wrapFacts
           status={batch.recorded ? undefined : <Badge tone={st.tone}>{st.word}</Badge>}
           facts={
             batch.recorded
@@ -185,9 +180,9 @@ export default async function BatchWorkspace({ params, searchParams }: { params:
             batch.recorded ? undefined : (
               <>
                 {canEdit && (
-                  <ButtonLink href={ws(tab, { sheet: CHANGE_CLASS, date: sheetDate })} variant="secondary" icon="edit">
+                  <SheetButton sheet={CHANGE_CLASS} params={{ date: sheetDate }} variant="secondary" icon="edit">
                     Change a class
-                  </ButtonLink>
+                  </SheetButton>
                 )}
                 {canEdit && (
                   <ButtonLink href={ws("settings")} variant="secondary" icon="edit">
@@ -195,9 +190,9 @@ export default async function BatchWorkspace({ params, searchParams }: { params:
                   </ButtonLink>
                 )}
                 {canEdit && (
-                  <ButtonLink href={ws(tab, { sheet: ADD_STUDENTS })} icon="add">
+                  <SheetButton sheet={ADD_STUDENTS} icon="add">
                     Add students
-                  </ButtonLink>
+                  </SheetButton>
                 )}
                 {more.length > 0 && <Menu label={`More actions for ${batch.name}`} items={more} align="end" size="md" />}
               </>
@@ -230,7 +225,18 @@ export default async function BatchWorkspace({ params, searchParams }: { params:
                     { label: `Below ${attendance.threshold}%`, value: below ?? 0, definition: "Current students under the attendance threshold.", href: ws("attendance") },
                   ]
                 : []),
-              { label: "Next class", value: next ? `${dayLabel(next.date, university.timezone)}, ${formatTime(next.entries[0]?.startTime ?? "")}` : "None", href: next ? registerHref(at, id, next.date, next.entries[0]?.startTime) : undefined },
+              {
+                label: "Next class",
+                // "7 Dec, 10 am" (no weekday: the tile is narrow), wrapping on a phone rather than cut; the whole day in the tooltip.
+                value: next ? (
+                  <span className="block whitespace-normal" title={`${dayLabel(next.date, university.timezone)}, ${formatTime(next.entries[0]?.startTime ?? "")}`}>
+                    {next.date === today ? "Today" : formatDate(next.date, { year: "auto", timeZone: university.timezone })}, {formatTime(next.entries[0]?.startTime ?? "")}
+                  </span>
+                ) : (
+                  "None"
+                ),
+                href: next ? registerHref(at, id, next.date, next.entries[0]?.startTime) : undefined,
+              },
             ]}
           />
         </div>
@@ -274,7 +280,7 @@ export default async function BatchWorkspace({ params, searchParams }: { params:
             />
           </div>
           <aside className="space-y-6">
-            <Notices at={at} uni={uni} id={id} canEdit={canEdit} canAdmit={canAdmit} clashes={clashes} />
+            <Notices at={at} uni={uni} id={id} canEdit={canEdit} canAdmit={canAdmit} canStaff={canStaff} clashes={clashes} />
             <Card>
               <h2 className="mb-3 text-lead font-medium">Teachers</h2>
               <ul className="space-y-2 text-body">
@@ -384,6 +390,12 @@ export default async function BatchWorkspace({ params, searchParams }: { params:
   );
 }
 
+/** Extra or Moved on a class, in the class kind's word and tone. */
+function ClassBadge({ state }: { state: "extra" | "moved" }) {
+  const t = statusTone("class", state);
+  return <Badge tone={t.tone}>{t.word}</Badge>;
+}
+
 const WEEKDAY = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 
 type Plan = Awaited<ReturnType<typeof getBatchPlan>>;
@@ -422,21 +434,22 @@ function Overview({ at, id, plan, tz }: { at: string; id: string; plan: Plan; tz
               .map((x) =>
                 x.e && x.day ? (
                   <li key={x.key}>
-                    <Link href={registerHref(at, id, x.date, x.e.startTime)} className="flex min-w-0 items-center gap-4 px-4 py-3 hover:bg-canvas">
+                    <Link href={registerHref(at, id, x.date, x.e.startTime)} className="flex min-w-0 items-baseline gap-4 px-4 py-3 hover:bg-canvas">
                       <span className="w-20 shrink-0 text-meta text-muted sm:w-28">{x.date === plan.today ? "Today" : dayLabel(x.date, tz)}</span>
                       <span className="w-24 shrink-0 tabular-nums text-body sm:w-32">{formatRange(x.e.startTime, x.e.endTime)}</span>
-                      <span className="min-w-0 flex-1 truncate text-body">
+                      {/* The topic wraps on a phone rather than being cut. */}
+                      <span className="min-w-0 flex-1 text-body break-words sm:truncate">
                         Day {x.day.dayNumber}
                         {x.e.sections.length ? ` · ${x.e.sections.map((s) => s.title).join(" and ")}` : ""}
                       </span>
-                      {x.e.kind !== "regular" && <Badge tone="info">{x.e.kind === "extra" ? "Extra" : "Moved here"}</Badge>}
+                      {x.e.kind !== "regular" && <ClassBadge state={x.e.kind === "extra" ? "extra" : "moved"} />}
                     </Link>
                   </li>
                 ) : x.off ? (
-                  <li key={x.key} className="flex min-w-0 items-center gap-4 px-4 py-3 text-muted">
+                  <li key={x.key} className="flex min-w-0 flex-wrap items-baseline gap-x-4 gap-y-0.5 px-4 py-3 text-muted">
                     <span className="w-20 shrink-0 text-meta sm:w-28">{dayLabel(x.date, tz)}</span>
-                    <span className="min-w-0 flex-1 truncate text-body line-through">{x.off.kind === "moved" && x.off.movedTo ? `Moved to ${formatDate(x.off.movedTo)}` : "Cancelled"}</span>
-                    {x.off.note && <span className="min-w-0 truncate text-meta">{x.off.note}</span>}
+                    <span className="min-w-0 flex-1 text-body line-through break-words sm:truncate">{x.off.kind === "moved" && x.off.movedTo ? `Moved to ${formatDate(x.off.movedTo)}` : "Cancelled"}</span>
+                    {x.off.note && <span className="min-w-0 text-meta break-words sm:truncate">{x.off.note}</span>}
                   </li>
                 ) : null,
               )}
@@ -448,7 +461,23 @@ function Overview({ at, id, plan, tz }: { at: string; id: string; plan: Plan; tz
 }
 
 /** Notices beside the agenda: students in two classes at once, people waiting for a seat, teachers booked twice. */
-async function Notices({ at, uni, id, canEdit, canAdmit, clashes }: { at: string; uni: string; id: string; canEdit: boolean; canAdmit: boolean; clashes: Awaited<ReturnType<typeof teacherClashes>> }) {
+async function Notices({
+  at,
+  uni,
+  id,
+  canEdit,
+  canAdmit,
+  canStaff,
+  clashes,
+}: {
+  at: string;
+  uni: string;
+  id: string;
+  canEdit: boolean;
+  canAdmit: boolean;
+  canStaff: boolean;
+  clashes: Awaited<ReturnType<typeof teacherClashes>>;
+}) {
   const { actor } = await spaceContext(uni);
   const [twice, requests] = await Promise.all([canEdit ? studentsInTwoClasses(actor, id) : Promise.resolve([]), listEnrolmentRequests(actor, { batchId: id })]);
   const people = new Set(twice.map((d) => d.userId)).size;
@@ -476,8 +505,19 @@ async function Notices({ at, uni, id, canEdit, canAdmit, clashes }: { at: string
         <Notice key={`${c.userId}-${c.batches[0].batchId}-${c.batches[1].batchId}`} tone="warn">
           <p className="font-medium">{c.name} is booked in two classes at once</p>
           <p className="mt-1">
-            Also teaches {c.batches.find((b) => b.batchId !== id)?.label} at the same time: {c.clashes.slice(0, 2).map((x) => x.when).join(", ")}
-            {c.clashes.length > 2 ? ` and ${c.clashes.length - 2} more` : ""}. A warning only; change a teacher on the Settings tab if it is a mistake.
+            Also teaches {c.batches.find((b) => b.batchId !== id)?.label}, which meets {c.clashes.slice(0, 2).map((x) => x.when).join(", ")}
+            {c.clashes.length > 2 ? ` and ${c.clashes.length - 2} more times` : ""}, over this batch&apos;s classes.{" "}
+            {canStaff ? (
+              <>
+                A warning only;{" "}
+                <Link href={`${workspaceHref(at, id, "settings")}#teachers`} className="underline">
+                  change a teacher
+                </Link>{" "}
+                if it is a mistake.
+              </>
+            ) : (
+              "A warning only. Ask your HOD to change a teacher if it is a mistake."
+            )}
           </p>
         </Notice>
       ))}
@@ -535,7 +575,17 @@ async function Students({
         return <span className={s.below ? "font-medium text-warn tabular-nums" : "tabular-nums"}>{s.percent}%</span>;
       },
     },
-    { key: "seat", header: "Seat", priority: 1, width: 136, stack: "status", render: (r) => <Badge tone={SEAT[r.status].tone}>{SEAT[r.status].word}</Badge> },
+    {
+      key: "seat",
+      header: "Seat",
+      priority: 1,
+      width: 136,
+      stack: "status",
+      render: (r) => {
+        const seat = statusTone("seat", r.status);
+        return <Badge tone={seat.tone}>{seat.word}</Badge>;
+      },
+    },
     { key: "enrolled", header: "Since", priority: 3, width: 104, render: (r) => <span className="text-muted">{r.enrolledAt ? formatDate(r.enrolledAt) : "–"}</span> },
   ];
   const active = roster.filter((r) => r.status === "active").length;
@@ -569,6 +619,7 @@ async function Students({
           columns={columns}
           rows={roster}
           rowKey={(r) => r.enrolmentId}
+          rowLabel={(r) => r.name}
           actions={(r) =>
             canAdmit && r.status === "active" && !batch.recorded
               ? {

@@ -1,4 +1,5 @@
 import type { ZinnyModule } from "@/contracts/module";
+import { batchDeleteBlockers } from "./batch-delete";
 import type { PaymentGateway } from "@/contracts/payments";
 import { CourseFeesTab } from "./components/course-fees-tab";
 import { FeesDueCard, FeesHubSection } from "./components/learner-fees";
@@ -17,6 +18,8 @@ import { seed } from "./seed";
  */
 const payments: ZinnyModule = {
   id: "payments",
+  // What keeps a batch from being deleted (admin redesign, part 8).
+  batchDeleteBlockers,
   /**
    * Razorpay when RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET are set (read on each use, so a
    * changed environment applies without a code change); otherwise nothing, and core keeps

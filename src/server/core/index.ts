@@ -52,6 +52,8 @@ export { scheduledBatches } from "../services/batches";
 export { expandSessions, findClashes, latestOverrides, usualClasses } from "../services/schedule";
 export type { Clash, ScheduledBatch, Session, Slot, Override } from "../services/schedule";
 export { studentTimetable } from "../services/timetable";
+// A batch's classes with their plan: day number, section, its teachers and the topic (admin redesign, part 8: a class's page).
+export { annotateWithPlansTx } from "../services/batch-plan";
 // The whole institute's batches and timetable, in reach for batch.view (admin redesign, part 6: Live classes)
 export { instituteBatches, newBatchOptions } from "../services/batches";
 export type { BatchFormTeacher, BatchPhase, BatchTeacher, InstituteBatch, InstituteBatchFilters, NewBatchOptions } from "../services/batches";

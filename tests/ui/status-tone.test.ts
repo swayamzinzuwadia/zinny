@@ -49,10 +49,10 @@ describe("statusTone", () => {
     expect(mixed.sort()).toEqual([...TONE_BY_THING].sort());
   });
 
-  it("uses gold only for Live now, To review on Zinny's side and an open support session", () => {
+  it("uses gold only for Live now, a seat held while someone pays, To review on Zinny's side and an open support session", () => {
     const gold = statuses.filter((s) => s.status.tone === "gold").map((s) => `${s.kind}.${s.state}${s.side === "zinny" ? " (Zinny's side)" : ""}`);
-    expect(gold.sort()).toEqual(["class.live", "seller.applied (Zinny's side)", "support.open"]);
-    expect(GOLD_USES).toEqual(["class.live", "seller.applied (Zinny's side)", "support.open"]);
+    expect(gold.sort()).toEqual(["class.live", "seat.held", "seller.applied (Zinny's side)", "support.open"]);
+    expect(GOLD_USES).toEqual(["class.live", "seat.held", "seller.applied (Zinny's side)", "support.open"]);
     // Never gold: warnings, plan or trial badges, "Full".
     expect(statusTone("institute", "trial").tone).not.toBe("gold");
     expect(statusTone("batch", "full").tone).not.toBe("gold");
@@ -107,7 +107,7 @@ describe("the words in the redesign's table", () => {
     });
   });
 
-  it("classes, registers, orders and fees", () => {
+  it("classes, seats, registers, orders and fees", () => {
     expect(words("class")).toEqual({
       upcoming: "Upcoming (neutral)",
       opens_soon: "Opens soon (info)",
@@ -119,6 +119,7 @@ describe("the words in the redesign's table", () => {
       moved: "Moved (neutral)",
       extra: "Extra (neutral)",
     });
+    expect(words("seat")).toEqual({ active: "Active (brand)", held: "Paying now (gold)", approved: "Accepted, not paid (info)", completed: "Completed (neutral)" });
     expect(words("register")).toEqual({ not_taken: "Not taken (warn)", taken: "Taken (brand)", locked: "Locked (neutral)" });
     expect(words("order")).toEqual({
       pending: "Waiting for payment (neutral)",

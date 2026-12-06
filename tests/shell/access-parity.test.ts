@@ -269,7 +269,7 @@ describe("the areas and their reach (4.1)", () => {
   });
 
   it("give everyone who sees batches Today, the Timetable and Batches, in Live classes (part 6), and part 8's pages by action", () => {
-    const pages = (a: Actor) => areasFor(a, U).find((x) => x.key === "live")?.pages.map((p) => p.label);
+    const pages = (a: Actor) => areasFor(a, U).find((x) => x.key === "live")?.pages.filter((p) => !p.hidden).map((p) => p.label);
     for (const who of ["Institute Admin", "Board or owner", "HOD", "Faculty", "Visiting faculty", "HOD who also teaches a batch", "Custom role (institute)", "Custom role (department)"] as Who[])
       expect(pages(ROLES[who])?.slice(0, 3), who).toEqual(["Today", "Timetable", "Batches"]);
     // 4.1: HOD without Settings; faculty without Changes and holidays or Settings.

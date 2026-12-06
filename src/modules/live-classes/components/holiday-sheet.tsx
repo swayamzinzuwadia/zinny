@@ -16,7 +16,7 @@ export type HolidayDraft = { from: string; to: string; reason: string; which: "a
 export type HolidayPreviewView = {
   sentence: string;
   classes: number;
-  batches: { batchId: string; label: string; classes: { date: string; startTime: string; endTime: string }[]; untouched: { date: string; why: string }[] }[];
+  batches: { batchId: string; label: string; classes: { date: string; startTime: string; endTime: string }[]; untouched: { date: string; why: string; oneOff?: true }[] }[];
 };
 
 /**
@@ -76,9 +76,9 @@ export function HolidaySheet({
                 {b.classes.length > 0 && (
                   <p className="text-meta text-muted">{b.classes.map((c) => `${formatDate(c.date)}, ${formatRange(c.startTime, c.endTime)}`).join("; ")}</p>
                 )}
-                {b.untouched.map((u) => (
-                  <p key={u.date} className="text-meta text-muted">
-                    {formatDate(u.date)} stays as it is: {u.why.toLowerCase()}.
+                {b.untouched.map((u, i) => (
+                  <p key={`${u.date}-${i}`} className="text-meta text-muted">
+                    {u.oneOff ? `${formatDate(u.date)}: ${u.why}.` : `${formatDate(u.date)} stays as it is: ${u.why.charAt(0).toLowerCase()}${u.why.slice(1)}.`}
                   </p>
                 ))}
               </li>

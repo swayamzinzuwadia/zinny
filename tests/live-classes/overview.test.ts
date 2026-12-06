@@ -173,6 +173,21 @@ describe("live-classes: jobs", () => {
     expect(await sendWeeklyAlerts(system, { now: ist("2030-11-11", "07:00") })).toMatchObject({ week: "2030-11-11", students: 2, hods: 1 });
   });
 
+  it("five runs at once (the job and Send alerts now) still alert each person once", async () => {
+    const ctx = await fourDays("Alerts Race U");
+    const system = systemActorFor(ctx.uni.id);
+    const runs = await Promise.all(
+      [false, true, true, true, true].map((force) => sendWeeklyAlerts(system, { now: ist(FRI, "08:00"), force })),
+    );
+    expect(runs.reduce((n, r) => n + r.students, 0)).toBe(2);
+    expect(runs.reduce((n, r) => n + r.hods, 0)).toBe(1);
+    const notes = await systemDb().select().from(notifications).where(eq(notifications.universityId, ctx.uni.id));
+    const low = notes.filter((n) => n.kind === "attendance.low").map((n) => n.userId).sort();
+    expect(low).toEqual([ctx.students[1].userId, ctx.students[2].userId].sort());
+    expect(notes.filter((n) => n.kind === "attendance.low_summary").map((n) => n.userId)).toEqual([ctx.hod.userId]);
+    expect(await systemDb().select().from(liveAlerts).where(eq(liveAlerts.universityId, ctx.uni.id))).toHaveLength(3);
+  });
+
   it("no alerts for students with too few classes, or for batches nobody runs through Zinny", async () => {
     const ctx = await liveSetup("Alerts Few U", { students: 2 });
     await startClass(ctx.faculty, { batchId: ctx.batch.id, date: MON }, ist(MON, "08:55"));

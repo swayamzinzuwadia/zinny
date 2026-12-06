@@ -1,7 +1,9 @@
 import { DataTable, RowTitle, type Column } from "@/components/data-table";
 import { formatDate, formatRange } from "@/components/format";
 import { Section } from "@/components/section";
-import { Badge, ButtonLink, Empty, Notice, PageHeader } from "@/components/ui";
+import { SheetButton } from "@/components/sheet";
+import { statusTone } from "@/components/status";
+import { Badge, Empty, Notice, PageHeader } from "@/components/ui";
 import { reach } from "@/server/authz/engine";
 import { spaceContext } from "@/server/context";
 import { previewHoliday } from "@/server/core";
@@ -20,8 +22,6 @@ const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) 
 const all = (v: string | string[] | undefined) => (Array.isArray(v) ? v : v ? [v] : []);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
-
-const KIND = { cancelled: "Cancelled", rescheduled: "Moved", extra: "Extra class" } as const;
 
 /**
  * Live classes › Changes and holidays (admin redesign 4.4, part 8): every change to classes that
@@ -83,7 +83,18 @@ export default async function ChangesPage({ params, searchParams }: { params: Pr
   };
   const columns: Column<StandingChange>[] = [
     { key: "when", header: "Date", priority: 1, width: "minmax(170px, 1.4fr)", render: (c) => <RowTitle title={when(c)} meta={c.batchLabel} /> },
-    { key: "kind", header: "Change", priority: 1, width: 112, stack: "status", render: (c) => <Badge tone={c.kind === "cancelled" ? "neutral" : "info"}>{c.holidayId ? "Holiday" : KIND[c.kind]}</Badge> },
+    {
+      key: "kind",
+      header: "Change",
+      priority: 1,
+      width: 112,
+      stack: "status",
+      render: (c) => {
+        // A class change's word and tone from statusTone (Cancelled, Moved, Extra); a holiday's cancels say Holiday, in the same tone.
+        const t = statusTone("class", c.kind === "rescheduled" ? "moved" : c.kind);
+        return <Badge tone={t.tone}>{c.holidayId ? "Holiday" : t.word}</Badge>;
+      },
+    },
     { key: "note", header: "Note", priority: 3, width: "minmax(120px, 1fr)", render: (c) => (c.note ? <span className="truncate" title={c.note}>{c.note}</span> : <span className="text-muted">–</span>) },
     { key: "by", header: "Made by", priority: 3, width: 128, render: (c) => <span className="truncate text-muted">{c.madeBy ?? "Someone"}</span> },
   ];
@@ -98,7 +109,7 @@ export default async function ChangesPage({ params, searchParams }: { params: Pr
   };
   const holidayColumns: Column<HolidayRow>[] = [
     { key: "dates", header: "Holiday", priority: 1, width: "minmax(170px, 1.4fr)", render: (h) => <RowTitle title={h.startsOn === h.endsOn ? formatDate(h.startsOn) : `${formatDate(h.startsOn)} to ${formatDate(h.endsOn)}`} meta={h.note} /> },
-    { key: "classes", header: "Days off", align: "right", priority: 2, width: 152, render: (h) => <span className="tabular-nums">{h.cancels === 0 ? "All taken back" : `${h.cancels} in ${h.batches} ${h.batches === 1 ? "batch" : "batches"}`}</span> },
+    { key: "classes", header: "Classes off", align: "right", priority: 2, width: 152, render: (h) => <span className="tabular-nums">{h.cancels === 0 ? "All taken back" : `${h.cancels} in ${h.batches} ${h.batches === 1 ? "batch" : "batches"}`}</span> },
     { key: "by", header: "Added by", priority: 3, width: 128, render: (h) => <span className="truncate text-muted">{h.madeBy ?? "Someone"}</span> },
   ];
 
@@ -108,9 +119,9 @@ export default async function ChangesPage({ params, searchParams }: { params: Pr
         title="Changes and holidays"
         facts={[`${ahead.length} ${ahead.length === 1 ? "change" : "changes"} to come`, data.holidays.length ? `${data.holidays.length} ${data.holidays.length === 1 ? "holiday" : "holidays"}` : null]}
         actions={
-          <ButtonLink href={`${at}/live/changes?sheet=${ADD_HOLIDAY}`} icon="add">
+          <SheetButton sheet={ADD_HOLIDAY} icon="add">
             Add a holiday
-          </ButtonLink>
+          </SheetButton>
         }
       />
       {typeof sp.done === "string" && (

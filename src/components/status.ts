@@ -83,6 +83,13 @@ export const STATUS = {
     moved: { word: "Moved", tone: "neutral" },
     extra: { word: "Extra", tone: "neutral" },
   },
+  /** A student's seat in a batch (the roster). Gold only while a seat is held for someone paying: "waiting", right now. */
+  seat: {
+    active: { word: "Active", tone: "brand" },
+    held: { word: "Paying now", tone: "gold" },
+    approved: { word: "Accepted, not paid", tone: "info" },
+    completed: { word: "Completed", tone: "neutral" },
+  },
   register: {
     /** Only once the class has ended; before that there is nothing to take. */
     not_taken: { word: "Not taken", tone: "warn" },
@@ -143,10 +150,10 @@ export type StatusKind = keyof typeof STATUS;
 export type StateOf<K extends StatusKind> = keyof (typeof STATUS)[K] & string;
 
 /**
- * The only places gold may appear as a status (section 6.3): a class live now, a seller
- * application waiting for Zinny, and Zinny's support mode while it is open.
+ * The only places gold may appear as a status (section 6.3): a class live now, a seat held while
+ * someone pays, a seller application waiting for Zinny, and Zinny's support mode while it is open.
  */
-export const GOLD_USES: readonly string[] = ["class.live", "seller.applied (Zinny's side)", "support.open"];
+export const GOLD_USES: readonly string[] = ["class.live", "seat.held", "seller.applied (Zinny's side)", "support.open"];
 
 export type Status = {
   /** The state's one word: "Trial". */

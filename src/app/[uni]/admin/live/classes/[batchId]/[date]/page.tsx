@@ -2,10 +2,12 @@ import { notFound } from "next/navigation";
 import { formatDate, formatRange } from "@/components/format";
 import { ActionForm, SubmitButton } from "@/components/forms";
 import { Section } from "@/components/section";
+import { SheetButton } from "@/components/sheet";
+import { statusTone } from "@/components/status";
 import { Segmented } from "@/components/segmented";
 import { StatStrip } from "@/components/stat-strip";
 import { Timeline, type TimelineEntry } from "@/components/timeline";
-import { ActionLink, Badge, ButtonLink, Card, Field, Input, Notice, PageHeader } from "@/components/ui";
+import { ActionLink, Badge, Card, Field, Input, Notice, PageHeader } from "@/components/ui";
 import { can } from "@/server/authz/engine";
 import { spaceContext } from "@/server/context";
 import { AppError, ForbiddenError, NotFoundError } from "@/server/errors";
@@ -86,10 +88,14 @@ export default async function ClassPage({ params, searchParams }: { params: Prom
       />
     ) : null;
   const changeButton = canChange ? (
-    <ButtonLink href={`${registerHref(at, batchId, date, startTime)}${startTime ? "&" : "?"}sheet=${CHANGE_CLASS}`} variant="secondary" icon="edit">
+    <SheetButton sheet={CHANGE_CLASS} variant="secondary" icon="edit">
       Change this class
-    </ButtonLink>
+    </SheetButton>
   ) : null;
+  const badge = (state: "extra" | "moved" | "cancelled") => {
+    const t = statusTone("class", state);
+    return <Badge tone={t.tone}>{t.word}</Badge>;
+  };
   const crumbs = detailOf
     ? [
         { label: "Live classes", href: here.app("/admin/live") },
@@ -103,7 +109,7 @@ export default async function ClassPage({ params, searchParams }: { params: Prom
     const to = (result.details as { to?: { date: string; startTime: string } } | undefined)?.to;
     return (
       <div className="max-w-standard">
-        <PageHeader crumbs={crumbs} title={`Class on ${day(date)}`} status={<Badge tone="neutral">{result.code === "moved" ? "Moved" : "Cancelled"}</Badge>} actions={changeButton} />
+        <PageHeader crumbs={crumbs} title={`Class on ${day(date)}`} status={badge(result.code === "moved" ? "moved" : "cancelled")} actions={changeButton} />
         <Notice tone="warn">{result.message}</Notice>
         <div className="mt-4 flex flex-wrap gap-4">
           {to && (
@@ -153,11 +159,12 @@ export default async function ClassPage({ params, searchParams }: { params: Prom
       <PageHeader
         crumbs={crumbs}
         title={`${day(s.date)} · ${formatRange(s.startTime, s.endTime)}`}
+        wrapFacts
         status={
           <span className="flex flex-wrap items-center gap-2">
             {(s.state === "live" || s.state === "open") && <StateBadge state={s.state} />}
-            {s.kind === "extra" && <Badge tone="info">Extra</Badge>}
-            {s.kind === "rescheduled" && <Badge tone="info">Moved</Badge>}
+            {s.kind === "extra" && badge("extra")}
+            {s.kind === "rescheduled" && badge("moved")}
             {locked && <Badge>Locked</Badge>}
           </span>
         }

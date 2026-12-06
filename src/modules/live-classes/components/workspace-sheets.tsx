@@ -1,9 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import type { FormAction } from "@/components/forms";
 import { formatDate } from "@/components/format";
-import { Sheet, SheetForm } from "@/components/sheet";
+import { Sheet, SheetBody, SheetClose, SheetFooter, SheetForm } from "@/components/sheet";
 import { DateField, Field, Input, Notice, Select } from "@/components/ui";
 import { ADD_STUDENTS, ADD_TEACHER, BATCH_LINK, EDIT_TIMINGS, MOVE_STUDENT, REMOVE_STUDENT } from "../links";
 import { DayTimings } from "./day-timings";
@@ -14,6 +14,19 @@ import { DayTimings } from "./day-timings";
  * changes the same way from anywhere.
  */
 
+/** A sheet with nothing to submit (no batch to move to, nobody to add): the reason, and only Close. */
+function NothingToDo({ children }: { children: ReactNode }) {
+  return (
+    <>
+      <SheetBody>
+        <Notice tone="neutral">{children}</Notice>
+      </SheetBody>
+      <SheetFooter>
+        <SheetClose variant="primary">Close</SheetClose>
+      </SheetFooter>
+    </>
+  );
+}
 
 const Hidden = ({ uni, batchId }: { uni: string; batchId: string }) => (
   <>
@@ -26,26 +39,26 @@ const Hidden = ({ uni, batchId }: { uni: string; batchId: string }) => (
 export function AddStudentsSheet({ uni, batchId, students, seatsLeft, action }: { uni: string; batchId: string; students: { name: string; email: string }[]; seatsLeft: number; action: FormAction }) {
   return (
     <Sheet id={ADD_STUDENTS} title="Add students" size="simple" description="They are told, and the batch is on their timetable straight away.">
-      <SheetForm action={action} submitLabel="Add to batch" pendingText="Adding…">
-        <Hidden uni={uni} batchId={batchId} />
-        {seatsLeft <= 0 ? (
-          <Notice tone="warn">The batch is full. Add seats on its Settings tab first.</Notice>
-        ) : (
+      {seatsLeft <= 0 ? (
+        <NothingToDo>The batch is full. Add seats on its Settings tab first, then add students.</NothingToDo>
+      ) : (
+        <SheetForm action={action} submitLabel="Add to batch" pendingText="Adding…">
+          <Hidden uni={uni} batchId={batchId} />
           <p className="text-meta text-muted">
             {seatsLeft} {seatsLeft === 1 ? "seat" : "seats"} left. A student whose other batch meets at the same time can&apos;t be added: nobody is in two classes at once.
           </p>
-        )}
-        <Field label="Student's email">
-          <Input name="email" type="email" list={`students-${batchId}`} placeholder="Start typing a name or email" autoComplete="off" required />
-        </Field>
-        <datalist id={`students-${batchId}`}>
-          {students.map((s) => (
-            <option key={s.email} value={s.email}>
-              {s.name}
-            </option>
-          ))}
-        </datalist>
-      </SheetForm>
+          <Field label="Student's email">
+            <Input name="email" type="email" list={`students-${batchId}`} placeholder="Start typing a name or email" autoComplete="off" required />
+          </Field>
+          <datalist id={`students-${batchId}`}>
+            {students.map((s) => (
+              <option key={s.email} value={s.email}>
+                {s.name}
+              </option>
+            ))}
+          </datalist>
+        </SheetForm>
+      )}
     </Sheet>
   );
 }
@@ -109,31 +122,29 @@ export function AddTeacherSheet({ uni, batchId, choices, action }: { uni: string
   const chosen = choices.find((c) => c.id === id);
   return (
     <Sheet id={ADD_TEACHER} title="Add a teacher" size="simple" description="From the department's teaching staff. They see the batch's classes, registers and students.">
-      <SheetForm action={action} submitLabel="Add teacher" pendingText="Adding…">
-        <Hidden uni={uni} batchId={batchId} />
-        {choices.length === 0 ? (
-          <Notice tone="neutral">Everyone on the department&apos;s teaching staff already teaches this batch. Add teaching staff under People first.</Notice>
-        ) : (
-          <>
-            <Field label="Teacher">
-              <Select name="userId" value={id} onChange={(e) => setId(e.target.value)} required>
-                {choices.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                    {c.visiting ? " (visiting)" : ""}
-                  </option>
-                ))}
-              </Select>
+      {choices.length === 0 ? (
+        <NothingToDo>Everyone on the department&apos;s teaching staff already teaches this batch. Add teaching staff under People first.</NothingToDo>
+      ) : (
+        <SheetForm action={action} submitLabel="Add teacher" pendingText="Adding…">
+          <Hidden uni={uni} batchId={batchId} />
+          <Field label="Teacher">
+            <Select name="userId" value={id} onChange={(e) => setId(e.target.value)} required>
+              {choices.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                  {c.visiting ? " (visiting)" : ""}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          <input type="hidden" name="role" value={chosen?.visiting ? "visiting_faculty" : "permanent_faculty"} />
+          {chosen?.visiting && (
+            <Field label="Teaches this batch until" hint={chosen.endsOn ? `Their access ends on ${formatDate(chosen.endsOn)}; this can't be later.` : undefined}>
+              <DateField key={chosen.id} name="endsOn" defaultValue={chosen.endsOn ?? ""} max={chosen.endsOn ?? undefined} required />
             </Field>
-            <input type="hidden" name="role" value={chosen?.visiting ? "visiting_faculty" : "permanent_faculty"} />
-            {chosen?.visiting && (
-              <Field label="Teaches this batch until" hint={chosen.endsOn ? `Their access ends on ${formatDate(chosen.endsOn)}; this can't be later.` : undefined}>
-                <DateField key={chosen.id} name="endsOn" defaultValue={chosen.endsOn ?? ""} max={chosen.endsOn ?? undefined} required />
-              </Field>
-            )}
-          </>
-        )}
-      </SheetForm>
+          )}
+        </SheetForm>
+      )}
     </Sheet>
   );
 }
@@ -144,27 +155,25 @@ export type MoveTarget = { id: string; label: string; seatsLeft: number };
 export function MoveStudentSheet({ uni, enrolmentId, student, from, targets, action }: { uni: string; enrolmentId: string; student: string; from: string; targets: MoveTarget[]; action: FormAction }) {
   return (
     <Sheet id={MOVE_STUDENT} params={["enrolment"]} title={`Move ${student}`} size="simple" description={`From ${from}. They are told, and their timetable changes straight away.`}>
-      <SheetForm action={action} submitLabel="Move to this batch" pendingText="Moving…">
-        <input type="hidden" name="uni" value={uni} />
-        <input type="hidden" name="enrolmentId" value={enrolmentId} />
-        {targets.length === 0 ? (
-          <Notice tone="neutral">There is no other open batch of this course to move to.</Notice>
-        ) : (
-          <>
-            <Field label="Move to">
-              <Select name="toBatchId" defaultValue="" required>
-                <option value="">Pick a batch</option>
-                {targets.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.label} · {t.seatsLeft === 0 ? "full" : `${t.seatsLeft} ${t.seatsLeft === 1 ? "seat" : "seats"} left`}
-                  </option>
-                ))}
-              </Select>
-            </Field>
-            <p className="text-meta text-muted">A full batch, or one that meets at the same time as another of {student}&apos;s classes, is refused.</p>
-          </>
-        )}
-      </SheetForm>
+      {targets.length === 0 ? (
+        <NothingToDo>There is no other open batch of this course to move to. Open enrolment in another batch, or add one, first.</NothingToDo>
+      ) : (
+        <SheetForm action={action} submitLabel="Move to this batch" pendingText="Moving…">
+          <input type="hidden" name="uni" value={uni} />
+          <input type="hidden" name="enrolmentId" value={enrolmentId} />
+          <Field label="Move to">
+            <Select name="toBatchId" defaultValue="" required>
+              <option value="">Pick a batch</option>
+              {targets.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.label} · {t.seatsLeft === 0 ? "full" : `${t.seatsLeft} ${t.seatsLeft === 1 ? "seat" : "seats"} left`}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          <p className="text-meta text-muted">A full batch, or one that meets at the same time as another of {student}&apos;s classes, is refused.</p>
+        </SheetForm>
+      )}
     </Sheet>
   );
 }
@@ -172,7 +181,13 @@ export function MoveStudentSheet({ uni, enrolmentId, student, from, targets, act
 /** Remove from batch, with the reason kept on the student's record. */
 export function RemoveStudentSheet({ uni, enrolmentId, student, from, action }: { uni: string; enrolmentId: string; student: string; from: string; action: FormAction }) {
   return (
-    <Sheet id={REMOVE_STUDENT} params={["enrolment"]} title={`Remove ${student} from the batch`} size="simple" description={`The seat in ${from} becomes free. Their attendance, marks, payments and invoices stay, and they stay your student.`}>
+    <Sheet
+      id={REMOVE_STUDENT}
+      params={["enrolment"]}
+      title={`Remove ${student} from the batch`}
+      size="simple"
+      description={`The seat in ${from} becomes free. Their attendance, marks, payments and invoices stay, and they stay your student.`}
+    >
       <SheetForm action={action} submitLabel="Remove from batch" pendingText="Removing…">
         <input type="hidden" name="uni" value={uni} />
         <input type="hidden" name="enrolmentId" value={enrolmentId} />

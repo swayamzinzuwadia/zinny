@@ -23,6 +23,7 @@ export type ZinnyModule = {
   adminCourseSummary?: CourseSummary[];
   platformPanels?: PlatformPanel[];               // the Zinny team panel's slots
   platformAttention?: PlatformAttention[];
+  batchDeleteBlockers?: BatchDeleteBlocker[];     // section 8, added in the admin redesign, part 8
   adminSearch?: (actor: Actor, q: string) => Promise<SearchHit[]>;   // section 3, "Module fields"
   entitlements?: (universityId: string) => Promise<Entitlements>;   // zinny-team-panel only
   reports?: ReportDefinition[];                   // section 4
@@ -570,6 +571,23 @@ The one way module code reads across institutes for the Zinny team (`CLAUDE.md` 
 - **Read only, enforced by Postgres.** `fn` runs in a `READ ONLY` transaction: an insert, update or delete inside it fails, whatever the code asks for. So it writes nothing, not even an audit entry; a page that shows people across institutes logs its view itself (`plat.<page>.view`), outside it.
 - **Where it reads.** With `universityId`, on the app connection under that institute's row-level security, as the institute's own pages read (anything else is invisible); without one, on the system connection, which sees every institute. An id that isn't a uuid is `NotFoundError`.
 - `ZinnyTeamAction` (type, from `@/server/core`) is any `platform.*` action.
+
+### Added in the admin redesign, part 8 (Live classes)
+
+```ts
+// @/server/core
+previewHoliday(actor, HolidayInput) → HolidayPreview      // what a holiday would call off, and what it leaves (one-off classes keep running)
+addHoliday(actor, HolidayInput) → { holidayId, classes, batches }
+removeHoliday(actor, holidayId) → { restored, kept, batches }
+teacherClashes(actor, { batchId? }) → TeacherClash[]       // narrowed to a batch: the times are the other batch's
+annotateWithPlansTx(tx, universityId, ScheduledBatch[], Session[], viewerUserId?) → Session[]  // day number, section, its teachers, topic
+
+// src/contracts/module.ts: a module's records that keep a batch from being deleted
+ZinnyModule.batchDeleteBlockers?: BatchDeleteBlocker[]
+type BatchDeleteBlocker = { key: string; reason: (tx: Tx, batch: { id: string; courseId: string }) => Promise<string | null> }
+```
+
+**Deleting a batch asks every module first.** Core's `deleteBatch` (for a batch no student, order or switch request ever pointed at) calls each module's `batchDeleteBlockers` inside its own transaction, after locking the batch, under the batch's institute's row-level security. A blocker reads only its own module's tables and returns a clause that follows "This batch can't be deleted: " ("it is listed on the marketplace"), or null. Any reason refuses the delete with `ConflictError` code `"in_use"` and "Archive it instead", so nothing a module owns is lost to a cascade; core never reads module tables. Registered today: marketplace (a listing of the batch), payments (a fee plan of the batch), assessments (a test set for it, or attempts in it), assignments-polls (an assignment or poll set for it, or students' work in it) and gamification (a challenge for it). A module that adds a table referencing `batches` with `on delete cascade` adds a blocker for it.
 
 ## 9. Permissions
 

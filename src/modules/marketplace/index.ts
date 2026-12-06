@@ -1,4 +1,5 @@
 import type { ZinnyModule } from "@/contracts/module";
+import { batchDeleteBlockers } from "./batch-delete";
 import { marketplaceCourseLines } from "./components/course-summary";
 import { MarketplaceDashboardCard, marketplaceMonthLines } from "./components/dashboard-card";
 import { LibraryHomeCard } from "./components/library";
@@ -11,6 +12,8 @@ import { lateSeed, seed } from "./seed";
  */
 const marketplace: ZinnyModule = {
   id: "marketplace",
+  // What keeps a batch from being deleted (admin redesign, part 8).
+  batchDeleteBlockers,
   eventHandlers: handlers,
   seed,
   // Riverside's listings and Sunrise Academy's application: those institutes come from later modules' seeds.

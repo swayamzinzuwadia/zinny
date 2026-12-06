@@ -63,6 +63,9 @@ export const NEW_BATCH = "new-batch";
 /** Live classes' Add an extra class sheet, in the address: `?sheet=extra-class` (on Today and the Timetable). */
 export const EXTRA_CLASS = "extra-class";
 
+/** Live classes' Set a link for one class sheet, in the address: `?sheet=class-link` (on Today, also from Create). */
+export const CLASS_LINK = "class-link";
+
 /** "Change this class" on a class page, and "Change a class" in a batch's workspace: `?sheet=change-class&date=…`. */
 export const CHANGE_CLASS = "change-class";
 

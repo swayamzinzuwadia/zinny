@@ -6,6 +6,7 @@
  * reads them through `@/server/registry`. Nobody edits a shared list by hand.
  */
 import type { ReactNode } from "react";
+import type { Tx } from "@/db/client";
 import type { Actor, Target } from "@/server/authz/engine";
 import type { Action, ZinnyTeamAction } from "@/server/authz/roles";
 import type { BatchLite, CourseLite, StudentEnrolment, StudentRecord, UniversityLite } from "./core";
@@ -491,6 +492,22 @@ export type Entitlements = {
   graceEndsOn: string | null;
 };
 
+/* ───────────── Deleting a batch (admin redesign, part 8; contracts.md section 8) ───────────── */
+
+/**
+ * A module's records that hang on a batch (a marketplace listing, a fee plan, a test or an
+ * assignment set for it). Core's `deleteBatch` asks every module before it deletes: any reason
+ * refuses the delete ("Archive it instead"), so nothing a module owns is lost to a cascade.
+ * `reason` runs inside deleteBatch's transaction, under the batch's institute's row-level
+ * security, after the batch is locked. Read only your own tables; never write.
+ */
+export type BatchDeleteBlocker = {
+  /** Unique within the module. */
+  key: string;
+  /** Why the batch can't go, as a clause after "This batch can't be deleted: " ("it is listed on the marketplace"); null when nothing of yours points to it. */
+  reason: (tx: Tx, batch: { id: string; courseId: string }) => Promise<string | null>;
+};
+
 /* ───────────────────────────── The module (section 1) ───────────────────────────── */
 
 export type ZinnyModule = {
@@ -509,6 +526,8 @@ export type ZinnyModule = {
   adminCourseSummary?: CourseSummary[];
   platformPanels?: PlatformPanel[];
   platformAttention?: PlatformAttention[];
+  /** Records of this module that keep a batch from being deleted (admin redesign, part 8). */
+  batchDeleteBlockers?: BatchDeleteBlocker[];
   /** Results for the admin panel's search, from this module's own records. Runs under the actor's row-level security. */
   adminSearch?: (actor: Actor, q: string) => Promise<SearchHit[]>;
   /** zinny-team-panel only: what an institute's licence and Zinny's switches allow it. */
