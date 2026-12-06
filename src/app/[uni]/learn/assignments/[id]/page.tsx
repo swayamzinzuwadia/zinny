@@ -37,7 +37,7 @@ export default async function LearnerAssignmentPage({ params }: { params: Promis
             {a.courseTitle}
           </Link>
         </div>
-        <h1 className="mt-0.5 text-title font-semibold leading-tight tracking-tight sm:text-title">{a.title}</h1>
+        <h1 className="mt-0.5 text-title font-semibold leading-tight tracking-tight">{a.title}</h1>
         <div className="mt-2">
           <StatusBadge status={a.status} late={a.late} dueSoon={soon} />
         </div>

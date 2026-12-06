@@ -8,7 +8,7 @@ import { Badge, buttonClass, Card, CardTitle, cx, Empty, ActionLink } from "@/co
 import { attendanceHref, registerHref, startHref } from "../links";
 import { batchAttendance, courseLive, todaysClasses, type TodayClass } from "../overview";
 import { formatTime, relativeDay, startable } from "../time";
-import { KindNote, LinkText, Pct, PctBar, StateBadge, when } from "./bits";
+import { KindNote, LinkText, Pct, PctBar, StateBadge, classStatus, when } from "./bits";
 import { StartClassButton } from "./client";
 
 /* ─────────────── Batch page section ─────────────── */
@@ -52,7 +52,9 @@ export async function BatchAttendanceSection({ uni, actor, batch }: BatchSection
             <div className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-gold-soft px-4 py-3 text-body">
               <span>
                 <span className="font-medium">Today, {formatTime(today.startTime)}</span>{" "}
-                <span className="text-gold-strong">{today.state === "live" ? `On now. ${today.present + today.late} of ${today.total} joined.` : "Coming up."}</span>
+                <span className="text-gold-strong">
+                  {today.state === "upcoming" ? `${classStatus(today.state).word}.` : `${classStatus(today.state).word}. ${today.present + today.late} of ${today.total} joined.`}
+                </span>
               </span>
               <span className="flex items-center gap-2">
                 {data.canManage && startable(today) && <StartClassButton action={startHref(uni, batch.id, today.date)} startTime={today.startTime} />}
@@ -75,7 +77,7 @@ export async function BatchAttendanceSection({ uni, actor, batch }: BatchSection
                     {s.counts ? (
                       <PctBar value={s.percent} threshold={data.threshold} />
                     ) : s.state === "live" ? (
-                      <span className="text-caption text-gold-strong">On now</span>
+                      <span className="text-caption text-gold-strong">{classStatus("live").word}</span>
                     ) : (
                       <span className="text-caption text-muted">Not recorded</span>
                     )}

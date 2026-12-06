@@ -6,7 +6,7 @@
 ::view-transition-group(.onb-morph) {
   animation-duration: 420ms;
   animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
-  border-radius: 22px;
+  border-radius: var(--radius-card); /* the choice card's own corners, so it lands back on them */
   overflow: clip;
 }
 ::view-transition-old(.onb-morph),

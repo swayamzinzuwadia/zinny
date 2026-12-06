@@ -109,7 +109,9 @@ export default async function AdminLayout({ children, params }: { children: Reac
 
   return (
     <AppBaseProvider base={here.base}>
-      <div className="min-h-dvh text-body">
+      {/* The panel's body size. text-body alone fixes the line at 20 px for everything inside, which
+          clips larger text not on a size token yet; leading-snug keeps it a ratio, about the tokens' own. */}
+      <div className="min-h-dvh text-body leading-snug">
         <ImpersonationBanner slug={uni} />
         {actor.supportSessionId && (
           // Stays in view while scrolling, so nobody forgets they're inside someone else's institute.

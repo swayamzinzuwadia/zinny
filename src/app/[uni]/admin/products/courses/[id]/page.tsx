@@ -129,7 +129,7 @@ export default async function CoursePage({ params, searchParams }: { params: Pro
                         {b.status !== "open" && <Badge>{STATUS_LABEL[b.status] ?? b.status}</Badge>}
                       </div>
                       <div className="mt-1 text-body text-muted">{b.timings}</div>
-                      <div className="text-body text-muted">Starts {formatDate(b.startDate, { year: "auto" })}</div>
+                      <div className="text-body text-muted">Starts {formatDate(b.startDate, { year: "auto", timeZone: university.timezone })}</div>
                       <div className="mt-3 flex items-center justify-between text-body">
                         <span className={b.seatsLeft === 0 ? "font-medium text-ink" : "font-medium text-brand"}>
                           {b.seatsLeft === 0 ? "Full" : `${b.seatsLeft} ${b.seatsLeft === 1 ? "seat" : "seats"} left`}

@@ -1,7 +1,6 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ActionForm, SubmitButton } from "@/components/forms";
-import { Badge, Card, CardTitle, Select, Textarea, cx } from "@/components/ui";
+import { Badge, Card, CardTitle, PageHeader, Select, Textarea, cx } from "@/components/ui";
 import { spaceContext } from "@/server/context";
 import { NotFoundError } from "@/server/errors";
 import { canManageSite } from "@/modules/website-builder/access";
@@ -28,28 +27,18 @@ export default async function EnquiryPage({ params }: { params: Promise<{ uni: s
 
   return (
     <>
-      <div className="mb-2 text-body text-muted">
-        <Link href={`/${uni}/admin/website/sections/enquiries`} className="hover:text-ink">
-          Enquiries
-        </Link>
-      </div>
-      <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 className="text-display font-semibold leading-tight">{e.name}</h1>
-          <div className="mt-1.5 flex flex-wrap items-center gap-3 text-body text-muted">
-            <Badge tone={TONE[e.status]}>{ENQUIRY_STATUS_LABEL[e.status]}</Badge>
-            <span>Received {formatMoment(e.createdAt, tz)}</span>
-            <span>{e.source === "course" ? "from a course page" : "from the home page"}</span>
-          </div>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          {ENQUIRY_STATUSES.filter((s) => s !== e.status).map((s) => (
-            <ActionButton key={s} action={enquiryStatusAction} fields={{ uni, id: e.id, status: s }} variant={s === "contacted" && e.status === "new" ? "primary" : "secondary"} size="md">
-              {s === "new" ? "Mark as new" : s === "contacted" ? "Mark as contacted" : "Close enquiry"}
-            </ActionButton>
-          ))}
-        </div>
-      </div>
+      {/* A record's title, at the title size every admin page has. */}
+      <PageHeader
+        crumbs={[{ label: "Enquiries", href: `/${uni}/admin/website/sections/enquiries` }]}
+        title={e.name}
+        status={<Badge tone={TONE[e.status]}>{ENQUIRY_STATUS_LABEL[e.status]}</Badge>}
+        facts={[`Received ${formatMoment(e.createdAt, tz)} ${e.source === "course" ? "from a course page" : "from the home page"}`]}
+        actions={ENQUIRY_STATUSES.filter((s) => s !== e.status).map((s) => (
+          <ActionButton key={s} action={enquiryStatusAction} fields={{ uni, id: e.id, status: s }} variant={s === "contacted" && e.status === "new" ? "primary" : "secondary"} size="md">
+            {s === "new" ? "Mark as new" : s === "contacted" ? "Mark as contacted" : "Close enquiry"}
+          </ActionButton>
+        ))}
+      />
 
       <div className="grid gap-6 grid-cols-1 xl:grid-cols-[minmax(0,1fr)_360px]">
         <div className="space-y-6">

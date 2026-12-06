@@ -7,7 +7,7 @@ import { buttonClass, Card, CardTitle, cx, Empty, Notice, ActionAnchor, ActionLi
 import { joinNext, learnerLive } from "../join";
 import { joinHref, learnerTabHref } from "../links";
 import { clockIn, formatTime, relativeDay, startsIn } from "../time";
-import { KindNote, Pct, PctBar, StatusBadge, when } from "./bits";
+import { KindNote, Pct, PctBar, StatusBadge, classStatus, when } from "./bits";
 import { WindowRail } from "./window-rail";
 
 export async function LearnerLiveTab({ uni, actor, enrolment }: LearnerCourseTabProps) {
@@ -60,7 +60,7 @@ export async function LearnerLiveTab({ uni, actor, enrolment }: LearnerCourseTab
                     <div className="min-w-0">
                       <div className="font-medium">{when(s, data.today)}</div>
                       <div className="text-meta text-muted">
-                        {s.state === "live" ? `On now, until ${formatTime(s.endTime)}` : s.joinable ? "Join is open" : `Join opens at ${clockIn(s.window.opensAt, data.tz)}`}
+                        {s.state === "live" ? `${classStatus("live").word}, until ${formatTime(s.endTime)}` : s.joinable ? "Join is open" : `Join opens at ${clockIn(s.window.opensAt, data.tz)}`}
                       </div>
                       <KindNote s={s} />
                     </div>
@@ -121,7 +121,7 @@ export async function JoinNextCard({ uni, actor }: HomeCardProps) {
   const s = next.session;
   const live = s.state === "live";
   const headline = live
-    ? `On now, until ${formatTime(s.endTime)}`
+    ? `${classStatus("live").word}, until ${formatTime(s.endTime)}`
     : `${relativeDay(s.date, next.today)} at ${formatTime(s.startTime)}, ${startsIn(s.window.startsAt.getTime() - now.getTime())}`;
   return (
     <Card className={cx("p-5", next.joinable && "border-gold ring-2 ring-gold-soft")}>

@@ -127,7 +127,7 @@ export default async function LearnHome({ params }: { params: Promise<{ uni: str
                   <span className="text-canvas/70">Next class</span>
                 )}
               </div>
-              <div className="mt-1 text-title font-medium leading-snug sm:text-title">{next.courseTitle}</div>
+              <div className="mt-1 text-heading font-medium leading-snug sm:text-title">{next.courseTitle}</div>
               <div className="mt-0.5 text-body text-canvas/75">
                 {when}
                 {next.faculty.length > 0 && `, with ${next.faculty.join(" and ")}`}

@@ -46,10 +46,10 @@ export function FileDrop({
   return (
     <div>
       <div className="mb-1.5 flex items-baseline justify-between gap-3">
-        <label htmlFor={id} className="text-body font-medium">
+        <label htmlFor={id} className="text-[14px] font-medium">
           {label}
         </label>
-        {required ? <Badge tone="warn">Required</Badge> : <span className="text-caption text-muted">Optional</span>}
+        {required ? <Badge tone="warn">Required</Badge> : <span className="text-[12px] text-muted">Optional</span>}
       </div>
       <input
         ref={input}
@@ -65,14 +65,14 @@ export function FileDrop({
       {file ? (
         <div className={cx("onb-pop rounded-2xl border bg-surface p-3", error ? "border-danger/50" : "border-line")}>
           <div className="flex items-center gap-3">
-            <span aria-hidden className="grid size-10 shrink-0 place-items-center rounded-xl bg-brand-soft text-caption font-semibold text-brand-strong">
+            <span aria-hidden className="grid size-10 shrink-0 place-items-center rounded-xl bg-brand-soft text-[11px] font-semibold text-brand-strong">
               {type ? DOCUMENT_TYPES[type].label : "?"}
             </span>
             <div className="min-w-0 flex-1">
-              <div className="truncate text-body font-medium" title={file.name}>
+              <div className="truncate text-[14px] font-medium" title={file.name}>
                 {file.name}
               </div>
-              <div className="text-caption text-muted">{formatBytes(file.size)}</div>
+              <div className="text-[12px] text-muted">{formatBytes(file.size)}</div>
             </div>
             {!busy && (
               <div className="flex shrink-0 items-center gap-1">
@@ -121,20 +121,20 @@ export function FileDrop({
             over ? "scale-[1.01] border-brand bg-brand-soft" : error ? "border-danger/50 bg-surface" : "border-line bg-surface hover:border-brand/50",
           )}
         >
-          <span className="flex items-center gap-2 text-body font-medium text-brand">
+          <span className="flex items-center gap-2 text-[14px] font-medium text-brand">
             <ActionIcon name="upload" />
             {over ? "Drop it here" : "Choose a file or drop it here"}
           </span>
-          <span className="text-caption text-muted">PDF, JPG or PNG, up to 10 MB</span>
+          <span className="text-[12px] text-muted">PDF, JPG or PNG, up to 10 MB</span>
         </div>
       )}
       {hint && (
-        <p id={`${id}-hint`} className="mt-1.5 text-caption text-muted">
+        <p id={`${id}-hint`} className="mt-1.5 text-[12px] text-muted">
           {hint}
         </p>
       )}
       {error && (
-        <p role="alert" className="onb-pop mt-1.5 text-meta text-danger">
+        <p role="alert" className="onb-pop mt-1.5 text-[13px] text-danger">
           {error}
         </p>
       )}

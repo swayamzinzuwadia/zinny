@@ -91,7 +91,8 @@ export default async function SupportPage({ searchParams }: { searchParams: Prom
                             <span className="sr-only">Why are you ending this session?</span>
                             <Input name="endReason" placeholder="Why you are ending it, e.g. ticket closed" required minLength={5} maxLength={300} />
                           </label>
-                          <SubmitButton variant="danger" pendingText="Ending…">
+                          {/* A row's own action: quiet red. The confirm above is the final step. */}
+                          <SubmitButton variant="quietDanger" pendingText="Ending…">
                             Force-end session
                           </SubmitButton>
                         </ActionForm>

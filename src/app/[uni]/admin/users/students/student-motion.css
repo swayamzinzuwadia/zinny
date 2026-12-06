@@ -6,7 +6,7 @@
 ::view-transition-group(.student-morph) {
   animation-duration: 420ms;
   animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
-  border-radius: 20px;
+  border-radius: var(--radius-board); /* the student page's header board */
   overflow: clip;
 }
 ::view-transition-old(.student-morph),

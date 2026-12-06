@@ -5,7 +5,7 @@ import { Badge, Card, CardTitle, Empty, Field, Input, PageHeader, Stat, Table, T
 import { spaceContext } from "@/server/context";
 import { ForbiddenError, NotFoundError } from "@/server/errors";
 import { setThresholdAction } from "@/modules/live-classes/actions";
-import { KindNote, Pct, PctBar, StateBadge } from "@/modules/live-classes/components/bits";
+import { KindNote, Pct, PctBar, StateBadge, classStatus } from "@/modules/live-classes/components/bits";
 import { RefreshEvery, StartClassButton } from "@/modules/live-classes/components/client";
 import { NoAttendanceAccess } from "@/modules/live-classes/components/no-access";
 import { registerHref, startHref } from "@/modules/live-classes/links";
@@ -48,7 +48,7 @@ export default async function AttendancePage({ params }: { params: Promise<{ uni
         <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-card bg-gold-soft px-5 py-4">
           <div className="text-body">
             <span className="font-medium">
-              {onNow.state === "live" ? "On now" : "Opening now"}: {formatTime(onNow.startTime)} to {formatTime(onNow.endTime)}.
+              {classStatus(onNow.state).word}: {formatTime(onNow.startTime)} to {formatTime(onNow.endTime)}.
             </span>{" "}
             <span className="text-gold-strong">
               {onNow.present + onNow.late} of {onNow.total} joined

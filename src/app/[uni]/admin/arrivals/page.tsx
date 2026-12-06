@@ -78,7 +78,10 @@ export default async function ArrivalsPage({
                   }
                 >
                   <input type="hidden" name="uni" value={uni} />
+                  {/* The board's main action: a light pill, so it stands out on the green
+                      (primary's green would sink into it, and gold is only for live classes). */}
                   <SubmitButton
+                    variant="secondary"
                     icon="check"
                     pendingText="Placing…"
                   >

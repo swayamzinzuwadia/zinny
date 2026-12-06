@@ -23,7 +23,7 @@ export function KindEditor({ uni, editor, providers, backHref }: { uni: string; 
           <Link href={backHref} className="text-meta text-muted hover:text-ink">
             All notifications
           </Link>
-          <h2 className="mt-1 text-title font-semibold">{editor.label}</h2>
+          <h2 className="mt-1 text-heading font-semibold">{editor.label}</h2>
           <p className="mt-1 max-w-2xl text-body text-muted">{editor.description}</p>
         </div>
         <div className="flex flex-wrap gap-2">

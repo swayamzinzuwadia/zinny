@@ -82,7 +82,8 @@ export default async function LearnLayout({ children, params }: { children: Reac
 
   return (
     <AppBaseProvider base={here.base}>
-      <div className={view === "parent" ? "min-h-dvh pb-12 text-body" : "min-h-dvh pb-28 text-body sm:pb-12"}>
+      {/* The app's body size, with its line height as a ratio (leading-snug) rather than text-body's fixed 20 px. */}
+      <div className={view === "parent" ? "min-h-dvh pb-12 text-body leading-snug" : "min-h-dvh pb-28 text-body leading-snug sm:pb-12"}>
         <ImpersonationBanner slug={uni} />
         {actor.viewedBy && <ViewAsBar name={actor.name} stop={stopViewAsAction} />}
         <header data-learn-chrome className={`sticky z-30 border-b border-line/70 bg-canvas/85 backdrop-blur-md ${actor.viewedBy ? "top-9" : "top-0"}`}>

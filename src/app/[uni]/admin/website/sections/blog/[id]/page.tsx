@@ -1,7 +1,6 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ActionForm } from "@/components/forms";
-import { Badge, Card, CardTitle, Field, Input, Select, Textarea, actionClass, ButtonLabel } from "@/components/ui";
+import { Badge, Card, CardTitle, Field, Input, PageHeader, Select, Textarea, actionClass, ButtonLabel } from "@/components/ui";
 import { spaceContext } from "@/server/context";
 import { NotFoundError } from "@/server/errors";
 import { canManageSite } from "@/modules/website-builder/access";
@@ -29,31 +28,25 @@ export default async function EditPostPage({ params }: { params: Promise<{ uni: 
 
   return (
     <>
-      <div className="mb-2 text-body text-muted">
-        <Link href={`/${uni}/admin/website/sections/blog`} className="hover:text-ink">
-          Blog
-        </Link>
-      </div>
-      <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
-        <div className="min-w-0">
-          <h1 className="text-display font-semibold leading-tight">{post.title}</h1>
-          <div className="mt-1.5 flex flex-wrap items-center gap-3 text-body text-muted">
-            {published ? <Badge tone="brand">Published</Badge> : <Badge>Draft</Badge>}
-            {published && post.publishedAt && <span>Published {formatMoment(post.publishedAt, university.timezone)}</span>}
-            <span>Last saved {formatMoment(post.updatedAt, university.timezone)}</span>
-          </div>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <a href={`/site/${uni}/preview/blog/${post.id}`} target="_blank" rel="noreferrer" className="inline-flex h-10 items-center rounded-full border border-line bg-surface px-5 text-body font-medium hover:border-brand/40">
-            Preview
-          </a>
-          {published && (
-            <a href={`/site/${uni}/blog/${post.slug}`} target="_blank" rel="noreferrer" className={actionClass("View", "md")}>
-              <ButtonLabel icon="open">View live post</ButtonLabel>
+      {/* A record's title, at the title size every admin page has. */}
+      <PageHeader
+        crumbs={[{ label: "Blog", href: `/${uni}/admin/website/sections/blog` }]}
+        title={post.title}
+        status={published ? <Badge tone="brand">Published</Badge> : <Badge>Draft</Badge>}
+        facts={[published && post.publishedAt ? `Published ${formatMoment(post.publishedAt, university.timezone)}` : null, `Last saved ${formatMoment(post.updatedAt, university.timezone)}`]}
+        actions={
+          <>
+            <a href={`/site/${uni}/preview/blog/${post.id}`} target="_blank" rel="noreferrer" className="inline-flex h-10 items-center rounded-full border border-line bg-surface px-5 text-body font-medium hover:border-brand/40">
+              Preview
             </a>
-          )}
-        </div>
-      </div>
+            {published && (
+              <a href={`/site/${uni}/blog/${post.slug}`} target="_blank" rel="noreferrer" className={actionClass("View", "md")}>
+                <ButtonLabel icon="open">View live post</ButtonLabel>
+              </a>
+            )}
+          </>
+        }
+      />
 
       <ActionForm action={savePostAction} resetOnSuccess={false}>
         <input type="hidden" name="uni" value={uni} />

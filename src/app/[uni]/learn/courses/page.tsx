@@ -31,7 +31,7 @@ export default async function Catalog({ params }: { params: Promise<{ uni: strin
   return (
     <>
       <div className="mb-7">
-        <h1 className="text-display leading-tight font-semibold tracking-tight sm:text-[36px]">Find your next course</h1>
+        <h1 className="text-title leading-tight font-semibold tracking-tight sm:text-display">Find your next course</h1>
         <p className="mt-1.5 text-body text-muted">
           {courses.length} course{courses.length === 1 ? "" : "s"} open across {departments} department{departments === 1 ? "" : "s"}. Pick one, then the
           batch that fits your week.

@@ -85,7 +85,7 @@ export default async function LessonPage({ params }: { params: Promise<{ uni: st
               {!lesson.required && <span>· Optional</span>}
               {progress.completed && <span className="font-medium text-brand">· Completed</span>}
             </div>
-            <h1 className="text-title font-semibold leading-tight tracking-tight sm:text-title">{lesson.title}</h1>
+            <h1 className="text-title font-semibold leading-tight tracking-tight">{lesson.title}</h1>
           </header>
 
           {locked ? (

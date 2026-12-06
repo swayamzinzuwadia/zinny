@@ -152,7 +152,8 @@ export function LearnBottomBar({ base, view, canShop, buyerLive, shop }: { base:
                 aria-current={on ? "page" : undefined}
                 className={cx(
                   "flex flex-col items-center gap-0.5 rounded-card px-1 py-1.5 text-caption whitespace-nowrap [transition-property:background-color,color] duration-150",
-                  on ? "bg-canvas/12 font-medium text-canvas" : "text-canvas/70 active:bg-canvas/10",
+                  // The tab you're on is a cream pill: it reads at a glance on the green bar, and isn't gold.
+                  on ? "bg-canvas font-medium text-brand-deep" : "text-canvas/70 active:bg-canvas/10",
                 )}
               >
                 <svg aria-hidden viewBox="0 0 20 20" className="size-5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">

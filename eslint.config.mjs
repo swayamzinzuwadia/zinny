@@ -46,10 +46,11 @@ function literalRule(description, pattern, message) {
 const zinny = {
   rules: {
     // A size or colour from the tokens (text-caption … text-display, text-muted), never
-    // text-[13px]. An institute website's own palette (var(--site-…)) is its tokens, so it may stay.
+    // text-[13px] or any other text-[…]. Every one counts, an institute website's
+    // text-[var(--site-…)] too, so the baseline holds them all and none can be added unseen.
     "no-arbitrary-text": literalRule(
       "Text sizes and colours come from the tokens, not text-[…]",
-      /(?<![\w-])text-\[(?!var\(--site-)[^\]\s"'`]*\]?/g,
+      /(?<![\w-])text-\[[^\]\s"'`]*\]?/g,
       "{{match}}: use a token (text-caption, text-meta, text-body, text-lead, text-heading, text-title, text-display, or a colour) instead of an arbitrary value.",
     ),
     "no-arbitrary-radius": literalRule(

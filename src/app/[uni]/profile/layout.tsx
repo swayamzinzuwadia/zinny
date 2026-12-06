@@ -27,7 +27,8 @@ export default async function ProfileLayout({ children, params }: { children: Re
   const tabProps = learnTabProps({ base, view, shop, shopper });
   return (
     <AppBaseProvider base={here.base}>
-      <div className={tabs ? "min-h-dvh pb-28 text-body sm:pb-16" : "min-h-dvh pb-16 text-body"}>
+      {/* The body size, with its line height as a ratio (leading-snug) rather than text-body's fixed 20 px. */}
+      <div className={tabs ? "min-h-dvh pb-28 text-body leading-snug sm:pb-16" : "min-h-dvh pb-16 text-body leading-snug"}>
         <div className="mx-auto max-w-4xl px-4 sm:px-6">
           <header className="flex items-center justify-between gap-3 py-5">
             <Link href={isAdminUser ? here.app("/admin") : isLearner ? base : "/"} className="flex min-w-0 items-center gap-3">

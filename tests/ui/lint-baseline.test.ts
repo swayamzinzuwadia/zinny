@@ -44,4 +44,11 @@ describe("design lint baselines", () => {
       expect(counts[rule] ?? 0, `${rule} went up from ${BASELINE[rule]} to ${counts[rule]}. Most are in:\n${top}`).toBeLessThanOrEqual(BASELINE[rule]);
     }
   }, 240_000);
+
+  it("count every text-[…], an institute website's own colours too, so none is added unseen", async () => {
+    const eslint = new ESLint({ cwd: ROOT, ruleFilter: ({ ruleId }) => ruleId === "zinny/no-arbitrary-text" });
+    const code = 'export const a = "text-[13px] text-[var(--site-primary)] hover:text-[var(--site-deep)] text-body text-muted";\n';
+    const [result] = await eslint.lintText(code, { filePath: `${ROOT}src/app/[uni]/admin/example.tsx` });
+    expect(result.messages.map((m) => m.message.split(":")[0])).toEqual(["text-[13px]", "text-[var(--site-primary)]", "text-[var(--site-deep)]"]);
+  }, 60_000);
 });

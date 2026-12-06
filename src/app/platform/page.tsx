@@ -12,7 +12,7 @@ import { canSeeContentFlags } from "@/modules/zinny-team-panel/lib/access";
 import { BarChart } from "@/modules/zinny-team-panel/components/bar-chart";
 import { RangeStat } from "@/modules/zinny-team-panel/components/range-stat";
 import { daysLeftText } from "@/modules/zinny-team-panel/components/licence-reminder";
-import { formatCount, formatDate, formatINR, formatINRShort, formatRupees, plural, timeAgo, timeUntil, todayIST, ZINNY_TZ } from "@/modules/zinny-team-panel/lib/format";
+import { formatCount, formatDate, formatINR, formatINRShort, formatRupees, headerFacts, plural, timeAgo, timeUntil, todayIST, ZINNY_TZ } from "@/modules/zinny-team-panel/lib/format";
 import { billingOverview } from "@/modules/zinny-team-panel/services/automation";
 import { overview } from "@/modules/zinny-team-panel/services/analytics";
 import { overdueInvoices } from "@/modules/zinny-team-panel/services/billing";
@@ -90,7 +90,9 @@ export default async function PlatformHome({ searchParams }: { searchParams: Pro
     <>
       <PageHeader
         title={`${greeting()}, ${firstName}`}
-        facts={summary.length ? summary : undefined}
+        // One line that truncates: at most three facts, the rest counted. Needs attention and
+        // the support card below list every one.
+        facts={summary.length ? headerFacts(summary) : undefined}
         subtitle={!summary.length && seesEverything ? "Nothing needs attention across the institutes right now." : undefined}
       />
 

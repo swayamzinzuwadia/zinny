@@ -16,7 +16,7 @@
 ::view-transition-group(.data-morph) {
   animation-duration: 460ms;
   animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
-  border-radius: 22px;
+  border-radius: var(--radius-card); /* the pages' corners; a table card still on 22 px shows its own until the follow-up moves it */
   overflow: clip;
 }
 ::view-transition-old(.data-morph),

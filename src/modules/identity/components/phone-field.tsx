@@ -28,7 +28,7 @@ export function PhoneField({
   return (
     <div className={className}>
       {label && (
-        <label htmlFor={id} className="mb-1.5 block text-meta font-medium">
+        <label htmlFor={id} className="mb-1.5 block text-[13px] font-medium">
           {label}
         </label>
       )}
@@ -51,11 +51,11 @@ export function PhoneField({
           autoFocus={autoFocus}
           aria-label={label ? undefined : "Mobile number"}
           aria-describedby={hint ? `${id}-hint` : undefined}
-          className={cx(inputClass, "min-w-0 flex-1", tall && "h-11 text-body")}
+          className={cx(inputClass, "min-w-0 flex-1", tall && "h-11 text-[15px]")}
         />
       </div>
       {hint && (
-        <p id={`${id}-hint`} className="mt-1 text-caption text-muted">
+        <p id={`${id}-hint`} className="mt-1 text-[12px] text-muted">
           {hint}
         </p>
       )}

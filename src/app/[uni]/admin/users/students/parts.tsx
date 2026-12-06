@@ -9,8 +9,11 @@ export const SOURCE_LABEL = { website: "Website", staff: "Added by staff", impor
 /** The same, as it reads on the student's own page. */
 export const SOURCE_LINE = { website: "From your website", staff: "Added by staff", import: "Added from a list", joining_code: "Joined with your code", marketplace: "From the marketplace" } as const;
 
-/** Money as format.ts writes it, with paise only when there are some: "₹3,540", "₹3,540.50". */
-export const rupees = (paise: number) => formatMoney(paise, { paise: paise % 100 !== 0 });
+/**
+ * Money on the students list and a student's page, in whole rupees ("₹3,541" for 3,540.50):
+ * paise belong only on invoices, receipts, order sheets and payment forms (section 6.11).
+ */
+export const rupees = (paise: number) => formatMoney(paise);
 
 /** A mobile as people read it: "+919820041127" is "98200 41127". Anything else is shown as it is. */
 export function showPhone(phone: string) {

@@ -69,7 +69,9 @@ export default async function PlatformLayout({ children }: { children: React.Rea
   );
 
   return (
-    <div className="min-h-dvh text-body">
+    // The panel's body size. text-body alone fixes the line at 20 px for everything inside, which
+    // clips larger text not on a size token yet; leading-snug keeps it a ratio, about the tokens' own.
+    <div className="min-h-dvh text-body leading-snug">
       <ImpersonationBanner />
       {mine.map((s) => (
         <div key={s.id} className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 bg-gold px-4 py-2 text-meta text-brand-deep">

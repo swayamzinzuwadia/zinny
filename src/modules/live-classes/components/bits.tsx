@@ -1,6 +1,6 @@
 /** Small pieces shared by every live-classes screen. Server components unless noted. */
 import type { ReactNode } from "react";
-import { statusTone } from "@/components/status";
+import { statusTone, type Status } from "@/components/status";
 import { Badge, cx } from "@/components/ui";
 import type { ClassSession } from "../engine";
 import { formatTime, relativeDay, relativeDayInline, STATUS_LABEL, type AttendanceStatus } from "../time";
@@ -36,9 +36,21 @@ export function KindNote({ s }: { s: Pick<ClassSession, "kind" | "note"> }) {
   );
 }
 
-/** A class's state in statusTone()'s words: Live now (gold, pulsing), Opens soon, Ended, Upcoming. */
+/**
+ * A class's state in one word and tone, for its badge and for every sentence about it, so a
+ * banner and a badge on the same screen never disagree: statusTone()'s Live now (gold,
+ * pulsing), Ended and Upcoming. A class students can already join that hasn't started (`open`)
+ * reads "Opening", in info: statusTone()'s "Opens soon" would say joining isn't open yet, and
+ * its class table has no entry for this state.
+ */
+export function classStatus(state: ClassSession["state"]): Status {
+  if (state === "open") return { word: "Opening", label: "Opening", tone: "info", pulse: false, struck: false };
+  return statusTone("class", state === "live" ? "live" : state === "ended" ? "ended" : "upcoming");
+}
+
+/** A class's state as a badge, in classStatus()'s words. */
 export function StateBadge({ state }: { state: ClassSession["state"] }) {
-  const s = statusTone("class", state === "live" ? "live" : state === "open" ? "opens_soon" : state === "ended" ? "ended" : "upcoming");
+  const s = classStatus(state);
   return (
     <Badge tone={s.tone} dot={s.pulse ? "pulse" : undefined}>
       {s.label}

@@ -30,13 +30,17 @@ function monthName(month: string) {
   return new Intl.DateTimeFormat("en-IN", { timeZone: "UTC", month: "long", year: "numeric" }).format(new Date(`${month}-01T00:00:00Z`));
 }
 
-/** One class in a day: time, day number, sections with their faculty and topic. */
+/**
+ * One class in a day: time, day number, sections with their faculty and topic. Every line is
+ * the section's own colour at full strength (12 px text needs it to read: 4.9:1 and up on its
+ * soft colour); the section's name stands out by weight, not by fading the rest.
+ */
 function ClassChip({ day, entry, index, fallbackFaculty, dense }: { day: TimetableDay; entry: TimetableDay["entries"][number]; index: Map<string, number>; fallbackFaculty: string[]; dense?: boolean }) {
   const faculty = entry.sections.length > 0 ? [...new Set(entry.sections.map((s) => s.facultyName).filter(Boolean))] : fallbackFaculty;
   const tone = entry.sections[0] ? toneOf(index.get(entry.sections[0].id) ?? 0) : null;
   return (
     <div className={cx("rounded-control px-2.5 py-2 text-caption leading-snug", tone?.chip ?? "border border-line bg-surface")}>
-      <div className="tabular opacity-80">
+      <div className="tabular">
         {formatTime(entry.startTime)}–{formatTime(entry.endTime)} · Day {day.dayNumber}
       </div>
       {entry.sections.length > 0 ? (
@@ -44,9 +48,9 @@ function ClassChip({ day, entry, index, fallbackFaculty, dense }: { day: Timetab
       ) : (
         <div className="font-medium text-warn">Nothing planned</div>
       )}
-      {!dense && faculty.length > 0 && <div className="opacity-85">with {faculty.join(" and ")}</div>}
-      {!dense && entry.sections.some((s) => s.topic) && <div className="opacity-75">{entry.sections.map((s) => s.topic).filter(Boolean).join(" · ")}</div>}
-      {entry.kind !== "regular" && <div className="mt-0.5 text-caption opacity-75">{entry.kind === "extra" ? "Extra class" : "Moved here"}</div>}
+      {!dense && faculty.length > 0 && <div>with {faculty.join(" and ")}</div>}
+      {!dense && entry.sections.some((s) => s.topic) && <div>{entry.sections.map((s) => s.topic).filter(Boolean).join(" · ")}</div>}
+      {entry.kind !== "regular" && <div className="mt-0.5">{entry.kind === "extra" ? "Extra class" : "Moved here"}</div>}
     </div>
   );
 }
