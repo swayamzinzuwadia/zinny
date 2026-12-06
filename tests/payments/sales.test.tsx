@@ -151,7 +151,7 @@ describe("Sales data", () => {
     expect(rows).toBe(1);
     const lines = csv.replace(/^﻿/, "").trim().split("\r\n");
     expect(lines[0]).toBe(
-      "Date,Order id,Student,Email,Course,Batch,Status,Taxable value (INR),GST (INR),Total (INR),Refunded (INR),Net (INR),GST invoice,Gateway,Gateway order id,Gateway payment id",
+      "Date,Order id,Student,Email,Course,Batch,Channel,Status,Taxable value (INR),GST (INR),Total (INR),Refunded (INR),Net (INR),GST invoice,Gateway,Gateway order id,Gateway payment id",
     );
     expect(lines[1]).toContain(",Kabir Mehta,");
     expect(lines[1]).toContain(",Partly refunded,10000.00,1800.00,11800.00,2000.00,9800.00,TU/");

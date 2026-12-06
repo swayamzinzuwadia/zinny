@@ -101,7 +101,7 @@ export type BatchListingInfo = {
 const seatsTakenSql = sql<number>`(select count(*)::int from enrolments e where e.batch_id = batches.id and (e.status in ('active', 'approved') or (e.status = 'held' and e.hold_expires_at > now())))`;
 
 /** For live batch listings: the batch behind each and whether buyers can get it right now. */
-async function batchListingInfo(tx: Tx, listings: { id: string; batchId: string; kind: ListingKind; status: ListingStatus; lateJoin: boolean }[]) {
+export async function batchListingInfo(tx: Tx, listings: { id: string; batchId: string; kind: ListingKind; status: ListingStatus; lateJoin: boolean }[]) {
   const out = new Map<string, BatchListingInfo>();
   const live = listings.filter((l) => l.kind === "batch");
   if (live.length === 0) return out;
@@ -142,7 +142,8 @@ async function batchListingInfo(tx: Tx, listings: { id: string; batchId: string;
   return out;
 }
 
-export async function listListings(actor: Actor) {
+/** The listings this person may see, newest first; `removed` keeps removed ones too (Marketplace › Listings, Removed). */
+export async function listListings(actor: Actor, opts: { removed?: boolean } = {}) {
   const r = seeReach(actor);
   if (!r.all && r.departmentIds.size === 0) return [];
   return withTenant(actor, async (tx) => {
@@ -150,7 +151,7 @@ export async function listListings(actor: Actor) {
       .select({ listing: mktListings, departmentId: courses.departmentId, buyers: BUYERS })
       .from(mktListings)
       .innerJoin(courses, eq(courses.id, mktListings.courseId))
-      .where(ne(mktListings.status, "removed"))
+      .where(opts.removed ? undefined : ne(mktListings.status, "removed"))
       .orderBy(desc(mktListings.createdAt));
     const mine = rows.filter((x) => r.all || r.departmentIds.has(x.departmentId));
     const includes = await comboTitles(
@@ -196,7 +197,10 @@ export async function salesSummary(actor: Actor, today: string) {
     // A live batch's own students aren't marketplace buyers, so its orders count only through their sales.
     const recordedBatchIds = mine.filter((l) => l.kind !== "batch").map((l) => l.batchId);
     const liveListingIds = mine.filter((l) => l.kind === "batch").map((l) => l.id);
-    const monthStart = new Date(`${today.slice(0, 7)}-01T00:00:00+05:30`);
+    // The month starts at the institute's own midnight (admin redesign, 5.8), not India's.
+    const [{ monthStart }] = await tx.execute<{ monthStart: string | Date }>(
+      sql`select (${`${today.slice(0, 7)}-01`}::date::timestamp at time zone (select u.timezone from universities u where u.id = ${uni(actor)})) as "monthStart"`,
+    );
     const sold = or(
       recordedBatchIds.length ? inArray(orders.batchId, recordedBatchIds) : undefined,
       liveListingIds.length ? inArray(orders.id, tx.select({ id: mktSeatSales.orderId }).from(mktSeatSales).where(inArray(mktSeatSales.listingId, liveListingIds))) : undefined,
@@ -204,7 +208,7 @@ export async function salesSummary(actor: Actor, today: string) {
     const [money] = await tx
       .select({
         total: sql<number>`coalesce(sum(${orders.basePaise}), 0)::int`,
-        month: sql<number>`coalesce(sum(${orders.basePaise}) filter (where ${gte(orders.paidAt, monthStart)}), 0)::int`,
+        month: sql<number>`coalesce(sum(${orders.basePaise}) filter (where ${gte(orders.paidAt, new Date(monthStart))}), 0)::int`,
       })
       .from(orders)
       .where(and(sold, eq(orders.status, "paid"), isNotNull(orders.gatewayPaymentId)));
@@ -294,22 +298,23 @@ export async function createListing(actor: Actor, input: ListingFields & { kind:
 }
 
 /** A listing this person sells (or, with `view`, may see): needs the action on its course. */
-async function loadListing(tx: Tx, actor: Actor, listingId: string, need: "sell" | "view" = "sell") {
+async function loadListing(tx: Tx, actor: Actor, listingId: string, need: "sell" | "view" = "sell", opts: { removed?: boolean } = {}) {
   const [listing] = await tx.select().from(mktListings).where(eq(mktListings.id, listingId));
-  if (!listing || listing.status === "removed") throw new NotFoundError("Listing");
+  if (!listing || (listing.status === "removed" && !opts.removed)) throw new NotFoundError("Listing");
   const target = await courseTarget(tx, uni(actor), listing.courseId);
   if (need === "view" && can(actor, "marketplace.view", target)) return listing;
   assertCan(actor, "marketplace.manage", target);
   return listing;
 }
 
-/** One listing, for its page. `batch` is set for a live batch. People who only see sales may look. */
-export async function getListing(actor: Actor, listingId: string) {
+/** One listing, for its page. `batch` is set for a live batch. People who only see sales may look; `removed` lets a removed one be read. */
+export async function getListing(actor: Actor, listingId: string, opts: { removed?: boolean } = {}) {
   return withTenant(actor, async (tx) => {
-    const listing = await loadListing(tx, actor, listingId, "view");
+    const listing = await loadListing(tx, actor, listingId, "view", opts);
     const [{ buyers }] = await tx.select({ buyers: BUYERS }).from(mktListings).where(eq(mktListings.id, listing.id));
     const [course] = await tx.select({ departmentId: courses.departmentId }).from(courses).where(eq(courses.id, listing.courseId));
-    return { ...listing, buyers, departmentId: course.departmentId, batch: (await batchListingInfo(tx, [listing])).get(listing.id) ?? null };
+    const includes = listing.kind === "combo" ? ((await comboTitles(tx, [listing.id])).get(listing.id) ?? []) : [];
+    return { ...listing, buyers, includes, departmentId: course.departmentId, batch: (await batchListingInfo(tx, [listing])).get(listing.id) ?? null };
   });
 }
 

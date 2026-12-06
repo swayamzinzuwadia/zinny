@@ -29,10 +29,15 @@ vi.mock("@/server/context", async (original) => ({
 
 const { universityBySlug } = await import("@/server/context");
 const { default: MarketplaceLayout } = await import("@/app/[uni]/admin/marketplace/layout");
-const { default: Listings } = await import("@/app/[uni]/admin/marketplace/page");
-const { default: Combos } = await import("@/app/[uni]/admin/marketplace/combos/page");
+// Every page of the Marketplace area (admin redesign, part 7) checks for itself.
+const { default: Overview } = await import("@/app/[uni]/admin/marketplace/page");
+const { default: Listings } = await import("@/app/[uni]/admin/marketplace/listings/page");
 const { default: Codes } = await import("@/app/[uni]/admin/marketplace/codes/page");
-const { default: ListingPage } = await import("@/app/[uni]/admin/marketplace/[id]/page");
+const { default: ListingPage } = await import("@/app/[uni]/admin/marketplace/listings/[id]/page");
+const { default: Orders } = await import("@/app/[uni]/admin/marketplace/orders/page");
+const { default: Buyers } = await import("@/app/[uni]/admin/marketplace/buyers/page");
+const { default: Analytics } = await import("@/app/[uni]/admin/marketplace/analytics/page");
+const { default: Storefront } = await import("@/app/[uni]/admin/marketplace/storefront/page");
 
 afterAll(closeDb);
 
@@ -124,9 +129,13 @@ describe("the pages", () => {
         expect(layout, `${who}, ${state}`).not.toContain("Zinny paused");
         // Each page checks for itself: a request can skip the layouts above it.
         for (const [name, render] of [
+          ["Overview", async () => Overview({ params: params() })],
           ["Listings", async () => Listings({ params: params() })],
-          ["Combos", async () => Combos({ params: params() })],
           ["Codes", async () => Codes({ params: params() })],
+          ["Orders", async () => Orders({ params: params() })],
+          ["Buyers", async () => Buyers({ params: params() })],
+          ["Analytics", async () => Analytics({ params: params() })],
+          ["Storefront", async () => Storefront({ params: params() })],
           ["a listing", async () => ListingPage({ params: Promise.resolve({ uni: c.uni.slug, id: "00000000-0000-4000-8000-000000000000" }) })],
         ] as const) {
           const page = await asPerson(actor, async () => html(await render()));

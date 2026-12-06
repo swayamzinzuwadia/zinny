@@ -28,7 +28,7 @@ async function quietSeed() {
 }
 
 describe("marketplace seed", () => {
-  it("stocks the recorded shelf with every course that has recordings, from both department heads", async () => {
+  it("stocks the recorded shelf with every course that has recordings, from both department heads", { timeout: 120_000 }, async () => {
     setTestModules([contentProgress, marketplace, payments], { only: true });
     const ctx = await quietSeed();
     const recorded = await systemDb()

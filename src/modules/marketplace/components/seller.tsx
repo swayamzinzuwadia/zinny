@@ -6,8 +6,9 @@
 import type { ReactNode } from "react";
 import { ActionForm, SubmitButton } from "@/components/forms";
 import { ActionAnchor, ActionLink, Badge, ButtonLabel, ButtonLink, Card, Field, Input, buttonClass, cx, type ActionIconName, type ButtonVariant } from "@/components/ui";
-import { SELLER_STATE_LABEL, type SellerReview, type SellerState } from "@/server/core";
-import { formatDate, todayIn } from "@/server/lib/dates";
+import { statusTone } from "@/components/status";
+import type { SellerReview, SellerState } from "@/server/core";
+import { formatDate } from "@/components/format";
 import { applyToSellAction, updateApplicationAction } from "../actions";
 import { SELLS_LABEL, historyLabel, type HistoryEntry, type Readiness, type SellerApplication } from "../seller";
 import type { SellsWhat } from "../schema";
@@ -16,20 +17,22 @@ import { CancelButton } from "./seller-motion";
 
 /** "4 Dec" this year, "4 Dec 2025" before it; `year` always shows it. In the given time zone. */
 export function dayText(at: Date, timezone: string, opts: { year?: boolean } = {}): string {
-  const day = todayIn(timezone, at);
-  return formatDate(day, { year: opts.year || day.slice(0, 4) !== todayIn(timezone).slice(0, 4) });
+  return formatDate(at, { timeZone: timezone, year: opts.year ? true : "auto" });
 }
 
-const TONE: Record<SellerState, "neutral" | "info" | "brand" | "danger"> = { off: "neutral", applied: "info", approved: "brand", paused: "danger", declined: "danger" };
-
-/** The seller state's status word. On Zinny's side (`forZinny`) an application waiting is "To review". */
+/** The seller state's status word, from statusTone(). On Zinny's side (`forZinny`) an application waiting is "To review". */
 export function sellerStateWord(state: SellerState, forZinny = false): string {
-  return forZinny && state === "applied" ? "To review" : SELLER_STATE_LABEL[state];
+  return statusTone("seller", state, { side: forZinny ? "zinny" : "institute" }).word;
 }
 
-/** The seller state in its status words. For Zinny, an application waiting is "To review", in gold. */
+/**
+ * The seller state as a badge: one word and one tone from statusTone()'s seller table (6.3), the
+ * same table the team panel's SellerStateBadge reads. Not approved is warn; for Zinny, an
+ * application waiting is "To review", in gold.
+ */
 export function SellerBadge({ state, forZinny = false }: { state: SellerState; forZinny?: boolean }) {
-  return <Badge tone={forZinny && state === "applied" ? "gold" : TONE[state]}>{sellerStateWord(state, forZinny)}</Badge>;
+  const s = statusTone("seller", state, { side: forZinny ? "zinny" : "institute" });
+  return <Badge tone={s.tone}>{s.word}</Badge>;
 }
 
 export const REVIEW_TEXT: Record<SellerReview, string> = {
@@ -57,13 +60,13 @@ export function SellerHeader({
 }) {
   return (
     <header className="mb-6">
-      <div className="text-[13px] text-muted">{eyebrow}</div>
+      <div className="text-meta text-muted">{eyebrow}</div>
       <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1.5">
-        <h1 className="text-[28px] font-semibold leading-tight tracking-[-0.01em]">{title}</h1>
+        <h1 className="text-title font-semibold leading-tight tracking-[-0.01em]">{title}</h1>
         {badge}
       </div>
-      {meta && <div className="mt-1.5 text-[13px] text-muted">{meta}</div>}
-      {children && <div className="mt-3 max-w-2xl text-[15px] leading-relaxed text-muted">{children}</div>}
+      {meta && <div className="mt-1.5 text-meta text-muted">{meta}</div>}
+      {children && <div className="mt-3 max-w-2xl text-body leading-relaxed text-muted">{children}</div>}
     </header>
   );
 }
@@ -115,8 +118,8 @@ export function ReadinessList({ readiness, fix }: { readiness: Readiness; fix?: 
         <li key={i.key} className="flex flex-wrap items-start gap-x-3 gap-y-2 py-3 first:pt-0 last:pb-0">
           <Tick done={i.done} />
           <div className="min-w-0 flex-1 basis-64">
-            <div className={cx("text-[14px]", i.done ? "text-ink" : "font-medium text-ink")}>{i.label}</div>
-            {!i.done && <div className="mt-0.5 text-[13px] text-muted">{i.hint}</div>}
+            <div className={cx("text-body", i.done ? "text-ink" : "font-medium text-ink")}>{i.label}</div>
+            {!i.done && <div className="mt-0.5 text-meta text-muted">{i.hint}</div>}
           </div>
           {!i.done && i.action && <div className="-my-1 shrink-0">{i.action}</div>}
         </li>
@@ -144,11 +147,11 @@ export function RadioRows({
   return (
     <div className="space-y-2.5">
       {options.map((o) => (
-        <label key={o.value} className="group flex w-fit cursor-pointer items-start gap-2.5 text-[14px]">
+        <label key={o.value} className="group flex w-fit cursor-pointer items-start gap-2.5 text-body">
           <input type="radio" name={name} value={o.value} defaultChecked={o.value === defaultValue} required={required} className="mt-0.5 size-4 shrink-0 accent-brand" />
           <span>
             <span className="group-has-[:checked]:font-medium">{o.label}</span>
-            {o.hint && <span className="block text-[13px] text-muted">{o.hint}</span>}
+            {o.hint && <span className="block text-meta text-muted">{o.hint}</span>}
           </span>
         </label>
       ))}
@@ -175,8 +178,8 @@ export function ApplicationForm({
     mode === "edit" ? "Zinny sees your new answers straight away." : "Zinny reviews your answers and replies by email and on this page.";
   return (
     <Card className="mt-1">
-      <h2 className="text-[18px] font-semibold">{heading}</h2>
-      <p className="mt-1 text-[14px] text-muted">{lead}</p>
+      <h2 className="text-heading font-semibold">{heading}</h2>
+      <p className="mt-1 text-body text-muted">{lead}</p>
       <ActionForm action={mode === "edit" ? updateApplicationAction : applyToSellAction} resetOnSuccess={false} className="mt-5 space-y-5">
         <input type="hidden" name="uni" value={uni} />
         <Field label="Storefront name" hint="How your institute is named on the marketplace. 3 to 60 characters.">
@@ -191,7 +194,7 @@ export function ApplicationForm({
           defaultValue={initial?.about ?? ""}
         />
         <fieldset>
-          <legend className="mb-2 text-[13px] font-medium">What you&apos;ll sell</legend>
+          <legend className="mb-2 text-meta font-medium">What you&apos;ll sell</legend>
           <RadioRows
             name="sells"
             options={(Object.keys(SELLS_LABEL) as SellsWhat[]).map((v) => ({ value: v, label: SELLS_LABEL[v] }))}
@@ -203,7 +206,7 @@ export function ApplicationForm({
           <Input name="subjects" maxLength={440} defaultValue={initial?.subjects?.join(", ") ?? ""} placeholder="Data analytics, Python, Digital marketing" />
         </Field>
         <fieldset>
-          <legend className="mb-1.5 text-[13px] font-medium">Who Zinny can contact</legend>
+          <legend className="mb-1.5 text-meta font-medium">Who Zinny can contact</legend>
           <div className="grid gap-4 sm:grid-cols-3">
             <Field label="Name">
               <Input name="contactName" required minLength={2} maxLength={80} defaultValue={initial?.contactName ?? ""} autoComplete="name" />
@@ -216,7 +219,7 @@ export function ApplicationForm({
             </Field>
           </div>
         </fieldset>
-        <label className="flex items-start gap-2.5 text-[14px]">
+        <label className="flex items-start gap-2.5 text-body">
           <input type="checkbox" name="agreed" required defaultChecked={mode === "edit"} className="mt-0.5 size-4 shrink-0 accent-brand" />
           <span>
             I agree to the{" "}
@@ -246,8 +249,8 @@ export function Facts({ rows, stacked = false }: { rows: { label: string; value:
     <dl className="divide-y divide-line">
       {rows.map((r) => (
         <div key={r.label} className={cx("grid gap-1 py-3 first:pt-0 last:pb-0", !stacked && "sm:grid-cols-[168px_minmax(0,1fr)] sm:gap-4", stacked && "gap-0.5 py-2.5")}>
-          <dt className="text-[13px] text-muted">{r.label}</dt>
-          <dd className="min-w-0 text-[14px] text-ink">{r.value}</dd>
+          <dt className="text-meta text-muted">{r.label}</dt>
+          <dd className="min-w-0 text-body text-ink">{r.value}</dd>
         </div>
       ))}
     </dl>
@@ -271,7 +274,7 @@ export function ApplicationAnswers({ app, forZinny = false }: { app: SellerAppli
           value: (
             <>
               {app.contactName}
-              <span className="block text-[13px] text-muted">
+              <span className="block text-meta text-muted">
                 {app.contactPhone} · {app.contactEmail}
               </span>
             </>
@@ -286,9 +289,9 @@ export function ApplicationAnswers({ app, forZinny = false }: { app: SellerAppli
 /** "Contact Zinny", as a button that writes an email. */
 export function ContactZinny({ href, variant = "secondary", size = "md" }: { href: string; variant?: ButtonVariant; size?: "md" | "sm" }) {
   return (
-    <a href={href} className={buttonClass(variant, size)}>
-      <ButtonLabel icon="mail">Contact Zinny</ButtonLabel>
-    </a>
+    <ButtonLink href={href} variant={variant} size={size} icon="mail">
+      Contact Zinny
+    </ButtonLink>
   );
 }
 
@@ -332,7 +335,7 @@ export const PAUSED_REASON = "Zinny paused your selling, so nothing new can go o
 export function PausedBanner({ note, contactHref, className = "mb-6" }: { note: string | null; contactHref: string; className?: string }) {
   const reason = (note ?? "").trim();
   return (
-    <div role="status" className={cx("flex flex-wrap items-center gap-x-4 gap-y-3 rounded-xl bg-danger-soft px-4 py-3 text-[14px] text-ink", className)}>
+    <div role="status" className={cx("flex flex-wrap items-center gap-x-4 gap-y-3 rounded-control bg-danger-soft px-4 py-3 text-body text-ink", className)}>
       <svg aria-hidden viewBox="0 0 16 16" className="size-4 shrink-0 self-start text-danger sm:mt-0.5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round">
         <circle cx="8" cy="8" r="6" />
         <path d="M6.6 5.8v4.4M9.4 5.8v4.4" />
@@ -383,19 +386,19 @@ export function SellingLocked({
   const reason = state === "declined" ? (note ?? "").trim() : "";
   const seller = sellerHref;
   return (
-    <div className="rounded-2xl border border-line bg-surface px-6 py-12 text-center">
+    <div className="rounded-card border border-line bg-surface px-6 py-12 text-center">
       <span aria-hidden className="mx-auto grid size-10 place-items-center rounded-full bg-canvas text-muted ring-1 ring-line">
         <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
           <rect x="5" y="10.5" width="14" height="9.5" rx="2" />
           <path d="M8.5 10.5V7.8a3.5 3.5 0 0 1 7 0v2.7" />
         </svg>
       </span>
-      <p className="mt-4 text-[16px] font-medium">{title}</p>
-      <p className="mx-auto mt-1 max-w-md text-[14px] text-muted">{body}</p>
+      <p className="mt-4 text-lead font-medium">{title}</p>
+      <p className="mx-auto mt-1 max-w-md text-body text-muted">{body}</p>
       {reason && (
         <figure className="mx-auto mt-4 max-w-lg">
-          <figcaption className="text-[13px] text-muted">Zinny&apos;s reason</figcaption>
-          <blockquote className="mt-1 whitespace-pre-line text-[14px] leading-relaxed text-ink">{reason}</blockquote>
+          <figcaption className="text-meta text-muted">Zinny&apos;s reason</figcaption>
+          <blockquote className="mt-1 whitespace-pre-line text-body leading-relaxed text-ink">{reason}</blockquote>
         </figure>
       )}
       <div className="mt-5">
@@ -422,28 +425,28 @@ export function SellerHistory({ entries, timezone, forZinny = false }: { entries
   if (entries.length === 0) return null;
   return (
     <Card className="p-0!">
-      <h2 className="px-5 pt-4 text-[16px] font-medium">History</h2>
+      <h2 className="px-5 pt-4 text-lead font-medium">History</h2>
       <ol className="mt-2 divide-y divide-line">
         {entries.map((h) => (
           <li key={h.id} className="grid gap-x-4 gap-y-0.5 px-5 py-3 sm:grid-cols-[112px_minmax(0,1fr)]">
-            <time dateTime={h.at.toISOString()} className="tabular text-[13px] text-muted">
+            <time dateTime={h.at.toISOString()} className="tabular text-meta text-muted">
               {dayText(h.at, timezone, { year: true })}
             </time>
-            <div className="min-w-0 text-[14px]">
+            <div className="min-w-0 text-body">
               <span className="font-medium text-ink">{historyLabel(h)}</span>
               <span className="text-muted">
                 {" "}
                 · {h.zinny ? (forZinny && h.by ? h.by : "Zinny") : (h.by ?? "Someone at the institute")}
                 {h.support && " in support mode"}
               </span>
-              {h.note && h.action !== "backfill" && <p className="mt-0.5 text-[13px] text-muted">{h.note}</p>}
+              {h.note && h.action !== "backfill" && <p className="mt-0.5 text-meta text-muted">{h.note}</p>}
               {(h.action === "approve" || h.action === "turn_on") && h.review && (
-                <p className="mt-0.5 text-[13px] text-muted">
+                <p className="mt-0.5 text-meta text-muted">
                   {forZinny && `${REVIEW_TEXT[h.review]} · `}
                   {h.liveAllowed === false ? "No seats in live batches" : "Seats in live batches allowed"}
                 </p>
               )}
-              {(h.action === "decline" || h.action === "end") && h.mayReapply === false && <p className="mt-0.5 text-[13px] text-muted">May not apply again</p>}
+              {(h.action === "decline" || h.action === "end") && h.mayReapply === false && <p className="mt-0.5 text-meta text-muted">May not apply again</p>}
             </div>
           </li>
         ))}

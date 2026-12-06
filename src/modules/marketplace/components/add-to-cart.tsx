@@ -22,7 +22,7 @@ const H = 78; // height of the sides
 const WIRE: CSSProperties = {
   backgroundColor: "rgb(250 246 234 / 0.1)",
   backgroundImage: "repeating-linear-gradient(90deg, rgb(212 167 42 / 0.95) 0 2px, transparent 2px 14px), repeating-linear-gradient(0deg, rgb(212 167 42 / 0.95) 0 2px, transparent 2px 13px)",
-  border: "3px solid #d4a72a",
+  border: "3px solid var(--color-gold)",
   borderRadius: 4,
 };
 const face = (w: number, h: number, transform: string, extra: CSSProperties = {}): CSSProperties => ({
@@ -62,8 +62,8 @@ function Basket({ slot }: { slot?: React.ReactNode }) {
             marginLeft: W / 2 - 6,
             marginTop: -H / 2 - 30,
             transform: `translateZ(${-D / 2}px) rotate(-28deg)`,
-            background: "#063a2f",
-            border: "3px solid #d4a72a",
+            background: "var(--color-brand-deep)",
+            border: "3px solid var(--color-gold)",
             borderRadius: 8,
           }}
         />
@@ -80,8 +80,8 @@ function Basket({ slot }: { slot?: React.ReactNode }) {
               marginLeft: x - 9,
               marginTop: H / 2 + 8,
               transform: `translateZ(${D / 2}px)`,
-              background: "#063a2f",
-              border: "4px solid #d4a72a",
+              background: "var(--color-brand-deep)",
+              border: "4px solid var(--color-gold)",
               borderRadius: 999,
             }}
           />
@@ -160,7 +160,7 @@ export function AddToCart({ listingId, inCart: initiallyInCart }: { listingId: s
         </button>
       )}
       {error && (
-        <p role="alert" className="mt-2 rounded-xl bg-danger-soft px-3 py-2 text-sm text-danger">
+        <p role="alert" className="mt-2 rounded-control bg-danger-soft px-3 py-2 text-sm text-danger">
           {error}
         </p>
       )}

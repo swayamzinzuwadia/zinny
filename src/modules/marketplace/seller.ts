@@ -5,13 +5,14 @@ import "server-only";
  * (marketplaceAccessOf, requestMarketplaceAccess, setMarketplaceAccess); the application is
  * the marketplace's, and only the marketplace screens read it.
  *
- * Zinny's queue reads across institutes as the buyer side does (service.ts): SELECT only,
- * through the system connection, after assertPlatform(actor, "platform.marketplace"). One
- * institute's seller page, and the application's status after a decision, run as the Zinny
- * team member pointed at that institute, under its row-level security.
+ * Zinny's pages read through withPlatformRead (admin redesign, part 7), which checks
+ * platform.marketplace and runs read only: the queue across institutes, and one institute's
+ * seller page under that institute's row-level security. The application's status after a
+ * decision is written as the Zinny team member pointed at that institute, under its
+ * row-level security.
  */
 import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, sql } from "drizzle-orm";
-import { systemDb, type Tx } from "@/db/client";
+import type { Tx } from "@/db/client";
 import { auditLog, batches, courses, orders, roleAssignments, sellerAccess, universities, users } from "@/db/schema";
 import { readyVideoLessons } from "@/modules/content-progress/recorded";
 import {
@@ -25,6 +26,7 @@ import {
   requestMarketplaceAccess,
   setMarketplaceAccess,
   todayFor,
+  withPlatformRead,
   withTenant,
   type Actor,
   type MarketplaceAccess,
@@ -411,35 +413,36 @@ export type SellerQueue = { rows: SellerRow[]; counts: Record<SellerState, numbe
 /** Every institute's seller state, for Zinny's Sellers page. Applications to review come first, the oldest first. */
 export async function sellerQueue(actor: Actor): Promise<SellerQueue> {
   assertPlatform(actor, "platform.marketplace");
-  const db = systemDb();
   const since = new Date(Date.now() - 30 * 86_400_000);
-  const [unis, access, apps, listed, sales] = await Promise.all([
-    db
-      .select({ id: universities.id, name: universities.name, slug: universities.slug, status: universities.status, trialEndsAt: universities.trialEndsAt })
-      .from(universities)
-      .orderBy(asc(universities.name)),
-    db.select().from(sellerAccess),
-    db
-      .selectDistinctOn([mktSellerApplications.universityId], {
-        universityId: mktSellerApplications.universityId,
-        submittedAt: mktSellerApplications.submittedAt,
-        storefrontName: mktSellerApplications.storefrontName,
-        sells: mktSellerApplications.sells,
-        status: mktSellerApplications.status,
-      })
-      .from(mktSellerApplications)
-      .orderBy(mktSellerApplications.universityId, desc(mktSellerApplications.submittedAt)),
-    db
-      .select({ universityId: mktListings.universityId, n: sql<number>`count(*)::int` })
-      .from(mktListings)
-      .where(eq(mktListings.status, "live"))
-      .groupBy(mktListings.universityId),
-    db
-      .select({ universityId: orders.universityId, paise: sql<number>`coalesce(sum(${orders.basePaise}), 0)::int` })
-      .from(orders)
-      .where(and(eq(orders.channel, "marketplace"), eq(orders.status, "paid"), isNotNull(orders.gatewayPaymentId), gte(orders.paidAt, since)))
-      .groupBy(orders.universityId),
-  ]);
+  const [unis, access, apps, listed, sales] = await withPlatformRead(actor, "platform.marketplace", {}, (db) =>
+    Promise.all([
+      db
+        .select({ id: universities.id, name: universities.name, slug: universities.slug, status: universities.status, trialEndsAt: universities.trialEndsAt })
+        .from(universities)
+        .orderBy(asc(universities.name)),
+      db.select().from(sellerAccess),
+      db
+        .selectDistinctOn([mktSellerApplications.universityId], {
+          universityId: mktSellerApplications.universityId,
+          submittedAt: mktSellerApplications.submittedAt,
+          storefrontName: mktSellerApplications.storefrontName,
+          sells: mktSellerApplications.sells,
+          status: mktSellerApplications.status,
+        })
+        .from(mktSellerApplications)
+        .orderBy(mktSellerApplications.universityId, desc(mktSellerApplications.submittedAt)),
+      db
+        .select({ universityId: mktListings.universityId, n: sql<number>`count(*)::int` })
+        .from(mktListings)
+        .where(eq(mktListings.status, "live"))
+        .groupBy(mktListings.universityId),
+      db
+        .select({ universityId: orders.universityId, paise: sql<number>`coalesce(sum(${orders.basePaise}), 0)::int` })
+        .from(orders)
+        .where(and(eq(orders.channel, "marketplace"), eq(orders.status, "paid"), isNotNull(orders.gatewayPaymentId), gte(orders.paidAt, since)))
+        .groupBy(orders.universityId),
+    ]),
+  );
   const accessOf = new Map(access.map((a) => [a.universityId, a]));
   const appOf = new Map(apps.map((a) => [a.universityId, a]));
   const listedOf = new Map(listed.map((l) => [l.universityId, l.n]));
@@ -495,21 +498,25 @@ export type SellerDetail = {
 export async function sellerDetail(actor: Actor, universityId: string): Promise<SellerDetail> {
   assertPlatform(actor, "platform.marketplace");
   if (!UUID.test(universityId)) throw new NotFoundError("Institute");
-  const [u] = await systemDb()
-    .select({ id: universities.id, name: universities.name, slug: universities.slug, status: universities.status, trialEndsAt: universities.trialEndsAt, createdAt: universities.createdAt })
-    .from(universities)
-    .where(eq(universities.id, universityId));
+  const [u] = await withPlatformRead(actor, "platform.marketplace", {}, (db) =>
+    db
+      .select({ id: universities.id, name: universities.name, slug: universities.slug, status: universities.status, trialEndsAt: universities.trialEndsAt, createdAt: universities.createdAt })
+      .from(universities)
+      .where(eq(universities.id, universityId)),
+  );
   if (!u) throw new NotFoundError("Institute");
   const access = await marketplaceAccessOf(universityId);
-  const pointed: Actor = { ...actor, universityId, supportSessionId: null };
-  const data = await withTenant(pointed, async (tx) => {
+  // Inside the institute, under its row-level security, read only.
+  const data = await withPlatformRead(actor, "platform.marketplace", { universityId }, async (tx) => {
     const [app, readiness, history, numbers] = await Promise.all([latestApplicationTx(tx), readinessTx(tx), historyTx(tx, universityId), numbersTx(tx)]);
     return { app, readiness, history, numbers };
   });
-  // The Zinny team's names come from the system connection: they hold no role at the institute.
+  // The Zinny team's names are read across institutes: they hold no role at the institute.
   const ids = [...new Set([access.changedBy, data.app?.submittedBy, ...data.history.map((h) => h.actorUserId)].filter((id): id is string => !!id))];
   const names = new Map(
-    ids.length ? (await systemDb().select({ id: users.id, name: users.name }).from(users).where(inArray(users.id, ids))).map((p) => [p.id, p.name]) : [],
+    ids.length
+      ? (await withPlatformRead(actor, "platform.marketplace", {}, (db) => db.select({ id: users.id, name: users.name }).from(users).where(inArray(users.id, ids)))).map((p) => [p.id, p.name])
+      : [],
   );
   return {
     university: { id: u.id, name: u.name, slug: u.slug, status: u.status, trial: !!u.trialEndsAt, createdAt: u.createdAt },

@@ -29,10 +29,15 @@ export function StatusBadge({ status }: { status: string }) {
 }
 
 /** Seller states on the marketplace (core seller_access), in the status words; "To review" is gold for the Zinny team. */
-export const SELLER_LABEL = { applied: "To review", approved: "Selling", paused: "Paused by Zinny", declined: "Not approved", off: "Not selling" } as const;
+type SellerKey = "applied" | "approved" | "paused" | "declined" | "off";
 
-/** An institute's seller state, in the words and tones of statusTone() on Zinny's side. */
-export function SellerStateBadge({ state }: { state: keyof typeof SELLER_LABEL }) {
+/** An institute's seller state in Zinny's words, from statusTone()'s one seller table (the marketplace's SellerBadge reads it too). */
+export const SELLER_LABEL = Object.fromEntries(
+  (["applied", "approved", "paused", "declined", "off"] as const).map((k) => [k, statusTone("seller", k, { side: "zinny" }).word]),
+) as Record<SellerKey, string>;
+
+/** An institute's seller state, in the words and tones of statusTone() on Zinny's side: "Not approved" is warn. */
+export function SellerStateBadge({ state }: { state: SellerKey }) {
   const s = statusTone("seller", state, { side: "zinny" });
   return <Badge tone={s.tone}>{s.word}</Badge>;
 }

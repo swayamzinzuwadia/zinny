@@ -39,6 +39,13 @@ vi.mock("@/server/context", async (original) => ({
     return session.current.actor;
   },
 }));
+// The area's lists hold small browser parts (filter bar, table, menus) that ask for the router; a server render has none.
+vi.mock("next/navigation", async (original) => ({
+  ...(await original<typeof import("next/navigation")>()),
+  useRouter: () => ({ push() {}, replace() {}, refresh() {}, back() {}, forward() {}, prefetch() {} }),
+  usePathname: () => "/",
+  useSearchParams: () => new URLSearchParams(),
+}));
 // React in tests has no ViewTransition (Next ships its own build): the row-to-page morphs render their children.
 vi.mock("@/modules/marketplace/components/seller-motion", async (original) => ({
   ...(await original<typeof import("@/modules/marketplace/components/seller-motion")>()),
@@ -48,13 +55,13 @@ vi.mock("@/modules/marketplace/components/seller-motion", async (original) => ({
 
 const { universityBySlug } = await import("@/server/context");
 const { default: MarketplaceLayout } = await import("@/app/[uni]/admin/marketplace/layout");
-const { default: Listings } = await import("@/app/[uni]/admin/marketplace/page");
-const { default: Combos } = await import("@/app/[uni]/admin/marketplace/combos/page");
+const { default: Listings } = await import("@/app/[uni]/admin/marketplace/listings/page");
+const { default: Orders } = await import("@/app/[uni]/admin/marketplace/orders/page");
 const { default: Codes } = await import("@/app/[uni]/admin/marketplace/codes/page");
-const { default: ListingPage } = await import("@/app/[uni]/admin/marketplace/[id]/page");
+const { default: ListingPage } = await import("@/app/[uni]/admin/marketplace/listings/[id]/page");
 const { default: SellerStatus } = await import("@/app/[uni]/admin/marketplace/seller/page");
 const { default: ZinnySeller } = await import("@/app/platform/marketplace/sellers/[universityId]/page");
-const { MarketplaceCourseTab } = await import("@/modules/marketplace/components/course-tab");
+const { marketplaceCourseLines } = await import("@/modules/marketplace/components/course-summary");
 
 afterAll(closeDb);
 
@@ -114,12 +121,12 @@ describe("while Zinny has paused the institute's selling", () => {
 
   it("Listings shows every listing Off sale, with no note that says otherwise, and its locked buttons keep their icons", async () => {
     const page = await as(s.hod, shopUni, () => Listings({ params: params() }));
-    expect(count(page, ">Off sale<")).toBe(2);
-    expect(page).not.toContain(">On sale<");
+    expect(count(page, 'truncate">Off sale')).toBe(2);
+    expect(page).not.toContain('truncate">On sale<');
     expect(page).not.toContain(STATE_NOTE.closed);
-    const locked = disabledButtons(page);
-    expect(locked.length).toBeGreaterThanOrEqual(2);
-    for (const b of locked) expect(b, b).toContain("<svg");
+    // Nothing new can go on sale: the New listing sheet isn't offered (part 7), and any locked button keeps its icon.
+    expect(page).not.toContain("sheet=new-listing");
+    for (const b of disabledButtons(page)) expect(b, b).toContain("<svg");
   });
 
   it("a listing's page says it is off the marketplace until selling resumes", async () => {
@@ -127,30 +134,22 @@ describe("while Zinny has paused the institute's selling", () => {
       const page = await as(s.hod, shopUni, () => ListingPage({ params: Promise.resolve({ uni: s.uni.slug, id }) }));
       expect(page).toContain("Off the marketplace while Zinny has paused your selling. Your changes show when selling resumes.");
       expect(page).not.toContain("Changes show on the marketplace straight away");
-      expect(page).toContain(">Off sale<");
+      expect(page).toContain('truncate">Off sale');
       expect(page).not.toContain(STATE_NOTE.closed);
       expect(page).not.toContain("See this listing on the marketplace");
     }
   });
 
-  it("the course's Marketplace tab has the banner, and its listings are Off sale", async () => {
-    const page = await as(s.hod, shopUni, async () =>
-      MarketplaceCourseTab({
-        uni: s.uni.slug,
-        actor: s.hod,
-        course: { id: s.course.id, title: s.course.title, departmentId: s.dept.id, programId: null, status: "published", certificateEnabled: false, pricePaise: 500_000 },
-        href: (p) => `/${s.uni.slug}${p}`,
-        university: shopUni,
-        target: { universityId: s.uni.id, departmentIds: [s.dept.id] },
-        searchParams: {},
-      }),
-    );
-    expect(page).toContain("Zinny paused your selling, so your listings are off the marketplace");
-    expect(page).toContain(PAUSE);
-    expect(count(page, ">Off sale<")).toBe(2);
-    expect(page).not.toContain(">On sale<");
-    expect(page).not.toContain(STATE_NOTE.closed);
-    for (const b of disabledButtons(page)) expect(b, b).toContain("<svg");
+  it("the course's Marketplace line says so, and points to the listings rather than selling", async () => {
+    const lines = await marketplaceCourseLines({
+      uni: s.uni.slug,
+      actor: s.hod,
+      course: { id: s.course.id, title: s.course.title, departmentId: s.dept.id, programId: null, status: "published", certificateEnabled: false, pricePaise: 500_000 },
+      href: (p) => `/${s.uni.slug}${p}`,
+      university: shopUni,
+      target: { universityId: s.uni.id, departmentIds: [s.dept.id] },
+    });
+    expect(lines).toEqual([expect.objectContaining({ key: "marketplace", value: "2 listings, off sale", hint: "Zinny has paused your selling.", link: "See listings" })]);
   });
 
   it("says it once: the banner explains the pause with Zinny's reason, and Seller status only says since when", async () => {
@@ -179,13 +178,13 @@ describe("while Zinny doesn't allow seats in live batches", () => {
 
   it("a seat in a live batch reads Off sale, with the reason, and leaves the On sale figure", async () => {
     const page = await as(s.hod, shopUni, () => Listings({ params: params() }));
-    expect(count(page, ">Off sale<")).toBe(1);
-    expect(count(page, ">On sale<")).toBe(1);
-    expect(page).toContain("Off the marketplace: Zinny hasn't allowed seats in live batches for your institute.");
+    expect(count(page, 'truncate">Off sale')).toBe(1);
+    expect(count(page, 'truncate">On sale<')).toBe(1);
+    expect(page).toContain("Off sale: live seats not allowed");
     expect(await salesSummary(s.admin, todayIn("Asia/Kolkata"))).toMatchObject({ live: 2, liveBatches: 1 });
 
     const listing = await as(s.hod, shopUni, () => ListingPage({ params: Promise.resolve({ uni: s.uni.slug, id: s.live.id }) }));
-    expect(listing).toContain(">Off sale<");
+    expect(listing).toContain('truncate">Off sale');
     expect(listing).not.toContain("See this listing on the marketplace");
 
     const status = await as(s.admin, shopUni, () => SellerStatus({ params: params(), searchParams: Promise.resolve({}) }));
@@ -221,14 +220,14 @@ describe("a listing the institute paused itself", () => {
       expect(page, id).not.toContain(STRAIGHT_AWAY);
       expect(page, id).toContain("Paused by you. It can go back on sale once Zinny resumes your selling.");
     }
-    expect(disabledButtons(await listingPage(p.live.id)).join()).toContain("Relist on the marketplace");
+    expect(disabledButtons(await listingPage(p.live.id)).join()).toContain("Put back on sale");
 
     // Selling again, without seats in live batches: the batch can't go back on sale, a recording can.
     await setSeller(p.uni.id, "approved", { liveAllowed: false });
     const batch = await listingPage(p.live.id);
     expect(batch).not.toContain(STRAIGHT_AWAY);
     expect(batch).toContain("Paused by you. It can't go back on sale: Zinny hasn't allowed seats in live batches for your institute.");
-    expect(disabledButtons(batch).join()).toContain("Relist on the marketplace");
+    expect(disabledButtons(batch).join()).toContain("Put back on sale");
     const recording = await listingPage(p.recorded.id);
     expect(recording).not.toContain(STRAIGHT_AWAY);
     expect(recording).toContain("Paused by you, so buyers can't see it. Changes show on the marketplace once it's back on sale.");
@@ -302,7 +301,7 @@ describe("a page locked because Zinny said no", () => {
     expect(await marketplaceAccessOf(c.uni.id)).toMatchObject({ state: "declined", ended: true });
     for (const [name, render] of [
       ["Listings", () => Listings({ params: Promise.resolve({ uni: c.uni.slug }) })],
-      ["Combos", () => Combos({ params: Promise.resolve({ uni: c.uni.slug }) })],
+      ["Orders", () => Orders({ params: Promise.resolve({ uni: c.uni.slug }) })],
       ["Codes", () => Codes({ params: Promise.resolve({ uni: c.uni.slug }) })],
     ] as const) {
       const page = await as(c.admin, uni, render);

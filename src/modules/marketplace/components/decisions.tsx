@@ -43,8 +43,8 @@ function DecisionForm({
   const negative = move === "decline" || move === "pause" || move === "end";
   return (
     <Card className="mt-1">
-      <h2 className="text-[18px] font-semibold">{d.label}</h2>
-      <p className="mt-1 text-[14px] text-muted">{d.lead}</p>
+      <h2 className="text-heading font-semibold">{d.label}</h2>
+      <p className="mt-1 text-body text-muted">{d.lead}</p>
       <ActionForm action={decideSellerAction} resetOnSuccess={false} className="mt-5 space-y-5">
         <input type="hidden" name="universityId" value={universityId} />
         <input type="hidden" name="from" value={from} />
@@ -79,16 +79,16 @@ function ApproveFields() {
   return (
     <>
       <fieldset>
-        <legend className="mb-2 text-[13px] font-medium">New listings</legend>
+        <legend className="mb-2 text-meta font-medium">New listings</legend>
         <RadioRows name="review" options={REVIEW_CHOICES} defaultValue="first" />
-        <span className="mt-2 block text-[12px] text-muted">Applies once listing review is on. Until then, listings go on sale straight away.</span>
+        <span className="mt-2 block text-caption text-muted">Applies once listing review is on. Until then, listings go on sale straight away.</span>
       </fieldset>
-      <label className="flex items-start gap-2.5 text-[14px]">
+      <label className="flex items-start gap-2.5 text-body">
         <input type="hidden" name="hasLiveAllowed" value="1" />
         <input type="checkbox" name="liveAllowed" defaultChecked className="mt-0.5 size-4 shrink-0 accent-brand" />
         <span>
           Allow seats in live batches
-          <span className="block text-[13px] text-muted">Off: they can sell recordings only.</span>
+          <span className="block text-meta text-muted">Off: they can sell recordings only.</span>
         </span>
       </label>
       <Field label="Note to the institute" hint="Optional. They see it on their Seller status page and in the email.">
@@ -117,12 +117,12 @@ function ConfirmField({ slug }: { slug: string }) {
 
 function MayReapplyField() {
   return (
-    <label className="flex items-start gap-2.5 text-[14px]">
+    <label className="flex items-start gap-2.5 text-body">
       <input type="hidden" name="hasMayReapply" value="1" />
       <input type="checkbox" name="mayReapply" defaultChecked className="mt-0.5 size-4 shrink-0 accent-brand" />
       <span>
         They may apply again
-        <span className="block text-[13px] text-muted">Off: their Seller status page offers only Contact Zinny.</span>
+        <span className="block text-meta text-muted">Off: their Seller status page offers only Contact Zinny.</span>
       </span>
     </label>
   );

@@ -11,10 +11,10 @@ import { FORMAT_LINE, KIND_LABEL, Price } from "./price";
 const CLOTHS = [
   { cloth: "bg-brand text-canvas", sticker: "bg-gold text-brand-deep" },
   { cloth: "bg-brand-deep text-canvas", sticker: "bg-gold text-brand-deep" },
-  { cloth: "bg-[#2f4a72] text-canvas", sticker: "bg-gold text-brand-deep" },
+  { cloth: "bg-cat-2 text-canvas", sticker: "bg-gold text-brand-deep" },
   { cloth: "bg-gold text-brand-deep", sticker: "bg-brand-deep text-gold" },
-  { cloth: "bg-[#7a3d66] text-canvas", sticker: "bg-gold text-brand-deep" },
-  { cloth: "bg-[#a8402c] text-canvas", sticker: "bg-gold text-brand-deep" },
+  { cloth: "bg-cat-3 text-canvas", sticker: "bg-gold text-brand-deep" },
+  { cloth: "bg-danger text-canvas", sticker: "bg-gold text-brand-deep" },
 ] as const;
 
 /** FNV-1a over the id: ids that differ by a character still land on different cloths. */
@@ -98,7 +98,7 @@ export type ShelfItem = JacketItem & { pricePaise: number; compareAtPaise: numbe
 export function BookCard({ item, showInstitute = true }: { item: ShelfItem; showInstitute?: boolean }) {
   return (
     <article className="flex flex-col">
-      <Link href={`/marketplace/${item.id}`} className="group flex flex-col rounded-[14px] outline-offset-4">
+      <Link href={`/marketplace/${item.id}`} className="group flex flex-col rounded-card outline-offset-4">
         <Jacket item={item} className="transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:-translate-y-1.5 group-focus-visible:-translate-y-1.5" />
         <span className="mt-4 text-[12px] font-medium text-brand">{FORMAT_LINE.recorded}</span>
         <span className="mt-1 line-clamp-2 text-[15px] leading-snug font-medium text-ink group-hover:text-brand">{item.title}</span>
@@ -179,7 +179,7 @@ export function ShopShelf({ items, empty }: { items: JacketItem[]; empty: string
           </>
         )}
       </div>
-      <div aria-hidden className="h-3.5 rounded-t-[2px] bg-[#04291f] shadow-[0_-1px_0_rgb(250_246_234/0.08)]" />
+      <div aria-hidden className="h-3.5 rounded-t-[2px] bg-brand-deep shadow-[0_-1px_0_rgb(250_246_234/0.08)]" />
     </div>
   );
 }

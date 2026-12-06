@@ -41,7 +41,7 @@ export function LiveLibraryCard({ item }: { item: LibraryItem & { live: NonNulla
   const timetable = `/${item.instituteSlug}/learn/timetable`;
   const over = !live.nextClass && live.endDate < live.today;
   return (
-    <article className="flex flex-col overflow-hidden rounded-[18px] bg-surface ring-1 ring-line">
+    <article className="flex flex-col overflow-hidden rounded-card bg-surface ring-1 ring-line">
       <div className="flex gap-4 p-5 pb-0">
         <DateLeaf live={{ startDate: live.startDate, phase: live.startDate > live.today ? "upcoming" : "running" }} />
         <div className="min-w-0">
@@ -66,7 +66,7 @@ export function LiveLibraryCard({ item }: { item: LibraryItem & { live: NonNulla
           {live.timings}
         </span>
       </div>
-      <div className="mx-5 mt-4 rounded-[12px] bg-canvas px-4 py-3">
+      <div className="mx-5 mt-4 rounded-control bg-canvas px-4 py-3">
         <div className="text-[12.5px] text-muted">{item.completed || over ? "This batch has finished" : live.joinOpen ? "Class is on now" : "Next class"}</div>
         <div className="mt-0.5 text-[15px] font-medium">{item.completed || over ? `Ended ${formatDate(live.endDate)}` : (next ?? "No more classes are planned")}</div>
       </div>
@@ -99,7 +99,7 @@ export function LiveLibraryCard({ item }: { item: LibraryItem & { live: NonNulla
 export function LibraryCard({ item }: { item: LibraryItem }) {
   return (
     <article className="flex flex-col">
-      <Link href={courseHref(item)} className="group block rounded-[10px] outline-offset-4">
+      <Link href={courseHref(item)} className="group block rounded-control outline-offset-4">
         <Jacket
           item={{ id: item.listingId, kind: item.kind, title: item.title, institute: item.institute, lessons: item.lessons, percentOff: null }}
           className="transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:-translate-y-1.5"
@@ -142,7 +142,7 @@ export async function LibraryHomeCard({ actor, university }: HomeCardProps) {
   if (items.length === 0) {
     // Nothing bought yet: one quiet way in, not a card of its own.
     return (
-      <Link href="/marketplace" className="group flex items-center justify-between gap-3 rounded-2xl border border-line bg-surface px-5 py-4 [transition-property:border-color] duration-150 hover:border-brand/40">
+      <Link href="/marketplace" className="group flex items-center justify-between gap-3 rounded-card border border-line bg-surface px-5 py-4 [transition-property:border-color] duration-150 hover:border-brand/40">
         <span className="min-w-0">
           <span className="block text-[14px] font-medium group-hover:text-brand">Browse the marketplace</span>
           <span className="block text-[13px] text-muted">Courses from other institutes on Zinny</span>

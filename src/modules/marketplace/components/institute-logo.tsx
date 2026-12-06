@@ -21,7 +21,7 @@ export function InstituteLogo({ src, size, fallback }: { src: string; size: numb
         // The error can fire before hydration attaches onError; catch that case too.
         if (img && img.complete && img.naturalWidth === 0) setFailed(true);
       }}
-      className="shrink-0 rounded-[14px] bg-surface object-contain ring-1 ring-line"
+      className="shrink-0 rounded-card bg-surface object-contain ring-1 ring-line"
       style={{ width: size, height: size }}
     />
   );

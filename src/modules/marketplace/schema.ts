@@ -229,3 +229,66 @@ export const mktSellerApplications = pgTable(
     uniqueIndex("mkt_seller_apps_one_waiting").on(t.universityId).where(sql`${t.status} = 'submitted'`),
   ],
 );
+
+/* ───────────────────────────── The Marketplace area (admin redesign, part 7) ───────────────────────────── */
+
+/**
+ * How the institute appears on the marketplace: its storefront's name, the words about it and
+ * its logo. Buyer pages read it first, then the website profile, as before. Made from the
+ * application's name and about the first time Zinny approves the institute (events.ts); no
+ * row means the website profile and the defaults ("Show my recordings on my website" on).
+ */
+export const mktStorefronts = pgTable(
+  "mkt_storefronts",
+  {
+    universityId: uuid("university_id")
+      .primaryKey()
+      .references(() => universities.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    about: text("about").notNull(),
+    /** An uploaded image's storage key (PNG or JPEG), or none: the website's logo shows instead. */
+    logoKey: text("logo_key"),
+    /** The institute's own website shows its recordings from the marketplace (its shelf) while this is on. */
+    showRecordingsOnWebsite: boolean("show_recordings_on_website").notNull().default(true),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedBy: uuid("updated_by").references(() => users.id, { onDelete: "set null" }),
+  },
+  (t) => [
+    check("mkt_storefront_name", sql`char_length(${t.name}) between 3 and 60`),
+    check("mkt_storefront_about", sql`char_length(${t.about}) between 120 and 600`),
+  ],
+);
+
+/**
+ * Money sent back on a marketplace order, one row per order: what was refunded in all and its
+ * part before GST, so net sales before GST are exact without reading the payments module's
+ * refunds. `base_paise` is the amount × the order's base ÷ its total, rounded down. Written by
+ * the payment.refunded handler (events.ts); src/db/backfill.sql fills in orders refunded before.
+ */
+export const mktRefunds = pgTable(
+  "mkt_refunds",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    universityId: uuid("university_id")
+      .notNull()
+      .references(() => universities.id, { onDelete: "cascade" }),
+    listingId: uuid("listing_id")
+      .notNull()
+      .references(() => mktListings.id, { onDelete: "cascade" }),
+    orderId: uuid("order_id")
+      .notNull()
+      .references(() => orders.id, { onDelete: "cascade" }),
+    /** Every processed refund on the order so far, including GST. */
+    amountPaise: integer("amount_paise").notNull(),
+    /** Of that, the part before GST. */
+    basePaise: integer("base_paise").notNull(),
+    /** When the latest of those refunds was processed. */
+    refundedAt: timestamp("refunded_at", { withTimezone: true }).notNull(),
+  },
+  (t) => [
+    uniqueIndex("mkt_refunds_order_uq").on(t.orderId),
+    index("mkt_refunds_uni_at_idx").on(t.universityId, t.refundedAt),
+    index("mkt_refunds_listing_idx").on(t.listingId),
+    check("mkt_refund_amounts", sql`${t.amountPaise} > 0 and ${t.basePaise} >= 0 and ${t.basePaise} <= ${t.amountPaise}`),
+  ],
+);

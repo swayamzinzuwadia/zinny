@@ -71,7 +71,7 @@ export function DateLeaf({ live, size = "md" }: { live: Pick<LiveInfo, "startDat
   return (
     <span
       className={cx(
-        "flex shrink-0 flex-col items-center justify-center rounded-[12px] bg-brand-deep text-center text-canvas",
+        "flex shrink-0 flex-col items-center justify-center rounded-control bg-brand-deep text-center text-canvas",
         size === "lg" ? "w-[5.25rem] py-3.5" : "w-[4.25rem] py-2.5",
       )}
     >
@@ -91,7 +91,7 @@ export function DateLeaf({ live, size = "md" }: { live: Pick<LiveInfo, "startDat
 export function LiveCard({ item, showInstitute = true }: { item: LiveCatalogItem; showInstitute?: boolean }) {
   const live = item.live;
   return (
-    <article className="flex flex-col overflow-hidden rounded-[18px] bg-surface shadow-[0_18px_36px_-28px_rgb(6_58_47/0.55)] ring-1 ring-line [transition-property:box-shadow,translate] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] hover:-translate-y-1 hover:shadow-[0_26px_44px_-26px_rgb(6_58_47/0.6)]">
+    <article className="flex flex-col overflow-hidden rounded-card bg-surface shadow-[0_18px_36px_-28px_rgb(6_58_47/0.55)] ring-1 ring-line [transition-property:box-shadow,translate] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] hover:-translate-y-1 hover:shadow-[0_26px_44px_-26px_rgb(6_58_47/0.6)]">
       <Link href={`/marketplace/${item.id}`} className="group flex flex-1 flex-col outline-offset-[-3px]">
         <span className="flex gap-4 p-4 pb-0 sm:p-5 sm:pb-0">
           <DateLeaf live={live} />
@@ -176,7 +176,7 @@ export function InstituteMark({ face, size = 56 }: { face: Pick<InstituteFace, "
   const initial = (
     <span
       aria-hidden
-      className="flex shrink-0 items-center justify-center rounded-[14px] bg-brand font-semibold text-canvas"
+      className="flex shrink-0 items-center justify-center rounded-card bg-brand font-semibold text-canvas"
       style={{ ...SERIF, width: size, height: size, fontSize: size * 0.46, ...(face.color ? { backgroundColor: face.color } : {}) }}
     >
       {face.name.trim().charAt(0).toUpperCase()}
@@ -191,7 +191,7 @@ export function InstituteCard({ face, action }: { face: InstituteFace; action?: 
   return (
     <Link
       href={`/marketplace/institutes/${face.slug}`}
-      className="group flex h-full gap-4 rounded-[18px] bg-surface p-5 ring-1 ring-line outline-offset-2 [transition-property:box-shadow,translate] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] hover:-translate-y-1 hover:shadow-[0_24px_40px_-28px_rgb(6_58_47/0.6)]"
+      className="group flex h-full gap-4 rounded-card bg-surface p-5 ring-1 ring-line outline-offset-2 [transition-property:box-shadow,translate] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] hover:-translate-y-1 hover:shadow-[0_24px_40px_-28px_rgb(6_58_47/0.6)]"
     >
       <InstituteMark face={face} />
       <span className="flex min-w-0 flex-1 flex-col">
