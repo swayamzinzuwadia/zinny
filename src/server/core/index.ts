@@ -126,6 +126,11 @@ export { adminLanding, adminLandingFor } from "../authz/landing";
 
 // Zinny team (platform context, no university)
 export { listUniversities, createUniversity, enterSupportMode, exitSupportMode, supportTrail } from "../services/support";
+// Doors and safety (admin redesign part 9): Add 60 minutes, Look inside, and "sign in as" refused for team members
+export { extendSupportMode, supportSessionExtended, SUPPORT_SESSION_MINUTES, SUPPORT_EXTEND_MINUTES } from "../services/support";
+export { inspectActorFor, startInspect, stopInspect, INSPECT_GRANTS } from "../services/inspect";
+export { readInspect, writeInspect, clearInspect, type InspectTarget } from "../auth/inspect";
+export { beginImpersonation, endImpersonation, holdsTeamRole, TEAM_MEMBER_REFUSAL, type Impersonation } from "../auth/impersonation";
 export { updateUniversity, grantPlatformRole, revokePlatformRole } from "../services/core-api";
 export { ZINNY_DEFAULTS, customRoleChoices, deleteRole, listRoles, parseRoleChoice, resetRole, roleDraft, saveRole, type RoleDraft, type RoleScope } from "../services/roles";
 export { assertPlatform, canPlatform } from "../authz/engine";

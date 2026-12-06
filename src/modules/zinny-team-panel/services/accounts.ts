@@ -5,13 +5,13 @@
  */
 import { and, eq, gt, isNotNull, isNull, lte, or } from "drizzle-orm";
 import { roleAssignments, sessions, universities, users, type RoleName } from "@/db/schema";
-import { beginImpersonation, endImpersonation, type Impersonation } from "@/server/auth/impersonation";
+import { TEAM_MEMBER_REFUSAL, beginImpersonation, endImpersonation, holdsTeamRole, type Impersonation } from "@/server/core";
 import { storePasswordFor } from "@/server/auth/admin";
 import { checkNewPassword } from "@/server/auth/passwords";
 import { currentSession, type ClientInfo, type CookieJar } from "@/server/auth/session";
 import { ADMIN_PANEL_ROLES, ROLE_LABELS } from "@/server/authz/roles";
 import { adminLandingFor, type Actor } from "@/server/core";
-import { ConflictError, NotFoundError, ValidationError } from "@/server/errors";
+import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "@/server/errors";
 import { assertSuperAdmin } from "../lib/access";
 import { PLATFORM_ROLE_LABELS, isPlatformRole } from "../lib/constants";
 import { db, isUuid, logAction } from "./shared";
@@ -117,7 +117,7 @@ export type StartImpersonation = Impersonation & { landing: string; name: string
 /**
  * Signs the Super Admin in as this person, with the person's full permissions, for up to
  * two hours. Refused for anyone who isn't an active Super Admin, for your own account,
- * and while already signed in as someone. The session rules are enforced again in
+ * for anyone who holds a Zinny team role, and while already signed in as someone. The session rules are enforced again in
  * `beginImpersonation`, against the database.
  */
 export async function startImpersonation(
@@ -129,6 +129,8 @@ export async function startImpersonation(
   assertSuperAdmin(actor);
   if (userId === actor.userId) throw new ValidationError("That's your own account. Pick someone else to sign in as.");
   const person = await personOrThrow(userId);
+  // Never a Zinny team member: checked here for a clear message, and again in beginImpersonation.
+  if (await holdsTeamRole(userId, opts.now)) throw new ForbiddenError(TEAM_MEMBER_REFUSAL);
   const universityId = opts.universityId && isUuid(opts.universityId) ? opts.universityId : null;
   const landing = await landingFor(userId, universityId);
   const started = await beginImpersonation(userId, { jar: opts.jar, client: opts.client, now: opts.now });

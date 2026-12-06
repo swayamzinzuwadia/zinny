@@ -7,10 +7,12 @@
  * log `support.enter` and `support.exit` in the university's audit log. Everything a
  * team member does inside carries the support session id.
  */
-import { and, asc, desc, eq, gt, gte, isNull, lt, sql, type SQL } from "drizzle-orm";
-import { auditLog, roleAssignments, supportSessions, universities, users } from "@/db/schema";
-import { assertPlatform, enterSupportMode, exitSupportMode, type Actor } from "@/server/core";
+import { and, asc, desc, eq, gt, gte, inArray, isNull, lt, sql, type SQL } from "drizzle-orm";
+import { auditLog, customRoles, roleAssignments, supportSessions, universities, users } from "@/db/schema";
+import { assertPlatform, enterSupportMode, exitSupportMode, extendSupportMode, supportSessionExtended, type Actor } from "@/server/core";
 import { ConflictError, NotFoundError, ValidationError } from "@/server/errors";
+import { ROLE_LABELS } from "@/server/authz/roles";
+import { adminLanding } from "../lib/support-links";
 import { FLAG_LABEL, MODULE_LABEL, PLATFORM_ROLE_LABELS, isPlatformRole } from "../lib/constants";
 import { planNameFallback } from "./plans";
 import { formatDate, formatDateTime, formatINR, isDate } from "../lib/format";
@@ -99,16 +101,20 @@ export async function supportPicker(actor: Actor) {
   return { universities: unis, lastUniversityId: last?.universityId ?? unis[0]?.id ?? null };
 }
 
-/** Enters a university's space (core `enterSupportMode`, which logs support.enter). Returns where to go. */
-export async function startSupport(actor: Actor, universityId: string, reason: string) {
+/**
+ * Enters a university's space (core `enterSupportMode`, which logs support.enter). Returns
+ * where to go: its admin panel, or the exact admin page `to` names ("Open in institute"),
+ * when that is a safe path inside the panel.
+ */
+export async function startSupport(actor: Actor, universityId: string, reason: string, opts: { to?: string | null } = {}) {
   assertPlatform(actor, "platform.support_mode");
   if (!universityId || !isUuid(universityId)) throw new ValidationError("Pick the institute you are helping.");
   const why = reason.trim();
-  if (why.length < 5) throw new ValidationError("Write a short reason for entering support mode, like the ticket number.");
+  if (why.length < 5) throw new ValidationError("Pick a reason, or write a short reason of your own in 5 or more characters, like the ticket number.");
   if (why.length > 300) throw new ValidationError("Keep the reason under 300 characters.");
   const uni = await universityOrThrow(db(), universityId);
   const session = await enterSupportMode(actor, uni.id, why);
-  return { sessionId: session.id, slug: uni.slug, universityName: uni.name };
+  return { sessionId: session.id, slug: uni.slug, universityName: uni.name, landing: adminLanding(uni.slug, opts.to) };
 }
 
 /** Leaves your own session (core `exitSupportMode`, which logs support.exit). */
@@ -118,6 +124,96 @@ export async function leaveSupport(actor: Actor, sessionId: string) {
   if (!s || s.staffUserId !== actor.userId) throw new NotFoundError("Support session");
   if (s.endedAt) throw new ConflictError("You have already left this session.");
   await exitSupportMode(actor, sessionId);
+}
+
+/** Adds 60 minutes to your own open session, once; Super Admins only (core `extendSupportMode`). */
+export async function extendSupport(actor: Actor, sessionId: string) {
+  if (!isUuid(sessionId)) throw new NotFoundError("Support session");
+  return extendSupportMode(actor, sessionId);
+}
+
+/** Which of these sessions have had their hour added already. */
+export async function extendedSessions(actor: Actor, ids: string[]): Promise<Set<string>> {
+  assertPlatform(actor, "platform.support_mode");
+  const out = new Set<string>();
+  for (const id of ids) if (isUuid(id) && (await supportSessionExtended(id))) out.add(id);
+  return out;
+}
+
+/* ─────────────────────────── Changes made in a session ─────────────────────────── */
+
+/** Audit actions that give someone a role. They lead the summary of a session. */
+export const ROLE_GIVEN_ACTIONS: ReadonlySet<string> = new Set(["role.assign"]);
+
+export type SessionChange = {
+  id: string;
+  at: Date;
+  action: string;
+  /** "Gave Ravi Kumar the Institute Admin role", or the log's label for the action. */
+  what: string;
+  detail: string;
+};
+
+export type SessionSummary = {
+  session: SessionRow;
+  /** Roles given in the session, first, oldest first. */
+  rolesGiven: SessionChange[];
+  /** Every other change, oldest first. */
+  others: SessionChange[];
+};
+
+/**
+ * "Changes made in this session" (docs/v2/admin-redesign.md 3.5): every entry the session
+ * wrote in the institute's log, apart from entering, leaving and adding time, with the roles
+ * given first. Any holder of platform.support_mode can read any session's summary, as the
+ * activity log already allows.
+ */
+export async function sessionChanges(actor: Actor, sessionId: string): Promise<SessionSummary> {
+  assertPlatform(actor, "platform.support_mode");
+  if (!isUuid(sessionId)) throw new NotFoundError("Support session");
+  const conn = db();
+  const [session] = await conn
+    .select(sessionCols)
+    .from(supportSessions)
+    .innerJoin(users, eq(users.id, supportSessions.staffUserId))
+    .innerJoin(universities, eq(universities.id, supportSessions.universityId))
+    .where(eq(supportSessions.id, sessionId));
+  if (!session) throw new NotFoundError("Support session");
+  const rows = await conn
+    .select({ id: auditLog.id, at: auditLog.at, action: auditLog.action, data: auditLog.data })
+    .from(auditLog)
+    .where(and(eq(auditLog.supportSessionId, sessionId), eq(auditLog.universityId, session.universityId), sql`${auditLog.action} not like 'support.%'`))
+    .orderBy(asc(auditLog.at), asc(auditLog.id))
+    .limit(500);
+  // The people roles were given to, by name.
+  const ids = [...new Set(rows.map((r) => (r.data as Record<string, unknown> | null)?.userId).filter((v): v is string => typeof v === "string" && isUuid(v)))];
+  const names = new Map(ids.length ? (await conn.select({ id: users.id, name: users.name }).from(users).where(inArray(users.id, ids))).map((u) => [u.id, u.name]) : []);
+  // Custom roles by their own name ("Gave Ravi the Exam Cell role"), from this institute only.
+  const customIds = [...new Set(rows.map((r) => (r.data as Record<string, unknown> | null)?.customRoleId).filter((v): v is string => typeof v === "string" && isUuid(v)))];
+  const customNames = new Map(
+    customIds.length
+      ? (
+          await conn
+            .select({ id: customRoles.id, name: customRoles.name })
+            .from(customRoles)
+            .where(and(inArray(customRoles.id, customIds), eq(customRoles.universityId, session.universityId)))
+        ).map((c) => [c.id, c.name])
+      : [],
+  );
+  const line = (r: (typeof rows)[number]): SessionChange => {
+    const data = (r.data ?? {}) as Record<string, unknown>;
+    if (ROLE_GIVEN_ACTIONS.has(r.action)) {
+      const who = typeof data.userId === "string" ? (names.get(data.userId) ?? "someone") : "someone";
+      const custom = typeof data.customRoleId === "string" ? customNames.get(data.customRoleId) : null;
+      const builtIn = typeof data.role === "string" && data.role in ROLE_LABELS && !data.role.startsWith("custom_") ? ROLE_LABELS[data.role as keyof typeof ROLE_LABELS] : null;
+      const role = custom ?? builtIn;
+      const unnamedCustom = typeof data.role === "string" && data.role.startsWith("custom_");
+      return { id: r.id, at: r.at, action: r.action, what: role ? `Gave ${who} the ${role} role` : `Gave ${who} ${unnamedCustom ? "a custom" : "a"} role`, detail: "" };
+    }
+    return { id: r.id, at: r.at, action: r.action, what: actionLabel(r.action), detail: describeDetails(data, { action: r.action }) };
+  };
+  const all = rows.map(line);
+  return { session, rolesGiven: all.filter((c) => ROLE_GIVEN_ACTIONS.has(c.action)), others: all.filter((c) => !ROLE_GIVEN_ACTIONS.has(c.action)) };
 }
 
 /**
@@ -166,6 +262,13 @@ export const ACTION_LABELS: Record<string, string> = {
   "support.enter": "Entered support mode",
   "support.exit": "Left support mode",
   "support.force_end": "Force-ended a support session",
+  "support.extend": "Added 60 minutes to a support session",
+  "plat.inspect.start": "Started looking inside, read only",
+  "plat.inspect.stop": "Stopped looking inside",
+  "role.assign": "Gave a role",
+  "role.revoke": "Removed a role",
+  "user.add": "Added a person",
+  "department.create": "Added a department",
   "plat.people.view": "Viewed the users list",
   "plat.person.view": "Viewed a person's details",
   "plat.person.edit": "Edited a user's details",
@@ -266,7 +369,7 @@ function detailValue(key: string, v: unknown): string | null {
   const s = String(v);
   if (isDate(s)) return formatDate(s);
   if (key === "plan") return planNameFallback(s);
-  if (key === "role") return isPlatformRole(s) ? PLATFORM_ROLE_LABELS[s] : sentence(s);
+  if (key === "role") return isPlatformRole(s) ? PLATFORM_ROLE_LABELS[s] : s in ROLE_LABELS ? ROLE_LABELS[s as keyof typeof ROLE_LABELS] : sentence(s);
   if (key === "category") return FLAG_LABEL[s] ?? sentence(s);
   if (key === "kind" || key === "status") return sentence(s);
   return s;
@@ -391,7 +494,7 @@ const istStart = (date: string) => new Date(`${date}T00:00:00+05:30`);
 function whereFor(f: LogFilters): SQL {
   const conds: (SQL | undefined)[] = [
     f.scope === "support"
-      ? sql`(${auditLog.supportSessionId} is not null or ${auditLog.action} like 'support.%' or ${auditLog.action} like 'plat.impersonate.%' or ${auditLog.data} ? 'impersonatedBy')`
+      ? sql`(${auditLog.supportSessionId} is not null or ${auditLog.action} like 'support.%' or ${auditLog.action} like 'plat.impersonate.%' or ${auditLog.action} like 'plat.inspect.%' or ${auditLog.data} ? 'impersonatedBy')`
       : sql`(${auditLog.supportSessionId} is not null or ${auditLog.action} like 'support.%' or ${auditLog.action} like 'plat.%'
              or ${auditLog.action} like 'platform.%' or ${auditLog.action} like 'university.%' or ${auditLog.data} ? 'impersonatedBy')`,
     f.universityId ? sql`(${auditLog.universityId} = ${f.universityId} or ${auditLog.data}->>'universityId' = ${f.universityId})` : undefined,

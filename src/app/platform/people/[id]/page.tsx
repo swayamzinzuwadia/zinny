@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Morph, morphName } from "@/components/motion";
 import { Avatar, Badge, Card, CardTitle, Empty, Table, Td, buttonClass, cx } from "@/components/ui";
-import { ROLE_LABELS } from "@/server/authz/roles";
+import { ROLE_LABELS, USER_GROUPS } from "@/server/authz/roles";
 import { platformContext } from "@/server/context";
 import { NotFoundError } from "@/server/errors";
 import { Fact, NoAccess } from "@/modules/zinny-team-panel/components/bits";
@@ -23,6 +23,12 @@ import type { RoleName } from "@/db/schema";
 export const metadata = { title: "User" };
 
 const LEARNER = new Set<RoleName>(LEARNER_ROLES);
+
+/** The institute's own People page that lists this person, found by their email ("Open in institute"). */
+function personAdminPath(roles: RoleName[], email: string): string {
+  const group = (Object.keys(USER_GROUPS) as (keyof typeof USER_GROUPS)[]).find((g) => roles.some((r) => (USER_GROUPS[g] as readonly RoleName[]).includes(r))) ?? "students";
+  return `/users/${group}?${new URLSearchParams({ q: email })}`;
+}
 
 export default async function PersonPage({ params }: { params: Promise<{ id: string }> }) {
   const actor = await platformContext();
@@ -54,7 +60,7 @@ export default async function PersonPage({ params }: { params: Promise<{ id: str
           </div>
         </Morph>
         <div className="flex flex-wrap items-start justify-end gap-2">
-          {!self && <SignInAsButton userId={p.id} name={p.name} variant="primary" />}
+          {!self && teamRoles.length === 0 && <SignInAsButton userId={p.id} name={p.name} variant="primary" />}
           <EditPersonForm userId={p.id} name={p.name} email={p.email} phone={p.phone} />
           <SetPasswordForm userId={p.id} name={p.name} />
           <Link href={dataRowHref("users", [p.id])} className={cx(buttonClass("secondary"), "whitespace-nowrap")}>
@@ -62,6 +68,11 @@ export default async function PersonPage({ params }: { params: Promise<{ id: str
           </Link>
         </div>
       </header>
+      {!self && teamRoles.length > 0 && (
+        <p className="-mt-2 mb-3 max-w-3xl text-meta text-muted">
+          {p.name} is on the Zinny team, so nobody can sign in as them. To see what they see, ask them to share their screen.
+        </p>
+      )}
       <p className="-mt-2 mb-6 max-w-3xl text-[13px] text-muted">
         <b className="font-medium text-ink">Sign in as</b> makes you this person, with everything they can do, for up to 2 hours. <b className="font-medium text-ink">View as, read only</b> only looks
         at their learner app and changes nothing. Both are logged here and in their institute&apos;s log.
@@ -97,8 +108,16 @@ export default async function PersonPage({ params }: { params: Promise<{ id: str
                         {roles.some((r) => r.universityId === u.universityId && !r.revokedAt && LEARNER.has(r.role)) && (
                           <ViewAsButton universityId={u.universityId!} userId={p.id} label={roles.some((r) => r.universityId === u.universityId && r.role === "parent") ? "View as parent, read only" : "View as, read only"} />
                         )}
-                        {!self && roles.some((r) => r.universityId === u.universityId && !r.revokedAt) && <SignInAsButton userId={p.id} name={p.name} universityId={u.universityId} />}
-                        <OpenInstitute universityId={u.universityId!} slug={u.universitySlug!} inside={inside.has(u.universityId!)} size="sm" />
+                        {!self && teamRoles.length === 0 && roles.some((r) => r.universityId === u.universityId && !r.revokedAt) && (
+                          <SignInAsButton userId={p.id} name={p.name} universityId={u.universityId} />
+                        )}
+                        <OpenInstitute
+                          universityId={u.universityId!}
+                          slug={u.universitySlug!}
+                          inside={inside.has(u.universityId!)}
+                          size="sm"
+                          to={personAdminPath(roles.filter((r) => r.universityId === u.universityId && !r.revokedAt).map((r) => r.role), p.email)}
+                        />
                       </span>
                     </div>
                     <ul className="mt-3 space-y-1.5 text-[14px]">

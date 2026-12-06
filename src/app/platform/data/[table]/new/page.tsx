@@ -1,4 +1,4 @@
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { Card, CardTitle, PageHeader } from "@/components/ui";
 import { ActionForm, SubmitButton } from "@/components/forms";
 import { platformContext } from "@/server/context";
@@ -31,6 +31,8 @@ export default async function DataNewRowPage({
     if (e instanceof NotFoundError) notFound();
     throw e;
   });
+  // Read only and guarded tables have no new rows here: back to the table, which says why.
+  if (t.readOnly || t.guard) redirect(dataTableHref(t.name));
   const required = t.columns.filter(
     (c) =>
       !c.secret && !c.generated && !c.identity && !c.nullable && !c.defaultExpr,

@@ -98,6 +98,18 @@ const CONTRACT_EXPORTS = [
       "zinnyMovesFrom",
       // Admin redesign, part 2: reading across institutes for the Zinny team.
       "withPlatformRead",
+      // Admin redesign, part 9: doors and safety (Add 60 minutes, Look inside, sign in as).
+      "extendSupportMode",
+      "supportSessionExtended",
+      "inspectActorFor",
+      "startInspect",
+      "stopInspect",
+      "readInspect",
+      "writeInspect",
+      "clearInspect",
+      "beginImpersonation",
+      "endImpersonation",
+      "holdsTeamRole",
 ];
 
 describe("contracts section 8: the core API facade", () => {

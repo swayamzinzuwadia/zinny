@@ -19,6 +19,7 @@ import { COMMON_TIMEZONES, FLAG_LABEL, GST_STATES, MODULE_LABEL, STATE_NAME } fr
 import { formatCount, formatDate, formatINR, timeAgo, todayIST } from "@/modules/zinny-team-panel/lib/format";
 import { invoicesForUniversity } from "@/modules/zinny-team-panel/services/billing";
 import { activeSessions } from "@/modules/zinny-team-panel/services/support";
+import { LookInsideButton } from "@/modules/zinny-team-panel/components/look-inside-button";
 import { institutePeople } from "@/modules/zinny-team-panel/services/people";
 import { getUniversity, sellerStateOf } from "@/modules/zinny-team-panel/services/universities";
 import { ROLE_LABELS } from "@/server/authz/roles";
@@ -39,6 +40,7 @@ export default async function UniversityPage({ params, searchParams }: { params:
     licences: canPlatform(actor, "platform.licences"),
     finance: canPlatform(actor, "platform.finance"),
     support: canPlatform(actor, "platform.support_mode"),
+    inspect: canPlatform(actor, "platform.inspect"),
     flags: canSeeContentFlags(actor),
     marketplace: canPlatform(actor, "platform.marketplace"),
   };
@@ -70,6 +72,7 @@ export default async function UniversityPage({ params, searchParams }: { params:
         actions={
           <>
             {can.support && <OpenInstitute universityId={u.id} slug={u.slug} inside={inside} />}
+            {can.inspect && <LookInsideButton universityId={u.id} />}
             {superAdmin && (
               <Link href={`/platform/people?university=${u.id}`} className={cx(buttonClass("secondary"), "whitespace-nowrap")}>
                 Users

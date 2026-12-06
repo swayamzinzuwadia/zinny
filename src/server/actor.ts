@@ -122,7 +122,12 @@ export async function loadActor(userId: string, universityId: string | null, opt
   };
   if (limitedBy) actor.limitedSession = limitedBy;
   const impersonatedBy = await impersonatorOf(userId, session);
-  if (impersonatedBy) actor.impersonatedBy = impersonatedBy;
+  if (impersonatedBy) {
+    actor.impersonatedBy = impersonatedBy;
+    // Signed in as someone never carries Zinny team powers, even a team role given to that
+    // person after the session started (resolveSession also ends such a session).
+    actor.assignments = actor.assignments.filter((a) => a.scopeType !== "platform");
+  }
 
   // Support mode: a Zinny team member with an open session acts as an Institute Admin
   // until the session ends or expires. Everything they do is logged with the session id.

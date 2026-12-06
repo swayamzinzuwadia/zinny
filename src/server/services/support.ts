@@ -1,15 +1,34 @@
 /** Zinny team panel: universities and support mode (PRD page 9). Runs on the system connection. */
-import { and, desc, eq, isNull } from "drizzle-orm";
+import { and, desc, eq, isNull, sql } from "drizzle-orm";
 import { systemDb } from "@/db/client";
 import { auditLog, roleAssignments, supportSessions, universities, users } from "@/db/schema";
-import { assertPlatform, type Actor } from "../authz/engine";
-import { ValidationError } from "../errors";
+import { assertPlatform, isActive, type Actor } from "../authz/engine";
+import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../errors";
 import { emitFor } from "../events";
 import { auditData } from "../tenant";
 
-const SUPPORT_SESSION_MINUTES = 120;
+/** A support session lasts two hours (docs/v2/admin-redesign.md 3.5). */
+export const SUPPORT_SESSION_MINUTES = 120;
+
+/** A Super Admin may add this much to their own open session, once. */
+export const SUPPORT_EXTEND_MINUTES = 60;
+
+/**
+ * Only the Zinny person themselves enters support mode: never someone signed in as them, a
+ * session limited to one institute, a view as someone or a look inside, or an API key.
+ */
+function refuseIndirect(actor: Actor) {
+  if (actor.impersonatedBy) throw new ForbiddenError("You're signed in as someone else. Go back to your own account to use support mode.");
+  if (actor.limitedSession || actor.viewedBy || actor.apiKey || actor.dryRun) throw new ForbiddenError("Support mode needs your own full Zinny sign-in.");
+}
+
+/** Holds the platform Super Admin role on this actor (read from the database per request). */
+function isSuperAdminActor(actor: Actor, now = new Date()): boolean {
+  return actor.assignments.some((a) => a.scopeType === "platform" && a.role === "super_admin" && isActive(a, now));
+}
 
 export async function enterSupportMode(actor: Actor, universityId: string, reason: string) {
+  refuseIndirect(actor);
   assertPlatform(actor, "platform.support_mode");
   if (reason.trim().length < 5) throw new ValidationError("Write a short reason for entering support mode.");
   const db = systemDb();
@@ -65,6 +84,51 @@ export async function exitSupportMode(actor: Actor, sessionId: string) {
       data: auditData(actor),
     });
   }
+}
+
+/**
+ * Adds 60 minutes to your own open support session, once (docs/v2/admin-redesign.md 3.5).
+ * Super Admins only. Logged as `support.extend` in the institute's log, with the session id;
+ * that entry is also what says the session was already extended. The session row is locked
+ * while this runs, so two clicks at once can't both add an hour.
+ */
+export async function extendSupportMode(actor: Actor, sessionId: string, now = new Date()): Promise<{ expiresAt: Date }> {
+  refuseIndirect(actor);
+  assertPlatform(actor, "platform.support_mode");
+  if (!isSuperAdminActor(actor, now)) throw new ForbiddenError("Only a Super Admin can add time to a support session.");
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(sessionId)) throw new NotFoundError("Support session");
+  return systemDb().transaction(async (tx) => {
+    const [session] = await tx.select().from(supportSessions).where(eq(supportSessions.id, sessionId)).for("update");
+    if (!session || session.staffUserId !== actor.userId) throw new NotFoundError("Support session");
+    if (session.endedAt || session.expiresAt <= now) throw new ConflictError("This session has already ended. Start a new one to keep working.");
+    const [done] = await tx
+      .select({ id: auditLog.id })
+      .from(auditLog)
+      .where(and(eq(auditLog.action, "support.extend"), eq(auditLog.entityId, sessionId), eq(auditLog.universityId, session.universityId)))
+      .limit(1);
+    if (done) throw new ConflictError("You've already added 60 minutes to this session. Leave it and start a new one if you need more time.");
+    const expiresAt = new Date(session.expiresAt.getTime() + SUPPORT_EXTEND_MINUTES * 60_000);
+    await tx.update(supportSessions).set({ expiresAt }).where(eq(supportSessions.id, sessionId));
+    await tx.insert(auditLog).values({
+      universityId: session.universityId,
+      actorUserId: actor.userId,
+      supportSessionId: session.id,
+      action: "support.extend",
+      entity: "support_session",
+      entityId: session.id,
+      data: auditData(actor, { minutes: SUPPORT_EXTEND_MINUTES, was: session.expiresAt.toISOString(), now: expiresAt.toISOString() }),
+    });
+    return { expiresAt };
+  });
+}
+
+/** Whether a support session has had its hour added (`support.extend` in its institute's log). */
+export async function supportSessionExtended(sessionId: string): Promise<boolean> {
+  const [row] = await systemDb()
+    .select({ n: sql<number>`count(*)`.mapWith(Number) })
+    .from(auditLog)
+    .where(and(eq(auditLog.action, "support.extend"), eq(auditLog.entityId, sessionId)));
+  return (row?.n ?? 0) > 0;
 }
 
 export async function listUniversities(actor: Actor) {

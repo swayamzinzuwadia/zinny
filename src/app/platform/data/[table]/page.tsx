@@ -141,7 +141,7 @@ export default async function DataTablePage({
                 </div>
               </div>
             </div>
-            {t.readOnly ? (
+            {t.readOnly || t.guard ? (
               <Badge>Read only</Badge>
             ) : (
               <Morph name={addRowMorphName(t.name)}>
@@ -191,6 +191,11 @@ export default async function DataTablePage({
           </dl>
 
           <div className="p-5 sm:p-6">
+            {t.guard && (
+              <div className="mb-4">
+                <Notice>{t.guard}</Notice>
+              </div>
+            )}
             {sp.deleted && (
               <div className="mb-4">
                 <Notice>

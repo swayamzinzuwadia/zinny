@@ -37,7 +37,7 @@ import { systemDb } from "@/db/client";
 import { roleAssignments, sessions, universities } from "@/db/schema";
 import { idnSessions } from "@/modules/identity/schema";
 import { AUTH } from "./config";
-import { IMPERSONATION_METHOD, IMPERSONATION_MS, endImpersonation, isActiveSuperAdmin, returnCookieName } from "./impersonation";
+import { IMPERSONATION_METHOD, IMPERSONATION_MS, endImpersonation, holdsTeamRole, isActiveSuperAdmin, returnCookieName } from "./impersonation";
 import { randomToken, sha256 } from "./tokens";
 
 export { hashPassword } from "./passwords";
@@ -195,7 +195,13 @@ export async function resolveSession(token: string, now = new Date()): Promise<R
     // while the person behind it is still a Super Admin. If their account is deleted the
     // column is cleared; the method still marks the session, so it can never turn into an
     // ordinary session of the person they were signed in as.
-    const live = !!s.impersonatorUserId && s.createdAt.getTime() + IMPERSONATION_MS > now.getTime() && (await isActiveSuperAdmin(s.impersonatorUserId, now));
+    // It also ends the moment the person signed in as holds a Zinny team role (one given
+    // after it started): a team member is never signed in as (admin redesign part 9).
+    const live =
+      !!s.impersonatorUserId &&
+      s.createdAt.getTime() + IMPERSONATION_MS > now.getTime() &&
+      (await isActiveSuperAdmin(s.impersonatorUserId, now)) &&
+      !(await holdsTeamRole(s.userId, now));
     if (!live) {
       await db.delete(sessions).where(eq(sessions.id, s.id));
       return null;

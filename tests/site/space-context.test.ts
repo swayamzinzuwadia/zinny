@@ -18,6 +18,7 @@ import { SITE_HEADERS } from "@/server/site/hosts";
 import { originFor } from "@/server/site/links";
 import { clearSiteCache } from "@/server/site/resolve";
 import { hrefsFor, spaceHomeTarget, type SiteContext } from "@/server/site/context";
+import { sealCookie } from "@/server/auth/view-as";
 import { grant, makeUniversity, makeUser } from "../fixtures";
 import { cookieJar } from "../identity/helpers";
 import { makeWhiteLabel, zinnyTeam } from "./fixtures";
@@ -56,6 +57,9 @@ afterAll(async () => {
   clearSiteCache();
   await closeDb();
 });
+
+/** A view-as cookie a Super Admin opened (sealed and bound to them, admin redesign part 9). */
+const viewAs = (universityId: string, learnerId: string, viewerId: string) => sealCookie("view_as", [universityId, learnerId, viewerId], new Date(Date.now() + 30 * 60_000));
 
 /** "in", "not found", or where the request was sent instead. */
 async function outcome(run: () => Promise<unknown>) {
@@ -228,7 +232,7 @@ describe("a white-label institute on Zinny's address", () => {
     await signIn(s.admin.id);
     expect(await asRequestFor(`/${s.wl.slug}/admin`, () => outcome(() => spaceContext(s.wl.slug)))).toBe(`${origin}/suspended`);
     // The Zinny team still gets in, and a marketplace buyer stays on Zinny's address, as before.
-    await signIn(team.userId, { zinny_view_as: `${s.wl.id}:${s.learner.id}` });
+    await signIn(team.userId, { zinny_view_as: viewAs(s.wl.id, s.learner.id, team.userId) });
     expect(await outcome(() => spaceContext(s.wl.slug))).toBe("in");
     await signIn(s.buyer.id);
     expect(await outcome(() => spaceContext(s.wl.slug))).toBe(`/suspended?uni=${encodeURIComponent(s.wl.slug)}`);
@@ -254,12 +258,25 @@ describe("a white-label institute on Zinny's address", () => {
     expect(await outcome(() => spaceContext(s.wl.slug))).toBe("in");
   });
 
+  it("keeps the Zinny team on Zinny's address while looking inside, and only then", async () => {
+    const s = await scene();
+    const agent = await makeUser("Looking Lena");
+    await grant(agent.id, "support_agent");
+    await signIn(agent.id, { zinny_inspect: sealCookie("inspect", [s.wl.id, agent.id], new Date(Date.now() + 30 * 60_000)) });
+    // The proxy passes the method on while a look-inside cookie is present.
+    browser.site = { "x-site-method": "GET" };
+    expect(await outcome(() => spaceContext(s.wl.slug))).toBe("in");
+    // Deny: the same cookie in the institute admin's browser counts for nothing.
+    await signIn(s.admin.id, { zinny_inspect: sealCookie("inspect", [s.wl.id, agent.id], new Date(Date.now() + 30 * 60_000)) });
+    expect(await outcome(() => spaceContext(s.wl.slug))).toContain(s.host);
+  });
+
   it("keeps the Zinny team on Zinny's address while viewing as one of its learners", async () => {
     const s = await scene();
-    await signIn(team.userId, { zinny_view_as: `${s.wl.id}:${s.learner.id}` });
+    await signIn(team.userId, { zinny_view_as: viewAs(s.wl.id, s.learner.id, team.userId) });
     expect(await outcome(() => spaceContext(s.wl.slug))).toBe("in");
     // Deny: the same cookie held by someone who isn't a Super Admin counts for nothing.
-    await signIn(s.admin.id, { zinny_view_as: `${s.wl.id}:${s.learner.id}` });
+    await signIn(s.admin.id, { zinny_view_as: viewAs(s.wl.id, s.learner.id, team.userId) });
     expect(await outcome(() => spaceContext(s.wl.slug))).toContain(s.host);
   });
 
