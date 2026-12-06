@@ -110,6 +110,16 @@ const CONTRACT_EXPORTS = [
       "beginImpersonation",
       "endImpersonation",
       "holdsTeamRole",
+      // Admin redesign, part 12 a-c: the institute's own details, staff roles in one step, announcements, parents.
+      "updateOwnInstitute",
+      "ownInstitute",
+      "changeRole",
+      "setRoleEnd",
+      "listStaff",
+      "staffMember",
+      "removeStaff",
+      "listAnnouncements",
+      "listParentsWithChildren",
 ];
 
 describe("contracts section 8: the core API facade", () => {

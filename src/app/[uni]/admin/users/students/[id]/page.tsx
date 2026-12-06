@@ -1,14 +1,13 @@
 import { notFound } from "next/navigation";
-import { ActionAnchor, ActionLink, Card, Notice, cx } from "@/components/ui";
+import { ActionLink, Card, Notice, Tabs, cx } from "@/components/ui";
+import type { StudentTabProps } from "@/contracts/module";
 import { searchCertificates } from "@/modules/certificates/service";
 import { studentWaiting } from "@/modules/connect/arrivals";
-import { recentClasses, type ClassDot } from "@/modules/live-classes/students";
-import { studentFeeStates, studentInvoices } from "@/modules/payments/fees";
-import { StudentDues } from "@/modules/payments/components/student-dues";
-import { FeeNotice } from "@/modules/payments/components/due-parts";
-import { studentFees } from "@/modules/payments/fee-dues";
-import { giveConcessionAction, payDueAction, remindDueAction, setUpFeesAction, undoDuePaymentAction, waiveDueAction, waiveLateFeeAction } from "../../../finance/fees/dues/actions";
+import { recentClasses } from "@/modules/live-classes/students";
+import { studentInvoices } from "@/modules/payments/fees";
 import { can, reach } from "@/server/authz/engine";
+import { adminStudentTabs } from "@/server/registry";
+import { hrefs } from "@/server/site/context";
 import { spaceContext } from "@/server/context";
 import {
   getStudentPage,
@@ -16,22 +15,16 @@ import {
   type StudentPage as PageData,
 } from "@/server/core";
 import { ForbiddenError, NotFoundError } from "@/server/errors";
-import { addDays, formatDate, todayIn } from "@/server/lib/dates";
+import { addDays, todayIn } from "@/server/lib/dates";
 import { listDepartments } from "@/server/services/departments";
 import { batchMoveChoices } from "@/server/services/enrolment";
-import { ClassDots, Pill, SOURCE_LINE, rupees, showPhone } from "../parts";
+import { SOURCE_LINE, rupees, showPhone } from "../parts";
 import { StudentMorph } from "../student-motion";
 import { ActionsRow } from "./actions-row";
 import { Journey, shortDay } from "./journey";
 
 export const metadata = { title: "Student" };
 
-const CHANNEL = {
-  website: "on your website",
-  portal: "in Zinny",
-  desk: "at the desk",
-  marketplace: "on the marketplace",
-} as const;
 
 async function load(
   actor: Parameters<typeof getStudentPage>[0],
@@ -44,23 +37,6 @@ async function load(
     if (e instanceof NotFoundError) return null;
     throw e;
   }
-}
-
-/** One or two lines about lates and absences: "One late on 14 Nov. One absent on 24 Nov." */
-function attendanceLine(dots: ClassDot[], today: string) {
-  if (dots.length === 0) return "No classes yet.";
-  const about = (status: "late" | "absent") => {
-    const hits = dots.filter((d) => d.status === status);
-    if (hits.length === 0) return "";
-    const last = shortDay(hits[hits.length - 1].date, today);
-    return hits.length === 1
-      ? `One ${status} on ${last}.`
-      : `${hits.length} ${status}, the last on ${last}.`;
-  };
-  return (
-    [about("late"), about("absent")].filter(Boolean).join(" ") ||
-    "Present at every class."
-  );
 }
 
 /** "Today", "Yesterday", or the day. */
@@ -93,13 +69,14 @@ export default async function StudentPage({
   searchParams,
 }: {
   params: Promise<{ uni: string; id: string }>;
-  searchParams: Promise<{ done?: string; fee?: string; receipt?: string; no?: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const { uni, id } = await params;
   const sp = await searchParams;
-  const done = DONE[sp.done ?? ""];
+  const done = DONE[typeof sp.done === "string" ? sp.done : ""];
   const { actor, university } = await spaceContext(uni);
-  const base = `/${uni}/admin`;
+  const links = await hrefs(uni);
+  const base = links.app("/admin");
 
   const first = await load(actor, id, []);
   if (!first) notFound();
@@ -127,25 +104,14 @@ export default async function StudentPage({
     },
   ].filter((a) => a.ids.length > 0);
   const page = also.length ? ((await load(actor, id, also)) ?? first) : first;
-  const { record: s, timezone, seesMoney } = page;
+  const { record: s, timezone } = page;
 
-  const seesAttendance = reach(actor, "attendance.view", university.id);
-  const showAttendance =
-    seesAttendance.all ||
-    seesAttendance.departmentIds.size > 0 ||
-    seesAttendance.batchIds.size > 0;
-  const [dotsOf, fee, raised, depts, seats] = await Promise.all([
+  const [dotsOf, raised, depts] = await Promise.all([
     recentClasses(actor, [userId], 24),
-    studentFeeStates(actor, [userId]),
     studentInvoices(actor, userId),
     listDepartments(actor),
-    studentFees(actor, userId),
   ]);
   const dots = dotsOf.get(userId) ?? [];
-  const due = fee.get(userId)?.duePaise ?? 0;
-  const paidAnything = (fee.get(userId)?.paidPaise ?? 0) > 0;
-  // Fee instalments not yet due: nothing owed today, but not paid in full either.
-  const toCome = fee.get(userId)?.upcomingPaise ?? 0;
 
   const today = todayIn(timezone);
   const nowTime = new Date()
@@ -154,7 +120,7 @@ export default async function StudentPage({
   const valid = certificates
     .filter((c) => c.status !== "revoked")
     .sort((a, b) => a.issuedOn.localeCompare(b.issuedOn));
-  // Paid on the website for a course that matches nothing yet: no order in Sales, but a payment all the same.
+  // Paid on the website for a course that matches nothing yet: no order in Orders, but a payment all the same.
   const heldPayments = waits.filter((w) => !w.recorded);
   // A raised invoice marked paid is a payment too. Its day is known, not its hour: noon in India stands for it.
   const otherPayments = [
@@ -216,6 +182,21 @@ export default async function StudentPage({
       ? ([["Website ID", s.sourceRef]] as [string, string][])
       : []),
   ];
+
+  // Tabs (admin redesign 4.5): Overview first and Activity last (core), the modules' between them
+  // through adminStudentTabs, each shown when the viewer may see it for this student.
+  const target = {
+    universityId: university.id,
+    departmentIds: [...new Set([...page.departments.map((d) => d.id), ...page.seats.map((x) => x.departmentId)])],
+    batchIds: [...new Set(page.seats.map((x) => x.batchId))],
+  };
+  const moduleTabs = adminStudentTabs(actor, target);
+  const tabs = [{ key: "overview", label: "Overview" }, ...moduleTabs.map((t) => ({ key: t.key, label: t.label })), { key: "activity", label: "Activity" }];
+  const asked = typeof sp.tab === "string" ? sp.tab : "";
+  const active = tabs.some((t) => t.key === asked) ? asked : "overview";
+  const moduleTab = moduleTabs.find((t) => t.key === active);
+  const here = `${base}/users/students/${id}`;
+  const tabProps: StudentTabProps = { uni, href: links.app, actor, university, student: s, target, searchParams: sp };
 
   return (
     <>
@@ -292,247 +273,87 @@ export default async function StudentPage({
         erased={page.erased}
       />
 
-      <div className="mt-5 grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-        <Card>
-          <h2 className="text-heading font-semibold">Details</h2>
-          <dl className="mt-4 grid grid-cols-[110px_minmax(0,1fr)] gap-x-4 gap-y-3 text-body">
-            {detail.map(([label, value]) => (
-              <div key={label} className="contents">
-                <dt className="text-muted">{label}</dt>
-                <dd
-                  className={cx("min-w-0 break-words", !value && "text-muted")}
-                >
-                  {value ?? "Not given"}
-                </dd>
-              </div>
-            ))}
-          </dl>
-          {extra && (
-            <p className="mt-5 border-t border-line pt-4 text-body text-muted">
-              {s.source === "website" ? "Your website also sent" : "Also noted"}
-              : {extra}.
-            </p>
-          )}
-        </Card>
-
-        <div className="grid gap-5">
-          {showAttendance && (
-            <Card>
-              <div className="flex items-baseline justify-between gap-3">
-                <h2 className="text-heading font-semibold">Attendance</h2>
-                {dots.length > 0 && (
-                  <span className="tabular text-body font-medium">
-                    {dots.filter((d) => d.status !== "absent").length} of{" "}
-                    {dots.length}
-                  </span>
-                )}
-              </div>
-              {dots.length > 0 && (
-                <div className="mt-4">
-                  <ClassDots dots={dots} size="md" />
-                </div>
-              )}
-              <p className="mt-3 text-body text-muted">
-                {attendanceLine(dots, today)}
-              </p>
-            </Card>
-          )}
-
-          {seesMoney && (
-            <Card>
-              <div className="flex items-baseline justify-between gap-3">
-                <h2 className="text-heading font-semibold">Fees</h2>
-                {due > 0 ? (
-                  <Pill tone="warn">{`${rupees(due)} due`}</Pill>
-                ) : toCome > 0 ? (
-                  <Pill>{`${rupees(toCome)} to come`}</Pill>
-                ) : paidAnything || heldPayments.length > 0 ? (
-                  <Pill tone="brand">Paid in full</Pill>
-                ) : null}
-              </div>
-              {sp.fee && (
-                <div className="mt-3">
-                  <FeeNotice uni={uni} fee={sp.fee} receipt={sp.receipt} no={sp.no} />
-                </div>
-              )}
-              {page.orders.length === 0 &&
-                raised.length === 0 &&
-                heldPayments.length === 0 &&
-                seats.length === 0 && (
-                  <p className="mt-3 text-body text-muted">
-                    Nothing paid and nothing due.
-                  </p>
-                )}
-              <ul className="mt-3 space-y-3 text-body">
-                {page.orders.map((o) => (
-                  <li key={o.id}>
-                    <p>
-                      <span className="font-medium">
-                        {rupees(o.totalPaise ?? 0)}
-                      </span>{" "}
-                      {CHANNEL[o.channel]}
-                      {o.paidAt
-                        ? `, ${dayWord(o.paidAt, timezone, today).replace(/^[TY]/, (c) => c.toLowerCase())}`
-                        : ""}
-                      {o.status !== "paid" && (
-                        <span className="text-muted">
-                          {" "}
-                          ·{" "}
-                          {o.status === "refunded" ? "refunded" : "refund due"}
-                        </span>
-                      )}
-                    </p>
-                    <p className="text-body text-muted">
-                      {o.courseTitle}
-                      {o.batchName ? `, ${o.batchName}` : " · No batch yet"}
-                    </p>
-                    {o.invoiceId && o.invoiceNumber && (
-                      <p className="mt-1">
-                        <ActionAnchor
-                          href={`${base}/finance/sales/invoices/${o.invoiceId}`}
-                        >{`Download invoice ${o.invoiceNumber}`}</ActionAnchor>
-                      </p>
-                    )}
-                  </li>
-                ))}
-                {heldPayments.map((w, i) => (
-                  <li key={`held-${i}`}>
-                    <p>
-                      <span className="font-medium">
-                        {rupees(w.totalPaise ?? 0)}
-                      </span>{" "}
-                      on your website,{" "}
-                      {dayWord(w.paidAt, timezone, today).replace(
-                        /^[TY]/,
-                        (c) => c.toLowerCase(),
-                      )}
-                    </p>
-                    <p className="text-body text-muted">
-                      {w.courseName} · Not matched to a course in Zinny yet
-                    </p>
-                  </li>
-                ))}
-                {raised.map((i) => (
-                  <li key={i.id}>
-                    <p>
-                      <span className="font-medium">
-                        {rupees(i.totalPaise)}
-                      </span>{" "}
-                      {i.status === "paid"
-                        ? `paid${i.paidOn ? ` ${shortDay(i.paidOn, today)}` : ""}`
-                        : `due${i.dueDate ? ` ${shortDay(i.dueDate, today)}` : ""}`}
-                    </p>
-                    <p className="mt-1">
-                      <ActionLink
-                        href={`${base}/finance/invoices/${i.id}`}
-                      >{`Open invoice ${i.number}`}</ActionLink>
-                    </p>
-                  </li>
-                ))}
-              </ul>
-              <StudentDues
-                uni={uni}
-                actor={actor}
-                seats={seats}
-                today={today}
-                back={`${base}/users/students/${id}`}
-                actions={{
-                  pay: payDueAction.bind(null, uni),
-                  waive: waiveDueAction.bind(null, uni),
-                  remind: remindDueAction.bind(null, uni),
-                  setUp: setUpFeesAction.bind(null, uni),
-                  give: giveConcessionAction.bind(null, uni),
-                  waiveLate: waiveLateFeeAction.bind(null, uni),
-                  undo: undoDuePaymentAction.bind(null, uni),
-                }}
-              />
-            </Card>
-          )}
-
-          {valid.length > 0 && (
-            <Card>
-              <h2 className="text-heading font-semibold">Certificates</h2>
-              <ul className="mt-3 space-y-2 text-body">
-                {valid.map((c) => (
-                  <li
-                    key={c.id}
-                    className="flex flex-wrap items-center justify-between gap-2"
-                  >
-                    <span>
-                      {c.courseTitle}{" "}
-                      <span className="text-muted">
-                        · {formatDate(c.issuedOn)}
-                      </span>
-                    </span>
-                    <ActionLink
-                      href={`${base}/products/certificates/issued/${c.id}`}
-                    >
-                      Open certificate
-                    </ActionLink>
-                  </li>
-                ))}
-              </ul>
-            </Card>
-          )}
-        </div>
+      <div className="mt-6">
+        <Tabs label="About this student" active={active} tabs={tabs.map((t) => ({ key: t.key, label: t.label, href: `${here}?tab=${t.key}` }))} />
       </div>
 
-      <Card className="mt-5">
-        <h2 className="text-heading font-semibold">What has happened</h2>
-        {page.happened.length === 0 ? (
-          <p className="mt-3 text-body text-muted">
-            Nothing has been recorded yet.
-          </p>
-        ) : (
-          <ol className="mt-3 divide-y divide-line">
-            {page.happened.map((h) => (
-              <li
-                key={h.id}
-                className="grid grid-cols-[84px_minmax(0,1fr)] gap-x-4 py-3.5 text-body"
-              >
-                <time
-                  dateTime={h.at.toISOString()}
-                  className="text-body text-muted"
-                >
-                  {dayWord(h.at, timezone, today)}
-                </time>
-                <span>{h.text}</span>
-              </li>
-            ))}
-          </ol>
-        )}
-        {page.moreHappened && (
-          <p className="mt-3 text-meta text-muted">
-            These are the latest entries. Earlier ones are kept in the audit
-            log.
-          </p>
-        )}
-      </Card>
+      {active === "overview" && (
+        <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+          <Card>
+            <h2 className="text-heading font-semibold">Details</h2>
+            <dl className="mt-4 grid grid-cols-[110px_minmax(0,1fr)] gap-x-4 gap-y-3 text-body">
+              {detail.map(([label, value]) => (
+                <div key={label} className="contents">
+                  <dt className="text-muted">{label}</dt>
+                  <dd className={cx("min-w-0 break-words", !value && "text-muted")}>{value ?? "Not given"}</dd>
+                </div>
+              ))}
+            </dl>
+            {extra && (
+              <p className="mt-5 border-t border-line pt-4 text-body text-muted">
+                {s.source === "website" ? "Your website also sent" : "Also noted"}: {extra}.
+              </p>
+            )}
+          </Card>
+          <div className="grid gap-5">
+            <Card>
+              <h2 className="text-heading font-semibold">Now</h2>
+              <ul className="mt-3 space-y-2 text-body">
+                {current.length === 0 ? <li className="text-muted">Not in a batch right now.</li> : current.map((b) => <li key={b.enrolmentId}>{`${b.courseTitle}, ${b.batchName}`}</li>)}
+                {dots.length > 0 && <li className="text-muted">{`${dots.filter((d) => d.status !== "absent").length} of the last ${dots.length} classes attended`}</li>}
+                {valid.length > 0 && <li className="text-muted">{`${valid.length} ${valid.length === 1 ? "certificate" : "certificates"}`}</li>}
+                {heldPayments.map((w, i) => (
+                  <li key={`held-${i}`} className="text-muted">
+                    {`${rupees(w.totalPaise ?? 0)} paid on your website ${dayWord(w.paidAt, timezone, today).toLowerCase()} for ${w.courseName}, not matched to a course in Zinny yet`}
+                  </li>
+                ))}
+              </ul>
+            </Card>
+            {page.seats.some((x) => x.status !== "active") && (
+              <Card>
+                <h2 className="text-heading font-semibold">Earlier batches</h2>
+                <ul className="mt-3 space-y-2 text-body">
+                  {page.seats
+                    .filter((x) => x.status !== "active")
+                    .map((x) => (
+                      <li key={x.enrolmentId} className="flex flex-wrap items-center justify-between gap-2">
+                        <span>
+                          {x.courseTitle}, {x.batchName}{" "}
+                          <span className="text-muted">
+                            · {x.status === "completed" ? "finished" : "ended"}
+                            {x.note ? `: ${x.note}` : ""}
+                          </span>
+                        </span>
+                        <ActionLink href={`${base}/products/batches/${x.batchId}`}>Open batch</ActionLink>
+                      </li>
+                    ))}
+                </ul>
+              </Card>
+            )}
+          </div>
+        </div>
+      )}
 
-      {page.seats.some((x) => x.status !== "active") && (
-        <Card className="mt-5">
-          <h2 className="text-heading font-semibold">Earlier batches</h2>
-          <ul className="mt-3 space-y-2 text-body">
-            {page.seats
-              .filter((x) => x.status !== "active")
-              .map((x) => (
-                <li
-                  key={x.enrolmentId}
-                  className="flex flex-wrap items-center justify-between gap-2"
-                >
-                  <span>
-                    {x.courseTitle}, {x.batchName}{" "}
-                    <span className="text-muted">
-                      · {x.status === "completed" ? "finished" : "ended"}
-                      {x.note ? `: ${x.note}` : ""}
-                    </span>
-                  </span>
-                  <ActionLink href={`${base}/products/batches/${x.batchId}`}>
-                    Open batch
-                  </ActionLink>
+      {moduleTab && <section aria-label={moduleTab.label}>{await moduleTab.component(tabProps)}</section>}
+
+      {active === "activity" && (
+        <Card>
+          <h2 className="text-heading font-semibold">What has happened</h2>
+          {page.happened.length === 0 ? (
+            <p className="mt-3 text-body text-muted">Nothing has been recorded yet.</p>
+          ) : (
+            <ol className="mt-3 divide-y divide-line">
+              {page.happened.map((h) => (
+                <li key={h.id} className="grid grid-cols-[84px_minmax(0,1fr)] gap-x-4 py-3.5 text-body">
+                  <time dateTime={h.at.toISOString()} className="text-body text-muted">
+                    {dayWord(h.at, timezone, today)}
+                  </time>
+                  <span>{h.text}</span>
                 </li>
               ))}
-          </ul>
+            </ol>
+          )}
+          {page.moreHappened && <p className="mt-3 text-meta text-muted">These are the latest entries. Earlier ones are kept in the audit log.</p>}
         </Card>
       )}
     </>

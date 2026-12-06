@@ -174,7 +174,7 @@ async function findOrders(actor: Actor, term: string): Promise<AdminSearchHit[]>
       .innerJoin(courses, eq(courses.id, orders.courseId))
       .where(and(eq(orders.universityId, universityId), or(...match)))
       .limit(GROUP_CAP);
-    return rows.map((o) => ({ id: o.id, title: o.ref ?? o.payment ?? `Order ${o.id.slice(0, 8)}`, detail: o.course, path: `/admin/finance/sales?order=${o.id}`, tag: o.status === "paid" ? "Paid" : undefined }));
+    return rows.map((o) => ({ id: o.id, title: o.ref ?? o.payment ?? `Order ${o.id.slice(0, 8)}`, detail: o.course, path: `/admin/finance/sales?sheet=order&order=${o.id}`, tag: o.status === "paid" ? "Paid" : undefined }));
   });
 }
 

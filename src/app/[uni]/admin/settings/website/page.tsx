@@ -157,8 +157,8 @@ export default async function WebsiteConnectionPage({ params }: { params: Promis
         )}
         <p className="mt-4 text-meta text-muted">
           Students who are waiting for a seat are in{" "}
-          <Link href={`${base}/arrivals`} className="underline underline-offset-2">
-            Arrivals
+          <Link href={`${base}/users/admissions?queue=paid`} className="underline underline-offset-2">
+            People › Admissions
           </Link>
           . Sentences are kept for 90 days.
         </p>

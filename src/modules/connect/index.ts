@@ -1,6 +1,7 @@
 import type { ZinnyModule } from "@/contracts/module";
 import { apiRoutes } from "./api";
 import { countArrivals } from "./arrivals";
+import { ArrivalsQueue } from "./components/arrivals-queue";
 import { pruneEvents } from "./events";
 import { seed } from "./seed";
 
@@ -28,7 +29,7 @@ const connect: ZinnyModule = {
             key: "arrivals",
             text: `${n} ${n === 1 ? "student is" : "students are"} waiting for a seat`,
             detail: "They paid on your website",
-            href: `/${uni}/admin/arrivals`,
+            href: `/${uni}/admin/users/admissions?queue=paid`,
             link: "Place students",
             tone: "warn",
           },
@@ -36,6 +37,8 @@ const connect: ZinnyModule = {
       },
     },
   ],
+  // People › Admissions (admin redesign 4.5): who paid on the website and has no seat yet.
+  admissionsQueues: [{ key: "paid", label: "Paid, no seat yet", order: 100, action: "user.admit", count: ({ actor }) => countArrivals(actor), component: ArrivalsQueue }],
   seed,
   jobs: [
     {

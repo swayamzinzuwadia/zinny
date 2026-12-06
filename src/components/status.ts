@@ -125,6 +125,25 @@ export const STATUS = {
     active: { word: "Active", tone: "brand" },
     invited: { word: "Invited", tone: "info" },
   },
+  /** Someone asking the institute: to join with its code, for a seat (admin redesign part 12a). */
+  request: {
+    waiting: { word: "Waiting", tone: "info" },
+    accepted: { word: "Accepted", tone: "brand" },
+    declined: { word: "Declined", tone: "neutral" },
+  },
+  /** A refund sent through the payment gateway (part 12b). */
+  refund: {
+    requested: { word: "Waiting for Razorpay", tone: "info" },
+    pending: { word: "Processing", tone: "info" },
+    processed: { word: "Refunded", tone: "neutral" },
+    failed: { word: "Failed", tone: "danger" },
+  },
+  /** An issued certificate (part 12a, the student page). */
+  certificate: {
+    valid: { word: "Valid", tone: "brand" },
+    expired: { word: "Expired", tone: "neutral" },
+    revoked: { word: "Revoked", tone: "danger" },
+  },
   /** Zinny's support mode inside an institute. */
   support: {
     /** "Open, 1 h 20 min left". */

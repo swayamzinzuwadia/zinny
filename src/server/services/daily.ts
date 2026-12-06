@@ -18,9 +18,9 @@
  *
  * Every write is audited; enrolments emit `enrolment.confirmed` like any other.
  */
-import { and, asc, eq, inArray, isNull, notInArray } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, notInArray } from "drizzle-orm";
 import type { Tx } from "@/db/client";
-import { batchSlots, batches, courses, departments, enrolments, roleAssignments, universities, users } from "@/db/schema";
+import { announcements, batchSlots, batches, courses, departments, enrolments, roleAssignments, universities, users } from "@/db/schema";
 import { assertCan, can, reach, type Actor } from "../authz/engine";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../errors";
 import { clashSentence } from "../lib/clashes";
@@ -295,8 +295,75 @@ export async function sendAnnouncement(actor: Actor, input: AnnouncementInput): 
       body: body ? `${body}\n\nFrom ${actor.name}` : `From ${actor.name}`,
       data: { batchIds, from: actor.userId },
     });
-    for (const b of found) await audit(tx, actor, "batch.announce", "batch", b.id, { title, students: students.size });
+    // Home › Announcements keeps what was sent (admin redesign 4.3).
+    const [sent] = await tx
+      .insert(announcements)
+      .values({ universityId: uni(actor), sentBy: actor.userId || null, batchIds: found.map((b) => b.id), title, body, students: students.size })
+      .returning({ id: announcements.id });
+    for (const b of found) await audit(tx, actor, "batch.announce", "batch", b.id, { title, students: students.size, announcementId: sent.id });
     return { students: students.size, batches: found.length };
+  });
+}
+
+export type AnnouncementRow = {
+  id: string;
+  title: string;
+  body: string;
+  students: number;
+  sentAt: Date;
+  sentBy: string | null;
+  /** The batches it went to that this person can see: "Data Analytics · Weekday morning". */
+  audience: { batchId: string; label: string }[];
+  /** How many of its batches this person can't see. */
+  hidden: number;
+};
+
+/**
+ * Home › Announcements (admin redesign 4.3): what was sent, newest first, to batches this person
+ * teaches or looks after (`batch.teach`: the batch's faculty, its HOD, admins). An announcement
+ * shows when at least one of its batches is in reach; the others are only counted.
+ */
+export async function listAnnouncements(actor: Actor, opts: { limit?: number } = {}): Promise<AnnouncementRow[]> {
+  const r = reach(actor, "batch.teach", uni(actor));
+  if (!r.all && r.departmentIds.size === 0 && r.batchIds.size === 0) return [];
+  const limit = Math.min(Math.max(opts.limit ?? 100, 1), 500);
+  return withTenant(actor, async (tx) => {
+    const rows = await tx
+      .select({ a: announcements, sentBy: users.name })
+      .from(announcements)
+      .leftJoin(users, eq(users.id, announcements.sentBy))
+      .orderBy(desc(announcements.createdAt), desc(announcements.id))
+      .limit(r.all ? limit : limit * 4);
+    const ids = [...new Set(rows.flatMap((x) => x.a.batchIds))];
+    const info = ids.length
+      ? await tx
+          .select({ id: batches.id, name: batches.name, departmentId: batches.departmentId, course: courses.title })
+          .from(batches)
+          .innerJoin(courses, eq(courses.id, batches.courseId))
+          .where(inArray(batches.id, ids))
+      : [];
+    const byId = new Map(info.map((b) => [b.id, b]));
+    const sees = (id: string) => {
+      const b = byId.get(id);
+      return !!b && (r.all || r.departmentIds.has(b.departmentId) || r.batchIds.has(b.id));
+    };
+    const out: AnnouncementRow[] = [];
+    for (const { a, sentBy } of rows) {
+      const shown = a.batchIds.filter(sees);
+      if (shown.length === 0) continue;
+      out.push({
+        id: a.id,
+        title: a.title,
+        body: a.body,
+        students: a.students,
+        sentAt: a.createdAt,
+        sentBy,
+        audience: shown.map((id) => ({ batchId: id, label: `${byId.get(id)!.course} · ${byId.get(id)!.name}` })),
+        hidden: a.batchIds.length - shown.length,
+      });
+      if (out.length >= limit) break;
+    }
+    return out;
   });
 }
 

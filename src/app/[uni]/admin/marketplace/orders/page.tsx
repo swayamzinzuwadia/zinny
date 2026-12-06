@@ -108,7 +108,7 @@ export default async function MarketplaceOrders({ params, searchParams }: { para
       {detail !== undefined && (
         <OrderSheet
           order={detail}
-          financeHref={here.app(`/admin/finance/sales?channel=marketplace&order=${selected}`)}
+          financeHref={here.app(`/admin/finance/sales?channel=marketplace&sheet=order&order=${selected}`)}
           listingHref={detail?.listingId ? here.app(`/admin/marketplace/listings/${detail.listingId}`) : null}
         />
       )}

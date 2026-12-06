@@ -58,7 +58,7 @@ export function ActionsRow({
 
   return (
     <div className="mt-5 flex flex-wrap items-start gap-x-2 gap-y-2">
-      {showArrivals && <ActionLink href={`${base}/arrivals`}>Open Arrivals</ActionLink>}
+      {showArrivals && <ActionLink href={`${base}/users/admissions?queue=paid`}>Open Paid, no seat yet</ActionLink>}
 
       {manages && !erased && (
         <Unfold label="Edit details" icon="edit" panelClassName="order-last">

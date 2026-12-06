@@ -1,22 +1,26 @@
-import Link from "next/link";
-import { SubmitButton } from "@/components/forms";
-import { ActionAnchor, ButtonLink, Card, DateField, Empty, Field, Input, Notice, PageHeader, Select, Stat, Table, Td, cx } from "@/components/ui";
+import { redirect } from "next/navigation";
+import { DataTable, RowTitle, type Column } from "@/components/data-table";
+import { FilterBar, type FilterDef } from "@/components/filter-bar";
+import { formatDate, formatMoney } from "@/components/format";
+import { Pagination } from "@/components/pagination";
+import { Sheet, SheetBody } from "@/components/sheet";
+import { StatStrip } from "@/components/stat-strip";
+import { ActionAnchor, ActionLink, Empty, Notice, PageHeader } from "@/components/ui";
 import { spaceContext } from "@/server/context";
 import { can } from "@/server/core";
 import { NotFoundError } from "@/server/errors";
+import { batchLabel } from "@/server/lib/recorded-batch";
+import { hrefs } from "@/server/site/context";
 import { OrderPanel } from "@/modules/payments/components/order-panel";
 import { SalesStatusBadge } from "@/modules/payments/components/status-badge";
-import { inr } from "@/modules/payments/money";
-import { invoiceDate } from "@/modules/payments/pdf/invoice-pdf";
-import { CHANNEL_LABEL, SALES_CHANNELS, SALES_STATUSES, STATUS_LABEL, orderDetail, parseFilters, salesOverview, type SalesFilters } from "@/modules/payments/sales";
-import { batchLabel } from "@/server/lib/recorded-batch";
-import { OrderPanelFrame, OrderRow } from "./order-row";
+import { CHANNEL_LABEL, PAGE_SIZE, SALES_CHANNELS, SALES_STATUSES, STATUS_LABEL, orderDetail, parseFilters, salesOverview, type SalesFilters, type SalesRow } from "@/modules/payments/sales";
 
-export const metadata = { title: "Sales" };
+export const metadata = { title: "Orders" };
 export const dynamic = "force-dynamic";
 
 type Search = Record<string, string | string[] | undefined>;
 
+/** The address for these filters, with extra parameters (a page, an open order). */
 function query(f: SalesFilters, extra: Record<string, string | number | undefined> = {}) {
   const q = new URLSearchParams();
   if (f.from) q.set("from", f.from);
@@ -31,44 +35,94 @@ function query(f: SalesFilters, extra: Record<string, string | number | undefine
   return s ? `?${s}` : "";
 }
 
-export default async function SalesPage({ params, searchParams }: { params: Promise<{ uni: string }>; searchParams: Promise<Search> }) {
+/**
+ * Finance › Orders (was Sales; admin redesign 4.7, part 12b): every order with its payment,
+ * invoice and refunds. Filters apply as they are chosen (status, channel, course, batch, dates,
+ * a student search); an order opens in a side sheet with its payment ids, invoice, refund history
+ * and the refund form, which behaves exactly as before (finance.refund). Export CSV downloads what
+ * the filters match. Needs `finance.view` across the institute.
+ */
+export default async function OrdersPage({ params, searchParams }: { params: Promise<{ uni: string }>; searchParams: Promise<Search> }) {
   const { uni } = await params;
   const sp = await searchParams;
   const { actor, university } = await spaceContext(uni);
-  const base = `/${uni}/admin/finance/sales`;
+  const admin = (await hrefs(uni)).app("/admin");
+  const base = `${admin}/finance/sales`;
 
   if (!can(actor, "finance.view", { universityId: university.id })) {
     return (
       <>
-        <PageHeader title="Sales" />
-        <Empty title="You don't have access to Sales">Your role doesn&apos;t include Sales. Ask an Institute Admin if you need it.</Empty>
+        <PageHeader title="Orders" />
+        <Empty title="You don't have access to orders">Only people who look after the institute&apos;s money see orders. Ask your Institute Admin if you need them.</Empty>
       </>
     );
   }
 
   const f = parseFilters(sp);
-  const data = await salesOverview(actor, f);
+  // An order opens in the sheet (?sheet=order&order=…); an older link with only ?order=… gets the sheet too.
   const selected = typeof sp.order === "string" ? sp.order : "";
+  if (selected && sp.sheet !== "order") redirect(`${base}${query(f, { page: f.page, sheet: "order", order: selected })}`);
+  const data = await salesOverview(actor, f);
   const detail = selected ? await orderDetail(actor, selected).catch((e) => (e instanceof NotFoundError ? null : Promise.reject(e))) : null;
-  const pageQ = data.page > 1 ? data.page : undefined;
   const filtered = Boolean(f.from || f.to || f.status || f.channel || f.courseId || f.batchId || f.q);
   const t = data.totals;
   // With GST off, the GST figure only shows while earlier orders in view still carry some.
   const showGst = university.gstEnabled || t.gstPaise > 0;
+  const tz = university.timezone;
+  const pageQ = data.page > 1 ? data.page : undefined;
+
+  const filters: FilterDef[] = [
+    { key: "status", label: "Status", anyLabel: "Any status", options: SALES_STATUSES.map((s) => ({ value: s, label: STATUS_LABEL[s] })) },
+    { key: "channel", label: "Channel", anyLabel: "Every channel", options: SALES_CHANNELS.map((c) => ({ value: c, label: CHANNEL_LABEL[c] })) },
+    ...(data.courses.length > 0 ? [{ key: "course", label: "Course", anyLabel: "Every course", options: data.courses.map((c) => ({ value: c.id, label: c.title })) }] : []),
+    { kind: "dates", label: "Date", fromKey: "from", toKey: "to" },
+    ...(data.batches.length > 0
+      ? [{ key: "batch", label: "Batch", anyLabel: "Every batch", more: true, options: data.batches.map((b) => ({ value: b.id, label: `${data.courses.find((c) => c.id === b.courseId)?.title ?? "Course"} · ${batchLabel(b)}` })) }]
+      : []),
+  ];
+
+  const columns: Column<SalesRow>[] = [
+    { key: "student", header: "Student", priority: 1, width: "minmax(150px, 1.3fr)", render: (r) => <RowTitle title={r.studentName} meta={r.studentEmail} /> },
+    {
+      key: "course",
+      header: "Course",
+      priority: 2,
+      width: "minmax(140px, 1.3fr)",
+      render: (r) => (
+        <span className="min-w-0">
+          <span className="block truncate">{r.course}</span>
+          <span className="block truncate text-meta text-muted">{r.batch ? batchLabel({ name: r.batch, recorded: r.batchRecorded }) : "No batch yet"}</span>
+        </span>
+      ),
+    },
+    { key: "channel", header: "Channel", priority: 3, width: 120, render: (r) => CHANNEL_LABEL[r.channel as keyof typeof CHANNEL_LABEL] ?? r.channel },
+    { key: "date", header: "Date", priority: 3, width: 112, render: (r) => <span className="text-muted">{formatDate(r.day, { year: "auto", timeZone: tz })}</span> },
+    {
+      key: "amount",
+      header: "Amount",
+      align: "right",
+      priority: 1,
+      width: 120,
+      render: (r) => (
+        <span className="text-right">
+          <span className="block tabular-nums">{formatMoney(r.totalPaise)}</span>
+          {r.refundedPaise > 0 && <span className="block text-meta text-muted tabular-nums">−{formatMoney(r.refundedPaise)} refunded</span>}
+        </span>
+      ),
+    },
+    { key: "status", header: "Status", priority: 1, width: 136, stack: "status", render: (r) => <SalesStatusBadge status={r.display} /> },
+  ];
 
   return (
     <>
       <PageHeader
-        title="Sales"
-        subtitle="Every order with its payment, invoice and refunds."
+        title="Orders"
+        facts={[`${t.matched} ${t.matched === 1 ? "order" : "orders"}${filtered ? " match" : ""}`, "Every channel: student app, desk, marketplace and your website"]}
         actions={
           <>
-            <ButtonLink href={`/${uni}/admin/finance/invoices`} variant="secondary" size="sm" icon="forward">
-              All invoices
-            </ButtonLink>
-            <ButtonLink href={`${base}/settings`} variant="secondary" size="sm" icon="settings">
-              Invoice settings
-            </ButtonLink>
+            <ActionLink href={`${admin}/finance/invoices`} icon="forward">
+              Open invoices
+            </ActionLink>
             {/* Plain link: it downloads a file. */}
             <ActionAnchor href={`${base}/export${query(f)}`} icon="download">
               Export CSV
@@ -76,170 +130,52 @@ export default async function SalesPage({ params, searchParams }: { params: Prom
           </>
         }
       />
-
-      <form method="get" className="mb-6 grid gap-3 rounded-card border border-line bg-surface p-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Field label="From">
-          <DateField name="from" defaultValue={f.from ?? ""} />
-        </Field>
-        <Field label="To">
-          <DateField name="to" defaultValue={f.to ?? ""} />
-        </Field>
-        <Field label="Status">
-          <Select name="status" defaultValue={f.status ?? ""}>
-            <option value="">All statuses</option>
-            {SALES_STATUSES.map((s) => (
-              <option key={s} value={s}>
-                {STATUS_LABEL[s]}
-              </option>
-            ))}
-          </Select>
-        </Field>
-        <Field label="Channel" hint="Where the order was placed.">
-          <Select name="channel" defaultValue={f.channel ?? ""}>
-            <option value="">Every channel</option>
-            {SALES_CHANNELS.map((c) => (
-              <option key={c} value={c}>
-                {CHANNEL_LABEL[c]}
-              </option>
-            ))}
-          </Select>
-        </Field>
-        <Field label="Course">
-          <Select name="course" defaultValue={f.courseId ?? ""}>
-            <option value="">All courses</option>
-            {data.courses.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.title}
-              </option>
-            ))}
-          </Select>
-        </Field>
-        <Field label="Batch">
-          <Select name="batch" defaultValue={f.batchId ?? ""}>
-            <option value="">All batches</option>
-            {data.courses.map((c) => {
-              const bs = data.batches.filter((b) => b.courseId === c.id);
-              return bs.length ? (
-                <optgroup key={c.id} label={c.title}>
-                  {bs.map((b) => (
-                    <option key={b.id} value={b.id}>
-                      {c.title} · {batchLabel(b)}
-                    </option>
-                  ))}
-                </optgroup>
-              ) : null;
-            })}
-          </Select>
-        </Field>
-        <Field label="Student">
-          <Input type="search" name="q" defaultValue={f.q ?? ""} placeholder="Name, email or invoice" />
-        </Field>
-        <div className="flex items-end gap-2 sm:col-span-2 lg:col-span-2">
-          <SubmitButton icon="check" pendingText="Showing…">
-            Show orders
-          </SubmitButton>
-          {filtered && (
-            <ButtonLink href={base} variant="ghost" icon="close">
-              Clear filters
-            </ButtonLink>
-          )}
-        </div>
-      </form>
-
-      <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Stat label="Gross collected" value={inr(t.grossPaise)} hint={`${showGst ? "Including GST, " : ""}${t.paidOrders} paid ${t.paidOrders === 1 ? "order" : "orders"}`} />
-        {showGst ? (
-          <Stat label="GST" value={inr(t.gstPaise)} hint={university.gstEnabled ? "Part of gross collected" : "From orders placed while GST was on"} />
-        ) : (
-          <Stat label="Paid orders" value={t.paidOrders} hint="GST is off: fees carry no tax" />
-        )}
-        <Stat label="Refunds" value={inr(t.refundsPaise)} hint="Sent back to students" />
-        <Stat label="After refunds" value={inr(t.netPaise)} hint={showGst ? "Gross minus refunds, including GST" : "Gross minus refunds"} />
-      </div>
-
-      {t.refundDue > 0 && f.status !== "refund_due" && (
-        <div className="mb-6">
+      <div className="space-y-6">
+        <StatStrip
+          label="Orders matching the filters"
+          items={[
+            { label: "Gross collected", value: formatMoney(t.grossPaise), definition: `${showGst ? "Including GST, " : ""}${t.paidOrders} paid ${t.paidOrders === 1 ? "order" : "orders"}` },
+            showGst
+              ? { label: "GST", value: formatMoney(t.gstPaise), definition: university.gstEnabled ? "Part of gross collected" : "From orders placed while GST was on" }
+              : { label: "Paid orders", value: String(t.paidOrders), definition: "GST is off: fees carry no tax" },
+            { label: "Refunds", value: formatMoney(t.refundsPaise), definition: "Sent back to students" },
+            { label: "After refunds", value: formatMoney(t.netPaise), definition: showGst ? "Gross minus refunds, including GST" : "Gross minus refunds" },
+          ]}
+        />
+        {t.refundDue > 0 && f.status !== "refund_due" && (
           <Notice tone="warn">
             {t.refundDue === 1 ? "One order needs" : `${t.refundDue} orders need`} a full refund: the student paid for a seat they can&apos;t use.{" "}
-            <Link href={`${base}${query({ ...f, status: "refund_due" })}`} className="font-medium underline underline-offset-2">
-              Show them
-            </Link>
+            <ActionLink href={`${admin}/finance/refunds`}>Open refunds</ActionLink>
           </Notice>
-        </div>
-      )}
-
-      <div className={cx("grid gap-6", detail && "xl:grid-cols-[minmax(0,1fr)_400px]")}>
-        {detail && (
-          <div className="xl:order-2">
-            <OrderPanelFrame orderId={detail.order.id}>
-              <OrderPanel uni={uni} d={detail} closeHref={`${base}${query(f, { page: pageQ })}`} />
-            </OrderPanelFrame>
-          </div>
         )}
-        <div className="min-w-0 xl:order-1">
-          {selected && !detail && (
-            <div className="mb-4">
-              <Notice tone="warn">That order wasn&apos;t found.</Notice>
-            </div>
-          )}
-          {data.rows.length === 0 ? (
-            <Empty title={filtered ? "No orders match these filters" : "No orders yet"}>{filtered ? "Change or clear the filters to see more." : "Orders appear here when students pick a paid batch."}</Empty>
-          ) : (
-            <>
-              <Table head={["Student", "Course", "Date", { label: "Amount", align: "right" }, "Status"]}>
-                {data.rows.map((r) => {
-                  const href = `${base}${query(f, { page: pageQ, order: r.id })}`;
-                  return (
-                    <OrderRow key={r.id} selected={r.id === selected}>
-                      <Td>
-                        <Link href={href} scroll={false} className="font-medium hover:text-brand">
-                          {r.studentName}
-                        </Link>
-                        <div className="text-meta text-muted">{r.studentEmail}</div>
-                      </Td>
-                      <Td>
-                        <div>{r.course}</div>
-                        <div className="text-meta text-muted">{r.batch ? batchLabel({ name: r.batch, recorded: r.batchRecorded }) : "No batch yet"}</div>
-                      </Td>
-                      <Td className="whitespace-nowrap text-muted">{invoiceDate(r.day)}</Td>
-                      <Td align="right" className="whitespace-nowrap">
-                        <span className="tabular">{inr(r.totalPaise)}</span>
-                        {r.refundedPaise > 0 && <div className="tabular text-meta text-muted">−{inr(r.refundedPaise)} refunded</div>}
-                      </Td>
-                      <Td className="whitespace-nowrap">
-                        <SalesStatusBadge status={r.display} />
-                        {r.invoiceNumber && <div className="mt-1 font-mono text-caption text-muted">{r.invoiceNumber}</div>}
-                      </Td>
-                    </OrderRow>
-                  );
-                })}
-              </Table>
-              <div className="mt-4 flex items-center justify-between text-body text-muted">
-                <span>
-                  {t.matched} {t.matched === 1 ? "order" : "orders"}
-                  {data.pages > 1 && ` · page ${data.page} of ${data.pages}`}
-                </span>
-                {data.pages > 1 && (
-                  <span className="flex gap-2">
-                    {data.page > 1 && (
-                      <ButtonLink href={`${base}${query(f, { page: data.page - 1 > 1 ? data.page - 1 : undefined })}`} variant="secondary" size="sm" icon="back">
-                        Previous page
-                      </ButtonLink>
-                    )}
-                    {data.page < data.pages && (
-                      <ButtonLink href={`${base}${query(f, { page: data.page + 1 })}`} variant="secondary" size="sm" icon="forward">
-                        Next page
-                      </ButtonLink>
-                    )}
-                  </span>
-                )}
-              </div>
-            </>
-          )}
+        {selected && !detail && <Notice tone="warn">That order wasn&apos;t found. It may belong to another institute, or the link is wrong.</Notice>}
+        <div>
+          <FilterBar search={{ label: "Search orders", placeholder: "Student, email, invoice or payment id" }} filters={filters} count={t.matched} noun={["order", "orders"]} />
+          <DataTable
+            label="Orders"
+            columns={columns}
+            rows={data.rows}
+            rowKey={(r) => r.id}
+            rowLabel={(r) => `${r.studentName}, ${r.course}`}
+            rowHref={(r) => `${base}${query(f, { page: pageQ, sheet: "order", order: r.id })}`}
+            empty={
+              filtered ? (
+                <Empty title="No orders match these filters">Change or clear the filters to see more.</Empty>
+              ) : (
+                <Empty title="No orders yet">Orders appear here when students pay for a course, on any channel.</Empty>
+              )
+            }
+          />
+          <Pagination page={data.page} pageSize={PAGE_SIZE} total={t.matched} defaultSize={PAGE_SIZE} sizes={[PAGE_SIZE]} noun={["order", "orders"]} />
         </div>
       </div>
-      {!detail && data.rows.length > 0 && (
-        <Card className="mt-6 p-4 text-meta text-muted">Select an order to see the payment ids, the invoice and refunds{data.can.refund ? ", and to send a refund" : ""}.</Card>
+      {detail && (
+        <Sheet id="order" params={["order"]} title={detail.order.studentName} size="wide">
+          <SheetBody>
+            <OrderPanel uni={uni} d={detail} base={admin} />
+            <p className="mt-4 text-meta text-muted">Times are in {tz}.</p>
+          </SheetBody>
+        </Sheet>
       )}
     </>
   );

@@ -11,8 +11,8 @@ export async function failedRefundRows({ uni, actor }: DashboardCardProps): Prom
       key: "failed-refunds",
       text: `${a.failedRefunds === 1 ? "1 refund" : `${a.failedRefunds} refunds`} failed in the last 14 days`,
       detail: "Open the order and send it again.",
-      href: `/${uni}/admin/finance/sales`,
-      link: "Open sales",
+      href: `/${uni}/admin/finance/refunds`,
+      link: "Open refunds",
       tone: "danger",
     },
   ];
@@ -29,8 +29,8 @@ export async function RefundsDueCard({ uni, actor }: DashboardCardProps) {
     <Card className="border-danger/30">
       <CardTitle
         hint={
-          <ActionLink href={`/${uni}/admin/finance/sales`}>
-            Open sales
+          <ActionLink href={`/${uni}/admin/finance/refunds`}>
+            Open refunds
           </ActionLink>
         }
       >

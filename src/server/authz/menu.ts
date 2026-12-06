@@ -317,6 +317,8 @@ export const AREAS: readonly AreaDef[] = [
       { key: "overview", label: "Overview", href: "", icon: "home", keywords: ["Dashboard", "Home"], action: null, needs: () => true },
       // Faculty reach "My public profile" from the account menu.
       { key: "my-profile", label: "My public profile", href: "/website/profile/me", icon: "user", keywords: ["My profile page"], action: null, hidden: true, needs: () => true },
+      // Admin redesign, part 12a (4.3): what was sent to batches, for the people who send it.
+      { key: "announcements", label: "Announcements", href: "/announcements", icon: "mail", keywords: ["Send an announcement", "Notice", "Message students"], action: "batch.teach" },
     ],
   },
   {
@@ -339,15 +341,16 @@ export const AREAS: readonly AreaDef[] = [
     icon: "people",
     writes: ["user.manage_roles", "user.admit", "user.import"],
     reads: ["user.view"],
+    // Admin redesign, part 12a (4.5): Admissions holds every queue (the old Arrivals, Join requests and
+    // Enquiries pages redirect into it); Staff is one list instead of Administration and Teaching.
     pages: [
       { key: "students", label: "Students", href: "/users/students", group: "Students", icon: "student", keywords: ["Learners", "Users"], action: "user.view", needs: (c) => c.has("user.view", "dept") },
-      { key: "paid", label: "Paid, no seat yet", href: "/arrivals", group: "Students", icon: "seat", keywords: ["Arrivals", "Waiting for a seat", "Website orders"], action: "user.admit", needs: (c) => c.has("user.admit", "dept") },
-      { key: "join", label: "Join requests", href: "/users/requests", group: "Students", icon: "inbox", keywords: ["Asked to join", "Joining code"], action: "user.admit", needs: (c) => c.has("user.admit", "dept") },
+      { key: "admissions", label: "Admissions", href: "/users/admissions", group: "Students", icon: "inbox", keywords: ["Paid, no seat yet", "Arrivals", "Asked to join", "Join requests", "Asked for a seat", "Asked to switch batch", "Enquiries", "Waiting for a seat"], match: ["/arrivals", "/users/requests", "/website/sections/enquiries"], action: "user.admit", needs: (c) => c.has("user.admit", "dept") },
+      { key: "parents", label: "Parents", href: "/users/parents", group: "Students", icon: "people", keywords: ["Guardians", "Link a parent"], action: "user.view", needs: (c) => c.has("user.view", "all") },
       { key: "import", label: "Import", href: "/users/import", group: "Students", icon: "upload", keywords: ["Bulk import", "Import students", "CSV"], action: "user.import", needs: (c) => c.has("user.import", "all") },
-      { key: "administration", label: "Administration", href: "/users/administration", group: "Staff", icon: "people", keywords: ["Staff", "Admins", "Office"], match: ["/users/[group]"], action: "user.view", needs: (c) => c.has("user.view", "all") },
-      { key: "teaching", label: "Teaching", href: "/users/teaching", group: "Staff", icon: "teach", keywords: ["Staff", "Faculty", "Teachers"], action: "user.view", needs: (c) => c.has("user.view", "dept") },
+      { key: "staff", label: "Staff", href: "/users/staff", group: "Staff", icon: "teach", keywords: ["Administration", "Teaching", "Faculty", "Teachers", "Admins", "Office", "Change role"], match: ["/users/[group]"], action: "user.view", needs: (c) => c.has("user.view", "dept") },
       { key: "departments", label: "Departments", href: "/users/departments", group: "Staff", icon: "building", keywords: ["HOD", "Head of department"], action: "user.view", needs: (c) => c.has("user.view", "dept") },
-      { key: "invites", label: "Invitations", href: "/users/invites", group: "Staff", icon: "mail", keywords: ["Invite staff", "Sign-in options"], action: "user.manage_roles", needs: (c) => c.has("user.manage_roles", "dept") },
+      { key: "invites", label: "Invitations", href: "/users/invites", group: "Staff", icon: "mail", keywords: ["Invite staff", "Resend invitation"], action: "user.manage_roles", needs: (c) => c.has("user.manage_roles", "dept") },
       { key: "roles", label: "Roles and permissions", href: "/users/roles", group: "Staff", icon: "shield", keywords: ["Roles & permissions", "Custom role", "Access"], action: "role.manage", needs: (c) => c.has("role.manage", "all") },
     ],
   },
@@ -378,10 +381,14 @@ export const AREAS: readonly AreaDef[] = [
     icon: "finance",
     writes: ["finance.manage", "finance.refund"],
     reads: ["finance.view"],
+    // Admin redesign, part 12b (4.7): an Overview first, Sales renamed Orders, and a Refunds queue.
+    // Reports moved to Insights, invoice settings to Settings › Invoices and GST.
     pages: [
-      { key: "sales", label: "Sales", href: "/finance/sales", icon: "cart", keywords: ["Orders", "Payments", "Refunds", "Invoice settings", "GST"], action: "finance.view", needs: (c) => c.has("finance.view", "all") },
+      { key: "overview", label: "Overview", href: "/finance", icon: "chart", keywords: ["Finance", "Collected", "Revenue", "Outstanding fees", "Money"], action: "finance.view", needs: (c) => c.has("finance.view", "all") },
+      { key: "orders", label: "Orders", href: "/finance/sales", icon: "cart", keywords: ["Sales", "Payments", "Channel", "Export"], action: "finance.view", needs: (c) => c.has("finance.view", "all") },
       { key: "invoices", label: "Invoices", href: "/finance/invoices", icon: "invoice", keywords: ["Bills", "Categories", "Create an invoice"], action: "finance.view", needs: (c) => c.has("finance.view", "all") },
       { key: "fees", label: "Fees", href: "/finance/fees", icon: "money", keywords: ["Fee plans", "Dues", "Instalments", "Record a payment"], action: "finance.view", needs: (c) => c.has("finance.view", "all") },
+      { key: "refunds", label: "Refunds", href: "/finance/refunds", icon: "money", keywords: ["Refunds due", "Failed refunds", "Retry"], action: "finance.view", needs: (c) => c.has("finance.view", "all") },
     ],
   },
   {
@@ -425,11 +432,13 @@ export const AREAS: readonly AreaDef[] = [
     label: "Insights",
     icon: "insights",
     writes: [],
-    reads: ["insights.view", "finance.view"],
+    reads: ["insights.view", "finance.view", "audit.view"],
     pages: [
       { key: "overview", label: "Overview", href: "/insights", icon: "chart", keywords: ["Insights", "Analytics"], action: "insights.view" },
-      // Reports keep their address under Finance until part 12; each report keeps its own permission.
-      { key: "reports", label: "Reports", href: "/finance/reports", icon: "report", keywords: ["Download", "CSV", "Export"], action: ["finance.view", "insights.view"], needs: (c) => c.has("finance.view", "all") || c.has("insights.view") },
+      // Moved from Finance (admin redesign 4.10); each report keeps its own permission.
+      { key: "reports", label: "Reports", href: "/insights/reports", icon: "report", keywords: ["Download", "CSV", "Export", "Finance reports"], match: ["/finance/reports"], action: ["finance.view", "insights.view"], needs: (c) => c.has("finance.view", "all") || c.has("insights.view") },
+      // The institute's own audit log (part 12c), with Zinny's visits.
+      { key: "activity", label: "Activity log", href: "/insights/activity", icon: "list", keywords: ["Audit log", "History", "Who changed", "Zinny visits", "Support mode"], action: "audit.view", needs: (c) => c.has("audit.view", "all") },
     ],
   },
   {
@@ -438,15 +447,20 @@ export const AREAS: readonly AreaDef[] = [
     icon: "settings",
     foot: true,
     writes: ["settings.manage", "privacy.manage", "university.update"],
-    // Finance staff read Plan and usage (the plan and Zinny's bills).
+    // Finance staff read Plan and usage (the plan and Zinny's bills) and Invoices and GST.
     reads: ["finance.view"],
+    // Admin redesign, part 12c (4.11). The attendance threshold lives in Live classes › Settings (part 8).
     pages: [
-      // The hub opens for whoever may change an institute-wide setting, as the menu before the shell had it.
-      { key: "all", label: "All settings", href: "/settings", icon: "settings", keywords: ["Settings", "Student ID", "Attendance threshold"], action: ["settings.manage", "privacy.manage", "university.update"], needs: settingsSection },
-      // Everyone keeps their own choices under My notifications (the account menu).
-      { key: "notifications", label: "Notifications", href: "/settings/notifications", icon: "bell", keywords: ["Email", "SMS", "WhatsApp"], action: "settings.manage", needs: (c) => c.has("settings.manage", "all") },
+      // The summary of every setting opens for whoever may change an institute-wide setting, as the menu before the shell had it.
+      { key: "all", label: "Overview", href: "/settings", icon: "settings", keywords: ["All settings", "Settings"], action: ["settings.manage", "privacy.manage", "university.update"], needs: settingsSection },
+      { key: "institute", label: "Institute details", href: "/settings/institute", icon: "building", keywords: ["Name", "Legal name", "Address", "GSTIN", "Logo", "Colour"], action: "university.update", needs: (c) => c.has("university.update", "all") },
       // seatAccess: the people who run the institute, and its finance staff, read the plan and the bills.
       { key: "plan", label: "Plan and usage", href: "/settings/seats", icon: "meter", keywords: ["Seats", "Licence", "Renew", "Choose a plan"], match: ["/choose-plan"], action: ["settings.manage", "finance.view"], needs: (c) => c.has("settings.manage", "all") || c.has("finance.view", "all") },
+      { key: "joining", label: "Sign-in and joining", href: "/settings/joining", icon: "user", keywords: ["Joining code", "Sign-in options", "Phone sign-in", "Student sign-up"], action: "settings.manage", needs: (c) => c.has("settings.manage", "all") },
+      { key: "students", label: "Student records", href: "/settings/students", icon: "student", keywords: ["Student ID", "Student ID format"], action: "settings.manage", needs: (c) => c.has("settings.manage", "all") },
+      { key: "invoices", label: "Invoices and GST", href: "/settings/invoices", icon: "invoice", keywords: ["Invoice settings", "GST", "SAC code", "Invoice footer"], match: ["/finance/sales/settings"], action: "finance.view", needs: (c) => c.has("finance.view", "all") },
+      // Everyone keeps their own choices under My notifications (the account menu).
+      { key: "notifications", label: "Notifications", href: "/settings/notifications", icon: "bell", keywords: ["Email", "SMS", "WhatsApp"], action: "settings.manage", needs: (c) => c.has("settings.manage", "all") },
       { key: "privacy", label: "Privacy", href: "/settings/privacy", icon: "lock", keywords: ["DPDP", "Data requests"], action: "privacy.manage", needs: (c) => c.has("privacy.manage", "all") },
       { key: "documents", label: "Documents", href: "/choose-plan/documents", icon: "file", keywords: ["KYC", "PAN", "GST certificate"], action: "settings.manage", needs: (c) => c.has("settings.manage", "all") },
     ],

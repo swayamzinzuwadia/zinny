@@ -12,7 +12,7 @@
  */
 import { and, desc, eq, gte, inArray, isNotNull, isNull, lt, sql } from "drizzle-orm";
 import type { Tx } from "@/db/client";
-import { courses, notifications, orders, roleAssignments, users } from "@/db/schema";
+import { batches, courses, invoices, notifications, orders, roleAssignments, users } from "@/db/schema";
 import { assertCan, audit, can, notify, todayIn, withTenant, type Actor } from "@/server/core";
 import { ValidationError } from "@/server/errors";
 import { COURSE_FEES_ID } from "./categories";
@@ -278,3 +278,42 @@ export async function feeChoices(actor: Actor): Promise<FeeChoices | null> {
 }
 
 export type { ManualInvoiceRow };
+
+export type StudentOrderLine = {
+  id: string;
+  totalPaise: number;
+  channel: string;
+  status: string;
+  paidAt: Date | null;
+  course: string;
+  batch: string | null;
+  invoiceId: string | null;
+  invoiceNumber: string | null;
+};
+
+/** One student's orders that took money (paid, refund due, refunded), newest first, for the student page's Fees tab. Needs `finance.view`: anyone else gets none. */
+export async function studentOrders(actor: Actor, userId: string): Promise<StudentOrderLine[]> {
+  if (!can(actor, "finance.view", { universityId: uni(actor) })) return [];
+  return withTenant(actor, async (tx) => {
+    const rows = await tx
+      .select({
+        id: orders.id,
+        totalPaise: orders.totalPaise,
+        channel: orders.channel,
+        status: orders.status,
+        paidAt: orders.paidAt,
+        course: courses.title,
+        batch: batches.name,
+        invoiceId: invoices.id,
+        invoiceNumber: invoices.number,
+      })
+      .from(orders)
+      .innerJoin(courses, eq(courses.id, orders.courseId))
+      // An order paid on the institute's website can still wait for its seat: no batch yet.
+      .leftJoin(batches, eq(batches.id, orders.batchId))
+      .leftJoin(invoices, eq(invoices.orderId, orders.id))
+      .where(and(eq(orders.userId, userId), inArray(orders.status, ["paid", "refund_due", "refunded"])))
+      .orderBy(desc(orders.paidAt));
+    return rows;
+  });
+}

@@ -181,7 +181,7 @@ export function InvoiceForm(p: InvoiceFormProps) {
                 ) : (
                   <div className="self-end rounded-xl bg-canvas px-3 py-2.5 text-meta text-muted ring-1 ring-line">
                     GST is turned off for this institute, so this invoice carries no tax.{" "}
-                    <Link href={`/${p.uni}/admin/finance/sales/settings`} className="font-medium text-brand hover:underline">
+                    <Link href={`/${p.uni}/admin/settings/invoices`} className="font-medium text-brand hover:underline">
                       Invoice settings
                     </Link>
                   </div>

@@ -1,6 +1,7 @@
 import type { ZinnyModule } from "@/contracts/module";
 import { JoinNextCard, LearnerLiveTab } from "./components/learner";
 import { BatchAttendanceSection, CourseLiveTab } from "./components/staff";
+import { StudentAttendanceTab } from "./components/student-attendance-tab";
 import { jobs } from "./jobs";
 import { reports } from "./reports";
 import { seed } from "./seed";
@@ -16,6 +17,8 @@ const liveClasses: ZinnyModule = {
   id: "live-classes",
   adminCourseTabs: [{ key: "live", label: "Live classes", order: 200, action: "attendance.view", component: CourseLiveTab }],
   adminBatchSections: [{ key: "attendance", order: 200, action: "attendance.view", component: BatchAttendanceSection }],
+  // The student page (admin redesign 4.5, part 12a).
+  adminStudentTabs: [{ key: "attendance", label: "Attendance", order: 200, action: "attendance.view", component: StudentAttendanceTab }],
   learnerCourseTabs: [{ key: "live", label: "Live classes", order: 200, action: "self.join_class", component: LearnerLiveTab }],
   learnerHomeCards: [{ key: "join-next", order: 200, action: "self.join_class", component: JoinNextCard }],
   reports,

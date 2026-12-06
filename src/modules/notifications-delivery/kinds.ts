@@ -160,11 +160,11 @@ export const CORE_KINDS: KindDefinition[] = [
     defaults: { email: "on", sms: "off", whatsapp: "off" },
     template: {
       emailSubject: "{{title}}",
-      emailBody: `${staffEmail}\n\nRefund it from Sales.`,
+      emailBody: `${staffEmail}\n\nRefund it from Finance › Refunds.`,
       smsText: "{{institute}}: {{title}}. {{link}}",
     },
-    ctaLabel: "Open sales",
-    link: (uni) => `/${uni}/admin/finance/sales`,
+    ctaLabel: "Open refunds",
+    link: (uni) => `/${uni}/admin/finance/refunds`,
     sample: { title: "Refund needed", body: "Data Analytics — Weekend: paid after the seat hold ran out and the batch was full." },
   },
   {
@@ -254,7 +254,7 @@ export const MODULE_KINDS: KindDefinition[] = [
   moduleKind("payments.invoice", "GST invoice", "A learner's GST invoice is ready after payment.", "learners", LEARNERS, "Open my invoices", "/learn/invoices"),
   moduleKind("payments.fee_reminder", "Fee reminder", "An invoice the institute raised is unpaid past its due date. Sent when staff press Send reminders.", "learners", LEARNERS, "Open my invoices", "/learn/invoices"),
   moduleKind("batch.announcement", "Batch announcement", "Faculty, a HOD or an admin sent a message to everyone in a batch.", "learners", ["student"], "Open Zinny", "/learn"),
-  moduleKind("finance.refund_failed", "Refund failed", "Razorpay couldn't process a refund. Goes to Accounts and the Institute Admin.", "staff", ["accounts_fees", "institute_admin"], "Open Sales", "/admin/finance/sales"),
+  moduleKind("finance.refund_failed", "Refund failed", "Razorpay couldn't process a refund. Goes to Accounts and the Institute Admin.", "staff", ["accounts_fees", "institute_admin"], "Open refunds", "/admin/finance/refunds"),
   // Admin redesign, part 1: Zinny decides who sells on the marketplace, and tells the institute.
   moduleKind(
     "marketplace.access_changed",

@@ -1,6 +1,8 @@
 import { notFound } from "next/navigation";
 import { ActionForm, SubmitButton } from "@/components/forms";
-import { Badge, Card, CardTitle, Notice, PageHeader } from "@/components/ui";
+import { ActionLink, Badge, Card, CardTitle, Notice, PageHeader } from "@/components/ui";
+import { can } from "@/server/authz/engine";
+import { hrefs } from "@/server/site/context";
 import { spaceContext } from "@/server/context";
 import { UsageMeter } from "@/modules/zinny-team-panel/components/bits";
 import { SeatPackForm } from "@/modules/zinny-team-panel/components/seat-pack-form";
@@ -9,12 +11,13 @@ import { describePacks, PACK_KINDS } from "@/modules/zinny-team-panel/lib/seat-p
 import { instituteSeats, seatAccess } from "@/modules/zinny-team-panel/services/seat-packs";
 import { buyPacksAction, payInvoiceAction } from "./actions";
 
-export const metadata = { title: "Seats" };
+export const metadata = { title: "Plan and usage" };
 
 export default async function SeatsPage({ params }: { params: Promise<{ uni: string }> }) {
   const { uni } = await params;
-  const { actor } = await spaceContext(uni);
+  const { actor, university } = await spaceContext(uni);
   if (!seatAccess(actor).view) notFound();
+  const admin = (await hrefs(uni)).app("/admin");
   const today = todayIST();
   const s = await instituteSeats(actor, today);
   const l = s.licence;
@@ -23,8 +26,20 @@ export default async function SeatsPage({ params }: { params: Promise<{ uni: str
   return (
     <>
       <PageHeader
-        title="Seats"
+        title="Plan and usage"
         subtitle={l ? `${s.planName} plan, ${formatDate(l.startDate)} to ${formatDate(l.endDate)}. Add more people any time by buying seat packs.` : "Your institute has no Zinny licence yet."}
+        actions={
+          can(actor, "settings.manage", { universityId: university.id }) ? (
+            <>
+              <ActionLink href={`${admin}/choose-plan`} icon="forward">
+                Choose or renew a plan
+              </ActionLink>
+              <ActionLink href={`${admin}/choose-plan/documents`} icon="forward">
+                Open documents for Zinny
+              </ActionLink>
+            </>
+          ) : undefined
+        }
       />
       {!l ? (
         <Notice tone="neutral">Zinny sets up your licence. Once it is in place, this page shows how many seats you use and lets you add more.</Notice>

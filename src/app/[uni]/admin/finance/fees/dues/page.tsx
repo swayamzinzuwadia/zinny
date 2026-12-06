@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { EditRow, StillRow } from "@/components/fees/fold";
-import { Empty, Field, PageHeader, Select, Stat, buttonClass, cx } from "@/components/ui";
+import { FilterBar } from "@/components/filter-bar";
+import { Empty, PageHeader, Stat, cx } from "@/components/ui";
 import { spaceContext } from "@/server/context";
 import { can, reach } from "@/server/core";
 import { DueActions, DueBadge, DueLine, FeeNotice, PaidDueActions } from "@/modules/payments/components/due-parts";
@@ -8,7 +9,7 @@ import { FeesTabs } from "@/modules/payments/components/fees-tabs";
 import { feePlanChoices } from "@/modules/payments/fee-plans";
 import { listDues, type DueStatus, type DuesFilter } from "@/modules/payments/fee-dues";
 import { inr } from "@/modules/payments/money";
-import { payDueAction, remindDueAction, undoDuePaymentAction, waiveDueAction, waiveLateFeeAction } from "./actions";
+import { payDueAction, remindDueAction, undoDuePaymentAction, waiveDueAction, waiveLateFeeAction } from "@/modules/payments/due-actions";
 
 export const metadata = { title: "Dues" };
 export const dynamic = "force-dynamic";
@@ -73,57 +74,16 @@ export default async function DuesPage({ params, searchParams }: { params: Promi
         </Link>
       </div>
 
-      <form action={base} className="mb-5 flex flex-wrap items-end gap-3">
-        <div className="w-44">
-          <Field label="Show">
-            <Select name="status" defaultValue={status}>
-              {STATUS.map((s) => (
-                <option key={s.value} value={s.value}>
-                  {s.label}
-                </option>
-              ))}
-            </Select>
-          </Field>
-        </div>
-        <div className="w-56">
-          <Field label="Course">
-            <Select name="course" defaultValue={sp.course ?? ""}>
-              <option value="">Every course</option>
-              {choices.courses.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.title}
-                </option>
-              ))}
-            </Select>
-          </Field>
-        </div>
-        {course && (
-          <div className="w-48">
-            <Field label="Batch">
-              <Select name="batch" defaultValue={sp.batch ?? ""}>
-                <option value="">Every batch</option>
-                {course.batches.map((b) => (
-                  <option key={b.id} value={b.id}>
-                    {b.name}
-                  </option>
-                ))}
-              </Select>
-            </Field>
-          </div>
-        )}
-        <div className="w-44">
-          <Field label="When">
-            <Select name="when" defaultValue={when}>
-              <option value="">Any time</option>
-              <option value="overdue">Overdue</option>
-              <option value="week">Due this week</option>
-            </Select>
-          </Field>
-        </div>
-        <button type="submit" className={buttonClass("secondary")}>
-          Show dues
-        </button>
-      </form>
+      <FilterBar
+        filters={[
+          { key: "status", label: "Show", anyLabel: "Still owed", options: STATUS.filter((x) => x.value !== "open").map((x) => ({ value: x.value, label: x.label })) },
+          { key: "course", label: "Course", anyLabel: "Every course", options: choices.courses.map((c) => ({ value: c.id, label: c.title })) },
+          ...(course ? [{ key: "batch", label: "Batch", anyLabel: "Every batch", options: course.batches.map((b) => ({ value: b.id, label: b.name })) }] : []),
+          { key: "when", label: "When", anyLabel: "Any time", options: [{ value: "overdue", label: "Overdue" }, { value: "week", label: "Due this week" }] },
+        ]}
+        count={list.rows.length}
+        noun={["instalment", "instalments"]}
+      />
 
       {list.rows.length === 0 ? (
         <Empty title="No dues here">{when || sp.course ? "Nothing matches these filters." : "Students who get a seat in a course with a fee plan owe its instalments; they show here."}</Empty>

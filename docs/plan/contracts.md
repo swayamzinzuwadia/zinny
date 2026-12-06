@@ -152,7 +152,7 @@ Rules for these slots:
 |---|---|---|
 | `adminBanners` | Every admin page, above its content | `licence` 100 zinny-team-panel · `trial` 200 onboarding. Both show on Home and Settings › Plan and usage; the licence's slim bar in its last 7 days shows everywhere, so that entry takes `where: "everywhere"` and returns `PlacedBanner` with both forms |
 | `admissionsQueues` | People › Admissions (`/admin/users/admissions?queue=<key>`) | `paid` 100 connect (Paid, no seat yet) · `join` 200 identity (Asked to join) · `enquiries` 500 website-builder. Core keeps `seat` 300 (Asked for a seat) and `switch` 400 (Asked to switch batch) on the page itself |
-| `adminStudentTabs` | Admin student page tabs (core keeps Overview first and Activity last) | `attendance` 200 live-classes · `results` 300 assessments · `assignments` 350 assignments-polls · `progress` 400 content-progress · `fees` 500 payments · `certificates` 600 certificates |
+| `adminStudentTabs` | Admin student page tabs (core keeps Overview first and Activity last) | `attendance` 200 live-classes · `results` 300 assessments · `assignments` 350 assignments-polls · `progress` 400 content-progress · `fees` 500 payments · `certificates` 600 certificates · `xp` 700 gamification (part 12a) |
 | `adminCourseSummary` | Admin course page › Overview | `live` 100 live-classes · `marketplace` 200 marketplace · `progress` 300 content-progress · `fees` 400 payments |
 | `platformPanels` | `"institute"`: a control room section, `/platform/institutes/[id]/<key>` · `"monitor"`: `/platform/monitor/<key>` · `"analytics"`: Analytics › Usage | institute: `classes` 300 live-classes · `money` 500 payments · `marketplace` 600 marketplace · `website-connection` 700 connect · `website` 710 website-builder. monitor: `live` 100 live-classes · `payments` 300 payments · `messages` 400 notifications-delivery |
 | `platformAttention` | Team panel Home › Needs attention, and a control room's Overview | `marketplace` 100 marketplace · `signups` 200 onboarding · `team` 300 zinny-team-panel · `payments` 400 payments · `messages` 500 notifications-delivery · `privacy` 600 privacy. Core's own rows (jobs, deliveries, server errors) are built in |
@@ -570,6 +570,26 @@ The one way module code reads across institutes for the Zinny team (`CLAUDE.md` 
 - **Read only, enforced by Postgres.** `fn` runs in a `READ ONLY` transaction: an insert, update or delete inside it fails, whatever the code asks for. So it writes nothing, not even an audit entry; a page that shows people across institutes logs its view itself (`plat.<page>.view`), outside it.
 - **Where it reads.** With `universityId`, on the app connection under that institute's row-level security, as the institute's own pages read (anything else is invisible); without one, on the system connection, which sees every institute. An id that isn't a uuid is `NotFoundError`.
 - `ZinnyTeamAction` (type, from `@/server/core`) is any `platform.*` action.
+
+### Added in the admin redesign, part 12 a-c (the institute areas completed)
+
+```ts
+// src/server/services/core-api.ts
+updateOwnInstitute(actor, { name?, legalName?, address?, gstin?, stateCode?, primaryColor?, logoUrl? }) → the universities row
+ownInstitute(actor) → { name, legalName, address, gstin, stateCode, primaryColor, logoUrl, slug, timezone, invoicePrefix, gstEnabled, studentNoPrefix }
+// src/server/services/users.ts
+changeRole(actor, assignmentId, { role, customRoleId?, departmentId?, batchId?, endsAt? }) → the new role_assignments row
+setRoleEnd(actor, assignmentId, endsAt: Date | null) → the role_assignments row
+removeStaff(actor, userId) → { removed }
+listStaff(actor) → StaffRow[];  staffMember(actor, userId) → { person, batches, activity | null }
+// src/server/services/daily.ts and students.ts
+listAnnouncements(actor, { limit? }) → AnnouncementRow[];  listParentsWithChildren(actor) → ParentWithChildren[]
+```
+
+- **`updateOwnInstitute`** checks `university.update` across the institute first, refuses a limited session, and writes on the owner connection (the app role may update only two `universities` columns), in one transaction with its `university.update` entry (fields, before, after) in the institute's own log. The web address, time zone and invoice prefix stay with Zinny (`updateUniversity`).
+- **`changeRole`** gives the new role and takes the old one back in one transaction, with the same rules as giving and taking a role (an admin any staff role; a HOD faculty roles in their department); a refusal of either half leaves both as they were, so nobody is left with no role. Your own Institute Admin role can't be changed. Logged as `role.change`, with the usual `role.assign` and `role.revoke`.
+- **`setRoleEnd`** changes when a staff role ends (`role.set_end`); a visiting teacher always keeps one.
+- **`announcements`** (core table): `sendAnnouncement` writes one row per send in the same transaction as the notifications; `listAnnouncements` shows those whose batches the viewer's `batch.teach` reaches.
 
 ## 9. Permissions
 

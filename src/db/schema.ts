@@ -717,6 +717,23 @@ export const notifications = pgTable("notifications", {
 }, (t) => [index("notifications_user_idx").on(t.userId, t.createdAt)]);
 
 /**
+ * Announcements staff sent to batches (admin redesign 4.3, part 12a): Home › Announcements
+ * lists them. Written by `sendAnnouncement` (src/server/services/daily.ts) in the same
+ * transaction as the students' notifications. `batch_ids` is who it went to; `students` how
+ * many people it reached then.
+ */
+export const announcements = pgTable("announcements", {
+  id: id(),
+  universityId: universityId(),
+  sentBy: uuid("sent_by").references(() => users.id, { onDelete: "set null" }),
+  batchIds: uuid("batch_ids").array().notNull(),
+  title: text("title").notNull(),
+  body: text("body").notNull().default(""),
+  students: integer("students").notNull(),
+  createdAt: createdAt(),
+}, (t) => [index("announcements_uni_at_idx").on(t.universityId, t.createdAt)]);
+
+/**
  * One-time sign-in links the institute's website asks for, to send a student it already
  * knows straight into Zinny. Single use, about a minute, stored only as a hash. Opening one
  * starts a session limited to this institute (src/server/auth/sign-in-links.ts).

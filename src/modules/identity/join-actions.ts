@@ -1,10 +1,16 @@
 "use server";
+/**
+ * Asked to join (People › Admissions, admin redesign 4.5) and the joining code (Settings › Sign-in
+ * and joining, 4.11). Each service checks its own permission.
+ */
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import type { ActionState } from "@/components/forms";
 import { attempt, str } from "@/server/action";
 import { spaceContext } from "@/server/context";
-import { decideJoinRequest, regenerateJoinCode, setJoinMode, type JoinMode } from "@/modules/identity/joining";
+import { hrefs } from "@/server/site/context";
+import { decideJoinRequest, regenerateJoinCode, setJoinMode, type JoinMode } from "./joining";
+import { setPhoneSignIn, setSelfSignup } from "./settings";
 
 async function ctx(data: FormData) {
   const uni = str(data, "uni");
@@ -24,7 +30,7 @@ export async function decideJoinAction(_: ActionState, data: FormData): Promise<
     done = accept ? `${str(data, "name")} is now a student.` : `${str(data, "name")}'s request was declined. They've been told by email.`;
   });
   // The request's card disappears once answered, so say what happened at the top of the page.
-  if (done) redirect(`/${uni}/admin/users/requests?done=${encodeURIComponent(done)}`);
+  if (done) redirect((await hrefs(uni)).app(`/admin/users/admissions?queue=join&done=${encodeURIComponent(done)}`));
   return res;
 }
 
@@ -33,7 +39,7 @@ export async function joinModeAction(_: ActionState, data: FormData): Promise<Ac
   return attempt(async () => {
     const mode = str(data, "mode") as JoinMode;
     await setJoinMode(actor, mode);
-    revalidatePath(`/${uni}/admin/users/requests`);
+    revalidatePath(`/${uni}/admin`, "layout");
     return mode === "instant" ? "Students with the code now join straight away." : "Every student with the code now needs to be accepted.";
   });
 }
@@ -42,7 +48,29 @@ export async function newJoinCodeAction(_: ActionState, data: FormData): Promise
   const { actor, uni } = await ctx(data);
   return attempt(async () => {
     const { code } = await regenerateJoinCode(actor);
-    revalidatePath(`/${uni}/admin/users/requests`);
+    revalidatePath(`/${uni}/admin`, "layout");
     return `New code: ${code}. The old one no longer works.`;
+  });
+}
+
+/** Settings › Sign-in and joining: signing in with a mobile number. */
+export async function phoneSignInAction(_: ActionState, data: FormData): Promise<ActionState> {
+  const { actor, uni } = await ctx(data);
+  return attempt(async () => {
+    const on = str(data, "on") === "1";
+    await setPhoneSignIn(actor, on);
+    revalidatePath(`/${uni}/admin`, "layout");
+    return on ? "Phone sign-in is on. People can sign in with a code sent to their mobile." : "Phone sign-in is off.";
+  });
+}
+
+/** Settings › Sign-in and joining: students making their own account. */
+export async function selfSignupAction(_: ActionState, data: FormData): Promise<ActionState> {
+  const { actor, uni } = await ctx(data);
+  return attempt(async () => {
+    const on = str(data, "on") === "1";
+    await setSelfSignup(actor, on);
+    revalidatePath(`/${uni}/admin`, "layout");
+    return on ? "Student sign-up is on. Students can create their own account." : "Student sign-up is off. Students now need an invitation.";
   });
 }

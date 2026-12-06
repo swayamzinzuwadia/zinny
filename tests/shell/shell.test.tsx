@@ -128,7 +128,9 @@ describe("the command palette", () => {
   it("goes to every page the menus list, by old names too", () => {
     const go = shellCommands(BASE, areas, create)[0].commands;
     expect(go.map((c) => c.href).sort()).toEqual(areas.flatMap((a) => a.pages.filter((p) => !p.hidden).map((p) => BASE + p.href)).sort());
-    expect(go.find((c) => c.keywords?.includes("Arrivals"))?.href).toBe(`${BASE}/arrivals`);
+    // Arrivals is People › Admissions now (part 12a): the old name still finds it.
+    expect(go.find((c) => c.keywords?.includes("Arrivals"))?.href).toBe(`${BASE}/users/admissions`);
+    expect(go.find((c) => c.keywords?.includes("Sales"))?.href).toBe(`${BASE}/finance/sales`);
   });
 });
 
@@ -187,7 +189,7 @@ describe("the phone menu", () => {
     const menu = byRole("dialog", "Menu");
     expect(menu).not.toBeNull();
     expect($$('nav[aria-label="Areas"] button', menu!).map((b) => b.textContent)).toEqual(areas.map((a) => a.label));
-    expect($$('nav[aria-label="Finance pages"] a', menu!).map((a) => a.textContent)).toEqual(["Sales", "Invoices", "Fees"]);
+    expect($$('nav[aria-label="Finance pages"] a', menu!).map((a) => a.textContent)).toEqual(["Overview", "Orders", "Invoices", "Fees", "Refunds"]);
     press("Escape");
     await settle();
     expect(byRole("dialog", "Menu")).toBeNull();

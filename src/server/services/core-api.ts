@@ -14,7 +14,7 @@ import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from ".
 import { emit, emitFor } from "../events";
 import { audit, auditData, withTenant } from "../tenant";
 import { addDays, todayIn } from "../lib/dates";
-import { afterSlugChange } from "../site/revalidate";
+import { afterSlugChange, expireTags, websiteTag } from "../site/revalidate";
 
 function uni(actor: Actor) {
   if (!actor.universityId) throw new ForbiddenError("No institute selected.");
@@ -408,5 +408,162 @@ export async function setTrialState(actor: Actor, universityId: string, patch: T
       data: auditData(actor, { before: { status: before.status, trialEndsAt: before.trialEndsAt }, after: { status: after.status, trialEndsAt: after.trialEndsAt } }),
     });
     return after;
+  });
+}
+
+/* ─────────────── The institute's own details (admin redesign 4.11, part 12c) ─────────────── */
+
+/** What an institute may change about itself (appendix B, decision 18). The web address, time zone and invoice prefix stay with Zinny. */
+export type OwnInstitutePatch = {
+  name?: string;
+  legalName?: string | null;
+  address?: string | null;
+  gstin?: string | null;
+  stateCode?: string;
+  /** The panel's and the documents' colour, "#0b5e4c"; null for Zinny's own. */
+  primaryColor?: string | null;
+  /** An https address of the logo; null for none (the monogram shows). */
+  logoUrl?: string | null;
+};
+
+const CREAM = "#faf6ea";
+
+function hexLuminance(hex: string) {
+  const n = parseInt(hex.slice(1), 16);
+  const [r, g, b] = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) => {
+    const c = v / 255;
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+/** "#ABC" or "aabbcc" as "#aabbcc"; anything else is refused. Too light to read on cream is refused too (WCAG AA, 4.5:1). */
+function ownColour(input: string): string {
+  const m = input.trim().replace(/^#/, "").toLowerCase();
+  const hex = /^[0-9a-f]{3}$/.test(m) ? `#${m.split("").map((c) => c + c).join("")}` : /^[0-9a-f]{6}$/.test(m) ? `#${m}` : null;
+  if (!hex) throw new ValidationError("Enter the colour as a hex code, like #0b5e4c.");
+  const [hi, lo] = [hexLuminance(hex), hexLuminance(CREAM)].sort((x, y) => y - x);
+  if ((hi + 0.05) / (lo + 0.05) < 4.5) throw new ValidationError(`${hex} is too light to read on the cream background. Pick a darker shade.`);
+  return hex;
+}
+
+/**
+ * An institute edits its own details: name, legal name, address, GSTIN, GST state, colour and
+ * logo. Needs `university.update` across the institute (Institute Admin by default), checked
+ * first; a limited session (a phone code or a website link) is refused. The app role may update
+ * only two `universities` columns, so this writes on the owner connection, in one transaction
+ * with its `university.update` entry in the institute's own log (before and after).
+ */
+export async function updateOwnInstitute(actor: Actor, patch: OwnInstitutePatch) {
+  const universityId = uni(actor);
+  assertCan(actor, "university.update", { universityId });
+  if (actor.limitedSession) throw new ForbiddenError("Sign in with your password to change the institute's details.");
+  const set: Partial<typeof universities.$inferInsert> = {};
+  if (patch.name !== undefined) {
+    const name = patch.name.replace(/\s+/g, " ").trim();
+    if (name.length < 2) throw new ValidationError("Give the institute a name.");
+    if (name.length > 120) throw new ValidationError("Keep the name under 120 characters.");
+    set.name = name;
+  }
+  if (patch.legalName !== undefined) {
+    const v = patch.legalName?.replace(/\s+/g, " ").trim() || null;
+    if (v && v.length > 160) throw new ValidationError("Keep the legal name under 160 characters.");
+    set.legalName = v;
+  }
+  if (patch.address !== undefined) {
+    const v = patch.address?.replace(/\r\n/g, "\n").trim() || null;
+    if (v && v.length > 400) throw new ValidationError("Keep the address under 400 characters.");
+    set.address = v;
+  }
+  if (patch.gstin !== undefined) {
+    const g = patch.gstin?.replace(/\s+/g, "").toUpperCase() || null;
+    if (g && !/^[0-9]{2}[A-Z0-9]{13}$/.test(g)) throw new ValidationError("A GSTIN has 15 characters and starts with the 2-digit state code.");
+    set.gstin = g;
+  }
+  if (patch.stateCode !== undefined) {
+    if (!/^[0-9]{2}$/.test(patch.stateCode)) throw new ValidationError("Pick the state your institute is registered in.");
+    set.stateCode = patch.stateCode;
+  }
+  if (set.gstin && set.stateCode && set.gstin.slice(0, 2) !== set.stateCode) {
+    throw new ValidationError(`The GSTIN starts with ${set.gstin.slice(0, 2)}, but the state chosen is ${set.stateCode}. They must match.`);
+  }
+  const logo = patch.logoUrl === undefined ? undefined : patch.logoUrl?.trim() || null;
+  if (logo && (!/^https:\/\/[^\s]+$/.test(logo) || logo.length > 500)) throw new ValidationError("The logo's address must start with https:// and be under 500 characters.");
+  const colour = patch.primaryColor === undefined ? undefined : patch.primaryColor?.trim() ? ownColour(patch.primaryColor) : null;
+
+  const after = await systemDb().transaction(async (tx) => {
+    const [before] = await tx.select().from(universities).where(eq(universities.id, universityId)).for("update");
+    if (!before) throw new NotFoundError("Institute");
+    if (colour !== undefined || logo !== undefined) {
+      const branding = { ...before.branding };
+      if (colour !== undefined) {
+        if (colour) branding.primaryColor = colour;
+        else delete branding.primaryColor;
+      }
+      if (logo !== undefined) {
+        if (logo) branding.logoUrl = logo;
+        else delete branding.logoUrl;
+      }
+      set.branding = branding;
+    }
+    const gstin = set.gstin !== undefined ? set.gstin : before.gstin;
+    const state = set.stateCode ?? before.stateCode;
+    if (gstin && gstin.slice(0, 2) !== state) throw new ValidationError(`The GSTIN starts with ${gstin.slice(0, 2)}, but the state is ${state}. They must match.`);
+    const changed = (Object.keys(set) as (keyof typeof set)[]).filter((k) => JSON.stringify(set[k]) !== JSON.stringify(before[k as keyof typeof before]));
+    if (changed.length === 0) return before;
+    const [after] = await tx.update(universities).set(set).where(eq(universities.id, universityId)).returning();
+    const pick = (row: typeof before) => Object.fromEntries(changed.map((k) => [k, row[k as keyof typeof row]]));
+    await tx.insert(auditLog).values({
+      universityId,
+      actorUserId: actor.userId || null,
+      supportSessionId: actor.supportSessionId ?? null,
+      action: "university.update",
+      entity: "university",
+      entityId: universityId,
+      data: auditData(actor, { by: "institute", fields: changed, before: pick(before), after: pick(after) }),
+    });
+    return after;
+  });
+  // The public website shows the name, colour and logo: its cached pages start fresh.
+  expireTags([websiteTag(after.slug)]);
+  return after;
+}
+
+export type OwnInstitute = {
+  name: string;
+  legalName: string | null;
+  address: string | null;
+  gstin: string | null;
+  stateCode: string;
+  primaryColor: string | null;
+  logoUrl: string | null;
+  /** Set by Zinny: shown, not edited here. */
+  slug: string;
+  timezone: string;
+  invoicePrefix: string;
+  gstEnabled: boolean;
+  studentNoPrefix: string | null;
+};
+
+/** The institute's own details, for Settings (anyone in its admin panel may read them). */
+export async function ownInstitute(actor: Actor): Promise<OwnInstitute> {
+  const universityId = uni(actor);
+  return withTenant(actor, async (tx) => {
+    const [u] = await tx.select().from(universities).where(eq(universities.id, universityId));
+    if (!u) throw new NotFoundError("Institute");
+    return {
+      name: u.name,
+      legalName: u.legalName,
+      address: u.address,
+      gstin: u.gstin,
+      stateCode: u.stateCode,
+      primaryColor: u.branding.primaryColor ?? null,
+      logoUrl: u.branding.logoUrl ?? null,
+      slug: u.slug,
+      timezone: u.timezone,
+      invoicePrefix: u.invoicePrefix,
+      gstEnabled: u.gstEnabled,
+      studentNoPrefix: u.studentNoPrefix,
+    };
   });
 }

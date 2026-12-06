@@ -3,9 +3,9 @@
  * giving and removing roles, CSV import, graduation to alumni, parent links.
  */
 import Papa from "papaparse";
-import { and, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { Tx } from "@/db/client";
-import { batches, courses, customRoles, departments, enrolments, orders, parentLinks, roleAssignments, students, users, type RoleName, type StudentSource, studentDepartments } from "@/db/schema";
+import { auditLog, batches, courses, customRoles, departments, enrolments, orders, parentLinks, roleAssignments, students, users, type RoleName, type StudentSource, studentDepartments } from "@/db/schema";
 import { CUSTOM_ROLES } from "../authz/abilities";
 import { assertCan, can, reach, type Actor } from "../authz/engine";
 import { ALLOWED_SCOPES, ROLE_LABELS, USER_GROUPS } from "../authz/roles";
@@ -256,34 +256,210 @@ export async function assignRole(actor: Actor, input: RoleInput) {
 const LEARNER_RECORD_ROLES = ["student", "alumni", "individual_learner"] as const;
 
 export async function revokeRole(actor: Actor, assignmentId: string) {
+  return withTenant(actor, (tx) => revokeRoleTx(tx, actor, assignmentId));
+}
+
+/** Loads a live role here and checks the actor may change it: an admin any, a HOD a faculty role in their department. */
+async function manageableRoleTx(tx: Tx, actor: Actor, assignmentId: string) {
+  const [a] = await tx.select().from(roleAssignments).where(eq(roleAssignments.id, assignmentId));
+  if (!a) throw new NotFoundError("Role");
+  let departmentId = a.departmentId;
+  if (a.batchId) {
+    const [b] = await tx.select().from(batches).where(eq(batches.id, a.batchId));
+    departmentId = b?.departmentId ?? null;
+  }
+  const isAdmin = can(actor, "user.manage_roles", { universityId: uni(actor) });
+  const hodOk =
+    FACULTY_ROLES.includes(a.role) &&
+    !!departmentId &&
+    can(actor, "user.manage_roles", { universityId: uni(actor), departmentIds: [departmentId] });
+  if (!isAdmin && !hodOk) throw new ForbiddenError();
+  return a;
+}
+
+async function revokeRoleTx(tx: Tx, actor: Actor, assignmentId: string) {
+  const a = await manageableRoleTx(tx, actor, assignmentId);
+  if (a.userId === actor.userId && a.role === "institute_admin") {
+    throw new ValidationError("You can't remove your own admin role.");
+  }
+  await tx.update(roleAssignments).set({ revokedAt: new Date() }).where(eq(roleAssignments.id, assignmentId));
+  await audit(tx, actor, "role.revoke", "role_assignment", assignmentId, { userId: a.userId, role: a.role });
+  // Someone who is no longer a student here in any way has left: their record says so (v2 step 3).
+  if (a.universityId && (LEARNER_RECORD_ROLES as readonly string[]).includes(a.role)) {
+    const still = await tx
+      .select({ id: roleAssignments.id })
+      .from(roleAssignments)
+      .where(and(eq(roleAssignments.userId, a.userId), eq(roleAssignments.universityId, a.universityId), inArray(roleAssignments.role, [...LEARNER_RECORD_ROLES]), isNull(roleAssignments.revokedAt)))
+      .limit(1);
+    if (still.length === 0) await setStudentStatusTx(tx, actor, a.userId, "left");
+  }
+}
+
+/* ─────────────────────────── Staff (admin redesign 4.5, part 12a) ─────────────────────────── */
+
+/** The roles a staff member's role can be changed into on the staff page: staff roles only, never a learner's. */
+export const STAFF_ROLES: readonly RoleName[] = ["institute_admin", "board_owner", "accounts_fees", "custom_institute", "hod", "permanent_faculty", "visiting_faculty", "custom_department"];
+
+export type RoleChange = Omit<RoleInput, "userId">;
+
+/**
+ * Changes one of a staff member's roles in one step (admin redesign 4.5): the new role is given
+ * and the old one taken back in the same transaction, so nobody is ever left with no role, and
+ * a refusal of either half leaves both as they were. The actor must be allowed to take the old
+ * role back (an admin, or a HOD for faculty in their department) and to give the new one (the
+ * same rules as giving a role). Your own Institute Admin role can't be changed. Logged as
+ * `role.change`, with the revoke and the assign logged as usual.
+ */
+export async function changeRole(actor: Actor, assignmentId: string, to: RoleChange) {
   return withTenant(actor, async (tx) => {
-    const [a] = await tx.select().from(roleAssignments).where(eq(roleAssignments.id, assignmentId));
-    if (!a) throw new NotFoundError("Role");
-    let departmentId = a.departmentId;
-    if (a.batchId) {
-      const [b] = await tx.select().from(batches).where(eq(batches.id, a.batchId));
-      departmentId = b?.departmentId ?? null;
+    const old = await manageableRoleTx(tx, actor, assignmentId);
+    if (old.revokedAt) throw new NotFoundError("Role");
+    if (old.userId === actor.userId && old.role === "institute_admin") throw new ValidationError("You can't change your own admin role. Ask another Institute Admin.");
+    if (!STAFF_ROLES.includes(old.role)) throw new ValidationError("Only staff roles are changed here. A student's place is changed on their page.");
+    const kind = to.customRoleId ? null : to.role;
+    if (kind && !STAFF_ROLES.includes(kind)) throw new ValidationError("Pick a staff role.");
+    const { assignment, created } = await assignRoleTxFlagged(tx, actor, { ...to, userId: old.userId });
+    if (assignment.id === old.id) throw new ValidationError("That is the role they already have. Pick another role or scope.");
+    if (!STAFF_ROLES.includes(assignment.role)) throw new ValidationError("Pick a staff role.");
+    await revokeRoleTx(tx, actor, old.id);
+    // The new role exists before the old one goes, so they always hold at least one here.
+    const [{ n }] = await tx
+      .select({ n: sql<number>`count(*)::int` })
+      .from(roleAssignments)
+      .where(and(eq(roleAssignments.userId, old.userId), eq(roleAssignments.universityId, uni(actor)), isNull(roleAssignments.revokedAt)));
+    if (n === 0) throw new ConflictError("That would leave them with no role here, so nothing was changed.", "no_role_left");
+    if (created) await inviteIfNoPassword(tx, actor, old.userId, assignment.role);
+    await audit(tx, actor, "role.change", "role_assignment", assignment.id, { userId: old.userId, from: { assignmentId: old.id, role: old.role }, to: { assignmentId: assignment.id, role: assignment.role } });
+    return assignment;
+  });
+}
+
+/**
+ * Sets or changes when a staff role ends (a visiting teacher's last day of access, say). Null
+ * keeps it open, which a visiting teacher's role can't be. The same people who may take the
+ * role back may change its end. Logged as `role.set_end`.
+ */
+export async function setRoleEnd(actor: Actor, assignmentId: string, endsAt: Date | null) {
+  if (endsAt && Number.isNaN(endsAt.getTime())) throw new ValidationError("Pick the last day of access.");
+  return withTenant(actor, async (tx) => {
+    const a = await manageableRoleTx(tx, actor, assignmentId);
+    if (a.revokedAt) throw new NotFoundError("Role");
+    if (!endsAt && a.role === "visiting_faculty") throw new ValidationError("Visiting faculty need an access end date.");
+    if (a.userId === actor.userId && a.role === "institute_admin") throw new ValidationError("You can't put an end date on your own admin role.");
+    if (endsAt && endsAt.getTime() < Date.now() - 24 * 60 * 60 * 1000) throw new ValidationError("Pick today or a later day. To end their access now, remove the role.");
+    const [after] = await tx.update(roleAssignments).set({ endsAt }).where(eq(roleAssignments.id, assignmentId)).returning();
+    await audit(tx, actor, "role.set_end", "role_assignment", assignmentId, { userId: a.userId, role: a.role, from: a.endsAt?.toISOString() ?? null, to: endsAt?.toISOString() ?? null });
+    return after;
+  });
+}
+
+/**
+ * Removes someone from the institute's staff: every staff role this actor may take back, in one
+ * transaction (each logged as `role.revoke`). Their account stays; anything they have as a learner
+ * here stays too. You can't remove yourself this way.
+ */
+export async function removeStaff(actor: Actor, userId: string): Promise<{ removed: number }> {
+  if (userId === actor.userId) throw new ValidationError("You can't remove yourself. Ask another Institute Admin.");
+  return withTenant(actor, async (tx) => {
+    const roles = await tx
+      .select({ id: roleAssignments.id })
+      .from(roleAssignments)
+      .where(and(eq(roleAssignments.userId, userId), eq(roleAssignments.universityId, uni(actor)), isNull(roleAssignments.revokedAt), inArray(roleAssignments.role, [...STAFF_ROLES])));
+    if (roles.length === 0) throw new NotFoundError("Staff member");
+    for (const r of roles) await revokeRoleTx(tx, actor, r.id);
+    await audit(tx, actor, "user.remove_staff", "user", userId, { roles: roles.length });
+    return { removed: roles.length };
+  });
+}
+
+export type StaffRow = Person & {
+  /** No password yet: they were invited and haven't set one. */
+  invited: boolean;
+  /** Batches they teach here (as a batch's own faculty). */
+  batches: number;
+  /** Their last change in this institute's activity log. */
+  lastActive: Date | null;
+  /** A visiting teacher whose access ends within 30 days (or has ended). */
+  endingSoon: boolean;
+  /** Admins and office (the administration roles), teaching, or both. */
+  groups: ("admin" | "teaching")[];
+};
+
+/**
+ * People › Staff (admin redesign 4.5): one list instead of Administration and Teaching. Each
+ * person once, with every staff role and its scope, the batches they teach, when they last did
+ * something here, and whether they are still only invited. Needs `user.view`: everyone across
+ * the institute, a HOD the teaching staff of their department.
+ */
+export async function listStaff(actor: Actor): Promise<StaffRow[]> {
+  const [admin, teaching] = await Promise.all([listPeople(actor, "administration"), listPeople(actor, "teaching")]);
+  const people = new Map<string, Person & { groups: ("admin" | "teaching")[] }>();
+  for (const [group, list] of [["admin", admin], ["teaching", teaching]] as const) {
+    for (const p of list) {
+      const cur = people.get(p.id);
+      if (cur) {
+        cur.roles.push(...p.roles);
+        cur.groups.push(group);
+      } else people.set(p.id, { ...p, roles: [...p.roles], groups: [group] });
     }
-    const isAdmin = can(actor, "user.manage_roles", { universityId: uni(actor) });
-    const hodOk =
-      FACULTY_ROLES.includes(a.role) &&
-      !!departmentId &&
-      can(actor, "user.manage_roles", { universityId: uni(actor), departmentIds: [departmentId] });
-    if (!isAdmin && !hodOk) throw new ForbiddenError();
-    if (a.userId === actor.userId && a.role === "institute_admin") {
-      throw new ValidationError("You can't remove your own admin role.");
-    }
-    await tx.update(roleAssignments).set({ revokedAt: new Date() }).where(eq(roleAssignments.id, assignmentId));
-    await audit(tx, actor, "role.revoke", "role_assignment", assignmentId, { userId: a.userId, role: a.role });
-    // Someone who is no longer a student here in any way has left: their record says so (v2 step 3).
-    if (a.universityId && (LEARNER_RECORD_ROLES as readonly string[]).includes(a.role)) {
-      const still = await tx
-        .select({ id: roleAssignments.id })
-        .from(roleAssignments)
-        .where(and(eq(roleAssignments.userId, a.userId), eq(roleAssignments.universityId, a.universityId), inArray(roleAssignments.role, [...LEARNER_RECORD_ROLES]), isNull(roleAssignments.revokedAt)))
-        .limit(1);
-      if (still.length === 0) await setStudentStatusTx(tx, actor, a.userId, "left");
-    }
+  }
+  if (people.size === 0) return [];
+  const ids = [...people.keys()];
+  return withTenant(actor, async (tx) => {
+    const facts = await tx
+      .select({
+        id: users.id,
+        invited: sql<boolean>`${users.passwordHash} is null`,
+        batches: sql<number>`(select count(distinct ra.batch_id)::int from role_assignments ra where ra.user_id = users.id and ra.university_id = ${uni(actor)} and ra.scope_type = 'batch' and ra.revoked_at is null)`,
+        lastActive: sql<Date | null>`(select max(al.at) from audit_log al where al.actor_user_id = users.id and al.university_id = ${uni(actor)})`,
+      })
+      .from(users)
+      .where(inArray(users.id, ids));
+    const byId = new Map(facts.map((f) => [f.id, f]));
+    const soon = Date.now() + 30 * 24 * 60 * 60 * 1000;
+    return [...people.values()].map((p) => {
+      const f = byId.get(p.id);
+      return {
+        ...p,
+        invited: !!f?.invited,
+        batches: f?.batches ?? 0,
+        lastActive: f?.lastActive ? new Date(f.lastActive) : null,
+        endingSoon: p.roles.some((r) => r.role === "visiting_faculty" && !!r.endsAt && r.endsAt.getTime() <= soon),
+      };
+    });
+  });
+}
+
+export type StaffMember = {
+  person: StaffRow;
+  /** The batches they teach here, with their course. */
+  batches: { batchId: string; name: string; course: string; departmentId: string }[];
+  /** Their latest changes here, for people who may read the activity log (`audit.view`). */
+  activity: { id: string; at: Date; action: string; entity: string }[] | null;
+};
+
+/** One staff member's page: their roles, the batches they teach, and their recent activity. Not found when they aren't staff in this person's reach. */
+export async function staffMember(actor: Actor, userId: string): Promise<StaffMember> {
+  const person = (await listStaff(actor)).find((p) => p.id === userId);
+  if (!person) throw new NotFoundError("Staff member");
+  const seesLog = can(actor, "audit.view", { universityId: uni(actor) });
+  return withTenant(actor, async (tx) => {
+    const taught = await tx
+      .selectDistinct({ batchId: batches.id, name: batches.name, course: courses.title, departmentId: batches.departmentId })
+      .from(roleAssignments)
+      .innerJoin(batches, eq(batches.id, roleAssignments.batchId))
+      .innerJoin(courses, eq(courses.id, batches.courseId))
+      .where(and(eq(roleAssignments.userId, userId), eq(roleAssignments.scopeType, "batch"), isNull(roleAssignments.revokedAt)))
+      .orderBy(courses.title, batches.name);
+    const activity = seesLog
+      ? await tx
+          .select({ id: auditLog.id, at: auditLog.at, action: auditLog.action, entity: auditLog.entity })
+          .from(auditLog)
+          .where(and(eq(auditLog.actorUserId, userId), eq(auditLog.universityId, uni(actor))))
+          .orderBy(desc(auditLog.at))
+          .limit(10)
+      : null;
+    return { person, batches: taught, activity };
   });
 }
 

@@ -503,7 +503,7 @@ describe("look inside: the admin panel's actor (the Institute Admin's grants, no
     const rail = (a: Actor) => areasFor(a, uni.id).map((area) => [area.key, area.pages.map((p) => p.href)]);
     expect(rail(ctx.actor)).toEqual(rail(admin));
     const pages = rail(ctx.actor).flatMap(([, hrefs]) => hrefs as string[]);
-    for (const href of ["/website/profile", "/settings", "/arrivals", "/users/requests", "/users/invites", "/products/tests/pool", "/users/import"]) expect(pages, href).toContain(href);
+    for (const href of ["/website/profile", "/settings", "/users/admissions", "/users/staff", "/users/invites", "/products/tests/pool", "/users/import", "/insights/activity", "/settings/institute"]) expect(pages, href).toContain(href);
   });
 
   it("writes nothing through any service, even with the Institute Admin's grants", async () => {

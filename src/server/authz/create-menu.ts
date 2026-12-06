@@ -39,7 +39,7 @@ export const CREATE_ITEMS: readonly CreateItem[] = [
   { key: "fee", label: "Record a payment", href: quickHref("fee"), area: "Finance", keywords: ["Fee payment", "Cash", "Receipt"], action: "finance.manage", needs: (c) => c.has("finance.manage", "all") },
   { key: "invoice", label: "Create an invoice", href: "/finance/invoices/new", area: "Finance", keywords: ["New invoice", "Bill"], action: "finance.manage", needs: (c) => c.has("finance.manage", "all") },
   { key: "announce", label: "Send an announcement", href: quickHref("announce"), area: "Live classes", keywords: ["Announcement", "Message students", "Notice"], action: "batch.teach" },
-  { key: "staff", label: "Invite staff", href: "/users/invites", area: "People", keywords: ["Invite", "Add teacher", "New staff"], action: "user.manage_roles", needs: (c) => c.has("user.manage_roles", "dept") },
+  { key: "staff", label: "Invite staff", href: "/users/staff?sheet=invite", area: "People", keywords: ["Invite", "Add teacher", "New staff"], action: "user.manage_roles", needs: (c) => c.has("user.manage_roles", "dept") },
 ];
 
 /** The Create items this person may use, as links below the panel's root. */

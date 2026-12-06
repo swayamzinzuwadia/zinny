@@ -1,5 +1,7 @@
 import type { ZinnyModule } from "@/contracts/module";
 import { MyProfileCard, WebsiteCard, websiteRows } from "./components/dashboard-cards";
+import { EnquiriesQueue } from "./components/enquiries-queue";
+import { attentionCounts } from "./overview";
 import { housekeeping } from "./jobs";
 import { enquiriesReport } from "./reports";
 
@@ -15,6 +17,8 @@ const websiteBuilder: ZinnyModule = {
     { key: "website", order: 700, action: "website.manage", component: WebsiteCard, needsYou: websiteRows },
     { key: "my-profile-page", order: 710, action: "self.profile", component: MyProfileCard },
   ],
+  // People › Admissions (admin redesign 4.5): new questions from the website's enquiry form.
+  admissionsQueues: [{ key: "enquiries", label: "Enquiries", order: 500, action: "website.manage", count: async ({ actor }) => (await attentionCounts(actor)).enquiries, component: EnquiriesQueue }],
   reports: [enquiriesReport],
   jobs: [housekeeping],
   // Loaded only when seeding: it carries the demo copy and draws the placeholder images.

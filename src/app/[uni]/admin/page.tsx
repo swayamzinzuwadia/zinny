@@ -217,7 +217,7 @@ export default async function Dashboard({
       key: "join-all",
       rows: 1,
       node: (
-        <Link href={`${base}/users/requests`} className={linkClass}>
+        <Link href={`${base}/users/admissions?queue=join`} className={linkClass}>
           See all {joinRequests.length} join requests
         </Link>
       ),
@@ -295,8 +295,8 @@ export default async function Dashboard({
         <Row
           dot="danger"
           action={
-            <Link href={`${base}/finance/sales?status=refund_due`} className={linkClass}>
-              Open sales
+            <Link href={`${base}/finance/refunds`} className={linkClass}>
+              Open refunds
             </Link>
           }
         >

@@ -11,8 +11,8 @@ import { bpOf, paiseOf } from "@/components/fees/parse";
 import { attempt, str } from "@/server/action";
 import { spaceContext } from "@/server/context";
 import { listConcessionTypes } from "@/server/core";
-import { giveConcession, recordDuePayment, remindDue, setUpFees, undoDuePayment, waiveDue, waiveLateFee } from "@/modules/payments/fee-dues";
-import { inr } from "@/modules/payments/money";
+import { giveConcession, recordDuePayment, remindDue, setUpFees, undoDuePayment, waiveDue, waiveLateFee } from "./fee-dues";
+import { inr } from "./money";
 
 const refresh = (uni: string) => {
   revalidatePath(`/${uni}/admin/finance`, "layout");

@@ -1,14 +1,13 @@
 import Link from "next/link";
-import { ActionForm, SubmitButton } from "@/components/forms";
 import { InviteActions } from "@/modules/identity/components/invite-actions";
 import type { Tone } from "@/components/status";
 import { Avatar, Badge, Card, CardTitle, Empty, PageHeader, Stat, cx } from "@/components/ui";
 import { can } from "@/server/authz/engine";
 import { spaceContext } from "@/server/context";
 import { canSeeInvites, listInvites, type InviteRow } from "@/modules/identity/invites";
-import { getSignInSettings } from "@/modules/identity/settings";
+import { hrefs } from "@/server/site/context";
 import { formatWhen } from "@/modules/identity/emails";
-import { phoneSignInAction, resendInviteAction, revokeInviteAction, selfSignupAction } from "./actions";
+import { resendInviteAction, revokeInviteAction } from "./actions";
 
 export const metadata = { title: "Invitations" };
 
@@ -45,7 +44,7 @@ export default async function InvitesPage({ params }: { params: Promise<{ uni: s
   const now = new Date();
   const { open, accepted } = await listInvites(actor, { now });
   const isAdmin = can(actor, "settings.manage", { universityId: university.id });
-  const settings = isAdmin ? await getSignInSettings(actor) : null;
+  const settingsBase = (await hrefs(uni)).app("/admin");
   const tz = university.timezone;
   const waiting = open.filter((r) => r.status === "pending").length;
   const expired = open.filter((r) => r.status === "expired").length;
@@ -151,50 +150,6 @@ export default async function InvitesPage({ params }: { params: Promise<{ uni: s
         </div>
 
         <div className="space-y-6">
-          {settings && (
-            <Card className="h-fit">
-              <CardTitle>Sign-in options</CardTitle>
-              <div className="flex items-start justify-between gap-3">
-                <div>
-                  <div className="font-medium">Sign in with a mobile number</div>
-                  <p className="mt-1 text-meta text-muted">
-                    Adds a Mobile number tab to the sign-in page. People get a 6-digit code by SMS to the number on their profile.
-                  </p>
-                </div>
-                <Badge tone={settings.phoneSignIn ? "brand" : "neutral"}>{settings.phoneSignIn ? "On" : "Off"}</Badge>
-              </div>
-              <ActionForm action={phoneSignInAction} className="mt-4" resetOnSuccess={false}>
-                <input type="hidden" name="uni" value={uni} />
-                <input type="hidden" name="on" value={settings.phoneSignIn ? "0" : "1"} />
-                <SubmitButton size="sm" variant="secondary" pendingText="Saving…">
-                  {settings.phoneSignIn ? "Turn off phone sign-in" : "Turn on phone sign-in"}
-                </SubmitButton>
-              </ActionForm>
-              <div className="mt-6 flex items-start justify-between gap-3 border-t border-line pt-5">
-                <div>
-                  <div className="font-medium">Student sign-up</div>
-                  <p className="mt-1 text-meta text-muted">
-                    Lets students create their own account at <span className="break-all text-ink">/signup?uni={uni}</span>. Turn it off if you only want students you add yourself.
-                  </p>
-                  <p className="mt-1 text-meta text-muted">
-                    Students can also join with your joining code:{" "}
-                    <Link href={`/${uni}/admin/users/requests`} className="text-brand hover:underline">
-                      Join requests
-                    </Link>
-                    .
-                  </p>
-                </div>
-                <Badge tone={settings.selfSignup ? "brand" : "neutral"}>{settings.selfSignup ? "On" : "Off"}</Badge>
-              </div>
-              <ActionForm action={selfSignupAction} className="mt-4" resetOnSuccess={false}>
-                <input type="hidden" name="uni" value={uni} />
-                <input type="hidden" name="on" value={settings.selfSignup ? "0" : "1"} />
-                <SubmitButton size="sm" variant="secondary" pendingText="Saving…">
-                  {settings.selfSignup ? "Turn off student sign-up" : "Turn on student sign-up"}
-                </SubmitButton>
-              </ActionForm>
-            </Card>
-          )}
           <Card className="h-fit text-body">
             <CardTitle>How invitations work</CardTitle>
             <ul className="space-y-2 text-muted">
@@ -207,6 +162,15 @@ export default async function InvitesPage({ params }: { params: Promise<{ uni: s
               <li>Revoking stops the link but keeps their role. Remove the role under Users to take away access.</li>
               <li>Someone who already has a Zinny password isn&apos;t invited: they sign in as usual.</li>
             </ul>
+            {isAdmin && (
+              <p className="mt-3 text-meta text-muted">
+                Phone sign-in and student sign-up are in{" "}
+                <Link href={`${settingsBase}/settings/joining`} className="text-brand hover:underline">
+                  Settings › Sign-in and joining
+                </Link>
+                .
+              </p>
+            )}
           </Card>
         </div>
       </div>

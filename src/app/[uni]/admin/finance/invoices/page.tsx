@@ -1,6 +1,9 @@
 import Link from "next/link";
-import { Badge, Card, CardTitle, DateField, Empty, Field, Input, PageHeader, Select, Stat, Table, Td, buttonClass, cx, ActionAnchor, ActionLink } from "@/components/ui";
+import { FilterBar } from "@/components/filter-bar";
+import { Badge, ButtonLink, Card, CardTitle, Empty, PageHeader, Stat, Table, Td, buttonClass, cx, ActionAnchor, ActionLink } from "@/components/ui";
+import { InvoiceTabs } from "@/modules/payments/components/invoice-tabs";
 import { spaceContext } from "@/server/context";
+import { hrefs } from "@/server/site/context";
 import { can } from "@/server/core";
 import { InvoiceStatusBadge } from "@/modules/payments/components/status-badge";
 import { REGISTER_STATUSES, REGISTER_STATUS_LABEL, invoiceRegister, parseRegisterFilters, type RegisterFilters } from "@/modules/payments/invoice-register";
@@ -28,7 +31,7 @@ export default async function InvoicesPage({ params, searchParams }: { params: P
   const { uni } = await params;
   const sp = await searchParams;
   const { actor, university } = await spaceContext(uni);
-  const base = `/${uni}/admin/finance/invoices`;
+  const base = (await hrefs(uni)).app("/admin/finance/invoices");
 
   if (!can(actor, "finance.view", { universityId: university.id })) {
     return (
@@ -53,72 +56,35 @@ export default async function InvoicesPage({ params, searchParams }: { params: P
         subtitle="Every invoice in one place: course and marketplace orders, and the invoices you raise yourself for exam fees, hostel, workshops and more."
         actions={
           <>
-            <Link href={`${base}/categories`} className={buttonClass("secondary", "sm")}>
-              Categories
-            </Link>
             {/* Plain link: it downloads a file. */}
-            <a href={`${base}/export${query(f)}`} className={buttonClass("secondary", "sm")}>
+            <ActionAnchor href={`${base}/export${query(f)}`} icon="download">
               Export CSV
-            </a>
+            </ActionAnchor>
             {data.can.manage && (
-              <Link href={`${base}/new`} className={buttonClass("primary", "sm")}>
+              <ButtonLink href={`${base}/new`} icon="add">
                 Create invoice
-              </Link>
+              </ButtonLink>
             )}
           </>
         }
+        tabs={<InvoiceTabs base={base} active="invoices" />}
       />
 
-      <form method="get" className="mb-6 grid gap-3 rounded-card border border-line bg-surface p-4 sm:grid-cols-2 lg:grid-cols-5">
-        <Field label="Category">
-          <Select name="category" defaultValue={f.category ?? ""}>
-            <option value="">All categories</option>
-            {live.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
-            {archived.length > 0 && (
-              <optgroup label="Archived">
-                {archived.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-              </optgroup>
-            )}
-          </Select>
-        </Field>
-        <Field label="Status">
-          <Select name="status" defaultValue={f.status ?? ""}>
-            <option value="">All statuses</option>
-            {REGISTER_STATUSES.map((s) => (
-              <option key={s} value={s}>
-                {REGISTER_STATUS_LABEL[s]}
-              </option>
-            ))}
-          </Select>
-        </Field>
-        <Field label="Invoiced from">
-          <DateField name="from" defaultValue={f.from ?? ""} />
-        </Field>
-        <Field label="Invoiced to">
-          <DateField name="to" defaultValue={f.to ?? ""} />
-        </Field>
-        <Field label="Search">
-          <Input type="search" name="q" defaultValue={f.q ?? ""} placeholder="Number, name or email" />
-        </Field>
-        <div className="flex items-end gap-2 sm:col-span-2 lg:col-span-5">
-          <button type="submit" className={buttonClass("primary")}>
-            Apply filters
-          </button>
-          {filtered && (
-            <Link href={base} className={buttonClass("ghost")}>
-              Clear
-            </Link>
-          )}
-        </div>
-      </form>
+      <FilterBar
+        search={{ label: "Search invoices", placeholder: "Number, name or email" }}
+        filters={[
+          {
+            key: "category",
+            label: "Category",
+            anyLabel: "Every category",
+            options: [...live, ...archived].map((c) => ({ value: c.id, label: c.archived ? `${c.name} (archived)` : c.name })),
+          },
+          { key: "status", label: "Status", anyLabel: "Any status", options: REGISTER_STATUSES.map((s) => ({ value: s, label: REGISTER_STATUS_LABEL[s] })) },
+          { kind: "dates", label: "Invoiced", fromKey: "from", toKey: "to" },
+        ]}
+        count={t.count}
+        noun={["invoice", "invoices"]}
+      />
 
       <div className="mb-6 grid grid-cols-2 gap-4 lg:grid-cols-4">
         <Stat label="Billed" value={inr(t.billedPaise)} hint={`${t.count - t.cancelled} ${t.count - t.cancelled === 1 ? "invoice" : "invoices"}${t.cancelled ? `, ${t.cancelled} cancelled left out` : ""}`} />
@@ -182,7 +148,7 @@ export default async function InvoicesPage({ params, searchParams }: { params: P
           {!data.gstEnabled && (
             <p className="mt-4 border-t border-line pt-3 text-meta text-muted">
               GST is turned off, so new invoices carry no tax.{" "}
-              <Link href={`/${uni}/admin/finance/sales/settings`} className="font-medium text-brand hover:underline">
+              <Link href={`/${uni}/admin/settings/invoices`} className="font-medium text-brand hover:underline">
                 Invoice settings
               </Link>
             </p>
@@ -203,7 +169,7 @@ export default async function InvoicesPage({ params, searchParams }: { params: P
             <>
               <Table head={["Invoice", "Billed to", "Category", "Dates", <span key="a" className="block text-right">Amount</span>, "Status"]}>
                 {data.rows.map((r) => {
-                  const href = r.source === "manual" ? `${base}/${r.id}` : `/${uni}/admin/finance/sales?order=${r.orderId}`;
+                  const href = r.source === "manual" ? `${base}/${r.id}` : `/${uni}/admin/finance/sales?sheet=order&order=${r.orderId}`;
                   return (
                     <tr key={`${r.source}:${r.id}`} className={cx("hover:bg-canvas/60", r.status === "cancelled" && "text-muted")}>
                       <Td>

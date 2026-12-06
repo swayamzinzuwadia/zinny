@@ -63,7 +63,7 @@ export { notify, hodsOf, settleNotifications } from "../services/notifications";
 // Students and their departments (join requests admit students through these)
 export { admitStudentTx, ensureStudentRoleTx, addStudentDepartmentsTx } from "../services/students";
 // The students list (v2 step 3)
-export { listStudentRows, STUDENT_VIEWS, getStudentPage, studentJourney, listParents } from "../services/students";
+export { listStudentRows, STUDENT_VIEWS, getStudentPage, studentJourney, listParents, listParentsWithChildren, type ParentWithChildren } from "../services/students";
 export { sendStudentSignInLink, signOutStudent, markStudentLeft, bringStudentBack, hasLeftInstitute } from "../services/students";
 
 // Fee rules (v2 fees, part 1): Zinny-wide rules and lists, an institute's own rules, and the rules in force.
@@ -132,6 +132,10 @@ export { inspectActorFor, startInspect, stopInspect, INSPECT_GRANTS } from "../s
 export { readInspect, writeInspect, clearInspect, type InspectTarget } from "../auth/inspect";
 export { beginImpersonation, endImpersonation, holdsTeamRole, TEAM_MEMBER_REFUSAL, type Impersonation } from "../auth/impersonation";
 export { updateUniversity, grantPlatformRole, revokePlatformRole } from "../services/core-api";
+// The institute areas completed (admin redesign part 12): an institute edits its own details; staff roles change in one step.
+export { updateOwnInstitute, ownInstitute, type OwnInstitutePatch, type OwnInstitute } from "../services/core-api";
+export { changeRole, setRoleEnd, listStaff, staffMember, removeStaff, STAFF_ROLES, type RoleChange, type StaffRow, type StaffMember } from "../services/users";
+export { listAnnouncements, type AnnouncementRow } from "../services/daily";
 export { ZINNY_DEFAULTS, customRoleChoices, deleteRole, listRoles, parseRoleChoice, resetRole, roleDraft, saveRole, type RoleDraft, type RoleScope } from "../services/roles";
 export { assertPlatform, canPlatform } from "../authz/engine";
 // White label, stage 1C: an institute's mode and its own web address (Zinny team only).

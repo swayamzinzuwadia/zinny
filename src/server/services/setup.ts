@@ -102,7 +102,7 @@ export async function setupChecklist(actor: Actor, uni: string): Promise<SetupCh
       label: "Add a teacher",
       hint: "Someone on the teaching staff. If you teach, you can add yourself.",
       done: facts.teachers,
-      href: facts.courses ? `${base}/users/teaching` : newCourse,
+      href: facts.courses ? `${base}/users/staff?group=teaching` : newCourse,
       action: "Add a teacher",
     },
     {

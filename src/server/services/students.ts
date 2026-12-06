@@ -9,7 +9,7 @@
  */
 import { and, asc, desc, eq, ilike, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
 import type { Tx } from "@/db/client";
-import { auditLog, batches, courses, departments, enrolments, invoices, orders, roleAssignments, signInLinks, studentDepartments, students, universities, users, type StudentSource } from "@/db/schema";
+import { auditLog, batches, courses, departments, enrolments, invoices, orders, parentLinks, roleAssignments, signInLinks, studentDepartments, students, universities, users, type StudentSource } from "@/db/schema";
 import type { StudentRecord } from "@/contracts/core";
 import { systemActorFor } from "../actor";
 import { revokeSessionsForStudentOf, revokeSessionsLimitedTo } from "../auth/session";
@@ -343,6 +343,39 @@ export async function listParents(actor: Actor): Promise<ParentRow[]> {
       .orderBy(asc(users.name))
       .limit(500),
   );
+}
+
+export type ParentWithChildren = ParentRow & {
+  phone: string | null;
+  /** The students they follow here: the institute's record of each (its page is /admin/users/students/[recordId]). */
+  children: { userId: string; recordId: string | null; name: string; studentNo: string | null }[];
+};
+
+/**
+ * People › Parents (admin redesign 4.5, part 12a): every parent here and the students they follow.
+ * For people who see everyone (`user.view` across the institute); anyone else gets none.
+ */
+export async function listParentsWithChildren(actor: Actor): Promise<ParentWithChildren[]> {
+  const universityId = uni(actor);
+  if (!reach(actor, "user.view", universityId).all) return [];
+  return withTenant(actor, async (tx) => {
+    const parents = await tx
+      .select({ userId: users.id, name: users.name, email: users.email, phone: users.phone, assignmentId: roleAssignments.id })
+      .from(roleAssignments)
+      .innerJoin(users, eq(users.id, roleAssignments.userId))
+      .where(and(eq(roleAssignments.universityId, universityId), eq(roleAssignments.role, "parent"), isNull(roleAssignments.revokedAt)))
+      .orderBy(asc(users.name))
+      .limit(1000);
+    if (parents.length === 0) return [];
+    const links = await tx
+      .select({ parentUserId: parentLinks.parentUserId, userId: parentLinks.studentUserId, recordId: students.id, name: sql<string>`coalesce(${students.displayName}, ${users.name})`, studentNo: students.studentNo })
+      .from(parentLinks)
+      .innerJoin(users, eq(users.id, parentLinks.studentUserId))
+      .leftJoin(students, and(eq(students.userId, parentLinks.studentUserId), eq(students.universityId, universityId)))
+      .where(inArray(parentLinks.parentUserId, parents.map((p) => p.userId)))
+      .orderBy(asc(users.name));
+    return parents.map((p) => ({ ...p, children: links.filter((l) => l.parentUserId === p.userId).map((l) => ({ userId: l.userId, recordId: l.recordId, name: l.name, studentNo: l.studentNo })) }));
+  });
 }
 
 /* ─────────────────────────── The student page (v2 step 3) ─────────────────────────── */

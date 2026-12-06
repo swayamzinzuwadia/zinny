@@ -44,7 +44,7 @@ export async function chooseAction(_: ActionState, data: FormData): Promise<Acti
     const choice = str(data, "choice");
     await chooseForCourse(actor, str(data, "courseId"), choice === "ask" ? "ask" : { batchId: choice });
     revalidatePath(path);
-    revalidatePath(`/${uni}/admin/arrivals`);
+    revalidatePath(`/${uni}/admin/users/admissions`);
     return choice === "ask" ? "Saved. Students who buy this course will wait in Arrivals for you." : "Saved. Students who buy this course go into that batch.";
   });
 }

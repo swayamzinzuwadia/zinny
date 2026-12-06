@@ -5,6 +5,7 @@ import { FeesDueCard, FeesHubSection } from "./components/learner-fees";
 import { FeesOverdueCard, overdueFeeRows } from "./components/fees-attention";
 import { RefundsDueCard, failedRefundRows } from "./components/finance-card";
 import { InvoicesHubSection } from "./components/invoices-hub-section";
+import { StudentFeesTab } from "./components/student-fees-tab";
 import { razorpayFromEnv } from "./config";
 import { handlers } from "./events";
 import { feeCollectionReport } from "./fee-report";
@@ -37,6 +38,8 @@ const payments: ZinnyModule = {
   learnerHomeCards: [{ key: "fees-due", order: 250, action: "self.view_invoices", component: FeesDueCard }],
   // A course's fee plans (v2 fees), for people who see Finance.
   adminCourseTabs: [{ key: "fees", label: "Fees", order: 600, action: "finance.view", component: CourseFeesTab }],
+  // The student page (admin redesign 4.5, part 12a): what they paid and owe.
+  adminStudentTabs: [{ key: "fees", label: "Fees and invoices", order: 500, action: "finance.view", component: StudentFeesTab }],
   dashboardCards: [
     { key: "refunds-due", order: 700, action: "finance.refund", component: RefundsDueCard, needsYou: failedRefundRows },
     // v2 fees: overdue instalments, as a row in "Needs you".

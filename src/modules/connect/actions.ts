@@ -1,11 +1,11 @@
 "use server";
-/** Arrivals: give a student who paid on the website their seat, one at a time or all at once. */
+/** People › Admissions › Paid, no seat yet: give a student who paid on the website their seat, one at a time or all at once. */
 import { revalidatePath } from "next/cache";
 import type { ActionState } from "@/components/forms";
 import { attempt, str } from "@/server/action";
 import { spaceContext } from "@/server/context";
 import { ValidationError } from "@/server/errors";
-import { placeAllSuggested, placeArrival } from "@/modules/connect/arrivals";
+import { placeAllSuggested, placeArrival } from "./arrivals";
 
 async function ctx(data: FormData) {
   const uni = str(data, "uni");

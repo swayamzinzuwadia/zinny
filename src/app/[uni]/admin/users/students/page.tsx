@@ -17,7 +17,7 @@ import { can, reach } from "@/server/authz/engine";
 import { spaceContext } from "@/server/context";
 import {
   STUDENT_VIEWS,
-  listParents,
+
   listStudentRows,
   type StudentView,
 } from "@/server/core";
@@ -26,7 +26,7 @@ import { listDepartments } from "@/server/services/departments";
 import { waitingStudentIds } from "@/modules/connect/arrivals";
 import { recentClasses } from "@/modules/live-classes/students";
 import { studentFeeStates } from "@/modules/payments/fees";
-import { addPersonAction, revokeRoleAction } from "../../actions";
+import { addPersonAction } from "../../actions";
 import { addToBatchAction } from "../../daily-actions";
 import { ClassDots, FeePill, Pill, SOURCE_LABEL } from "./parts";
 import { ListRow, StudentMorph, Unfold } from "./student-motion";
@@ -87,15 +87,15 @@ export default async function StudentsPage({
     recentClasses(actor, userIds, 8),
   ]);
 
-  // What the page could already do: add a student, import a list, put several in a batch, and see parents.
+  // What the page could already do: add a student, import a list, put several in a batch.
   const admits = reach(actor, "user.admit", university.id);
   const isAdmin = can(actor, "user.manage_roles", {
     universityId: university.id,
   });
-  const [depts, placeBatches, parents] = await Promise.all([
+  // Parents have their own page now (People › Parents, admin redesign 4.5).
+  const [depts, placeBatches] = await Promise.all([
     listDepartments(actor),
     quickChoices(actor).then((c) => c.place),
-    listParents(actor),
   ]);
   const admitDepts = depts.filter(
     (d) => admits.all || admits.departmentIds.has(d.id),
@@ -426,48 +426,6 @@ export default async function StudentsPage({
         </span>
       </div>
 
-      {parents.length > 0 && (
-        <Card className="mt-8">
-          <h2 className="mb-1 text-lead font-medium">Parents</h2>
-          <p className="mb-3 text-meta text-muted">
-            People who follow a student&apos;s progress. Link a parent from the
-            student&apos;s page.
-          </p>
-          <ul className="divide-y divide-line">
-            {parents.map((p) => (
-              <li
-                key={p.assignmentId}
-                className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-2.5 text-body"
-              >
-                <span className="min-w-0">
-                  <span className="font-medium">{p.name}</span>{" "}
-                  <span className="text-muted">{p.email}</span>
-                </span>
-                {isAdmin && (
-                  <ActionForm
-                    action={revokeRoleAction}
-                    confirm={`Remove ${p.name} as a parent?`}
-                  >
-                    <input type="hidden" name="uni" value={uni} />
-                    <input
-                      type="hidden"
-                      name="assignmentId"
-                      value={p.assignmentId}
-                    />
-                    <SubmitButton
-                      variant="quiet"
-                      size="sm"
-                      pendingText="Removing…"
-                    >
-                      Remove parent
-                    </SubmitButton>
-                  </ActionForm>
-                )}
-              </li>
-            ))}
-          </ul>
-        </Card>
-      )}
     </>
   );
 }

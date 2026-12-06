@@ -21,7 +21,6 @@ import { myNotifications } from "@/server/services/notifications";
 import { exitSupportMode } from "@/server/services/support";
 import { hrefs, siteContext } from "@/server/site/context";
 import { NoAccessHere } from "@/modules/identity/components/no-access";
-import { countArrivals } from "@/modules/connect/arrivals";
 import { getPreferences } from "@/modules/notifications-delivery/service";
 import { trialInfo } from "@/modules/onboarding/services/trial";
 import { ImpersonationBanner } from "@/modules/zinny-team-panel/components/impersonation-banner";
@@ -30,6 +29,7 @@ import { leaveInspectAction } from "@/modules/zinny-team-panel/actions";
 import { ownLicenceReminder } from "@/modules/zinny-team-panel/services/universities";
 import { signOutHereAction } from "../../login/actions";
 import { AdminBanners, adminRel } from "./banners";
+import { admissionsWaiting } from "./users/admissions/queues";
 
 /**
  * The institute admin panel: every page in the shell (admin redesign, section 2), with the
@@ -57,7 +57,8 @@ export default async function AdminLayout({ children, params }: { children: Reac
   const today = todayIn(university.timezone);
   // Badges and counts. A failed read must never block the panel.
   const [waiting, reminder, trial, access, notes, notificationsLink] = await Promise.all([
-    c.has("user.admit", "dept") ? countArrivals(actor).catch(() => 0) : 0,
+    // Everyone waiting in People › Admissions, the same queues and counts as that page.
+    c.has("user.admit", "dept") ? admissionsWaiting({ uni, href: here.app, actor, university }).catch(() => 0) : 0,
     manages ? ownLicenceReminder(actor, university.id, today).catch(() => null) : null,
     manages && !actor.supportSessionId ? trialInfo(actor).catch(() => null) : null,
     c.has("marketplace.view") || c.has("marketplace.manage") ? marketplaceAccessOf(university.id).catch(() => null) : null,
@@ -71,11 +72,11 @@ export default async function AdminLayout({ children, params }: { children: Reac
         ),
   ]);
   const badges: Partial<Record<"people" | "marketplace" | "settings", ShellAreaBadge>> = {};
-  if (waiting > 0) badges.people = { kind: "count", count: waiting, label: `${waiting} paid and waiting for a seat` };
+  if (waiting > 0) badges.people = { kind: "count", count: waiting, label: `${waiting} waiting in Admissions` };
   if (access?.state === "paused") badges.marketplace = { kind: "danger", label: "Zinny has paused your selling" };
   const trialEnding = !!trial?.inTrial && trial.daysLeft !== null && trial.daysLeft <= 7;
   if (reminder || trialEnding) badges.settings = { kind: "warn", label: reminder ? "Your licence ends soon" : "Your free trial ends soon" };
-  const areas = areasFor(actor, university.id, { counts: { "people/paid": waiting }, badges });
+  const areas = areasFor(actor, university.id, { counts: { "people/admissions": waiting }, badges });
   // Looking inside holds the Institute Admin's grants but makes nothing: no create menu.
   const create = inspecting ? [] : createMenuFor(c).map((i) => ({ ...i, href: base + i.href }));
 

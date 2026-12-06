@@ -19,7 +19,8 @@ import { NotFoundError } from "@/server/errors";
 import { dayIn, MONEY_IN, refundTotals, uni } from "./internal";
 import { decimal } from "./money";
 import { refundableNow } from "./refunds";
-import { payRefunds } from "./schema";
+import { duePayable } from "./fee-dues";
+import { payFeeDues, payManualInvoices, payRefunds } from "./schema";
 import { webhookLog } from "./webhooks";
 
 export const SALES_STATUSES = ["paid", "partly_refunded", "refund_due", "refunded", "pending", "failed", "expired"] as const;
@@ -359,5 +360,147 @@ export async function financeAttention(actor: Actor) {
       })
       .from(payRefunds);
     return { due, dueCount, failedRefunds: failed, refundsInProgress: waiting };
+  });
+}
+
+/* ─────────────── Finance › Overview (admin redesign 4.7, part 12b) ─────────────── */
+
+/** The four ways money comes in. Desk payments are orders placed at the desk and fees recorded there (receipts). */
+export const OVERVIEW_CHANNELS = SALES_CHANNELS;
+
+export type ChannelMoney = Record<SalesChannel, number>;
+
+export type FinanceOverview = {
+  /** "YYYY-MM", in the institute's time zone. */
+  month: string;
+  today: string;
+  timezone: string;
+  /** Collected: money received this month, including GST, before refunds (6.11). */
+  collectedPaise: number;
+  /** Revenue: collected minus GST. */
+  revenuePaise: number;
+  /** Collected last month up to the same day of the month (all of it, for a past month), for the change. */
+  lastMonthPaise: number;
+  /** Collected this month, by channel. The channels add up to `collectedPaise`. */
+  byChannel: ChannelMoney;
+  /** Each day of the month so far: collected, by channel. */
+  days: { day: string; byChannel: ChannelMoney; totalPaise: number }[];
+  /** Fee instalments fallen due and unpaid, and unpaid invoices past their due date, with GST. */
+  outstanding: { paise: number; items: number; overdueItems: number };
+  /** Orders owed a refund (paid for a seat they can't use) and what is left to send back. */
+  refundsDue: { count: number; paise: number };
+  /** Refunds that failed in the last 14 days. */
+  refundsFailed: number;
+  can: { refund: boolean; manage: boolean };
+};
+
+const emptyChannels = (): ChannelMoney => ({ portal: 0, desk: 0, marketplace: 0, website: 0 });
+
+/**
+ * Finance › Overview: this month's money in, by channel and by day, what is owed, and refunds
+ * to send. Needs `finance.view` across the institute. Orders count on the day they were paid
+ * (status paid, refund due or refunded: money that came in); fees recorded at the desk count on
+ * their paid date, as desk money.
+ */
+export async function financeOverview(actor: Actor, opts: { month?: string } = {}): Promise<FinanceOverview> {
+  assertCan(actor, "finance.view", { universityId: uni(actor) });
+  return withTenant(actor, async (tx) => {
+    const [u] = await tx.select({ timezone: universities.timezone, gstEnabled: universities.gstEnabled }).from(universities).where(eq(universities.id, uni(actor)));
+    const timezone = u?.timezone ?? "Asia/Kolkata";
+    const today = dayIn(timezone, new Date());
+    const month = opts.month && /^\d{4}-(0[1-9]|1[0-2])$/.test(opts.month) ? opts.month : today.slice(0, 7);
+    const first = `${month}-01`;
+    const [y, m] = month.split("-").map(Number);
+    const next = m === 12 ? `${y + 1}-01-01` : `${y}-${String(m + 1).padStart(2, "0")}-01`;
+    const prev = m === 1 ? `${y - 1}-12-01` : `${y}-${String(m - 1).padStart(2, "0")}-01`;
+    const paidDay = sql`(${orders.paidAt} at time zone ${timezone})::date`;
+    const orderRows = await tx
+      .select({
+        day: sql<string>`to_char(${paidDay}, 'YYYY-MM-DD')`,
+        channel: orders.channel,
+        total: sql<number>`coalesce(sum(${orders.totalPaise}), 0)::bigint`,
+        base: sql<number>`coalesce(sum(${orders.basePaise}), 0)::bigint`,
+      })
+      .from(orders)
+      .where(and(inArray(orders.status, [...MONEY_IN]), sql`${orders.paidAt} is not null`, sql`${paidDay} >= ${prev}::date`, sql`${paidDay} < ${next}::date`))
+      .groupBy(sql`1`, orders.channel);
+    const deskRows = await tx
+      .select({
+        day: sql<string>`to_char(${payManualInvoices.paidOn}, 'YYYY-MM-DD')`,
+        total: sql<number>`coalesce(sum(${payManualInvoices.totalPaise}), 0)::bigint`,
+        base: sql<number>`coalesce(sum(${payManualInvoices.taxablePaise}), 0)::bigint`,
+      })
+      .from(payManualInvoices)
+      .where(and(eq(payManualInvoices.status, "paid"), sql`${payManualInvoices.paidOn} >= ${prev}::date`, sql`${payManualInvoices.paidOn} < ${next}::date`))
+      .groupBy(sql`1`);
+
+    const byDay = new Map<string, ChannelMoney>();
+    const byChannel = emptyChannels();
+    let collected = 0;
+    let revenue = 0;
+    let lastMonth = 0;
+    const add = (day: string, channel: SalesChannel, total: number, base: number) => {
+      if (day < first) {
+        // Like for like: last month's first days, as many as this month has had so far.
+        if (month !== today.slice(0, 7) || Number(day.slice(8)) <= Number(today.slice(8))) lastMonth += total;
+        return;
+      }
+      const d = byDay.get(day) ?? emptyChannels();
+      d[channel] += total;
+      byDay.set(day, d);
+      byChannel[channel] += total;
+      collected += total;
+      revenue += base;
+    };
+    for (const r of orderRows) add(r.day, r.channel as SalesChannel, Number(r.total), Number(r.base));
+    for (const r of deskRows) add(r.day, "desk", Number(r.total), Number(r.base));
+
+    // Every day of the month up to today (or the whole month, for a past one).
+    const last = month === today.slice(0, 7) ? today : dayIn("UTC", new Date(Date.parse(`${next}T00:00:00Z`) - 86_400_000));
+    const days: FinanceOverview["days"] = [];
+    for (let t = Date.parse(`${first}T00:00:00Z`); t <= Date.parse(`${last}T00:00:00Z`); t += 86_400_000) {
+      const day = new Date(t).toISOString().slice(0, 10);
+      const c = byDay.get(day) ?? emptyChannels();
+      days.push({ day, byChannel: c, totalPaise: c.portal + c.desk + c.marketplace + c.website });
+    }
+
+    // What is owed: instalments fallen due, and invoices past their due date.
+    const dues = await tx
+      .select({ amountPaise: payFeeDues.amountPaise, concessionPaise: payFeeDues.concessionPaise, lateFeePaise: payFeeDues.lateFeePaise, gstRateBp: payFeeDues.gstRateBp, dueOn: payFeeDues.dueOn })
+      .from(payFeeDues)
+      .where(and(eq(payFeeDues.status, "open"), sql`${payFeeDues.dueOn} <= ${today}::date`));
+    const [inv] = await tx
+      .select({ n: sql<number>`count(*)::int`, paise: sql<number>`coalesce(sum(${payManualInvoices.totalPaise}), 0)::bigint` })
+      .from(payManualInvoices)
+      .where(and(eq(payManualInvoices.status, "unpaid"), sql`${payManualInvoices.dueDate} < ${today}::date`));
+    const duesPaise = dues.reduce((n, d) => n + duePayable(d, u?.gstEnabled ?? true).totalPaise, 0);
+    const overdueDuesCount = dues.filter((d) => d.dueOn < today).length;
+
+    const [due] = await tx
+      .select({
+        count: sql<number>`count(*)::int`,
+        paise: sql<number>`coalesce(sum(${orders.totalPaise} - ${refunded} - ${inFlight}), 0)::bigint`,
+      })
+      .from(orders)
+      .leftJoin(sql`${refundAgg()} r`, sql`r.order_id = ${orders.id}`)
+      .where(and(eq(orders.status, "refund_due"), sql`${refunded} + ${inFlight} < ${orders.totalPaise}`));
+    const [{ failed }] = await tx
+      .select({ failed: sql<number>`count(*) filter (where ${payRefunds.status} = 'failed' and ${payRefunds.createdAt} > now() - interval '14 days')::int` })
+      .from(payRefunds);
+
+    return {
+      month,
+      today,
+      timezone,
+      collectedPaise: collected,
+      revenuePaise: revenue,
+      lastMonthPaise: lastMonth,
+      byChannel,
+      days,
+      outstanding: { paise: duesPaise + Number(inv.paise), items: dues.length + inv.n, overdueItems: overdueDuesCount + inv.n },
+      refundsDue: { count: due.count, paise: Number(due.paise) },
+      refundsFailed: failed,
+      can: { refund: can(actor, "finance.refund", { universityId: uni(actor) }), manage: can(actor, "finance.manage", { universityId: uni(actor) }) },
+    };
   });
 }

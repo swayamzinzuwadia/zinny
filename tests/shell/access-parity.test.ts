@@ -104,7 +104,8 @@ const EXCUSED: Record<Who, Record<string, { refused: boolean; why: string }>> = 
     "/products/assignments": { refused: true, why: "listStaffAssignments needs assignment.view" },
     "/products/content": { refused: true, why: "progressOverview needs content.view_progress" },
     "/products/certificates": { refused: true, why: "canSeeTemplates needs cert.view or cert.manage" },
-    "/users/requests": { refused: true, why: "canAdmit needs user.admit across the institute or a department" },
+    // Join requests are People › Admissions › Asked to join now (part 12a).
+    "/users/admissions": { refused: true, why: "the Admissions page and every queue but core's need user.admit across the institute or a department" },
     "/users/invites": { refused: true, why: "canSeeInvites needs user.manage_roles across the institute or a department" },
   },
   // Settings opened whole from any one of its abilities.
@@ -145,11 +146,15 @@ const GUARDS: Record<string, (who: Actor) => boolean> = {
   // facultyTimetable lists the batches they teach as a batch's own faculty.
   "/products/timetable": (who) => R(who, "batch.teach").batchIds.size > 0,
   "/users/students": any("user.view"), // notFound without user.view
-  "/arrivals": dept("user.admit"), // notFound otherwise
-  "/users/requests": dept("user.admit"), // canAdmit
+  // Admin redesign, part 12a: one inbox for every way a student arrives (the old Arrivals and
+  // Join requests pages redirect there): its queues need user.admit (and website.manage for
+  // Enquiries), at least a department's.
+  "/users/admissions": dept("user.admit"),
   "/users/import": all("user.import"), // assertCan on the institute
-  "/users/administration": any("user.view"), // listPeople
-  "/users/teaching": any("user.view"), // listPeople
+  // Staff, one list instead of Administration and Teaching: listStaff reads listPeople.
+  "/users/staff": any("user.view"),
+  "/users/parents": all("user.view"), // listParentsWithChildren
+  "/announcements": any("batch.teach"), // listAnnouncements
   "/users/departments": dept("department.view"), // listDepartments
   "/users/invites": dept("user.manage_roles"), // canSeeInvites
   "/users/roles": all("role.manage"),
@@ -164,6 +169,9 @@ const GUARDS: Record<string, (who: Actor) => boolean> = {
   "/leaderboards/xp-rules": any("leaderboard.view"),
   "/leaderboards/badges": any("leaderboard.view"),
   "/leaderboards/challenges": any("leaderboard.view"),
+  // Part 12b: Finance › Overview (financeOverview) and Refunds (refundQueue) check finance.view.
+  "/finance": all("finance.view"),
+  "/finance/refunds": all("finance.view"),
   "/finance/sales": all("finance.view"),
   "/finance/invoices": all("finance.view"),
   "/finance/fees": all("finance.view"),
@@ -182,12 +190,18 @@ const GUARDS: Record<string, (who: Actor) => boolean> = {
   "/website/profile/faculty": all("website.manage"),
   "/settings/website": all("connection.manage"),
   "/insights": any("insights.view"), // canOpenInsights
-  "/finance/reports": either(any("finance.view"), any("insights.view")), // canOpenReports
+  "/insights/reports": either(any("finance.view"), any("insights.view")), // canOpenReports
+  "/insights/activity": all("audit.view"), // instituteActivity
   // The hub 404s unless the menu before the shell had a Settings section for them.
   "/settings": (who) => menuFor(who, U).some((s) => s.key === "settings"),
   // The institute's settings, or your own choices (self.profile).
   "/settings/notifications": (who) => all("settings.manage")(who) || any("self.profile")(who),
   "/settings/seats": either(all("settings.manage"), all("finance.view")), // seatAccess
+  // Part 12c: Settings' own pages.
+  "/settings/institute": all("university.update"), // updateOwnInstitute
+  "/settings/joining": all("settings.manage"), // setJoinMode, setPhoneSignIn
+  "/settings/students": all("settings.manage"), // getStudentNoPrefix
+  "/settings/invoices": all("finance.view"), // getInvoiceSettings
   "/settings/privacy": all("privacy.manage"),
   "/choose-plan/documents": all("settings.manage"),
 };
@@ -195,7 +209,15 @@ const GUARDS: Record<string, (who: Actor) => boolean> = {
 const menuHrefs = (a: Actor) => new Set(areasFor(a, U).flatMap((x) => x.pages.filter((p) => !p.hidden).map((p) => p.href)));
 
 /** Old menu pages that moved, and the page each now redirects to (4.15): it must be in the menus instead. */
-const MOVED: Record<string, string> = { "/products/timetable": "/live/timetable" };
+const MOVED: Record<string, string> = {
+  "/products/timetable": "/live/timetable",
+  // Part 12 a-c (4.15).
+  "/arrivals": "/users/admissions",
+  "/users/requests": "/users/admissions",
+  "/users/administration": "/users/staff",
+  "/users/teaching": "/users/staff",
+  "/finance/reports": "/insights/reports",
+};
 
 describe("the guards table", () => {
   it("names every page the menus can show", () => {
@@ -228,6 +250,16 @@ const NEW_PAGES: { href: string; action: Action; level: "all" | "any" }[] = [
   { href: "/products/tests/grading", action: "assess.grade", level: "any" },
   { href: "/website/profile/builder", action: "website.manage", level: "all" },
   { href: "/website/profile/faculty", action: "website.manage", level: "all" },
+  // Part 12 a-c.
+  { href: "/users/parents", action: "user.view", level: "all" },
+  { href: "/announcements", action: "batch.teach", level: "any" },
+  { href: "/finance", action: "finance.view", level: "all" },
+  { href: "/finance/refunds", action: "finance.view", level: "all" },
+  { href: "/insights/activity", action: "audit.view", level: "all" },
+  { href: "/settings/institute", action: "university.update", level: "all" },
+  { href: "/settings/joining", action: "settings.manage", level: "all" },
+  { href: "/settings/students", action: "settings.manage", level: "all" },
+  { href: "/settings/invoices", action: "finance.view", level: "all" },
 ];
 
 describe("pages the shell adds", () => {
@@ -250,7 +282,9 @@ describe("the areas and their reach (4.1)", () => {
     // Accounts and fees: Finance in full, the marketplace's figures, and Insights for money reports only.
     expect(table(ROLES["Accounts and fees"])).toEqual({ home: "full", finance: "full", marketplace: "View only", insights: "full", settings: "View only" });
     expect(areasFor(ROLES["Accounts and fees"], U).find((a) => a.key === "insights")!.pages.map((p) => p.label)).toEqual(["Reports"]);
-    expect(areasFor(ROLES["Accounts and fees"], U).find((a) => a.key === "settings")!.pages.map((p) => p.label)).toEqual(["Plan and usage"]);
+    // Part 12c: Accounts and fees also read Settings › Invoices and GST (4.1's table).
+    expect(areasFor(ROLES["Accounts and fees"], U).find((a) => a.key === "settings")!.pages.map((p) => p.label)).toEqual(["Plan and usage", "Invoices and GST"]);
+    expect(areasFor(ROLES["Accounts and fees"], U).find((a) => a.key === "finance")!.pages.map((p) => p.label)).toEqual(["Overview", "Orders", "Invoices", "Fees", "Refunds"]);
     expect(table(ROLES.HOD)).toEqual({ home: "Own department", live: "Own department", people: "Own department", courses: "Own department", marketplace: "Own department", insights: "Own department" });
     // Faculty: their own batches, and no People, Finance, Marketplace, Website, Insights or Settings.
     expect(table(ROLES.Faculty)).toEqual({ home: "Own batches", live: "Own batches", courses: "Own batches" });
@@ -270,15 +304,15 @@ describe("the areas and their reach (4.1)", () => {
   it("come from actions, so a custom role gets exactly what it grants", () => {
     expect(table(ROLES["Custom role (institute)"])).toEqual({ home: "View only", live: "View only", courses: "View only", finance: "View only", insights: "View only", settings: "View only" });
     expect(table(ROLES["Custom role (department)"])).toEqual({ home: "Own department", live: "Own department", people: "Own department", courses: "Own department" });
-    expect(areasFor(ROLES["Custom role (department)"], U).find((a) => a.key === "people")!.pages.map((p) => p.label)).toEqual(["Students", "Teaching", "Departments"]);
+    expect(areasFor(ROLES["Custom role (department)"], U).find((a) => a.key === "people")!.pages.map((p) => p.label)).toEqual(["Students", "Staff", "Departments"]);
   });
 
-  it("give Settings page by page: a privacy-only role gets the hub and Privacy, a details-only role the hub", () => {
+  it("give Settings page by page: a privacy-only role gets the Overview and Privacy, a details-only role the Overview and Institute details", () => {
     const settings = (a: Actor) => areasFor(a, U).find((x) => x.key === "settings")?.pages.map((p) => p.label);
-    expect(settings(ROLES["Institute Admin"])).toEqual(["All settings", "Notifications", "Plan and usage", "Privacy", "Documents"]);
-    expect(settings(ROLES["Custom role (privacy only)"])).toEqual(["All settings", "Privacy"]);
-    expect(settings(ROLES["Custom role (institute details only)"])).toEqual(["All settings"]);
-    expect(settings(ROLES["Board or owner"])).toEqual(["Plan and usage"]);
+    expect(settings(ROLES["Institute Admin"])).toEqual(["Overview", "Institute details", "Plan and usage", "Sign-in and joining", "Student records", "Invoices and GST", "Notifications", "Privacy", "Documents"]);
+    expect(settings(ROLES["Custom role (privacy only)"])).toEqual(["Overview", "Privacy"]);
+    expect(settings(ROLES["Custom role (institute details only)"])).toEqual(["Overview", "Institute details"]);
+    expect(settings(ROLES["Board or owner"])).toEqual(["Plan and usage", "Invoices and GST"]);
   });
 });
 
@@ -316,5 +350,24 @@ describe.each(BEFORE)("the team panel for a %s", (_name, who, before) => {
     // And every area it shows rests on a platform action the person holds (or the Super Admin role).
     for (const a of platformAreasFor(who)) expect(a.pages.length).toBeGreaterThan(0);
     expect(canPlatform(who, "platform.manage_universities")).toBe(now.includes("/institutes"));
+  });
+});
+
+describe("the institute areas completed (part 12 a-c)", () => {
+  const pages = (a: Actor, area: string) => areasFor(a, U).find((x) => x.key === area)?.pages.map((p) => p.label);
+  it("give People its Admissions, Parents and one Staff list", () => {
+    expect(pages(ROLES["Institute Admin"], "people")).toEqual(["Students", "Admissions", "Parents", "Import", "Staff", "Departments", "Invitations", "Roles and permissions"]);
+    expect(pages(ROLES.HOD, "people")).toEqual(["Students", "Admissions", "Staff", "Departments", "Invitations"]);
+    expect(pages(ROLES["Board or owner"], "people")).toEqual(["Students", "Parents", "Staff", "Departments"]);
+  });
+  it("open Insights › Activity log only with audit.view across the institute", () => {
+    expect(pages(ROLES["Institute Admin"], "insights")).toEqual(["Overview", "Reports", "Activity log"]);
+    for (const who of ["Board or owner", "Accounts and fees", "HOD", "Custom role (institute)"] as Who[]) expect(pages(ROLES[who], "insights") ?? [], who).not.toContain("Activity log");
+    const auditor = actor(U, { role: "custom_institute", label: "Auditor", grants: ["university.view", "audit.view", "self.profile"] });
+    expect(pages(auditor, "insights")).toEqual(["Activity log"]);
+  });
+  it("give Home › Announcements to whoever sends them (batch.teach), never by role name", () => {
+    expect(areasFor(ROLES.Faculty, U).find((x) => x.key === "home")!.pages.map((p) => p.href)).toContain("/announcements");
+    expect(areasFor(ROLES["Accounts and fees"], U).find((x) => x.key === "home")!.pages.map((p) => p.href)).not.toContain("/announcements");
   });
 });

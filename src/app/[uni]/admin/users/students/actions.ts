@@ -12,7 +12,7 @@ export async function setStudentNoPrefixAction(_: ActionState, data: FormData): 
   const { actor } = await spaceContext(uni);
   return attempt(async () => {
     const out = await setStudentNoPrefix(actor, str(data, "prefix"));
-    revalidatePath(`/${uni}/admin/settings`);
+    revalidatePath(`/${uni}/admin/settings`, "layout");
     return out.changed ? `New student IDs start with ${out.prefix}. The IDs students already have stay as they are.` : `Student IDs already start with ${out.prefix}.`;
   });
 }

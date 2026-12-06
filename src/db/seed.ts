@@ -32,6 +32,7 @@ import { createUniversity } from "../server/services/support";
 import { ensureFallbackAddressTx, setUniversityModeTx } from "../server/services/site-addresses";
 import { fallbackHostFor } from "../server/site/hosts";
 import { importPeople, linkParent, listPeople } from "../server/services/users";
+import { sendAnnouncement } from "../server/services/daily";
 
 const PASSWORD = "zinny123";
 const SLUG = "demo";
@@ -348,6 +349,10 @@ export async function seedDemo(): Promise<SeedContext> {
 
   const riya = (await listPeople(admin, "students")).find((p) => p.name === "Riya Sharma")!;
   await linkParent(admin, { studentUserId: riya.id, parentEmail: "pallavi@demo.edu", parentName: "Pallavi Sharma" });
+
+  // Home › Announcements (admin redesign part 12a): what Hema and Farah sent their batches.
+  await sendAnnouncement(hema, { batchIds: [daMorning.id, daEvening.id], title: "Mock test on Saturday", body: "One hour, in your usual class link. Bring a calculator." });
+  await sendAnnouncement(await actorFor("farah@demo.edu"), { batchIds: [pyWeekend.id], title: "No class on Sunday", body: "We make it up next Saturday at the usual time." });
 
   // Vikram's access ends before the weekend batch does → Hema gets an alert.
   await facultyExpiryAlerts(systemActorFor(uni.id), 14);

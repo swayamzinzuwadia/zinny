@@ -20,6 +20,14 @@ vi.mock("@/server/context", () => ({
   },
 }));
 
+// The Orders page's filter bar and table use the router; a server render has none.
+vi.mock("next/navigation", async (original) => ({
+  ...(await original<typeof import("next/navigation")>()),
+  useRouter: () => ({ push() {}, replace() {}, refresh() {}, back() {}, forward() {}, prefetch() {} }),
+  usePathname: () => "/",
+  useSearchParams: () => new URLSearchParams(),
+}));
+
 afterAll(closeDb);
 
 async function html(node: ReactNode) {
@@ -54,11 +62,18 @@ async function renderSales(actor: Actor, search: Record<string, string> = {}) {
   return html(await SalesPage({ params: Promise.resolve({ uni: university.slug }), searchParams: Promise.resolve(search) }));
 }
 
-describe("Sales page access", () => {
-  it("HOD and faculty can't open the Sales page (page and service)", async () => {
+/** The order sheet's body (a sheet draws in the browser only, so its panel is rendered on its own here). */
+async function renderOrder(actor: Actor, orderId: string) {
+  const { OrderPanel } = await import("@/modules/payments/components/order-panel");
+  const university = await withTenant(actor, (tx) => universityLite(tx));
+  return html(<OrderPanel uni={university.slug} d={await orderDetail(actor, orderId)} />);
+}
+
+describe("Orders page access (Finance › Orders, was Sales)", () => {
+  it("HOD and faculty can't open the Orders page (page and service)", async () => {
     for (const who of [w.hod, w.faculty]) {
       const page = await renderSales(who);
-      expect(page).toContain("You don't have access to Sales");
+      expect(page).toContain("You don't have access to orders");
       expect(page).not.toContain("Riya Sharma");
       expect(page).not.toContain("Gross collected");
       await expect(salesOverview(who, {})).rejects.toThrow(/access/);
@@ -69,20 +84,31 @@ describe("Sales page access", () => {
     await expect(salesOverview(w.students["Riya Sharma"], {})).rejects.toThrow(/access/);
   });
 
-  it("Accounts sees the orders, totals and the refund form", async () => {
-    const page = await renderSales(w.accounts, { order: w.orders["Riya Sharma"] });
+  it("Accounts sees the orders, totals and, in the order sheet, the refund form", async () => {
+    const page = await renderSales(w.accounts, { sheet: "order", order: w.orders["Riya Sharma"] });
     expect(page).toContain("Gross collected");
     expect(page).toContain("Riya Sharma");
-    expect(page).toContain("TU/");
-    expect(page).toContain("Send refund");
     expect(page).toContain("Export CSV");
+    const sheet = await renderOrder(w.accounts, w.orders["Riya Sharma"]);
+    expect(sheet).toContain("TU/");
+    expect(sheet).toContain("Send refund");
   });
 
-  it("the Board views Sales without the refund form", async () => {
-    const page = await renderSales(w.board, { order: w.orders["Riya Sharma"] });
+  it("an old link with only ?order= opens the order sheet", async () => {
+    let to = "";
+    try {
+      await renderSales(w.accounts, { order: w.orders["Riya Sharma"] });
+    } catch (e) {
+      to = String((e as { digest?: string }).digest ?? e);
+    }
+    expect(to).toContain(`sheet=order&order=${w.orders["Riya Sharma"]}`);
+  });
+
+  it("the Board views Orders without the refund form", async () => {
+    const page = await renderSales(w.board, { sheet: "order", order: w.orders["Riya Sharma"] });
     expect(page).toContain("Gross collected");
     expect(page).toContain("Riya Sharma");
-    expect(page).not.toContain("Send refund");
+    expect(await renderOrder(w.board, w.orders["Riya Sharma"])).not.toContain("Send refund");
     const d = await orderDetail(w.board, w.orders["Riya Sharma"]);
     expect(d.can).toEqual({ refund: false, refundAccess: false, manage: false });
   });

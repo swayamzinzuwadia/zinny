@@ -93,3 +93,33 @@ describe("the Marketplace (part 7 in the shell)", () => {
     expect(menuPages(finance).map((p) => p.label)).toEqual(["Orders"]);
   });
 });
+
+describe("People, Finance, Insights and Settings (part 12 a-c in the shell)", () => {
+  const admin = PEOPLE.find(([n]) => n === "Institute Admin")![1];
+  const area = (key: string) => admin.find((a) => a.key === key)!;
+  const within2 = (a: ShellArea) => {
+    for (const room of [400, 600, 900]) for (const p of menuPages(a)) expect(Math.max(...Object.values(clicks(a, p.key, room))), `${a.label} › ${p.label} at ${room}`).toBeLessThanOrEqual(2);
+  };
+  it("open People on Students, with Admissions, Parents and Staff in their groups, each within 2 clicks", () => {
+    expect(area("people").href).toBe("/users/students");
+    expect(menuPages(area("people")).map((p) => p.href)).toEqual(["/users/students", "/users/admissions", "/users/parents", "/users/import", "/users/staff", "/users/departments", "/users/invites", "/users/roles"]);
+    within2(area("people"));
+  });
+  it("open Finance on its Overview, then Orders, Invoices, Fees and Refunds (4.7)", () => {
+    expect(area("finance").href).toBe("/finance");
+    expect(menuPages(area("finance")).map((p) => p.label)).toEqual(["Overview", "Orders", "Invoices", "Fees", "Refunds"]);
+    within2(area("finance"));
+  });
+  it("open Insights on its Overview, with Reports and the Activity log (4.10)", () => {
+    expect(menuPages(area("insights")).map((p) => p.href)).toEqual(["/insights", "/insights/reports", "/insights/activity"]);
+    within2(area("insights"));
+  });
+  it("open Settings on its Overview, with every settings page of 4.11 within 2 clicks", () => {
+    expect(area("settings").href).toBe("/settings");
+    expect(menuPages(area("settings")).map((p) => p.href)).toEqual(["/settings", "/settings/institute", "/settings/seats", "/settings/joining", "/settings/students", "/settings/invoices", "/settings/notifications", "/settings/privacy", "/choose-plan/documents"]);
+    within2(area("settings"));
+  });
+  it("give Home its Announcements", () => {
+    expect(menuPages(area("home")).map((p) => p.href)).toEqual(["", "/announcements"]);
+  });
+});

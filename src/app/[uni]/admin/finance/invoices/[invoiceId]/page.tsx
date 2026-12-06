@@ -70,7 +70,7 @@ export default async function InvoicePage({
   if (!d) {
     // An order invoice opens on its order in Sales.
     const orderId = await orderIdOfInvoice(actor, invoiceId);
-    if (orderId) redirect(`/${uni}/admin/finance/sales?order=${orderId}`);
+    if (orderId) redirect(`/${uni}/admin/finance/sales?sheet=order&order=${orderId}`);
     notFound();
   }
   const i = d.invoice;

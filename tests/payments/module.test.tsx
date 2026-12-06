@@ -79,7 +79,7 @@ describe("what payments registers", () => {
       .values({ universityId: university.id, orderId: first.orderId, amountPaise: 1000, reason: "Paid twice", status: "failed", gateway: "mock" });
     const out = await html(await RefundsDueCard(props));
     expect(out).toContain("Refunds that failed");
-    expect(out).toContain("Open sales");
+    expect(out).toContain("Open refunds");
     // Failed refunds are wrong or blocked: danger, never gold (section 6.3).
     expect(out).toContain("border-danger");
     // The HOD gets nothing even if the card were rendered for them.

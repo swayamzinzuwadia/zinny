@@ -88,23 +88,23 @@ const resize = async () => {
 
 describe("area tabs", () => {
   it("fit as many as there is room for, with the rest under More and the page you are on shown", () => {
-    at(`${BASE}/users/teaching`);
+    at(`${BASE}/users/staff`);
     shell();
-    // 300 px, 100 px a tab, 88 px for More: two tabs, the first and Teaching.
-    expect(tabs()).toEqual(["Students", "Teaching"]);
+    // 300 px, 100 px a tab, 88 px for More: two tabs, the first and Staff.
+    expect(tabs()).toEqual(["Students", "Staff"]);
     expect(more()).not.toBeNull();
   });
 
   it("start afresh in an area with fewer pages (Back from People to Finance doesn't crash the panel)", async () => {
-    at(`${BASE}/users/teaching`);
+    at(`${BASE}/users/roles`);
     shell();
-    expect(tabs()).toEqual(["Students", "Teaching"]);
-    // Teaching is one of People's later pages; Finance has three. The old fit named a tab Finance doesn't have.
+    expect(tabs()).toEqual(["Students", "Roles and permissions"]);
+    // Roles and permissions is People's eighth page; Finance has five. The old fit named a tab Finance doesn't have.
     await go(`${BASE}/finance/sales`);
-    expect(tabs()).toEqual(["Sales", "Invoices", "Fees"]);
-    expect($('.shell-tabs-row [aria-current="page"]')?.textContent).toBe("Sales");
+    expect(tabs()).toEqual(["Overview", "Orders"]);
+    expect($('.shell-tabs-row [aria-current="page"]')?.textContent).toBe("Orders");
     await go(BASE);
-    expect(tabs()).toEqual(["Overview"]);
+    expect(tabs()).toEqual(["Overview", "Announcements"]);
     expect(more()).toBeNull();
   });
 

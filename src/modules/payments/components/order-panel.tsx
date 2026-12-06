@@ -21,22 +21,32 @@ function Row({ label, children, mono }: { label: string; children: React.ReactNo
   );
 }
 
-/** Sales order panel: amounts, payment ids, invoice, refund history and the refund form. */
-export function OrderPanel({ uni, d, closeHref }: { uni: string; d: Detail; closeHref: string }) {
+/**
+ * An order: amounts, payment ids, invoice, refund history and the refund form. On a page it is a
+ * card with a Close link; in the order sheet (Finance › Orders and Refunds, admin redesign 4.7)
+ * `closeHref` is left out and the sheet's own header closes it.
+ */
+export function OrderPanel({ uni, d, closeHref, base }: { uni: string; d: Detail; closeHref?: string; base?: string }) {
   const o = d.order;
   const gst = d.invoice ? { cgst: d.invoice.cgstPaise, sgst: d.invoice.sgstPaise, igst: d.invoice.igstPaise } : null;
   const tookMoney = ["paid", "refund_due", "refunded"].includes(o.status);
+  const admin = base ?? `/${uni}/admin`;
+  const Frame = closeHref ? Card : "div";
   return (
-    <Card className="space-y-6 p-5">
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <h2 className="truncate text-heading font-semibold">{o.studentName}</h2>
-          <div className="truncate text-meta text-muted">{o.studentEmail}</div>
+    <Frame className={closeHref ? "space-y-6 p-5" : "space-y-6"}>
+      {closeHref ? (
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <h2 className="truncate text-heading font-semibold">{o.studentName}</h2>
+            <div className="truncate text-meta text-muted">{o.studentEmail}</div>
+          </div>
+          <Link href={closeHref} className="shrink-0 text-meta text-muted hover:text-ink">
+            Close
+          </Link>
         </div>
-        <Link href={closeHref} className="shrink-0 text-meta text-muted hover:text-ink">
-          Close
-        </Link>
-      </div>
+      ) : (
+        <p className="truncate text-body text-muted">{o.studentEmail}</p>
+      )}
 
       <div>
         <div className="flex flex-wrap items-center gap-2">
@@ -94,7 +104,7 @@ export function OrderPanel({ uni, d, closeHref }: { uni: string; d: Detail; clos
               <span className="font-mono text-meta">{d.invoice.number}</span>
               <span className="text-muted"> · {invoiceDate(dayIn(d.timezone, d.invoice.issuedAt))}</span>
             </span>
-            <ActionAnchor href={`/${uni}/admin/finance/sales/invoices/${d.invoice.id}`}>
+            <ActionAnchor href={`${admin}/finance/sales/invoices/${d.invoice.id}`}>
               Download PDF
             </ActionAnchor>
           </div>
@@ -128,7 +138,7 @@ export function OrderPanel({ uni, d, closeHref }: { uni: string; d: Detail; clos
       </div>
 
       {d.can.refundAccess && tookMoney && (
-        <div className="rounded-2xl border border-line p-4">
+        <div className="rounded-card border border-line p-4">
           <h3 className="text-body font-medium">Refund this order</h3>
           {/* One form that stays mounted, so its result stays on screen after a full refund. */}
           <ActionForm
@@ -166,7 +176,7 @@ export function OrderPanel({ uni, d, closeHref }: { uni: string; d: Detail; clos
         </div>
       )}
       {!d.can.refundAccess && tookMoney && d.refundablePaise > 0 && (
-        <Notice tone="neutral">Only Accounts &amp; Fees and Institute Admins can send refunds.</Notice>
+        <Notice tone="neutral">Only Accounts and fees and Institute Admins can send refunds.</Notice>
       )}
 
       {d.webhooks.length > 0 && (
@@ -185,6 +195,6 @@ export function OrderPanel({ uni, d, closeHref }: { uni: string; d: Detail; clos
           </ul>
         </details>
       )}
-    </Card>
+    </Frame>
   );
 }

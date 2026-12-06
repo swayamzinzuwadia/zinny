@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { Card, ActionLink } from "@/components/ui";
 import { joinLink, joinMessage, whatsAppShareHref } from "../share";
 import { ShareJoinCode } from "./share-join-code";
@@ -43,9 +42,8 @@ export function InviteStrip({
           <ActionLink href={`/${uni}/join-poster`}>
             Print a poster with a QR code
           </ActionLink>
-          <Link href={`/${uni}/admin/users/requests`} className="font-medium text-brand hover:underline">
-            {canManage ? "Join requests and settings" : "Join requests"}
-          </Link>
+          <ActionLink href={`/${uni}/admin/users/admissions?queue=join`}>Open Asked to join</ActionLink>
+          {canManage && <ActionLink href={`/${uni}/admin/settings/joining`}>Change joining settings</ActionLink>}
         </div>
       </div>
     </>
