@@ -16,7 +16,7 @@ import { setTestModules } from "@/server/registry";
 import { loadActor } from "@/server/actor";
 import { ForbiddenError } from "@/server/errors";
 import { grantPlatformRole, revokePlatformRole, setTrialState, updateUniversity } from "@/server/services/core-api";
-import { enterSupportMode, exitSupportMode } from "@/server/services/support";
+import { enterSupportMode } from "@/server/services/support";
 import { changePassword, removePhone, signOutEverywhere, signOutSession, startPhoneChange, verifyPhoneChange } from "@/modules/identity/profile";
 import { grant, makeUniversity, makeUser, person } from "../fixtures";
 import { resetOutbox, setPassword, useIdentityOnly } from "../identity/helpers";
@@ -79,12 +79,13 @@ describe("AUTH-07: Zinny team changes made while signed in as a team member name
 
     const granted = await grantPlatformRole(asOther, { email, name: "Logged Hire", role: "support_agent" });
     await revokePlatformRole(asOther, granted.id);
-    const session = await enterSupportMode(asOther, uni.id, "Checking a report");
-    await exitSupportMode(asOther, session.id);
+    // Support mode is never entered from inside "sign in as" (admin redesign part 9): only the
+    // Zinny person themselves enters it, so there is no support entry to name them in.
+    await expect(enterSupportMode(asOther, uni.id, "Checking a report")).rejects.toBeInstanceOf(ForbiddenError);
     await updateUniversity(asOther, uni.id, { name: "Logged Edit U (renamed)" });
     await setTrialState(asOther, uni.id, { trialEndsAt: "2031-01-31" });
 
-    for (const action of ["platform.role_grant", "platform.role_revoke", "support.enter", "support.exit", "university.update", "university.trial_update"]) {
+    for (const action of ["platform.role_grant", "platform.role_revoke", "university.update", "university.trial_update"]) {
       const [row] = await systemDb()
         .select()
         .from(auditLog)

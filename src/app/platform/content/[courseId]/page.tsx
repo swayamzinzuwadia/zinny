@@ -10,6 +10,8 @@ import { canSeeContentFlags } from "@/modules/zinny-team-panel/lib/access";
 import { FLAG_CATEGORIES, FLAG_LABEL } from "@/modules/zinny-team-panel/lib/constants";
 import { formatDate, formatDateTime, formatINR } from "@/modules/zinny-team-panel/lib/format";
 import { coursePreview } from "@/modules/zinny-team-panel/services/content";
+import { OpenInstitute } from "@/modules/zinny-team-panel/components/open-institute";
+import { activeSessions } from "@/modules/zinny-team-panel/services/support";
 
 export const metadata = { title: "Course preview" };
 
@@ -25,6 +27,9 @@ export default async function CoursePreviewPage({ params }: { params: Promise<{ 
     throw e;
   });
   const canReview = canPlatform(actor, "platform.content_review");
+  // "Open in institute": support mode, landing on this course's own page in its admin panel.
+  const canSupport = canPlatform(actor, "platform.support_mode");
+  const inside = canSupport && (await activeSessions(actor)).some((s) => s.staffUserId === actor.userId && s.universityId === p.course.universityId);
   const open = p.flags.filter((f) => f.status === "open");
   const c = p.course;
 
@@ -40,6 +45,9 @@ export default async function CoursePreviewPage({ params }: { params: Promise<{ 
               {p.universityName} · {p.departmentName}
             </span>
           </span>
+        }
+        actions={
+          canSupport ? <OpenInstitute universityId={c.universityId} slug={p.universitySlug} inside={inside} to={`/products/courses/${c.id}`} /> : undefined
         }
       />
       <p className="-mt-4 mb-6 text-meta text-muted">Read-only preview. The Zinny team never edits an institute&apos;s content.</p>

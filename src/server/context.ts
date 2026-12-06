@@ -7,10 +7,12 @@ import { universities } from "@/db/schema";
 import type { UniversityLite } from "@/contracts/core";
 import { loadActor } from "./actor";
 import { currentSession, currentUserId } from "./auth/session";
+import { readInspect } from "./auth/inspect";
 import { isChangeRequest, readViewAs } from "./auth/view-as";
 import { ADMIN_PANEL_ROLES } from "./authz/roles";
 import { can, isActive, type Actor } from "./authz/engine";
 import { ForbiddenError } from "./errors";
+import { inspectActorFor } from "./services/inspect";
 import { hrefsFor, siteContext, type SiteContext } from "./site/context";
 import { addressFor, linksFrom } from "./site/links";
 import { legacyToShort } from "./site/paths";
@@ -153,12 +155,31 @@ export async function ownAddressRedirect(
 /** The person a Super Admin is viewing as at this university, as an actor. Checked on every request. */
 async function viewedLearner(signedIn: Actor, universityId: string): Promise<Actor | null> {
   const target = await readViewAs();
-  if (!target || target.universityId !== universityId) return null;
+  // The cookie is sealed, current, for this institute and opened by the person signed in now.
+  if (!target || target.universityId !== universityId || target.viewerUserId !== signedIn.userId) return null;
+  if (signedIn.impersonatedBy || signedIn.limitedSession) return null;
   const now = new Date();
   const superAdmin = signedIn.assignments.some((a) => a.scopeType === "platform" && a.role === "super_admin" && isActive(a, now));
   if (!superAdmin) return null;
   const person = await loadActor(target.userId, universityId).catch(() => null);
   return person && { ...person, supportSessionId: null, viewedBy: { userId: signedIn.userId, name: signedIn.name } };
+}
+
+/**
+ * The read-only actor of a Zinny team member looking inside this institute (Look inside), or
+ * null. The sealed cookie must be current, for this institute and opened by the person signed
+ * in now, who must be themselves (not signed in as someone, not a limited session) and still
+ * hold platform.inspect, which `inspectActorFor` checks on the actor read from the database.
+ */
+async function lookingInside(signedIn: Actor, universityId: string): Promise<{ actor: Actor; expiresAt: Date } | null> {
+  const target = await readInspect();
+  if (!target || target.universityId !== universityId || target.staffUserId !== signedIn.userId) return null;
+  if (signedIn.impersonatedBy || signedIn.limitedSession) return null;
+  try {
+    return { actor: inspectActorFor(signedIn, universityId, target.expiresAt), expiresAt: target.expiresAt };
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -183,12 +204,16 @@ export const spaceContext = cache(async (slug: string) => {
   const userId = session.userId;
   const signedIn = await loadActor(userId, university.id);
   const viewed = await viewedLearner(signedIn, university.id);
-  // Nothing can be changed while viewing as someone: this stops every action, whatever it writes to.
+  // Looking inside wins over support mode in the same browser: the safer of the two, read only.
+  const inspect = viewed ? null : await lookingInside(signedIn, university.id);
+  // Nothing can be changed while viewing as someone or looking inside: this stops every action,
+  // whatever it writes to, before it runs.
   if (viewed && (await isChangeRequest())) throw new ForbiddenError(`You're viewing as ${viewed.name}, so nothing can be changed.`);
-  const actor = viewed ?? signedIn;
+  if (inspect && (await isChangeRequest())) throw new ForbiddenError(`You're looking inside ${university.name}, read only, so nothing can be changed. To make a change, enter support mode.`);
+  const actor = viewed ?? inspect?.actor ?? signedIn;
   // A suspended university is closed to its own people; the Zinny team still gets in through
-  // support mode, by viewing as a learner, or signed in as one of its people.
-  const zinnyTeam = !!signedIn.supportSessionId || !!viewed || !!signedIn.impersonatedBy;
+  // support mode, by viewing as a learner, looking inside, or signed in as one of its people.
+  const zinnyTeam = !!signedIn.supportSessionId || !!viewed || !!inspect || !!signedIn.impersonatedBy;
   const now = new Date();
   // Status and mode come from one read of the institute's row.
   const state = await universityState(university.id);
@@ -216,6 +241,8 @@ export const spaceContext = cache(async (slug: string) => {
     isAdminUser: !viewed && active.some((a) => ADMIN_PANEL_ROLES.has(a.role)),
     isLearner: active.some((a) => ["student", "alumni", "parent", "individual_learner"].includes(a.role)),
     isParent: active.some((a) => a.role === "parent"),
+    /** Set while a Zinny team member looks inside, read only: when it ends. */
+    inspecting: inspect ? { expiresAt: inspect.expiresAt } : null,
   };
 });
 

@@ -120,10 +120,10 @@ export default async function DataRowPage({
                   ))}
                 </div>
                 <div className="mt-6 flex flex-wrap items-center gap-3">
-                  {t.readOnly ? (
+                  {t.readOnly || t.guard ? (
                     <span className="text-meta text-muted">
-                      This table is the record of what happened, so it can be
-                      read here but not changed.
+                      {t.guard ??
+                        "This table is the record of what happened, so it can be read here but not changed."}
                     </span>
                   ) : (
                     <>
@@ -222,7 +222,7 @@ export default async function DataRowPage({
                 </Card>
               )}
 
-              {!t.readOnly && (
+              {!t.readOnly && !t.guard && t.name !== "universities" && (
               <Card className="p-5">
                 <CardTitle>Delete this row</CardTitle>
                 <p className="mb-3 text-meta text-muted">

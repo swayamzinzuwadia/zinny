@@ -288,12 +288,12 @@ describe("sign in as", () => {
     const asAdmin = await loadActor(admin.userId, null, { session });
     expect(asAdmin.impersonatedBy).toEqual({ userId: sa.userId, name: "Zara Super" });
     await expect(startImpersonation(asAdmin, riya.userId, { jar, client })).rejects.toBeInstanceOf(ConflictError);
-    // Signed in as another Super Admin, you still can't start a second one.
+    // Another Super Admin can't be signed in as at all (admin redesign part 9: nobody who holds
+    // a Zinny team role), so there is no second Super Admin's session to start one from.
     const otherSuper = await team("Other Super", "super_admin");
     const b = await browserFor(sa.userId);
-    await startImpersonation(sa, otherSuper.userId, { jar: b.jar, client });
-    const asOther = await loadActor(otherSuper.userId, null, { session: await sessionFromCookies(b.jar) });
-    await expect(startImpersonation(asOther, riya.userId, { jar: b.jar, client })).rejects.toBeInstanceOf(ConflictError);
+    await expect(startImpersonation(sa, otherSuper.userId, { jar: b.jar, client })).rejects.toBeInstanceOf(ForbiddenError);
+    expect(await systemDb().select().from(sessions).where(eq(sessions.userId, otherSuper.userId))).toHaveLength(0);
 
     expect(jar.values.get(sessionCookieName())).toBe(inside);
     expect(await systemDb().select().from(sessions).where(eq(sessions.userId, riya.userId))).toHaveLength(0);

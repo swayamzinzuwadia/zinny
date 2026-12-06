@@ -52,13 +52,14 @@ function owners(areas: readonly Locatable[], rel: string): string[] {
 }
 
 describe.each([
-  { panel: "institute admin panel", dir: "src/app/[uni]/admin", areas: AREAS as readonly Locatable[], count: 82 },
-  { panel: "Zinny team panel", dir: "src/app/platform", areas: PLATFORM_AREAS as readonly Locatable[], count: 37 },
+  { panel: "institute admin panel", dir: "src/app/[uni]/admin", areas: AREAS as readonly Locatable[], count: 88 },
+  { panel: "Zinny team panel", dir: "src/app/platform", areas: PLATFORM_AREAS as readonly Locatable[], count: 39 },
 ])("the $panel", ({ dir, areas, count }) => {
   const found = pages(join(ROOT, dir));
 
   it("has the pages the route map was written for (update this count with the map)", () => {
-    // 81 admin pages before part 5, plus Live classes › Today; 37 team pages.
+    // 81 admin pages before part 5, plus Live classes › Today, plus part 7's six Marketplace
+    // pages; 37 team pages plus part 7's Marketplace › Orders and Buyers.
     expect(found.length).toBe(count);
   });
 

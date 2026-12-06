@@ -61,6 +61,17 @@ export function DataField({ column: c, value, mode, linkLabel }: { column: Colum
     );
   }
 
+  if (c.guard) {
+    // Changed only with its own tool (docs/v2/admin-redesign.md 3.5): shown, never sent.
+    return (
+      <Field label={c.name} hint={c.guard}>
+        <div className={cx(inputClass, "flex items-center overflow-hidden bg-canvas font-mono text-meta text-muted")}>
+          <span className="truncate">{value ?? (isNew ? "The default" : "null")}</span>
+        </div>
+      </Field>
+    );
+  }
+
   if (readOnly) {
     return (
       <Field label={c.name} hint={`${typeLabel(c)} · ${c.primaryKey ? "Primary key, can't be changed." : c.generated ? "Worked out by the database." : "Numbered by the database."}`}>

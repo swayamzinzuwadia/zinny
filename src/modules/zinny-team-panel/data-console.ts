@@ -17,6 +17,12 @@
  *   - Every insert, update and delete runs in one transaction with a platform audit entry
  *     (`plat.data.*`): who, which table, which row, and the values before and after.
  *   - Password hashes, tokens and secrets are never shown, written or logged here.
+ *   - The guards in docs/v2/admin-redesign.md 3.5 (admin redesign part 9): tables whose rules
+ *     live in a service (seats, roles, sessions, API keys, support sessions, who sells) and an
+ *     institute's status and mode can't be written here; each refusal says which tool keeps
+ *     that table's rules. Deleting an institute, or more than 50 rows at once, needs a second
+ *     Super Admin (two-person approval), so it is refused here until that arrives.
+ *   - Every change inside an institute is written in that institute's own log too.
  * ─────────────────────────────────────────────────────────────────────────────────────────
  */
 import { sql, type SQL } from "drizzle-orm";
@@ -69,6 +75,8 @@ export type ColumnMeta = {
   primaryKey: boolean;
   /** A single-column foreign key from this column, if any. */
   references: { table: string; column: string } | null;
+  /** Set when this column can't be changed here: why, and where to change it instead. */
+  guard: string | null;
 };
 
 export type TableMeta = {
@@ -82,6 +90,8 @@ export type TableMeta = {
   hasUniversity: boolean;
   /** Shown but never changed here (READ_ONLY_TABLES). */
   readOnly: boolean;
+  /** Set when the table's rules live in a service: why it can't be changed here, and where to change it instead. */
+  guard: string | null;
   /** Foreign keys from other tables (and this one) that point at this table. */
   incoming: ForeignKey[];
   outgoing: ForeignKey[];
@@ -133,8 +143,47 @@ export const isSecretColumn = (name: string) => /hash|secret|token|password|ciph
  */
 export const READ_ONLY_TABLES: ReadonlySet<string> = new Set(["audit_log", "domain_events"]);
 
+/**
+ * Tables whose rules live in a service (docs/v2/admin-redesign.md 3.5). A write here would
+ * skip those rules (the clash check and seat count, who may give which role, signing out,
+ * key secrecy, the support session's time limit, the seller decisions and their log), so
+ * the console refuses it and says which tool keeps them.
+ */
+export const GUARDED_TABLES: Readonly<Record<string, string>> = {
+  enrolments:
+    "Seats in batches can't be changed here, because the clash check and the seat count would be skipped. Give or take back a seat from the batch or the student's page in the institute's admin panel: open the institute in support mode.",
+  role_assignments:
+    "Roles can't be changed here, because the checks on who may give which role would be skipped. Change an institute's roles on People › Staff in its admin panel (open it in support mode), and the Zinny team's on Team.",
+  sessions: "Sign-ins can't be changed here. To sign someone out, use Set password on their page in People, with Sign them out everywhere ticked.",
+  api_keys: "API keys can't be changed here, and their secrets are never shown. Make or revoke a key on Website › Connection in the institute's admin panel: open it in support mode.",
+  support_sessions: "Support sessions can't be changed here, because their time limit and log would be skipped. Start, leave or force-end one on Institutes › Support sessions.",
+  seller_access: "Who sells on the marketplace can't be changed here, because the decision and its log would be skipped. Decide on the institute's seller page in Marketplace › Sellers.",
+};
+
+/** Columns of otherwise writable tables that have their own tool (3.5). */
+export const GUARDED_COLUMNS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
+  universities: {
+    status: "An institute's status can't be changed here. Suspend or reactivate it from its page in Institutes, where the reason is logged.",
+    mode: "An institute's mode can't be changed here: it is fixed when the institute is made.",
+  },
+};
+
+/** Deleting more rows than this at once needs a second Super Admin (two-person approval). */
+export const DELETE_ALONE_MAX = 50;
+
+/** Why this table can't be written here at all, or null. */
+export function tableGuard(table: string): string | null {
+  return GUARDED_TABLES[table] ?? null;
+}
+
+/** Why this column can't be set here, or null. */
+export function columnGuard(table: string, column: string): string | null {
+  return GUARDED_COLUMNS[table]?.[column] ?? null;
+}
+
 function assertWritable(t: TableMeta) {
   if (t.readOnly) throw new ValidationError(`${t.name} is the record of what happened, so it can be read here but not changed.`);
+  if (t.guard) throw new ValidationError(t.guard);
 }
 
 function kindOf(typname: string, typtype: string, category: string): ColumnKind {
@@ -263,6 +312,7 @@ async function catalogue(conn: Conn = db()): Promise<Catalogue> {
         primaryKey: pks.get(r.table_name) ?? [],
         hasUniversity: false,
         readOnly: READ_ONLY_TABLES.has(r.table_name),
+        guard: tableGuard(r.table_name),
         incoming: fks.filter((f) => f.refTable === r.table_name),
         outgoing: fks.filter((f) => f.table === r.table_name),
       };
@@ -284,6 +334,7 @@ async function catalogue(conn: Conn = db()): Promise<Catalogue> {
       money: /_paise$/.test(r.column_name),
       primaryKey: t.primaryKey.includes(r.column_name),
       references: fk ? { table: fk.refTable, column: fk.refColumns[0] } : null,
+      guard: columnGuard(r.table_name, r.column_name),
     });
     if (r.column_name === "university_id") t.hasUniversity = true;
   }
@@ -825,6 +876,7 @@ export async function insertRow(actor: Actor, table: string, values: Record<stri
     if (c.secret) throw new ValidationError(`${c.name} is hidden and can't be set here.${t.name === "users" ? " Use Set password on the person's page." : ""}`);
     if (c.generated) throw new ValidationError(`${c.name} is worked out by the database and can't be set.`);
     if (raw === "" || raw === undefined) continue;
+    if (c.guard) throw new ValidationError(c.guard);
     const v = incoming(c, raw);
     cols.push(c);
     vals.push(valueSql(c, v));
@@ -840,7 +892,7 @@ export async function insertRow(actor: Actor, table: string, values: Record<stri
           : sql`insert into ${ident(t.name)} default values returning ${keySelect(t)}, ${selectList(t)}`,
       )) as unknown as Record<string, string | null>[];
       const key = (JSON.parse(String(r.__key)) as unknown[]).map(String);
-      await logAction(tx, actor, { universityId: universityOf(t, r) }, "plat.data.insert", t.name, key.join(" · "), {
+      await logAction(tx, actor, { universityId: universityOf(t, r), inUniversityLog: true }, "plat.data.insert", t.name, key.join(" · "), {
         table: t.name,
         row: key.join(" · "),
         after: forLog(t, r),
@@ -880,6 +932,8 @@ export async function updateRow(actor: Actor, table: string, key: string[] | str
       const before = await readRow(tx, t, k, true);
       if (!before) throw new NotFoundError("Row");
       const changed = next.filter(({ c, v }) => !sameValue(c, before[c.name], v));
+      const guarded = changed.find(({ c }) => c.guard);
+      if (guarded) throw new ValidationError(guarded.c.guard!);
       if (!changed.length) return [];
       const [after] = (await tx.execute(
         sql`update ${ident(t.name)} set ${sql.join(
@@ -888,7 +942,7 @@ export async function updateRow(actor: Actor, table: string, key: string[] | str
         )} where ${keyWhere(t, k)} returning ${keySelect(t)}, ${selectList(t)}`,
       )) as unknown as Record<string, string | null>[];
       const names = changed.map((x) => x.c.name);
-      await logAction(tx, actor, { universityId: universityOf(t, after) }, "plat.data.update", t.name, k.join(" · "), {
+      await logAction(tx, actor, { universityId: universityOf(t, after), inUniversityLog: true }, "plat.data.update", t.name, k.join(" · "), {
         table: t.name,
         row: k.join(" · "),
         changed: names,
@@ -918,7 +972,10 @@ export async function deleteRows(actor: Actor, table: string, keys: (string[] | 
   if (confirm.trim().toLowerCase() !== DELETE_WORD) throw new ValidationError(`Type ${DELETE_WORD} in the box to confirm, then try again.`);
   const list = keys.map((k) => (typeof k === "string" ? decodeRowKey(k) : k));
   if (!list.length) throw new ValidationError("Select at least one row to delete.");
-  if (list.length > 500) throw new ValidationError("Delete at most 500 rows at a time.");
+  if (list.length > DELETE_ALONE_MAX)
+    throw new ValidationError(`Deleting more than ${DELETE_ALONE_MAX} rows at once needs a second Super Admin to approve it, which the console can't ask for yet. Delete ${DELETE_ALONE_MAX} or fewer at a time.`);
+  if (t.name === "universities")
+    throw new ValidationError("An institute can't be deleted from the Data console: deleting one needs a second Super Admin to approve it. Suspend it from its page in Institutes instead.");
   if (list.some((k) => !k)) throw new NotFoundError("Row");
   const before: Record<string, string | null>[] = [];
   try {
@@ -931,7 +988,7 @@ export async function deleteRows(actor: Actor, table: string, keys: (string[] | 
       for (let i = 0; i < before.length; i++) {
         const k = (list as string[][])[i];
         await tx.execute(sql`delete from ${ident(t.name)} where ${keyWhere(t, k)}`);
-        await logAction(tx, actor, { universityId: t.name === "universities" ? null : universityOf(t, before[i]) }, "plat.data.delete", t.name, k.join(" · "), {
+        await logAction(tx, actor, { universityId: universityOf(t, before[i]), inUniversityLog: true }, "plat.data.delete", t.name, k.join(" · "), {
           table: t.name,
           row: k.join(" · "),
           before: forLog(t, before[i]),

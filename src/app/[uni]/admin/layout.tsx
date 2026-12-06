@@ -25,6 +25,8 @@ import { countArrivals } from "@/modules/connect/arrivals";
 import { getPreferences } from "@/modules/notifications-delivery/service";
 import { trialInfo } from "@/modules/onboarding/services/trial";
 import { ImpersonationBanner } from "@/modules/zinny-team-panel/components/impersonation-banner";
+import { LookInsideBar } from "@/modules/zinny-team-panel/components/look-inside-bar";
+import { leaveInspectAction } from "@/modules/zinny-team-panel/actions";
 import { ownLicenceReminder } from "@/modules/zinny-team-panel/services/universities";
 import { signOutHereAction } from "../../login/actions";
 import { bannersAction } from "./banner-actions";
@@ -38,7 +40,7 @@ import { AdminBanners, adminRel } from "./banners";
  */
 export default async function AdminLayout({ children, params }: { children: React.ReactNode; params: Promise<{ uni: string }> }) {
   const { uni } = await params;
-  const { actor, university, isAdminUser, isLearner } = await spaceContext(uni);
+  const { actor, university, isAdminUser, isLearner, inspecting } = await spaceContext(uni);
   const here = await hrefs(uni);
   if (!isAdminUser) {
     // On the institute's own address someone with no role here is told so, rather than sent
@@ -101,13 +103,24 @@ export default async function AdminLayout({ children, params }: { children: Reac
   }
   async function leaveSupport() {
     "use server";
-    if (actor.supportSessionId) await exitSupportMode(actor, actor.supportSessionId);
-    redirect("/platform");
+    const sessionId = actor.supportSessionId;
+    if (sessionId) await exitSupportMode(actor, sessionId);
+    // Back on the panel with "Changes made in this session", roles given first.
+    redirect(sessionId ? `/platform/support?left=${sessionId}` : "/platform");
   }
 
   const bars = (
     <>
       <ImpersonationBanner slug={uni} variant="bar" />
+      {inspecting && (
+        <LookInsideBar
+          institute={university.name}
+          universityId={university.id}
+          endsAt={inspecting.expiresAt.toISOString()}
+          minutes={Math.max(0, Math.ceil((inspecting.expiresAt.getTime() - now.getTime()) / 60_000))}
+          leave={leaveInspectAction}
+        />
+      )}
       {actor.supportSessionId && (
         <ShellBar
           tone="gold"
@@ -147,7 +160,8 @@ export default async function AdminLayout({ children, params }: { children: Reac
         bars={bars}
         banners={banners}
         bannersRel={bannersRel}
-        loadBanners={bannersAction.bind(null, uni)}
+        // Looking inside refuses every server action, this one included: the first page's banners stay.
+        loadBanners={inspecting ? undefined : bannersAction.bind(null, uni)}
         create={create}
         updates={notes.map((n) => ({ id: n.id, title: n.title, body: n.body, when: formatRelative(n.createdAt, { timeZone: university.timezone }), unread: !n.readAt }))}
         help={{ lines: ["Find any page, student or course with Ctrl K, or press /.", "Something not working? Our support team answers within a working day."], email: "support@zinny.in" }}
