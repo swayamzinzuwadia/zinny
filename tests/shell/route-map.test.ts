@@ -3,7 +3,7 @@
  * exactly one area and page, so the shell always knows what to light up and which crumbs to
  * show. The test lists the page.tsx files when it runs, so a new page can't be forgotten.
  */
-import { readdirSync, statSync } from "node:fs";
+import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
@@ -91,8 +91,14 @@ describe("the map itself", () => {
     // The old My timetable redirects to the Timetable, and lights it up meanwhile.
     expect(at("/products/timetable")).toBe("live/timetable");
     expect(at(`/products/marketplace/${UUID}`)).toBe("marketplace/listings");
-    expect(at(`/marketplace/${UUID}`)).toBe("marketplace/listings");
+    expect(at("/products/marketplace")).toBe("marketplace/listings");
+    expect(at("/marketplace/combos")).toBe("marketplace/listings");
+    expect(at(`/marketplace/listings/${UUID}`)).toBe("marketplace/listings");
+    // A listing's old address redirects to its new one before anything is drawn.
+    expect(at(`/marketplace/${UUID}`)).toBe("marketplace/overview");
+    expect(at("/marketplace")).toBe("marketplace/overview");
     expect(at("/marketplace/codes")).toBe("marketplace/codes");
+    expect(at("/marketplace/seller")).toBe("marketplace/seller");
     expect(at("/choose-plan")).toBe("settings/plan");
     expect(at("/users/teaching")).toBe("people/teaching");
     expect(at("/users/administration")).toBe("people/administration");
@@ -100,5 +106,18 @@ describe("the map itself", () => {
     expect(at("/finance/reports")).toBe("insights/reports");
     expect(at("")).toBe("home/overview");
     expect(locate(AREAS, "/nowhere")).toBeNull();
+  });
+});
+
+describe("one trail per page", () => {
+  it("a page that names its records in PageHeader's crumbs draws no trail of its own above them", () => {
+    const admin = join(ROOT, "src/app/[uni]/admin");
+    for (const pattern of pages(admin)) {
+      const file = join(admin, pattern, "page.tsx");
+      const src = readFileSync(file, "utf8");
+      if (!src.includes("crumbs={")) continue;
+      // The old hand-made trail: links with " / " between them ("Course / Batch").
+      expect(src, file).not.toMatch(/<\/Link>\{" "\}\s*\/\{" "\}/);
+    }
   });
 });

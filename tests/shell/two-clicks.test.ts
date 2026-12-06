@@ -29,7 +29,10 @@ const PEOPLE: [string, ShellArea[]][] = [
   ["Institute Admin", areasFor(actor(U, { role: "institute_admin" }), U)],
   ["HOD", areasFor(actor(U, { role: "hod", scopeType: "department", departmentId: "cs" }), U)],
   ["Faculty", areasFor(actor(U, { role: "permanent_faculty", scopeType: "batch", batchId: "b1" }), U)],
+  ["Board or owner", areasFor(actor(U, { role: "board_owner" }), U)],
   ["Super Admin", platformAreasFor(actor(null, { role: "super_admin", scopeType: "platform" }))],
+  ["Marketplace Manager", platformAreasFor(actor(null, { role: "custom_platform", scopeType: "platform", grants: ["platform.marketplace", "platform.inspect", "platform.view_analytics"] }))],
+  ["Finance Admin", platformAreasFor(actor(null, { role: "finance_admin", scopeType: "platform" }))],
 ];
 
 /** A tab's width at 14/500 with 12 px padding, generously: 8 px a letter. */
@@ -64,5 +67,29 @@ describe.each(PEOPLE)("for the %s", (_name, areas) => {
       const grouped = groupedPages(area).flatMap((g) => g.pages.map((p) => p.key));
       expect(grouped).toEqual(menuPages(area).map((p) => p.key));
     }
+  });
+});
+
+describe("the Marketplace (part 7 in the shell)", () => {
+  const market = (areas: ShellArea[]) => areas.find((a) => a.key === "marketplace")!;
+
+  it("opens on its Overview, with its eight pages in 4.8's order, each within 2 clicks", () => {
+    const area = market(PEOPLE[0][1]);
+    expect(area.href).toBe("/marketplace");
+    expect(menuPages(area).map((p) => p.label)).toEqual(["Overview", "Listings", "Discount codes", "Orders", "Buyers", "Analytics", "Storefront", "Seller status"]);
+    for (const room of [400, 600, 900]) for (const p of menuPages(area)) expect(Math.max(...Object.values(clicks(area, p.key, room)))).toBeLessThanOrEqual(2);
+  });
+
+  it("on Zinny's side opens on its Overview for the Marketplace Manager, and on Orders for Finance", () => {
+    const manager = market(PEOPLE.find(([n]) => n === "Marketplace Manager")![1]);
+    expect(menuPages(manager).map((p) => [p.label, p.href])).toEqual([
+      ["Overview", "/marketplace"],
+      ["Sellers", "/marketplace/sellers"],
+      ["Orders", "/marketplace/orders"],
+      ["Buyers", "/marketplace/buyers"],
+    ]);
+    const finance = market(PEOPLE.find(([n]) => n === "Finance Admin")![1]);
+    expect(finance.href).toBe("/marketplace/orders");
+    expect(menuPages(finance).map((p) => p.label)).toEqual(["Orders"]);
   });
 });

@@ -98,9 +98,13 @@ export function bannerShowsIn(where: BannerPlace, area: AdminArea): boolean {
   return where.includes(area);
 }
 
-/** The banners for one admin page: those placed in its area, whose action the viewer holds anywhere in the institute. */
-export function adminBanners(actor: Actor, universityId: string, area: AdminArea): AdminBanner[] {
-  return slotsInReach("adminBanners", actor, universityId).filter((b) => bannerShowsIn(b.where, area));
+/**
+ * The banners whose action the viewer holds anywhere in the institute: those placed in `area`,
+ * or every one (the admin layout draws them once; the browser places each by its `where`).
+ */
+export function adminBanners(actor: Actor, universityId: string, area?: AdminArea): AdminBanner[] {
+  const all = slotsInReach("adminBanners", actor, universityId);
+  return area ? all.filter((b) => bannerShowsIn(b.where, area)) : all;
 }
 
 /** People › Admissions: the queues this viewer works in, at whatever reach they have. */

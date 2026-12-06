@@ -10,7 +10,7 @@ import { platformContext } from "@/server/context";
 import { METRICS, ZINNY_TZ, changeOf, hoursText, overviewAction, zinnyMarketplaceOverview, type MetricKey, type ZinnyOverview } from "@/modules/marketplace/analytics";
 import { SELL_LABEL } from "@/modules/marketplace/components/listing-sheets";
 import { PeriodPicker, periodFromSearch } from "@/modules/marketplace/components/period-picker";
-import { ZinnyMarketplaceNav, ZinnyNoAccess } from "@/modules/marketplace/components/zinny-nav";
+import { ZinnyNoAccess } from "@/modules/marketplace/components/zinny-nav";
 
 export const metadata = { title: "Marketplace" };
 
@@ -57,7 +57,6 @@ export default async function ZinnyMarketplaceOverview({ searchParams }: { searc
 
   return (
     <>
-      <ZinnyMarketplaceNav actor={actor} active="overview" />
       <PageHeader
         title="Marketplace"
         facts={[`${o.period.label}, ${formatDate(o.period.from, { year: "auto", timeZone: ZINNY_TZ })} to ${formatDate(o.period.to, { year: "auto", timeZone: ZINNY_TZ })}`, `Compared with ${vs}`, "India time", "Before GST"]}

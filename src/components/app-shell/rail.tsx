@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import type { ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { ShellArea } from "@/server/authz/area-map";
 import { cx } from "../ui";
 import { pageHref, useShell, useWhere } from "./context";
@@ -18,9 +18,11 @@ export function Rail({ logo, homeLabel }: { logo: ReactNode; homeLabel: string }
   const where = useWhere();
   const main = areas.filter((a) => !a.foot);
   const foot = areas.filter((a) => a.foot);
+  const inner = useRef<HTMLDivElement>(null);
+  const overflow = useOverflow(inner);
   return (
     <aside className="shell-rail" aria-label="Areas">
-      <div className="shell-rail-inner">
+      <div ref={inner} className="shell-rail-inner" data-overflow={overflow || undefined}>
         <Link href={base} aria-label={homeLabel} title={homeLabel} className="shell-logo">
           {logo}
         </Link>
@@ -39,6 +41,33 @@ export function Rail({ logo, homeLabel }: { logo: ReactNode; homeLabel: string }
       </div>
     </aside>
   );
+}
+
+/**
+ * Which ends of the rail hide items on a short screen: "below", "above" or both, so the rail
+ * fades at that edge and nobody misses the foot's items (Settings, System, Team).
+ */
+function useOverflow(ref: React.RefObject<HTMLDivElement | null>): string {
+  const [edges, setEdges] = useState("");
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const check = () => {
+      const more = [el.scrollTop > 1 && "above", el.scrollTop + el.clientHeight < el.scrollHeight - 1 && "below"].filter(Boolean).join(" ");
+      setEdges(more);
+    };
+    check();
+    el.addEventListener("scroll", check, { passive: true });
+    const ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(check);
+    ro?.observe(el);
+    window.addEventListener("resize", check);
+    return () => {
+      el.removeEventListener("scroll", check);
+      ro?.disconnect();
+      window.removeEventListener("resize", check);
+    };
+  }, [ref]);
+  return edges;
 }
 
 function RailItem({ area, base, active }: { area: ShellArea; base: string; active: boolean }) {

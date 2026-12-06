@@ -254,12 +254,13 @@ export function menuFor(actor: Actor, universityId: string, now = new Date()) {
 
 /* ───────────────── The shell's areas (admin redesign, part 5: sections 4.1 and 6.6) ─────────────────
  *
- * `MENU` and `menuFor` above are the menu as it was before the shell; the access-parity test
- * (tests/shell/access-parity.test.ts) holds the areas to it, and Settings still reads it.
+ * `MENU` and `menuFor` above are the menu as it was before the shell; Settings still reads it.
+ * The access-parity test (tests/shell/access-parity.test.ts) holds the areas to a written copy
+ * of it, and to each page's own guard.
  * The shell itself reads `areasFor`: every area and page is worked out from the actor's
  * actions (reach and can), never from role names, so custom and edited roles get exactly
  * what they grant. Areas sit over today's addresses; Live classes gets its own pages in
- * part 6 and Marketplace in part 7. Adding a page is one line in its area's `pages`.
+ * part 6 (Marketplace has part 7's). Adding a page is one line in its area's `pages`.
  */
 
 /** How far one of the actor's actions reaches in the institute: everywhere, a department, a batch, or not at all. */
@@ -297,10 +298,12 @@ export type AreaDef = {
   pages: readonly AreaPageDef[];
 };
 
-const anyOf =
-  (...actions: Action[]) =>
-  (c: AreaCtx) =>
-    actions.some((a) => c.has(a));
+const MARKETPLACE: readonly Action[] = ["marketplace.view", "marketplace.manage"];
+
+/** The marketplace's pages: for whoever sees its sales or sells, across the institute or in a department (the module's sellerGate). */
+function seesMarketplace(c: AreaCtx) {
+  return MARKETPLACE.some((a) => c.has(a, "dept"));
+}
 
 /** The institute admin panel's areas, in rail order (4.1). */
 export const AREAS: readonly AreaDef[] = [
@@ -387,13 +390,20 @@ export const AREAS: readonly AreaDef[] = [
     icon: "store",
     writes: ["marketplace.manage"],
     reads: ["marketplace.view"],
+    // The marketplace module's pages (part 7, 4.8). Each opens for whoever sees the marketplace
+    // across the institute or in a department (sellerGate); the Overview sends an institute that
+    // isn't selling yet to Seller status.
     pages: [
-      // The area's home until part 7's Overview: where the institute applies, and what Zinny decided.
-      { key: "seller", label: "Seller status", href: "/marketplace/seller", icon: "shield", keywords: ["Apply to sell", "Selling"], action: "marketplace.view", needs: anyOf("marketplace.view", "marketplace.manage") },
-      // The old marketplace pages under Courses (products) belong here too.
-      { key: "listings", label: "Listings", href: "/marketplace", icon: "tag", keywords: ["Recorded course", "New listing", "On sale"], match: ["/products/marketplace"], action: "marketplace.view", needs: anyOf("marketplace.view", "marketplace.manage") },
-      { key: "combos", label: "Combos", href: "/marketplace/combos", icon: "stack", keywords: ["Bundles"], action: "marketplace.view", needs: anyOf("marketplace.view", "marketplace.manage") },
-      { key: "codes", label: "Discount codes", href: "/marketplace/codes", icon: "ticket", keywords: ["Coupons", "Promo codes", "New discount code"], action: "marketplace.view", needs: anyOf("marketplace.view", "marketplace.manage") },
+      // The old address of a listing (/marketplace/[id]) redirects before anything is drawn.
+      { key: "overview", label: "Overview", href: "/marketplace", icon: "store", keywords: ["Marketplace", "Sell", "Needs you", "New listing"], action: MARKETPLACE, needs: seesMarketplace },
+      // Combos are a kind of listing now; the old marketplace pages under Courses (products) redirect here.
+      { key: "listings", label: "Listings", href: "/marketplace/listings", icon: "tag", keywords: ["Recorded course", "Combos", "Bundles", "On sale", "Products"], match: ["/marketplace/combos", "/products/marketplace"], action: MARKETPLACE, needs: seesMarketplace },
+      { key: "codes", label: "Discount codes", href: "/marketplace/codes", icon: "ticket", keywords: ["Coupons", "Promo codes", "New discount code"], action: MARKETPLACE, needs: seesMarketplace },
+      { key: "orders", label: "Orders", href: "/marketplace/orders", icon: "cart", keywords: ["Marketplace orders", "Marketplace sales"], action: MARKETPLACE, needs: seesMarketplace },
+      { key: "buyers", label: "Buyers", href: "/marketplace/buyers", icon: "people", keywords: ["Marketplace learners", "Customers"], action: MARKETPLACE, needs: seesMarketplace },
+      { key: "analytics", label: "Analytics", href: "/marketplace/analytics", icon: "chart", keywords: ["Marketplace analytics", "Net sales", "Conversion"], action: MARKETPLACE, needs: seesMarketplace },
+      { key: "storefront", label: "Storefront", href: "/marketplace/storefront", icon: "layout", keywords: ["Storefront", "Logo", "About"], action: MARKETPLACE, needs: seesMarketplace },
+      { key: "seller", label: "Seller status", href: "/marketplace/seller", icon: "shield", keywords: ["Apply to sell", "Selling", "Application"], action: MARKETPLACE, needs: seesMarketplace },
     ],
   },
   {
@@ -428,13 +438,17 @@ export const AREAS: readonly AreaDef[] = [
     icon: "settings",
     foot: true,
     writes: ["settings.manage", "privacy.manage", "university.update"],
-    reads: [],
+    // Finance staff read Plan and usage (the plan and Zinny's bills).
+    reads: ["finance.view"],
     pages: [
-      { key: "all", label: "All settings", href: "/settings", icon: "settings", keywords: ["Settings", "Student ID", "Attendance threshold"], action: "settings.manage", needs: settingsSection },
-      { key: "notifications", label: "Notifications", href: "/settings/notifications", icon: "bell", keywords: ["Email", "SMS", "WhatsApp", "My notifications"], action: "settings.manage", needs: settingsSection },
-      { key: "plan", label: "Plan and usage", href: "/settings/seats", icon: "meter", keywords: ["Seats", "Licence", "Renew", "Choose a plan"], match: ["/choose-plan"], action: "settings.manage", needs: settingsSection },
-      { key: "privacy", label: "Privacy", href: "/settings/privacy", icon: "lock", keywords: ["DPDP", "Data requests"], action: "privacy.manage", needs: settingsSection },
-      { key: "documents", label: "Documents", href: "/choose-plan/documents", icon: "file", keywords: ["KYC", "PAN", "GST certificate"], action: "settings.manage", needs: settingsSection },
+      // The hub opens for whoever may change an institute-wide setting, as the menu before the shell had it.
+      { key: "all", label: "All settings", href: "/settings", icon: "settings", keywords: ["Settings", "Student ID", "Attendance threshold"], action: ["settings.manage", "privacy.manage", "university.update"], needs: settingsSection },
+      // Everyone keeps their own choices under My notifications (the account menu).
+      { key: "notifications", label: "Notifications", href: "/settings/notifications", icon: "bell", keywords: ["Email", "SMS", "WhatsApp"], action: "settings.manage", needs: (c) => c.has("settings.manage", "all") },
+      // seatAccess: the people who run the institute, and its finance staff, read the plan and the bills.
+      { key: "plan", label: "Plan and usage", href: "/settings/seats", icon: "meter", keywords: ["Seats", "Licence", "Renew", "Choose a plan"], match: ["/choose-plan"], action: ["settings.manage", "finance.view"], needs: (c) => c.has("settings.manage", "all") || c.has("finance.view", "all") },
+      { key: "privacy", label: "Privacy", href: "/settings/privacy", icon: "lock", keywords: ["DPDP", "Data requests"], action: "privacy.manage", needs: (c) => c.has("privacy.manage", "all") },
+      { key: "documents", label: "Documents", href: "/choose-plan/documents", icon: "file", keywords: ["KYC", "PAN", "GST certificate"], action: "settings.manage", needs: (c) => c.has("settings.manage", "all") },
     ],
   },
 ];

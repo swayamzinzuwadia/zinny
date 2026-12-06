@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { ActionIcon, type ActionIconName } from "../action-icons";
 import { cx } from "../ui";
+import { BAR_HIDDEN_FOR, barCookie } from "./placement";
 
 /*
  * The bars above the top bar (6.6), 36 px each, in this order: signed in as someone (ink),
@@ -47,22 +48,15 @@ export function BarLink({ icon, href, children }: { icon: ActionIconName; href: 
   );
 }
 
-const DAY = 24 * 60 * 60 * 1000;
-
 /**
- * A bar that can be hidden for 24 hours ("Hide for a day"), remembered in this browser. It
- * comes back after that, or at once in a browser that doesn't keep it.
+ * A bar that can be hidden for 24 hours ("Hide for a day"), kept in a cookie (`barCookie`) the
+ * server reads too: render it from a server component through `barHidden(key)` (bar-hidden.ts),
+ * so a hidden bar is never drawn and never flashes on a page load. It comes back after a day,
+ * or at once in a browser that keeps no cookies.
  */
 export function DismissibleBar({ storageKey, tone, children, actions }: { storageKey: string; tone: BarTone; children: ReactNode; actions?: ReactNode }) {
-  const [hidden, setHidden] = useState(false);
-  useEffect(() => {
-    try {
-      const at = Number(window.localStorage.getItem(storageKey) ?? 0);
-      if (at && Date.now() - at < DAY) setHidden(true);
-    } catch {
-      // Storage blocked: the bar stays.
-    }
-  }, [storageKey]);
+  // Drawn again in the browser (another page, the same banner): the cookie decides at once.
+  const [hidden, setHidden] = useState(() => typeof document !== "undefined" && cookieSet(barCookie(storageKey)));
   if (hidden) return null;
   return (
     <ShellBar
@@ -75,9 +69,9 @@ export function DismissibleBar({ storageKey, tone, children, actions }: { storag
             onClick={() => {
               setHidden(true);
               try {
-                window.localStorage.setItem(storageKey, String(Date.now()));
+                document.cookie = `${barCookie(storageKey)}=1; path=/; max-age=${BAR_HIDDEN_FOR}; samesite=lax`;
               } catch {
-                // Nothing to keep it in: it comes back on the next page.
+                // Cookies blocked: it comes back on the next page load.
               }
             }}
           >
@@ -89,4 +83,12 @@ export function DismissibleBar({ storageKey, tone, children, actions }: { storag
       {children}
     </ShellBar>
   );
+}
+
+function cookieSet(name: string): boolean {
+  try {
+    return document.cookie.split(";").some((c) => c.trim() === `${name}=1`);
+  } catch {
+    return false;
+  }
 }

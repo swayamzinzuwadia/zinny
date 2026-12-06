@@ -19,7 +19,7 @@ import { codeRows, listingBuyers, listingRecord, standOf, type CodeRow } from "@
 import { STATE_NOTE, batchLine, offSaleBecause, putOnSaleRefusal, whereListingStands } from "@/modules/marketplace/components/admin";
 import { LockedButton } from "@/modules/marketplace/components/seller";
 import { ActionForm, SubmitButton } from "@/components/forms";
-import { ListingStatusBadge, LockedAreaPage, MarketplaceAreaNav, OrderStatusBadge } from "@/modules/marketplace/components/area";
+import { ListingStatusBadge, LockedAreaPage, OrderStatusBadge } from "@/modules/marketplace/components/area";
 import { codeTakesOff, codeWhen } from "@/modules/marketplace/components/codes";
 import { EditListingSheet, NewCodeSheet, SELL_LABEL } from "@/modules/marketplace/components/listing-sheets";
 import { MarketplaceNoAccess } from "@/modules/marketplace/components/no-access";
@@ -47,7 +47,7 @@ export default async function ListingPage({ params, searchParams }: { params: Pr
   const { actor, university } = await spaceContext(uni);
   const gate = await sellerGate(actor).catch(nullIfForbidden);
   if (!gate) return <MarketplaceNoAccess title="Listing" />;
-  if (gate.locked) return <LockedAreaPage uni={uni} active="listings" title="Listing" gate={gate} />;
+  if (gate.locked) return <LockedAreaPage uni={uni} title="Listing" gate={gate} />;
   const here = await hrefs(uni);
   const market = await marketplaceLinks();
   const l = await listingRecord(actor, id).catch((e) => {
@@ -109,7 +109,6 @@ export default async function ListingPage({ params, searchParams }: { params: Pr
 
   return (
     <>
-      <MarketplaceAreaNav uni={uni} active="listings" />
       <Morph name={morphName("listing", l.id)}>
         <PageHeader
           crumbs={[{ label: "Listings", href: here.app("/admin/marketplace/listings") }]}

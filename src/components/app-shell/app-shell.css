@@ -118,6 +118,53 @@
   border-radius: 0 3px 3px 0;
   background: var(--color-canvas);
 }
+/*
+ * Short screens (a 1280 × 640 laptop, a tablet on its side): shorter items, smaller gaps and
+ * logo, so the whole rail, foot included, still fits. If it still runs past the screen, the
+ * edge that hides items fades out, so nobody misses them.
+ */
+@media (max-height: 760px) {
+  .shell-rail-inner {
+    padding: 8px 0;
+  }
+  .shell-logo,
+  .shell-logo-tile {
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+  }
+  .shell-logo {
+    margin-bottom: 6px;
+  }
+  .shell-logo-tile img {
+    max-width: 28px;
+    max-height: 28px;
+  }
+  .shell-rail-list,
+  .shell-rail-foot {
+    gap: 0;
+  }
+  .shell-rail-foot {
+    padding-top: 4px;
+  }
+  .shell-rail-item {
+    height: 48px;
+    gap: 2px;
+  }
+  .shell-rail-item.is-active::before {
+    top: 12px;
+    bottom: 12px;
+  }
+}
+.shell-rail-inner[data-overflow~="below"] {
+  mask-image: linear-gradient(to bottom, black calc(100% - 40px), transparent);
+}
+.shell-rail-inner[data-overflow~="above"] {
+  mask-image: linear-gradient(to top, black calc(100% - 40px), transparent);
+}
+.shell-rail-inner[data-overflow="above below"] {
+  mask-image: linear-gradient(to bottom, transparent, black 40px, black calc(100% - 40px), transparent);
+}
 .shell-rail-label {
   display: block;
   max-width: 80px;

@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, useContext, useMemo } from "react";
+import { usePathname } from "next/navigation";
 import { locate, menuPages, relativeTo, type ShellArea, type ShellPage } from "@/server/authz/area-map";
 import { useAppPath } from "../app-base";
 import { useNavPath } from "../nav-progress";
@@ -40,8 +41,20 @@ export type Where = {
  * owns lights up nothing.
  */
 export function useWhere(): Where {
+  return useWhereOf(useNavPath());
+}
+
+/**
+ * Where the page on screen is: the committed path, never the one just clicked. For what
+ * belongs to the page itself (its banners), which must not change before the page does.
+ */
+export function usePageWhere(): Where {
+  return useWhereOf(usePathname());
+}
+
+function useWhereOf(navPath: string): Where {
   const { base, areas } = useShell();
-  const path = useAppPath(useNavPath());
+  const path = useAppPath(navPath);
   return useMemo(() => {
     const rel = relativeTo(path, base) ?? "";
     const found = locate(areas, rel);

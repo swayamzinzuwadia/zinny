@@ -8,7 +8,7 @@ import { ActionAnchor, Card, PageHeader } from "@/components/ui";
 import { spaceContext } from "@/server/context";
 import { hrefs } from "@/server/site/context";
 import { METRICS, changeOf, marketplaceAnalytics, type ListingFigures, type MetricKey } from "@/modules/marketplace/analytics";
-import { LockedAreaPage, MarketplaceAreaNav } from "@/modules/marketplace/components/area";
+import { LockedAreaPage } from "@/modules/marketplace/components/area";
 import { SELL_LABEL } from "@/modules/marketplace/components/listing-sheets";
 import { MarketplaceNoAccess } from "@/modules/marketplace/components/no-access";
 import { PeriodPicker, periodFromSearch } from "@/modules/marketplace/components/period-picker";
@@ -48,7 +48,7 @@ export default async function MarketplaceAnalytics({ params, searchParams }: { p
   const { actor } = await spaceContext(uni);
   const gate = await sellerGate(actor).catch(nullIfForbidden);
   if (!gate) return <MarketplaceNoAccess title="Analytics" />;
-  if (gate.locked) return <LockedAreaPage uni={uni} active="analytics" title="Analytics" gate={gate} />;
+  if (gate.locked) return <LockedAreaPage uni={uni} title="Analytics" gate={gate} />;
   const here = await hrefs(uni);
   const wanted = periodFromSearch(sp);
   const a = await marketplaceAnalytics(actor, wanted);
@@ -82,7 +82,6 @@ export default async function MarketplaceAnalytics({ params, searchParams }: { p
 
   return (
     <>
-      <MarketplaceAreaNav uni={uni} active="analytics" />
       <PageHeader
         title="Analytics"
         facts={[a.period.key === "custom" ? a.period.label : `${a.period.label}, ${formatDate(a.period.from, { year: "auto", timeZone: a.timezone })} to ${formatDate(a.period.to, { year: "auto", timeZone: a.timezone })}`, `Compared with ${vs}`, "Before GST"]}

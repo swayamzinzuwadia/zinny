@@ -27,14 +27,13 @@ import { trialInfo } from "@/modules/onboarding/services/trial";
 import { ImpersonationBanner } from "@/modules/zinny-team-panel/components/impersonation-banner";
 import { ownLicenceReminder } from "@/modules/zinny-team-panel/services/universities";
 import { signOutHereAction } from "../../login/actions";
-import { bannersAction } from "./banner-actions";
 import { AdminBanners, adminRel } from "./banners";
 
 /**
  * The institute admin panel: every page in the shell (admin redesign, section 2), with the
  * areas this person's actions open (src/server/authz/menu.ts). Banners come from the
- * adminBanners slot (./banners.tsx) for the page asked for; the shell asks again for each page
- * the browser moves to. The layout imports no banner itself.
+ * adminBanners slot (./banners.tsx), drawn once; the shell places each for the page on screen.
+ * The layout imports no banner itself.
  */
 export default async function AdminLayout({ children, params }: { children: React.ReactNode; params: Promise<{ uni: string }> }) {
   const { uni } = await params;
@@ -146,8 +145,6 @@ export default async function AdminLayout({ children, params }: { children: Reac
         orgName={university.name}
         bars={bars}
         banners={banners}
-        bannersRel={bannersRel}
-        loadBanners={bannersAction.bind(null, uni)}
         create={create}
         updates={notes.map((n) => ({ id: n.id, title: n.title, body: n.body, when: formatRelative(n.createdAt, { timeZone: university.timezone }), unread: !n.readAt }))}
         help={{ lines: ["Find any page, student or course with Ctrl K, or press /.", "Something not working? Our support team answers within a working day."], email: "support@zinny.in" }}

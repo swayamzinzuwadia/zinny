@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
-import { menuPages } from "@/server/authz/area-map";
+import { menuPages, type ShellArea } from "@/server/authz/area-map";
 import { Menu, type MenuEntry } from "../menu";
 import { cx } from "../ui";
 import { pageHref, useShell, useWhere } from "./context";
@@ -18,24 +18,36 @@ export const MORE_WIDTH = 88;
  * to the tab you open.
  */
 export function AreaTabs() {
-  const { base } = useShell();
   const where = useWhere();
   const area = where.area;
-  const pages = useMemo(() => (area ? menuPages(area) : []), [area]);
-  const active = pages.findIndex((p) => p.key === where.page?.key);
+  if (!area || menuPages(area).length === 0) return <div className="min-w-0 flex-1" />;
+  // A new area starts its own fitting: the last area's tabs (and its indexes) never carry over.
+  return <TabsOf key={area.key} area={area} activeKey={where.page?.key} />;
+}
+
+function TabsOf({ area, activeKey }: { area: ShellArea; activeKey: string | undefined }) {
+  const { base, columnHidden } = useShell();
+  const pages = useMemo(() => menuPages(area), [area]);
+  const active = pages.findIndex((p) => p.key === activeKey);
 
   const box = useRef<HTMLDivElement>(null);
   const measure = useRef<HTMLDivElement>(null);
   const [shown, setShown] = useState<number[] | null>(null);
   const [line, setLine] = useState<{ x: number; w: number } | null>(null);
 
-  // Measure every tab once per area, then fit them to the room there is, again on every resize.
+  // Fit the tabs to the room there is, measuring them each time: while the page column shows
+  // the tabs are hidden (no width at all), so they are measured once they can be seen again,
+  // after "Hide pages" or a resize.
   useLayoutEffect(() => {
     const el = box.current;
     const m = measure.current;
     if (!el || !m) return;
-    const widths = [...m.children].map((c) => (c as HTMLElement).getBoundingClientRect().width);
-    const fit = () => setShown(fitTabs(widths, el.clientWidth, active, MORE_WIDTH));
+    const fit = () => {
+      const room = el.clientWidth;
+      if (room === 0) return;
+      const widths = [...m.children].map((c) => (c as HTMLElement).getBoundingClientRect().width);
+      setShown(fitTabs(widths, room, active, MORE_WIDTH));
+    };
     fit();
     if (typeof ResizeObserver === "undefined") {
       window.addEventListener("resize", fit);
@@ -44,7 +56,7 @@ export function AreaTabs() {
     const ro = new ResizeObserver(fit);
     ro.observe(el);
     return () => ro.disconnect();
-  }, [pages, active]);
+  }, [pages, active, columnHidden]);
 
   // The underline sits under the active tab; moving it is a transform, so it slides.
   useLayoutEffect(() => {
@@ -52,9 +64,8 @@ export function AreaTabs() {
     setLine(el ? { x: el.offsetLeft, w: el.offsetWidth } : null);
   }, [shown, active]);
 
-  if (!area || pages.length === 0) return <div className="min-w-0 flex-1" />;
-
-  const visible = shown ?? pages.map((_, i) => i);
+  // Only indexes of this area's pages (a stale fit never names a page that isn't here).
+  const visible = (shown ?? pages.map((_, i) => i)).filter((i) => i < pages.length);
   const rest = pages.filter((_, i) => !visible.includes(i));
   const more: MenuEntry[] = [];
   let lastGroup: string | undefined = undefined;

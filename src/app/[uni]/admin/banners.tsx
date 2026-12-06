@@ -1,4 +1,5 @@
 import { unstable_rethrow } from "next/navigation";
+import { BannerIn } from "@/components/app-shell/banners";
 import type { AdminArea, AdminBannerProps } from "@/contracts/module";
 import { locate } from "@/server/authz/area-map";
 import { AREAS } from "@/server/authz/menu";
@@ -8,12 +9,14 @@ import { adminBanners } from "@/server/registry";
 import { hrefs } from "@/server/site/context";
 
 /**
- * The adminBanners slot (contracts.md section 3) for one admin page: each banner learns the
- * page's area and path. A banner shows as a full banner above the page, or as a bar above the
- * top bar; each decides from `area` and `path`. One that fails shows nothing, and never
- * breaks the page. The layout draws them for the page it was asked for, and the shell asks
- * again (bannersAction) when the browser moves to another page, since a layout isn't drawn
- * again then. `rel` is the page's path below /admin: "" for Home, "/users/students".
+ * The adminBanners slot (contracts.md section 3), drawn once for the panel by its layout. The
+ * server decides who sees each banner (its action, and the banner's own reads); the browser
+ * decides where: an entry placed in some areas (`where`) shows only there (`BannerIn`), and a
+ * banner that is a full banner on some pages and a bar elsewhere returns `PlacedBanner`, which
+ * picks for the page on screen. So moving between pages costs no trip to the server and
+ * nothing jumps before the page arrives. `area` and `path` are the page the layout was drawn
+ * for; `rel` is that page's path below /admin: "" for Home, "/users/students". One that fails
+ * shows nothing, and never breaks the page.
  */
 export async function AdminBanners({ uni, rel: asked }: { uni: string; rel: string }) {
   const { actor, university, isAdminUser } = await spaceContext(uni);
@@ -21,7 +24,7 @@ export async function AdminBanners({ uni, rel: asked }: { uni: string; rel: stri
   // Only a path inside the panel: anything else is Home.
   const rel = /^(\/[\w.~%-]+)*$/.test(asked) ? asked : "";
   const area: AdminArea = (locate(AREAS, rel)?.area.key ?? "home") as AdminArea;
-  const entries = adminBanners(actor, university.id, area);
+  const entries = adminBanners(actor, university.id);
   if (entries.length === 0) return null;
   const here = await hrefs(uni);
   const props: AdminBannerProps = { uni, href: here.app, actor, university, area, path: `/admin${rel}`, today: todayIn(university.timezone) };
@@ -29,21 +32,23 @@ export async function AdminBanners({ uni, rel: asked }: { uni: string; rel: stri
     entries.map(async (b) => {
       try {
         // Rendered here, so one banner that throws shows nothing instead of breaking the page.
-        return { key: b.key, node: await b.component(props) };
+        return { key: b.key, where: b.where, node: await b.component(props) };
       } catch (e) {
         unstable_rethrow(e);
         console.error(`[slots] adminBanners.${b.key} failed:`, e);
-        return { key: b.key, node: null };
+        return { key: b.key, where: b.where, node: null };
       }
     }),
   );
   return (
     <>
-      {shown.map((s) => (
-        <div key={s.key} className="contents" data-banner={s.key}>
-          {s.node}
-        </div>
-      ))}
+      {shown
+        .filter((s) => s.node)
+        .map((s) => (
+          <div key={s.key} className="contents" data-banner={s.key}>
+            <BannerIn areas={s.where === "everywhere" ? null : typeof s.where === "string" ? [s.where] : s.where}>{s.node}</BannerIn>
+          </div>
+        ))}
     </>
   );
 }
