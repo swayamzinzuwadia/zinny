@@ -346,7 +346,7 @@ describe("support mode", () => {
     await leaveSupport(boss, sessionId);
 
     const summary = await sessionChanges(boss, sessionId);
-    expect(summary.rolesGiven.map((c) => c.what)).toEqual(["Gave Ravi Kumar the Accounts & Fees role"]);
+    expect(summary.rolesGiven.map((c) => c.what)).toEqual(["Gave Ravi Kumar the Accounts and fees role"]);
     expect(summary.others.length).toBeGreaterThanOrEqual(2);
     expect(summary.others.every((c) => c.action !== "role.assign" && !c.action.startsWith("support."))).toBe(true);
     // Any support holder may read it; nobody else.
@@ -373,7 +373,7 @@ describe("support mode", () => {
     expect(summary.rolesGiven.some((c) => /Custom role role/.test(c.what))).toBe(false);
     const added = summary.others.find((c) => c.action === "user.add");
     expect(added?.what).toBe("Added a person");
-    expect(added?.detail).toContain("Role: Accounts & Fees");
+    expect(added?.detail).toContain("Role: Accounts and fees");
   });
 
   it("\"Open in institute\" lands on the exact admin page, and never outside the institute's panel", async () => {

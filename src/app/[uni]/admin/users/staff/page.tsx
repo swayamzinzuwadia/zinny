@@ -4,12 +4,12 @@ import { formatDate, formatRelative } from "@/components/format";
 import { morphName } from "@/components/motion";
 import { Sheet, SheetForm } from "@/components/sheet";
 import { statusTone } from "@/components/status";
-import { Badge, ButtonLink, DateField, Field, Input, Notice, PageHeader, Select, Tabs } from "@/components/ui";
+import { Badge, ButtonLink, DateField, Empty, Field, Input, Notice, PageHeader, Select, Tabs } from "@/components/ui";
 import type { RoleName } from "@/db/schema";
 import { can, reach } from "@/server/authz/engine";
 import { ROLE_LABELS } from "@/server/authz/roles";
 import { spaceContext } from "@/server/context";
-import { listDepartments } from "@/server/services/departments";
+import { listDepartments } from "@/server/core";
 import { customRoleChoices } from "@/server/services/roles";
 import { listStaff, type StaffRow } from "@/server/services/users";
 import { hrefs } from "@/server/site/context";
@@ -48,6 +48,18 @@ export default async function StaffPage({ params, searchParams }: { params: Prom
   const { actor, university } = await spaceContext(uni);
   const base = (await hrefs(uni)).app("/admin");
   const sees = reach(actor, "user.view", university.id);
+  // Staff is for people who look after the institute's people or a department's teachers. A
+  // teacher's user.view reaches only their batches' students: they get a calm no-access state.
+  if (!sees.all && sees.departmentIds.size === 0) {
+    return (
+      <>
+        <PageHeader title="Staff" />
+        <Empty title="Staff isn't part of your role">
+          Institute Admins, the Board and Heads of Department see the institute&apos;s staff. You find your students on your batches&apos; pages in Live classes.
+        </Empty>
+      </>
+    );
+  }
   const [everyone, departments, custom] = await Promise.all([
     listStaff(actor),
     listDepartments(actor),
@@ -99,13 +111,16 @@ export default async function StaffPage({ params, searchParams }: { params: Prom
       header: "Role and scope",
       priority: 1,
       width: "minmax(160px, 1.6fr)",
+      // Roles come by rank (listStaff), so the top one shows first and the rest as "+N".
       render: (p) => {
-        const line = p.roles.map((r) => `${r.label} · ${r.scope}`).join("; ");
+        const [top, ...rest] = p.roles;
+        const all = p.roles.map((r) => `${r.label} · ${r.scope}`).join("; ");
         const ends = p.roles.find((r) => r.endsAt)?.endsAt;
         return (
           <span className="min-w-0">
-            <span className="block truncate" title={line}>
-              {line}
+            <span className="flex min-w-0 items-center gap-2" title={all}>
+              <span className="truncate">{top ? `${top.label} · ${top.scope}` : "No role"}</span>
+              {rest.length > 0 && <span className="shrink-0 text-meta text-muted">+{rest.length} more</span>}
             </span>
             {ends && <span className="block truncate text-meta text-muted">{ends <= now ? "Access ended" : `Until ${formatDate(ends, { timeZone: tz })}`}</span>}
           </span>

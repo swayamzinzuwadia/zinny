@@ -2,14 +2,17 @@
  * Insights › Activity log (admin redesign 4.10, part 12c): the institute's own audit log, for
  * whoever holds `audit.view` across the institute (Institute Admin by default; others only if
  * their role is given it, appendix B 22). Filters: person, kind of change, record, dates.
- * Zinny's visits (support mode, look inside, sign in as, view as, and any `plat.*` entry Zinny
- * wrote into this institute's log) carry a "Zinny" badge, their reason and how long they lasted.
+ * Zinny's work carries a "Zinny" badge, its reason and how long a visit lasted. An entry is Zinny's
+ * only when the person behind it is on the Zinny team, or it was made in a support session, or by
+ * a Zinny team member signed in as someone (`impersonatedBy`); never because of its action's name.
  *
  * Read only, inside the institute's row-level security; cursor paging on (at, id), newest first.
  */
 import { and, desc, eq, gte, inArray, lt, or, sql, type SQL } from "drizzle-orm";
+import { formatMoney } from "@/components/format";
 import { auditLog, users } from "@/db/schema";
-import { assertCan, can, withTenant, type Actor } from "@/server/core";
+import { ROLE_LABELS } from "@/server/authz/roles";
+import { assertCan, can, holdsTeamRole, withTenant, type Actor } from "@/server/core";
 
 export const ACTIVITY_KINDS = {
   people: { label: "People and roles", prefixes: ["role.", "user.", "invite.", "department.", "student.", "profile.", "password.", "session."] },
@@ -81,11 +84,164 @@ const LABELS: Record<string, string> = {
   "settings.join_code_new": "Made a new joining code",
   "sales.export": "Downloaded orders",
   "report.exported": "Downloaded a report",
+  "gamification.award": "Gave XP",
+  "gamification.rule_create": "Created an XP rule",
+  "gamification.badge_create": "Created a badge",
+  "gamification.challenge_create": "Started a challenge",
+  "live.join": "Joined a live class",
+  "live.start": "Started a live class",
+  "live.update_links": "Changed a class's links",
+  "lesson.complete": "Finished a lesson",
+  "content.lesson_add": "Added a lesson",
+  "content.lesson_update": "Changed a lesson",
+  "content.lesson_text": "Wrote a lesson's text",
+  "content.lesson_pdf": "Added a PDF to a lesson",
+  "content.lesson_link": "Added a link to a lesson",
+  "content.section_add": "Added a section",
+  "content.upload_start": "Uploaded a video",
+  "assess.question.create": "Added a question",
+  "assess.test.create": "Created a test",
+  "assess.test.publish": "Published a test",
+  "assess.test.proctoring": "Changed a test's proctoring",
+  "assess.test.add_draw_rule": "Added questions drawn from a pool",
+  "assess.attempt.start": "Started a test",
+  "assess.attempt.submit": "Submitted a test",
+  "assignment.create": "Set an assignment",
+  "assignment.submit": "Handed in an assignment",
+  "assignment.file_upload": "Uploaded a file for an assignment",
+  "assignment.grade": "Graded an assignment",
+  "poll.vote": "Answered a poll",
+  "batch.section_create": "Added a section to a batch",
+  "batch.assign_faculty": "Put a teacher on a batch",
+  "batch.incharge": "Made a teacher in charge of a batch",
+  "enrolment.create": "Gave a seat in a batch",
+  "enrolment.hold": "Held a seat while someone pays",
+  "student.website_sign_in": "Signed in from the website",
+  "invite.send": "Sent an invitation",
+  "profile.update_photo": "Changed a profile photo",
+  "site.upload_image": "Uploaded an image to the website",
+  "site.edit_section": "Changed a website section",
+  "site.update_gallery": "Changed the website's gallery",
+  "site.create_team": "Added someone to the website's team",
+  "site.review_received": "A review came in",
+  "site.approve_review": "Approved a review",
+  "site.enquiry_received": "An enquiry came in",
+  "notifications.direct_send": "Sent a message",
+  "fees.dues_create": "Set up fee instalments",
+  "invoice.emailed": "Emailed an invoice",
+  "invoice.pdf_rendered": "Made an invoice's PDF",
+  "invoice_category.create": "Created an invoice category",
+  "marketplace.list": "Listed a course on the marketplace",
+  "marketplace.buyer_joined": "A marketplace buyer joined",
+  "certificate.template_signature": "Added a signature to a certificate design",
+  "connect.student": "A student came from your website",
+  "connect.order": "A payment came from your website",
+  "order.external_record": "Recorded a payment made on your website",
 };
 
 /** "course.add_lesson" as "Course add lesson", for entries without a label. */
 export function activityLabel(action: string): string {
   return LABELS[action] ?? (action.charAt(0).toUpperCase() + action.slice(1)).replace(/[._]/g, " ");
+}
+
+/** The kinds of record in plain words. */
+const RECORD_WORDS: Record<string, string> = {
+  role_assignment: "Role",
+  user: "Person",
+  student: "Student",
+  batch: "Batch",
+  course: "Course",
+  enrolment: "Seat in a batch",
+  order: "Order",
+  university: "Institute",
+  support_session: "Support visit",
+  department: "Department",
+  invoice: "Invoice",
+  manual_invoice: "Invoice",
+  fee_due: "Fee due",
+  announcement: "Announcement",
+  custom_role: "Custom role",
+  join_request: "Request to join",
+  site_page: "Website page",
+  report: "Report",
+  certificate: "Certificate",
+  assess_test: "Test",
+  assess_attempt: "Test attempt",
+  assess_question: "Question",
+  idn_invite: "Invitation",
+  idn_settings: "Sign-in settings",
+  live_attendance: "Attendance",
+  live_session: "Live class",
+  lesson: "Lesson",
+  asgn_submission: "Assignment",
+  asgn_file: "Assignment file",
+  site_media: "Website image",
+  site_enquiry: "Enquiry",
+  site_review: "Review",
+  pay_manual_invoice: "Invoice",
+  pay_invoice_category: "Invoice category",
+  pay_fee_plan: "Fee plan",
+  notif_delivery: "Message",
+  gam_xp_rule: "XP rule",
+  mkt_listing: "Listing",
+  mkt_code: "Discount code",
+  conn_order: "Website payment",
+  conn_course: "Website course",
+  cert_template: "Certificate design",
+  plat_invoice: "Zinny invoice",
+  seller_access: "Selling",
+  dpdp_requests: "Data request",
+};
+
+/** Modules' table prefixes, dropped from a record's name: "gam_badge" reads as "Badge". */
+const MODULE_PREFIX = /^(gam|asgn|pay|mkt|site|idn|notif|conn|cert|assess|plat|live|dpdp)_/;
+
+/** "role_assignment" as "Role"; anything unknown as its key in words, without its module's prefix ("pay_fee_plan" as "Fee plan"). */
+export function recordLabel(entity: string): string {
+  if (RECORD_WORDS[entity]) return RECORD_WORDS[entity];
+  const bare = entity.replace(MODULE_PREFIX, "") || entity;
+  return (bare.charAt(0).toUpperCase() + bare.slice(1)).replace(/[._]/g, " ");
+}
+
+/** The record kinds the filter offers. */
+export const RECORD_FILTERS = ["student", "user", "role_assignment", "batch", "course", "enrolment", "order", "university", "support_session"] as const;
+
+/** A role key ("permanent_faculty") as its name ("Permanent Faculty"). */
+function roleWords(v: unknown): string | null {
+  return typeof v === "string" ? (ROLE_LABELS[v as keyof typeof ROLE_LABELS] ?? v.replace(/_/g, " ")) : null;
+}
+
+/** Role entries say whose role and what changed: "Changed Tara Teacher's role from Permanent Faculty to Visiting Faculty". */
+function roleSentence(action: string, data: Record<string, unknown>, name: string): string | null {
+  const from = data.from as { role?: unknown } | null | undefined;
+  const to = data.to as { role?: unknown } | null | undefined;
+  switch (action) {
+    case "role.change": {
+      const a = roleWords(from?.role);
+      const b = roleWords(to?.role);
+      return a && b ? `Changed ${name}'s role from ${a} to ${b}` : `Changed ${name}'s role`;
+    }
+    case "role.assign":
+      return roleWords(data.role) ? `Gave ${name} the ${roleWords(data.role)} role` : null;
+    case "role.revoke":
+      return roleWords(data.role) ? `Took back ${name}'s ${roleWords(data.role)} role` : null;
+    case "role.set_end":
+      return roleWords(data.role) ? `Changed when ${name}'s ${roleWords(data.role)} role ends` : null;
+    default:
+      return null;
+  }
+}
+
+/** A short line of what changed, from the entry's own details: the fields changed, or the title, name, role and amount. */
+function detailOf(data: Record<string, unknown>): string | null {
+  if (Array.isArray(data.fields)) return `Changed ${(data.fields as string[]).map((f) => f.replace(/([A-Z])/g, " $1").toLowerCase()).join(", ")}`;
+  const parts: string[] = [];
+  for (const k of ["title", "name", "role", "institute", "amountPaise", "students"]) {
+    const v = data[k];
+    if (v === undefined || v === null || typeof v === "object") continue;
+    parts.push(k === "amountPaise" ? formatMoney(Number(v)) : k === "students" ? `${v} students` : k === "role" ? roleWords(v)! : String(v));
+  }
+  return parts.length ? parts.join(" · ") : null;
 }
 
 const kindOf = (action: string): ActivityKind | null => {
@@ -117,7 +273,11 @@ export type ActivityEntry = {
   entityId: string | null;
   who: string | null;
   whoId: string | null;
-  /** Zinny's work in this institute: support mode, look inside, sign in as, view as, or a `plat.*` entry. */
+  /** The record's kind in plain words: "Role", "Student". */
+  record: string;
+  /** A short line of what changed, when the entry keeps one. */
+  detail: string | null;
+  /** Zinny's work in this institute: by a Zinny team member, in a support session, or signed in as someone. */
   zinny: null | {
     /** How they were here: "Support mode", "Looking inside", "Signed in as them", "Viewing as", "Zinny team". */
     how: string;
@@ -149,11 +309,27 @@ export async function instituteActivity(actor: Actor, f: ActivityFilters = {}, l
     const tz = (await tx.execute<{ timezone: string }>(sql`select timezone from universities where id = ${universityId}`))[0]?.timezone ?? "Asia/Kolkata";
     const day = sql`(${auditLog.at} at time zone ${tz})::date`;
     const conds: (SQL | undefined)[] = [eq(auditLog.universityId, universityId)];
+    // Who is on the Zinny team, asked once per person (core's holdsTeamRole).
+    const team = new Map<string, boolean>();
+    const checkTeam = async (ids: (string | null)[]) => {
+      for (const id of new Set(ids)) if (id && !team.has(id)) team.set(id, await holdsTeamRole(id));
+    };
+    const teamIds = () => [...team].filter(([, on]) => on).map(([id]) => id);
     if (f.person && UUID.test(f.person)) conds.push(eq(auditLog.actorUserId, f.person));
     if (f.kind && f.kind in ACTIVITY_KINDS) {
       const kind = ACTIVITY_KINDS[f.kind];
       const prefixed = or(...kind.prefixes.map((p) => sql`${auditLog.action} like ${`${p.replace(/[\\%_]/g, (c) => `\\${c}`)}%`}`));
-      conds.push(f.kind === "zinny" ? or(prefixed, sql`${auditLog.supportSessionId} is not null`, sql`${auditLog.data} ? 'impersonatedBy'`) : prefixed);
+      if (f.kind === "zinny") {
+        // Zinny's work, by who did it: the people behind Zinny's own entries here, if on the team.
+        const candidates = await tx
+          .selectDistinct({ id: auditLog.actorUserId })
+          .from(auditLog)
+          .where(and(eq(auditLog.universityId, universityId), prefixed))
+          .limit(200);
+        await checkTeam(candidates.map((c) => c.id));
+        const ids = teamIds();
+        conds.push(or(sql`${auditLog.supportSessionId} is not null`, sql`${auditLog.data} ? 'impersonatedBy'`, ids.length ? inArray(auditLog.actorUserId, ids) : undefined));
+      } else conds.push(prefixed);
     }
     if (f.entity && /^[a-z_]{1,40}$/.test(f.entity)) conds.push(eq(auditLog.entity, f.entity));
     if (f.entityId && f.entityId.length <= 80) conds.push(eq(auditLog.entityId, f.entityId));
@@ -172,9 +348,17 @@ export async function instituteActivity(actor: Actor, f: ActivityFilters = {}, l
       .orderBy(desc(auditLog.at), desc(auditLog.id))
       .limit(size + 1);
     const page = rows.slice(0, size);
+    await checkTeam(page.map((r) => r.whoId));
+    const isZinny = (r: (typeof page)[number]) => !!r.supportSessionId || !!(r.data as { impersonatedBy?: unknown } | null)?.impersonatedBy || (!!r.whoId && team.get(r.whoId) === true);
+
+    // Whose role a role entry is about, by name (row-level security shows the institute's people).
+    const roleUserIds = [...new Set(page.filter((r) => r.action.startsWith("role.")).map((r) => (r.data as { userId?: unknown })?.userId).filter((v): v is string => typeof v === "string" && UUID.test(v)))];
+    const names = new Map(
+      roleUserIds.length ? (await tx.select({ id: users.id, name: users.name }).from(users).where(inArray(users.id, roleUserIds))).map((u) => [u.id, u.name]) : [],
+    );
 
     // How long each visit that starts on this page lasted: its end entry, wherever it is.
-    const starts = page.filter((r) => ["support.enter", "plat.inspect.start", "plat.impersonate.start", "plat.view_as.start"].includes(r.action));
+    const starts = page.filter((r) => isZinny(r) && ["support.enter", "plat.inspect.start", "plat.impersonate.start", "plat.view_as.start"].includes(r.action));
     const ends = starts.length
       ? await tx
           .select({ action: auditLog.action, at: auditLog.at, entityId: auditLog.entityId, whoId: auditLog.actorUserId })
@@ -205,8 +389,9 @@ export async function instituteActivity(actor: Actor, f: ActivityFilters = {}, l
 
     const entries: ActivityEntry[] = page.map((r) => {
       const data = (r.data ?? {}) as Record<string, unknown>;
-      const plat = r.action.startsWith("plat.") || r.action.startsWith("support.");
-      const how = r.action.startsWith("plat.inspect")
+      const how = !isZinny(r)
+        ? null
+        : r.action.startsWith("plat.inspect")
         ? "Looking inside"
         : r.action.startsWith("plat.impersonate") || data.impersonatedBy
           ? "Signed in as them"
@@ -214,17 +399,19 @@ export async function instituteActivity(actor: Actor, f: ActivityFilters = {}, l
             ? "Viewing as"
             : r.supportSessionId || r.action.startsWith("support.")
               ? "Support mode"
-              : plat
-                ? "Zinny team"
-                : null;
+              : "Zinny team";
       const start = starts.includes(r);
       const visit = start ? lasted(r) : null;
+      const kind = kindOf(r.action);
+      const whose = typeof data.userId === "string" ? (names.get(data.userId) ?? "someone") : "someone";
       return {
         id: r.id,
         at: r.at,
         action: r.action,
-        label: activityLabel(r.action),
-        kind: kindOf(r.action) ?? (how ? "zinny" : null),
+        label: roleSentence(r.action, data, whose) ?? activityLabel(r.action),
+        kind: kind === "zinny" && !how ? null : (kind ?? (how ? "zinny" : null)),
+        record: recordLabel(r.entity),
+        detail: r.action.startsWith("role.") ? null : detailOf(data),
         entity: r.entity,
         entityId: r.entityId,
         who: r.who,

@@ -513,6 +513,13 @@ export type ZinnyModule = {
   adminSearch?: (actor: Actor, q: string) => Promise<SearchHit[]>;
   /** zinny-team-panel only: what an institute's licence and Zinny's switches allow it. */
   entitlements?: (universityId: string) => Promise<Entitlements>;
+  /**
+   * payments only: the money an institute received each month, by the metric dictionary (admin
+   * redesign 6.11): Collected (money received, including GST, before refunds) and Revenue
+   * (Collected minus GST). Home, Insights and Finance › Overview all read these figures through
+   * core's `moneyByMonth`, so the same name always shows the same number. Checks `finance.view`.
+   */
+  moneyIn?: (actor: Actor, months: { from: string; to: string }) => Promise<MonthMoney[]>;
   reports?: ReportDefinition[];
   jobs?: Job[];
   /** Routes under /api/v1 for the institute's own website, called with an API key. */
@@ -530,4 +537,17 @@ export type ZinnyModule = {
   smsTransport?: SmsTransport;
   /** payments only. */
   paymentGateway?: PaymentGateway;
+};
+
+/** One month's money in (admin redesign 6.11), from `ZinnyModule.moneyIn`. Paise. */
+export type MonthMoney = {
+  /** "YYYY-MM", in the institute's time zone. */
+  month: string;
+  /** Money received, including GST, before refunds: paid orders on every channel and fees recorded at the desk. */
+  collectedPaise: number;
+  /** Collected minus GST. */
+  revenuePaise: number;
+  /** Of which paid orders: how many, and their total including GST. */
+  orders: number;
+  ordersPaise: number;
 };

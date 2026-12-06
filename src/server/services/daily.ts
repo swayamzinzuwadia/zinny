@@ -18,7 +18,7 @@
  *
  * Every write is audited; enrolments emit `enrolment.confirmed` like any other.
  */
-import { and, asc, desc, eq, inArray, isNull, notInArray } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, notInArray, or, sql } from "drizzle-orm";
 import type { Tx } from "@/db/client";
 import { announcements, batchSlots, batches, courses, departments, enrolments, roleAssignments, universities, users } from "@/db/schema";
 import { assertCan, can, reach, type Actor } from "../authz/engine";
@@ -221,7 +221,7 @@ export async function addStudentQuickly(actor: Actor, input: QuickStudentInput):
   if (phone.length > 20) throw new ValidationError("Keep the phone number under 20 characters.");
   if (!input.batchId && !input.departmentId) throw new ValidationError("Pick a batch to put them in, or a department so they see its courses.");
   if (input.fee) {
-    if (!can(actor, "finance.manage", { universityId: uni(actor) })) throw new ValidationError("Only Accounts & Fees and Institute Admins record fees. Untick \"Paid now\".");
+    if (!can(actor, "finance.manage", { universityId: uni(actor) })) throw new ValidationError("Only Accounts and fees and Institute Admins record fees. Untick \"Paid now\".");
     if (!input.batchId) throw new ValidationError("A fee paid now is for a course: pick the batch, or untick \"Paid now\".");
   }
   return withTenant(actor, async (tx) => {
@@ -321,19 +321,33 @@ export type AnnouncementRow = {
 /**
  * Home › Announcements (admin redesign 4.3): what was sent, newest first, to batches this person
  * teaches or looks after (`batch.teach`: the batch's faculty, its HOD, admins). An announcement
- * shows when at least one of its batches is in reach; the others are only counted.
+ * shows when at least one of its batches is in reach, or the person sent it; the others are only
+ * counted. Filtered in SQL, so an older one of theirs is never pushed out by others' newer ones.
  */
 export async function listAnnouncements(actor: Actor, opts: { limit?: number } = {}): Promise<AnnouncementRow[]> {
   const r = reach(actor, "batch.teach", uni(actor));
   if (!r.all && r.departmentIds.size === 0 && r.batchIds.size === 0) return [];
   const limit = Math.min(Math.max(opts.limit ?? 100, 1), 500);
+  const uuids = (ids: Iterable<string>) => sql`array[${sql.join([...ids].map((id) => sql`${id}`), sql`, `)}]::uuid[]`;
+  // In reach, in SQL so the newest `limit` are the newest the viewer may see: one of their
+  // batches, a batch of their departments, or one they sent themselves.
+  const scope = r.all
+    ? undefined
+    : or(
+        eq(announcements.sentBy, actor.userId),
+        r.batchIds.size ? sql`${announcements.batchIds} && ${uuids(r.batchIds)}` : undefined,
+        r.departmentIds.size
+          ? sql`exists (select 1 from ${batches} where ${batches.id} = any(${announcements.batchIds}) and ${batches.departmentId} = any(${uuids(r.departmentIds)}))`
+          : undefined,
+      );
   return withTenant(actor, async (tx) => {
     const rows = await tx
       .select({ a: announcements, sentBy: users.name })
       .from(announcements)
       .leftJoin(users, eq(users.id, announcements.sentBy))
+      .where(scope)
       .orderBy(desc(announcements.createdAt), desc(announcements.id))
-      .limit(r.all ? limit : limit * 4);
+      .limit(limit);
     const ids = [...new Set(rows.flatMap((x) => x.a.batchIds))];
     const info = ids.length
       ? await tx
@@ -347,11 +361,9 @@ export async function listAnnouncements(actor: Actor, opts: { limit?: number } =
       const b = byId.get(id);
       return !!b && (r.all || r.departmentIds.has(b.departmentId) || r.batchIds.has(b.id));
     };
-    const out: AnnouncementRow[] = [];
-    for (const { a, sentBy } of rows) {
+    return rows.map(({ a, sentBy }) => {
       const shown = a.batchIds.filter(sees);
-      if (shown.length === 0) continue;
-      out.push({
+      return {
         id: a.id,
         title: a.title,
         body: a.body,
@@ -360,10 +372,8 @@ export async function listAnnouncements(actor: Actor, opts: { limit?: number } =
         sentBy,
         audience: shown.map((id) => ({ batchId: id, label: `${byId.get(id)!.course} · ${byId.get(id)!.name}` })),
         hidden: a.batchIds.length - shown.length,
-      });
-      if (out.length >= limit) break;
-    }
-    return out;
+      };
+    });
   });
 }
 

@@ -136,6 +136,10 @@ export { updateUniversity, grantPlatformRole, revokePlatformRole } from "../serv
 export { updateOwnInstitute, ownInstitute, type OwnInstitutePatch, type OwnInstitute } from "../services/core-api";
 export { changeRole, setRoleEnd, listStaff, staffMember, removeStaff, STAFF_ROLES, type RoleChange, type StaffRow, type StaffMember } from "../services/users";
 export { listAnnouncements, type AnnouncementRow } from "../services/daily";
+// Collected and Revenue, one definition for Home, Insights and Finance › Overview (admin redesign 6.11).
+export { moneyByMonth, moneyThisMonth, type MonthMoney } from "../services/money";
+// A module's admin pieces list the institute's departments (People › Admissions' join queue).
+export { listDepartments } from "../services/departments";
 export { ZINNY_DEFAULTS, customRoleChoices, deleteRole, listRoles, parseRoleChoice, resetRole, roleDraft, saveRole, type RoleDraft, type RoleScope } from "../services/roles";
 export { assertPlatform, canPlatform } from "../authz/engine";
 // White label, stage 1C: an institute's mode and its own web address (Zinny team only).

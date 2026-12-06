@@ -318,7 +318,7 @@ export default async function InvoicePage({
                 </ActionForm>
               ) : (
                 <p className="text-body text-muted">
-                  {inr(i.totalPaise)} is unpaid{i.dueDate ? `, due ${invoiceDate(i.dueDate)}` : ""}. Only Accounts &amp; Fees and Institute Admins can record a payment.
+                  {inr(i.totalPaise)} is unpaid{i.dueDate ? `, due ${invoiceDate(i.dueDate)}` : ""}. Only Accounts and fees and Institute Admins can record a payment.
                 </p>
               ))}
           </Card>

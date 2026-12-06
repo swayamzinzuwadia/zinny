@@ -120,6 +120,9 @@ const CONTRACT_EXPORTS = [
       "removeStaff",
       "listAnnouncements",
       "listParentsWithChildren",
+      "listDepartments",
+      "moneyByMonth",
+      "moneyThisMonth",
 ];
 
 describe("contracts section 8: the core API facade", () => {

@@ -9,7 +9,7 @@ export async function failedRefundRows({ uni, actor }: DashboardCardProps): Prom
   return [
     {
       key: "failed-refunds",
-      text: `${a.failedRefunds === 1 ? "1 refund" : `${a.failedRefunds} refunds`} failed in the last 14 days`,
+      text: `${a.failedRefunds === 1 ? "1 refund" : `${a.failedRefunds} refunds`} failed in the last 30 days`,
       detail: "Open the order and send it again.",
       href: `/${uni}/admin/finance/refunds`,
       link: "Open refunds",
@@ -37,7 +37,7 @@ export async function RefundsDueCard({ uni, actor }: DashboardCardProps) {
         Refunds that failed
       </CardTitle>
       <p className="text-body text-muted">
-        {a.failedRefunds === 1 ? "One refund" : `${a.failedRefunds} refunds`} failed in the last 14 days. Open the order and send it again.
+        {a.failedRefunds === 1 ? "One refund" : `${a.failedRefunds} refunds`} failed in the last 30 days. Open the order and send it again.
       </p>
     </Card>
   );

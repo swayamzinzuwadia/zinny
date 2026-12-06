@@ -489,6 +489,7 @@ export async function updateOwnInstitute(actor: Actor, patch: OwnInstitutePatch)
   }
   const logo = patch.logoUrl === undefined ? undefined : patch.logoUrl?.trim() || null;
   if (logo && (!/^https:\/\/[^\s]+$/.test(logo) || logo.length > 500)) throw new ValidationError("The logo's address must start with https:// and be under 500 characters.");
+  if (logo && !publicLogoHost(logo)) throw new ValidationError("The logo's address must be a web address with a name, not a number or a private address (for example https://example.com/logo.png).");
   const colour = patch.primaryColor === undefined ? undefined : patch.primaryColor?.trim() ? ownColour(patch.primaryColor) : null;
 
   const after = await systemDb().transaction(async (tx) => {
@@ -566,4 +567,18 @@ export async function ownInstitute(actor: Actor): Promise<OwnInstitute> {
       studentNoPrefix: u.studentNoPrefix,
     };
   });
+}
+
+/** A logo address names a public host: no IP literal, no localhost or internal names, no port, no credentials. The fetch checks again (certificates' remote-image.ts). */
+function publicLogoHost(raw: string): boolean {
+  let u: URL;
+  try {
+    u = new URL(raw);
+  } catch {
+    return false;
+  }
+  const host = u.hostname.replace(/^\[|\]$/g, "");
+  if (u.protocol !== "https:" || u.username || u.password || (u.port && u.port !== "443")) return false;
+  if (!host.includes(".") || /^[0-9.]+$/.test(host) || host.includes(":")) return false;
+  return !/(^|\.)(localhost|internal|local)$/.test(host);
 }

@@ -17,7 +17,7 @@ async function earning(universityId: string | null) {
 /**
  * Compact: the "This month" line on the dashboard, in whole rupees before GST. Its link says
  * what the person can do there: people who sell manage their listings, or list something while
- * the institute is Selling; people who only see sales (Board / Owner, Accounts & Fees) see them.
+ * the institute is Selling; people who only see sales (Board or owner, Accounts and fees) see them.
  */
 export async function marketplaceMonthLines({ actor, today, href }: DashboardCardProps): Promise<DashboardLine[]> {
   const universityId = actor.universityId;

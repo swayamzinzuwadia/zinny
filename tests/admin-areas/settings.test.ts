@@ -7,9 +7,9 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { and, eq } from "drizzle-orm";
 import { closeDb, systemDb } from "@/db/client";
-import { auditLog, supportSessions, universities } from "@/db/schema";
+import { auditLog, roleAssignments, supportSessions, universities } from "@/db/schema";
 import { loadActor } from "@/server/actor";
-import { ownInstitute, updateOwnInstitute } from "@/server/core";
+import { changeRole, ownInstitute, updateOwnInstitute } from "@/server/core";
 import { canSeeActivity, instituteActivity } from "@/modules/reports-board/activity";
 import { grant, makeUser, person, setupCourse } from "../fixtures";
 
@@ -60,6 +60,9 @@ describe("updateOwnInstitute", () => {
     await expect(updateOwnInstitute(w.admin, { gstin: "29ABCDE1234F1Z5" })).rejects.toThrow(/must match/);
     await expect(updateOwnInstitute(w.admin, { primaryColor: "#fafafa" })).rejects.toThrow(/too light/);
     await expect(updateOwnInstitute(w.admin, { logoUrl: "javascript:alert(1)" })).rejects.toThrow(/https/);
+    for (const logoUrl of ["https://127.0.0.1/logo.png", "https://10.0.0.5/logo.png", "https://[::1]/logo.png", "https://localhost/logo.png", "https://metadata.internal/x", "https://example.org:8443/logo.png"]) {
+      await expect(updateOwnInstitute(w.admin, { logoUrl }), logoUrl).rejects.toThrow(/private address/);
+    }
     await expect(updateOwnInstitute({ ...w.admin, limitedSession: "website" }, { name: "From a link" })).rejects.toThrow(/password/);
     // Fields the institute doesn't own are simply not part of the patch.
     await updateOwnInstitute(w.admin, { slug: "taken", timezone: "UTC", invoicePrefix: "XX" } as never);
@@ -88,6 +91,7 @@ describe("the Activity log", () => {
 
   it("shows Zinny's visits with a badge, the reason and how long they lasted", async () => {
     const staff = await makeUser("Sid Support");
+    await grant(staff.id, "support_agent");
     const started = new Date(Date.now() - 50 * 60_000);
     const [session] = await systemDb()
       .insert(supportSessions)
@@ -111,5 +115,45 @@ describe("the Activity log", () => {
     // The institute's own work carries no badge.
     const own = await instituteActivity(w.admin, { person: w.admin.userId });
     expect(own.entries.every((e) => e.zinny === null)).toBe(true);
+  });
+
+  it("calls an entry Zinny's by who made it, never by its action's name", async () => {
+    const x = await setupCourse({ name: "Activity Who U" });
+    const member = await makeUser("Tia Team");
+    await grant(member.id, "account_manager");
+    const signedInAs = await makeUser("Ivy Impersonated");
+    await grant(signedInAs.id, "board_owner", { universityId: x.uni.id });
+    const at = new Date(Date.now() - 60_000);
+    await systemDb()
+      .insert(auditLog)
+      .values([
+        // An institute's own entry whose action happens to start with "plat.": not Zinny's.
+        { universityId: x.uni.id, actorUserId: x.admin.userId, action: "plat.lookalike", entity: "university", entityId: x.uni.id, data: {}, at },
+        // A Zinny team member's change here, outside any support session: Zinny's.
+        { universityId: x.uni.id, actorUserId: member.id, action: "plat.licence.update", entity: "university", entityId: x.uni.id, data: {}, at },
+        // Done by a Super Admin signed in as an institute person: Zinny's.
+        { universityId: x.uni.id, actorUserId: signedInAs.id, action: "batch.update", entity: "batch", entityId: x.batch.id, data: { impersonatedBy: member.id }, at },
+      ]);
+    const all = await instituteActivity(x.admin);
+    const by = (a: string) => all.entries.find((e) => e.action === a)!;
+    expect(by("plat.lookalike").zinny).toBeNull();
+    expect(by("plat.lookalike").kind).toBeNull();
+    expect(by("plat.licence.update").zinny?.how).toBe("Zinny team");
+    expect(by("batch.update").zinny?.how).toBe("Signed in as them");
+    const zinny = await instituteActivity(x.admin, { kind: "zinny" });
+    expect(zinny.entries.map((e) => e.action).sort()).toEqual(["batch.update", "plat.licence.update"]);
+  });
+
+  it("says whose role changed, from what to what, in plain words", async () => {
+    const x = await setupCourse({ name: "Activity Words U" });
+    const t = await person("Tara Words", "permanent_faculty", { universityId: x.uni.id, departmentId: x.dept.id });
+    const [role] = await systemDb().select().from(roleAssignments).where(and(eq(roleAssignments.userId, t.user.id), eq(roleAssignments.universityId, x.uni.id)));
+    await changeRole(x.admin, role.id, { role: "visiting_faculty", departmentId: x.dept.id, endsAt: new Date(Date.now() + 30 * 86_400_000) });
+    const page = await instituteActivity(x.admin, { kind: "people" });
+    const labels = page.entries.map((e) => e.label);
+    expect(labels).toContain("Changed Tara Words's role from Permanent Faculty to Visiting Faculty");
+    expect(labels).toContain("Gave Tara Words the Visiting Faculty role");
+    expect(labels).toContain("Took back Tara Words's Permanent Faculty role");
+    expect(page.entries.find((e) => e.action === "role.change")?.record).toBe("Role");
   });
 });

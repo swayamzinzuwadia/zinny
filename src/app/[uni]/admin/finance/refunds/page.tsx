@@ -1,7 +1,7 @@
 import { DataTable, RowTitle, type Column } from "@/components/data-table";
 import { formatDate, formatMoney, formatRelative } from "@/components/format";
 import { Section } from "@/components/section";
-import { Sheet, SheetBody } from "@/components/sheet";
+import { Sheet, SheetBody, SheetLink } from "@/components/sheet";
 import { Empty, PageHeader } from "@/components/ui";
 import { can } from "@/server/authz/engine";
 import { spaceContext } from "@/server/context";
@@ -28,7 +28,6 @@ export default async function RefundsPage({ params, searchParams }: { params: Pr
   const sp = await searchParams;
   const { actor, university } = await spaceContext(uni);
   const admin = (await hrefs(uni)).app("/admin");
-  const page = `${admin}/finance/refunds`;
   if (!can(actor, "finance.view", { universityId: university.id })) {
     return (
       <>
@@ -41,17 +40,23 @@ export default async function RefundsPage({ params, searchParams }: { params: Pr
   const [queue, detail] = await Promise.all([refundQueue(actor), selected ? orderDetail(actor, selected).catch((e) => (e instanceof NotFoundError ? null : Promise.reject(e))) : null]);
   const tz = university.timezone;
   const now = new Date();
-  const open = (orderId: string) => `${page}?sheet=order&order=${orderId}`;
+  // An order opens in the sheet over the list, which keeps its place (SheetLink, scroll={false}).
+  const sheet = (orderId: string) => ({ sheet: "order", params: { order: orderId } });
+  const opens = (orderId: string, title: string, meta: string | null) => (
+    <SheetLink {...sheet(orderId)} aria-label={`Open the order: ${title}`} className="dt-link flex min-w-0 flex-1 items-center">
+      <RowTitle title={title} meta={meta} />
+    </SheetLink>
+  );
 
   const dueColumns: Column<RefundQueueOrder>[] = [
-    { key: "student", header: "Student", priority: 1, width: "minmax(150px, 1.3fr)", render: (o) => <RowTitle title={o.student} meta={o.email} /> },
+    { key: "student", header: "Student", priority: 1, width: "minmax(150px, 1.3fr)", render: (o) => opens(o.orderId, o.student, o.email) },
     { key: "course", header: "Course", priority: 2, width: "minmax(120px, 1.2fr)", render: (o) => o.course },
     { key: "channel", header: "Channel", priority: 3, width: 120, render: (o) => CHANNEL_LABEL[o.channel as keyof typeof CHANNEL_LABEL] ?? o.channel },
     { key: "paid", header: "Paid", priority: 3, width: 112, render: (o) => <span className="text-muted">{o.paidAt ? formatDate(o.paidAt, { timeZone: tz, year: "auto" }) : "Not yet"}</span> },
     { key: "left", header: "To refund", align: "right", priority: 1, width: 120, render: (o) => <span className="tabular-nums">{formatMoney(o.leftPaise)}</span> },
   ];
   const refundColumns = (withReason: boolean): Column<RefundQueueRow>[] => [
-    { key: "student", header: "Student", priority: 1, width: "minmax(150px, 1.3fr)", render: (r) => <RowTitle title={r.student} meta={r.course} /> },
+    { key: "student", header: "Student", priority: 1, width: "minmax(150px, 1.3fr)", render: (r) => opens(r.orderId, r.student, r.course) },
     {
       key: "why",
       header: withReason ? "What went wrong" : "Reason",
@@ -99,8 +104,7 @@ export default async function RefundsPage({ params, searchParams }: { params: Pr
             rows={queue.due}
             rowKey={(o) => o.orderId}
             rowLabel={(o) => o.student}
-            rowHref={(o) => open(o.orderId)}
-            actions={queue.canRefund ? (o) => ({ primary: { label: "Send refund", href: open(o.orderId), icon: "money" } }) : (o) => ({ primary: { label: "Open the order", href: open(o.orderId) } })}
+            actions={queue.canRefund ? (o) => ({ primary: { label: "Send refund", sheet: sheet(o.orderId), icon: "money" } }) : (o) => ({ primary: { label: "Open the order", sheet: sheet(o.orderId) } })}
             empty={<p className="text-body text-muted">Nothing to refund right now.</p>}
           />
         </Section>
@@ -111,14 +115,13 @@ export default async function RefundsPage({ params, searchParams }: { params: Pr
             rows={queue.failed}
             rowKey={(r) => r.refundId}
             rowLabel={(r) => r.student}
-            rowHref={(r) => open(r.orderId)}
-            actions={(r) => ({ primary: queue.canRefund && r.retryable ? { label: "Retry", href: open(r.orderId), icon: "resend" } : { label: "Open the order", href: open(r.orderId) } })}
+            actions={(r) => ({ primary: queue.canRefund && r.retryable ? { label: "Retry", sheet: sheet(r.orderId), icon: "resend" } : { label: "Open the order", sheet: sheet(r.orderId) } })}
             empty={<p className="text-body text-muted">No refund has failed in the last 30 days.</p>}
           />
         </Section>
         {queue.waiting.length > 0 && (
           <Section title="With Razorpay" description="Sent and not confirmed yet. Zinny checks with Razorpay every hour and tells the student when each one goes through.">
-            <DataTable label="Refunds with Razorpay" columns={refundColumns(false)} rows={queue.waiting} rowKey={(r) => r.refundId} rowLabel={(r) => r.student} rowHref={(r) => open(r.orderId)} />
+            <DataTable label="Refunds with Razorpay" columns={refundColumns(false)} rows={queue.waiting} rowKey={(r) => r.refundId} rowLabel={(r) => r.student} />
           </Section>
         )}
         <Section title="Recent" description="The latest refunds sent, whatever happened to them.">
@@ -128,7 +131,6 @@ export default async function RefundsPage({ params, searchParams }: { params: Pr
             rows={queue.recent}
             rowKey={(r) => r.refundId}
             rowLabel={(r) => r.student}
-            rowHref={(r) => open(r.orderId)}
             empty={<p className="text-body text-muted">No refunds in the last 90 days.</p>}
           />
         </Section>

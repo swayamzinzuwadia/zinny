@@ -578,18 +578,22 @@ The one way module code reads across institutes for the Zinny team (`CLAUDE.md` 
 updateOwnInstitute(actor, { name?, legalName?, address?, gstin?, stateCode?, primaryColor?, logoUrl? }) → the universities row
 ownInstitute(actor) → { name, legalName, address, gstin, stateCode, primaryColor, logoUrl, slug, timezone, invoicePrefix, gstEnabled, studentNoPrefix }
 // src/server/services/users.ts
-changeRole(actor, assignmentId, { role, customRoleId?, departmentId?, batchId?, endsAt? }) → the new role_assignments row
+changeRole(actor, assignmentId, { role, customRoleId?, departmentId?, batchId?, endsAt?, widenScope? }) → the new role_assignments row
 setRoleEnd(actor, assignmentId, endsAt: Date | null) → the role_assignments row
-removeStaff(actor, userId) → { removed }
+removeStaff(actor, userId) → { removed, kept }   // kept: labels of the roles this actor may not take back
 listStaff(actor) → StaffRow[];  staffMember(actor, userId) → { person, batches, activity | null }
 // src/server/services/daily.ts and students.ts
 listAnnouncements(actor, { limit? }) → AnnouncementRow[];  listParentsWithChildren(actor) → ParentWithChildren[]
+// src/server/services/departments.ts (exported for modules' admin pieces)
+listDepartments(actor) → the departments the actor's department.view reaches
 ```
 
 - **`updateOwnInstitute`** checks `university.update` across the institute first, refuses a limited session, and writes on the owner connection (the app role may update only two `universities` columns), in one transaction with its `university.update` entry (fields, before, after) in the institute's own log. The web address, time zone and invoice prefix stay with Zinny (`updateUniversity`).
-- **`changeRole`** gives the new role and takes the old one back in one transaction, with the same rules as giving and taking a role (an admin any staff role; a HOD faculty roles in their department); a refusal of either half leaves both as they were, so nobody is left with no role. Your own Institute Admin role can't be changed. Logged as `role.change`, with the usual `role.assign` and `role.revoke`.
-- **`setRoleEnd`** changes when a staff role ends (`role.set_end`); a visiting teacher always keeps one.
-- **`announcements`** (core table): `sendAnnouncement` writes one row per send in the same transaction as the notifications; `listAnnouncements` shows those whose batches the viewer's `batch.teach` reaches.
+- **`changeRole`** gives the new role and takes the old one back in one transaction, with the same rules as giving and taking a role (an admin any staff role; a HOD faculty roles in their department); a refusal of either half leaves both as they were, so nobody is left with no role. Your own Institute Admin role can't be changed. A scope wider than the old one (a batch to a department, a department to the whole institute) needs `widenScope`, which the form sends only when the person picked the scope themselves. Logged as `role.change`, with the usual `role.assign` and `role.revoke`.
+- **`setRoleEnd`** changes when a staff role ends (`role.set_end`), staff roles only; a visiting teacher always keeps one.
+- **`removeStaff`** takes back every staff role the actor may (a HOD only faculty roles in their department) and returns what stayed.
+- **The last Institute Admin:** `changeRole`, `setRoleEnd`, `removeStaff` and `revokeRole` lock the institute's live `institute_admin` rows `for update` and refuse (`ConflictError`, code `"last_admin"`) a change that leaves no open-ended Institute Admin, for everyone, Zinny in support mode included.
+- **`announcements`** (core table): `sendAnnouncement` writes one row per send in the same transaction as the notifications; `listAnnouncements` shows those whose batches the viewer's `batch.teach` reaches, and those they sent, filtered in SQL.
 
 ## 9. Permissions
 

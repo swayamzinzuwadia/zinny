@@ -56,7 +56,7 @@ export async function refundTotals(tx: Tx, orderId: string) {
   return { processedPaise: r.processed, inFlightPaise: r.inFlight, reservedPaise: r.processed + r.inFlight };
 }
 
-/** People who handle money in this university: Institute Admins and Accounts & Fees, still active. */
+/** People who handle money in this university: Institute Admins and Accounts and fees, still active. */
 export async function financeUserIds(tx: Tx): Promise<string[]> {
   const now = new Date();
   const rows = await tx

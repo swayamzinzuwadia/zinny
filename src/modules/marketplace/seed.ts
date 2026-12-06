@@ -152,7 +152,14 @@ const SALES_BUYERS = [
 
 async function seedSalesHistory(ctx: SeedContext) {
   const db = systemDb();
-  const [done] = await db.select({ id: users.id }).from(users).where(eq(users.email, SALES_BUYERS[0].email));
+  // Once per institute: the learners are shared accounts, so a second demo institute (a test's,
+  // after another seed made them) still gets its own history.
+  const [done] = await db
+    .select({ id: orders.id })
+    .from(orders)
+    .innerJoin(users, eq(users.id, orders.userId))
+    .where(and(eq(users.email, SALES_BUYERS[0].email), eq(orders.universityId, ctx.universityId)))
+    .limit(1);
   if (done) return;
   const recorded = await db
     .select({ id: mktListings.id, title: mktListings.title })
@@ -165,7 +172,8 @@ async function seedSalesHistory(ctx: SeedContext) {
   // One hash for all six: bcrypt is slow on purpose.
   const passwordHash = await hashPassword("zinny123");
   for (const b of SALES_BUYERS) {
-    const [u] = await db.insert(users).values({ email: b.email, name: b.name, passwordHash }).onConflictDoNothing().returning({ id: users.id });
+    const [made] = await db.insert(users).values({ email: b.email, name: b.name, passwordHash }).onConflictDoNothing().returning({ id: users.id });
+    const [u] = made ? [made] : await db.select({ id: users.id }).from(users).where(eq(users.email, b.email));
     if (!u) continue;
     await db.insert(mktLearners).values({ userId: u.id }).onConflictDoNothing();
     for (const daysAgo of b.daysAgo) {

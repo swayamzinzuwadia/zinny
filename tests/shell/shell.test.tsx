@@ -162,7 +162,11 @@ describe("a palette command opens the same thing as its button", () => {
     );
   const panelTitle = () => $("#quick-action-panel h2")?.textContent ?? null;
 
-  it.each(["Add a student", "Send an announcement"])("%s: the command's address opens the form the board's button opens", async (label) => {
+  it("Send an announcement: the command opens the Announcements sheet, where sent announcements are kept (4.3)", () => {
+    expect(command("Send an announcement").href).toBe(`${BASE}/announcements?sheet=announce`);
+  });
+
+  it.each(["Add a student"])("%s: the command's address opens the form the board's button opens", async (label) => {
     // The palette command: its address, opened.
     at(command(label).href!);
     board();

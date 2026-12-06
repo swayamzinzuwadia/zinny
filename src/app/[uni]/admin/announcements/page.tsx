@@ -84,7 +84,7 @@ export default async function AnnouncementsPage({ params, searchParams }: { para
           </ButtonLink>
         }
       />
-      {all.length > 0 && <FilterBar search={{ label: "Search announcements", placeholder: "Headline, batch or sender" }} count={rows.length} noun={["announcement", "announcements"]} />}
+      {all.length > 0 && <FilterBar search={{ label: "Search announcements", placeholder: "Headline or batch" }} count={rows.length} noun={["announcement", "announcements"]} />}
       <DataTable
         label="Announcements"
         columns={columns}

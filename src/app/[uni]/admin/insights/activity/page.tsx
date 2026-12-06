@@ -1,11 +1,11 @@
 import { DataTable, type Column } from "@/components/data-table";
 import { FilterBar, type FilterDef } from "@/components/filter-bar";
-import { formatDate, formatMoney, formatTime } from "@/components/format";
+import { formatDate, formatTime } from "@/components/format";
 import { Pagination } from "@/components/pagination";
 import { ActionLink, Badge, Empty, PageHeader, Tabs } from "@/components/ui";
 import { spaceContext } from "@/server/context";
 import { hrefs } from "@/server/site/context";
-import { ACTIVITY_KINDS, canSeeActivity, instituteActivity, type ActivityEntry, type ActivityKind } from "@/modules/reports-board/activity";
+import { ACTIVITY_KINDS, RECORD_FILTERS, canSeeActivity, instituteActivity, recordLabel, type ActivityEntry, type ActivityKind } from "@/modules/reports-board/activity";
 
 export const metadata = { title: "Activity log" };
 
@@ -17,22 +17,6 @@ function lasted(minutes: number) {
   const h = Math.floor(minutes / 60);
   const m = minutes % 60;
   return h ? `${h} h${m ? ` ${m} min` : ""}` : `${m} min`;
-}
-
-/** The record's kind in words: "student", "role assignment". */
-const recordWords = (entity: string) => entity.replace(/_/g, " ");
-
-/** A short line of what changed, from the entry's own details: before and after where it kept them. */
-function detailLine(e: ActivityEntry): string {
-  const d = e.data;
-  if (Array.isArray(d.fields)) return `Changed ${(d.fields as string[]).map((f) => f.replace(/([A-Z])/g, " $1").toLowerCase()).join(", ")}`;
-  const parts: string[] = [];
-  for (const k of ["title", "name", "role", "institute", "amountPaise", "students"]) {
-    const v = d[k];
-    if (v === undefined || v === null || typeof v === "object") continue;
-    parts.push(k === "amountPaise" ? formatMoney(Number(v)) : k === "students" ? `${v} students` : String(v));
-  }
-  return parts.join(" · ");
 }
 
 /**
@@ -83,7 +67,7 @@ export default async function ActivityPage({ params, searchParams }: { params: P
       label: "Record",
       anyLabel: "Any record",
       more: true,
-      options: ["student", "user", "role_assignment", "batch", "course", "enrolment", "order", "university", "support_session"].map((e) => ({ value: e, label: recordWords(e).replace(/^./, (c) => c.toUpperCase()) })),
+      options: RECORD_FILTERS.map((e) => ({ value: e, label: recordLabel(e) })),
     },
     { kind: "dates", label: "Dates", fromKey: "from", toKey: "to" },
   ];
@@ -119,7 +103,7 @@ export default async function ActivityPage({ params, searchParams }: { params: P
       width: "minmax(180px, 1.8fr)",
       render: (e) => {
         const visit = e.zinny ? [e.zinny.how, e.zinny.reason ? `“${e.zinny.reason}”` : null, e.zinny.minutes ? `lasted ${lasted(e.zinny.minutes)}` : e.zinny.open ? "still open" : null].filter(Boolean).join(" · ") : null;
-        const detail = visit ?? detailLine(e);
+        const detail = visit ?? e.detail;
         return (
           <span className="min-w-0">
             <span className="block truncate" title={e.label}>
@@ -141,7 +125,7 @@ export default async function ActivityPage({ params, searchParams }: { params: P
       width: 160,
       render: (e) => (
         <a href={`${base}?record=${e.entity}${e.entityId ? `&id=${encodeURIComponent(e.entityId)}` : ""}`} className="relative z-1 truncate text-muted hover:text-ink" title="Everything about this record">
-          {recordWords(e.entity)}
+          {e.record}
         </a>
       ),
     },

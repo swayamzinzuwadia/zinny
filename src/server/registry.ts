@@ -142,6 +142,11 @@ export function entitlementsProvider(): NonNullable<ZinnyModule["entitlements"]>
   return modules().find((m) => m.id === "zinny-team-panel")?.entitlements ?? null;
 }
 
+/** Money received per month, from payments (the only module that may provide it), or null. */
+export function moneyInProvider(): NonNullable<ZinnyModule["moneyIn"]> | null {
+  return modules().find((m) => m.id === "payments")?.moneyIn ?? null;
+}
+
 export function reports(): ReportDefinition[] {
   return modules()
     .flatMap((m) => m.reports ?? [])

@@ -5,6 +5,7 @@
  */
 import { readFile } from "node:fs/promises";
 import { join, normalize, sep } from "node:path";
+import { fetchRemoteBytes } from "./remote-image";
 import type { ImageAsset } from "./scene";
 
 const MAX_DIMENSION = 6000;
@@ -54,7 +55,7 @@ const logoCache = new Map<string, { at: number; image: ImageAsset | null }>();
 const LOGO_TTL_MS = 10 * 60 * 1000;
 
 /**
- * The university's logo from `branding.logoUrl`: a data: URL, an https/http URL, or a path
+ * The university's logo from `branding.logoUrl`: a data: URL, an https URL, or a path
  * under `public/` ("/brand/logo.png"). Returns null (the designs then draw a monogram)
  * when it is missing, too large, slow, or not a PNG or JPEG. Never throws.
  */
@@ -83,29 +84,8 @@ async function fetchLogo(u: string): Promise<ImageAsset | null> {
     const bytes = await readFile(p);
     return bytes.length <= MAX_LOGO_BYTES ? imageInfo(bytes) : null;
   }
-  let parsed: URL;
-  try {
-    parsed = new URL(u);
-  } catch {
-    return null;
-  }
-  if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return null;
-  const res = await fetch(parsed, { signal: AbortSignal.timeout(4000), redirect: "follow" });
-  if (!res.ok || !res.body) return null;
-  const declared = Number(res.headers.get("content-length") ?? 0);
-  if (declared > MAX_LOGO_BYTES) return null;
-  const reader = res.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let total = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    total += value.length;
-    if (total > MAX_LOGO_BYTES) {
-      await reader.cancel();
-      return null;
-    }
-    chunks.push(value);
-  }
-  return imageInfo(Buffer.concat(chunks));
+  // Anything else is an address on the internet: https only, public addresses only, every
+  // redirect checked again (remote-image.ts). An institute admin can type this address.
+  const bytes = await fetchRemoteBytes(u);
+  return bytes ? imageInfo(bytes) : null;
 }

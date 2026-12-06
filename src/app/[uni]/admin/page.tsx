@@ -365,7 +365,7 @@ export default async function Dashboard({
       )) *
       100,
   );
-  const avgOrder = data.money && data.money.monthOrders ? Math.round(data.money.monthPaise / data.money.monthOrders / 100) * 100 : 0;
+  const avgOrder = data.money && data.money.monthOrders ? Math.round(data.money.monthOrdersPaise / data.money.monthOrders / 100) * 100 : 0;
   const filling = data.seats.slice(0, 6);
   const leftCard = showNeeds;
   // Module cards without a compact form keep their own small card in the last row.
@@ -421,7 +421,7 @@ export default async function Dashboard({
       <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
         {!data.canSeeBatches && data.money ? (
           <>
-            <Stat label="Collected this month" value={rupees(data.money.monthPaise)} hint="Including GST" />
+            <Stat label="Collected this month" value={rupees(data.money.monthPaise)} hint="Money received, including GST, before refunds" />
             <Stat label="Paid orders this month" value={data.money.monthOrders} />
             <Stat label="Average order" value={rupees(avgOrder)} hint="Including GST" />
             <Stat label="Payments in progress" value={data.money.pending} hint="Seats held while students pay" />
@@ -434,7 +434,7 @@ export default async function Dashboard({
               <Stat
                 label="Collected this month"
                 value={rupees(data.money.monthPaise)}
-                hint={`Including GST, ${data.money.monthOrders} paid order${data.money.monthOrders === 1 ? "" : "s"}`}
+                hint="Money received, including GST, before refunds"
               />
             ) : (
               <Stat label="Classes today" value={data.board.length} hint={live ? `Live: ${live.courseTitle}` : undefined} />

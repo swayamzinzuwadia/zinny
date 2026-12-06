@@ -54,7 +54,8 @@ export function ActionsRow({
   );
   const first = s.displayName.trim().split(/\s+/)[0] || s.displayName;
   const left = s.status === "left";
-  const more = manages || admitDepts.length > 0 || canLinkParent || canGraduate;
+  // 4.5: Edit details, Move batch and Send sign-in link (the one primary) show; the rest is under More.
+  const more = moves.length > 0 || (manages && !left) || admitDepts.length > 0 || canLinkParent || canGraduate;
 
   return (
     <div className="mt-5 flex flex-wrap items-start gap-x-2 gap-y-2">
@@ -95,15 +96,6 @@ export function ActionsRow({
         </Unfold>
       )}
 
-      {manages && !left && (
-        <ActionForm action={sendSignInLinkAction} confirm={`Email ${first} a link that signs them in to ${institute}? It goes to the email they sign in with.`}>
-          {ids}
-          <SubmitButton size="sm" variant="quiet" icon="send" pendingText="Sending…">
-            Send sign-in link
-          </SubmitButton>
-        </ActionForm>
-      )}
-
       {moves.length > 0 && !left && (
         <Unfold label="Move batch" icon="move" panelClassName="order-last">
           <Card className="mt-2 max-w-2xl space-y-5">
@@ -139,30 +131,38 @@ export function ActionsRow({
         </Unfold>
       )}
 
-      {moves.length > 0 && (
-        <Unfold label="Remove from a batch" icon="delete" panelClassName="order-last">
-          <Card className="mt-2 max-w-2xl space-y-5">
-            <p className="text-meta text-muted">The seat becomes free. {first}&apos;s attendance, marks, payments and invoices stay, and {first} stays your student.</p>
-            {moves.map((m) => (
-              <ActionForm key={m.enrolmentId} action={removeFromBatchAction} confirm={`Remove ${s.displayName} from ${m.batchName}? The seat becomes free.`} className="space-y-2.5">
-                {ids}
-                <input type="hidden" name="enrolmentId" value={m.enrolmentId} />
-                <Field label={`Why ${first} is leaving ${m.courseTitle}, ${m.batchName}`}>
-                  <Input name="reason" required minLength={3} maxLength={300} placeholder="Moved to another city" />
-                </Field>
-                <SubmitButton size="sm" variant="quiet" pendingText="Removing…">
-                  {`Remove from ${m.batchName}`}
-                </SubmitButton>
-              </ActionForm>
-            ))}
-          </Card>
-        </Unfold>
+      {manages && !left && (
+        <ActionForm action={sendSignInLinkAction} confirm={`Email ${first} a link that signs them in to ${institute}? It goes to the email they sign in with.`}>
+          {ids}
+          {/* The header's one primary action (4.5); everything rarer is under More. */}
+          <SubmitButton icon="send" pendingText="Sending…">
+            Send sign-in link
+          </SubmitButton>
+        </ActionForm>
       )}
 
       {more && (
         <Unfold label="More" icon="settings" panelClassName="order-last">
           <Card className="mt-2 grid gap-6 sm:grid-cols-2">
-            {manages && (
+            {moves.length > 0 && (
+              <div className="space-y-3 sm:col-span-2">
+                <h3 className="text-body font-medium">Remove from a batch</h3>
+                <p className="text-meta text-muted">The seat becomes free. {first}&apos;s attendance, marks, payments and invoices stay, and {first} stays your student.</p>
+                {moves.map((m) => (
+                  <ActionForm key={m.enrolmentId} action={removeFromBatchAction} confirm={`Remove ${s.displayName} from ${m.batchName}? The seat becomes free.`} className="space-y-2.5">
+                    {ids}
+                    <input type="hidden" name="enrolmentId" value={m.enrolmentId} />
+                    <Field label={`Why ${first} is leaving ${m.courseTitle}, ${m.batchName}`}>
+                      <Input name="reason" required minLength={3} maxLength={300} placeholder="Moved to another city" />
+                    </Field>
+                    <SubmitButton size="sm" variant="quietDanger" pendingText="Removing…">
+                      {`Remove from ${m.batchName}`}
+                    </SubmitButton>
+                  </ActionForm>
+                ))}
+              </div>
+            )}
+            {manages && !left && (
               <ActionForm action={signOutAction} confirm={`Sign ${first} out on every phone and browser?`} className="space-y-2">
                 {ids}
                 <h3 className="text-body font-medium">Sign out everywhere</h3>
@@ -219,31 +219,31 @@ export function ActionsRow({
                 </SubmitButton>
               </ActionForm>
             )}
+            {manages && !erased && !left && (
+              <ActionForm
+                action={markLeftAction}
+                confirm={`Mark ${s.displayName} as left? They will no longer be able to open ${institute}'s portal. Their seats, attendance, marks and invoices stay; remove them from a batch to free its seat.`}
+                className="space-y-2"
+              >
+                {ids}
+                <h3 className="text-body font-medium">Mark as left</h3>
+                <p className="text-meta text-muted">{first} can no longer open {institute}&apos;s portal. Every record stays, and you can bring {first} back.</p>
+                <SubmitButton size="sm" variant="quietDanger" icon="archive" pendingText="Saving…">
+                  Mark as left
+                </SubmitButton>
+              </ActionForm>
+            )}
           </Card>
         </Unfold>
       )}
 
-      {manages && !erased && (
-        <div className="ml-auto">
-          {left ? (
-            <ActionForm action={bringBackAction}>
-              {ids}
-              <SubmitButton size="sm" variant="secondary" icon="restore" pendingText="Bringing back…">
-                Bring back
-              </SubmitButton>
-            </ActionForm>
-          ) : (
-            <ActionForm
-              action={markLeftAction}
-              confirm={`Mark ${s.displayName} as left? They will no longer be able to open ${institute}'s portal. Their seats, attendance, marks and invoices stay; remove them from a batch to free its seat.`}
-            >
-              {ids}
-              <SubmitButton size="sm" variant="quietDanger" icon="archive" pendingText="Saving…">
-                Mark as left
-              </SubmitButton>
-            </ActionForm>
-          )}
-        </div>
+      {manages && !erased && left && (
+        <ActionForm action={bringBackAction}>
+          {ids}
+          <SubmitButton variant="secondary" icon="restore" pendingText="Bringing back…">
+            Bring back
+          </SubmitButton>
+        </ActionForm>
       )}
     </div>
   );

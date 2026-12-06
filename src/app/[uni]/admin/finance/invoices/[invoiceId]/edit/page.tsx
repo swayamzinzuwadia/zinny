@@ -18,7 +18,7 @@ export default async function EditInvoicePage({ params }: { params: Promise<{ un
     return (
       <>
         <PageHeader title="Edit invoice" />
-        <Empty title="You can't change invoices">Only Accounts &amp; Fees and Institute Admins change invoices.</Empty>
+        <Empty title="You can't change invoices">Only Accounts and fees and Institute Admins change invoices.</Empty>
       </>
     );
   }

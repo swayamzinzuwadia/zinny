@@ -12,8 +12,9 @@ export const dynamic = "force-dynamic";
 
 /**
  * Settings › Invoices and GST (admin redesign 4.11, part 12c; was Finance › Sales › Invoice
- * settings): GST on or off, the SAC code and footer on every invoice, and the seller details Zinny
- * keeps. Finance staff read it (finance.view); changing needs finance.manage.
+ * settings): GST on or off, the SAC code and footer on every invoice, and the seller details, which
+ * an Institute Admin changes in Institute details. Finance staff read it (finance.view); changing
+ * needs finance.manage.
  */
 export default async function InvoiceSettingsPage({ params }: { params: Promise<{ uni: string }> }) {
   const { uni } = await params;
@@ -28,6 +29,9 @@ export default async function InvoiceSettingsPage({ params }: { params: Promise<
   }
   const s = await getInvoiceSettings(actor);
   const admin = (await hrefs(uni)).app("/admin");
+  // The seller details are the institute's own: an Institute Admin changes them in Institute details.
+  const editsDetails = can(actor, "university.update", { universityId: university.id });
+  const details = `${admin}/settings/institute`;
 
   return (
     <>
@@ -90,7 +94,10 @@ export default async function InvoiceSettingsPage({ params }: { params: Promise<
                   </label>
                 ))}
               </fieldset>
-              <SubmitButton pendingText="Saving…">Save GST setting</SubmitButton>
+              {/* One primary per view: the invoice settings' Save is it. */}
+              <SubmitButton variant="secondary" pendingText="Saving…">
+                Save GST setting
+              </SubmitButton>
             </ActionForm>
           ) : (
             <p className="text-meta text-muted">Only Accounts and fees and Institute Admins can change this.</p>
@@ -103,7 +110,16 @@ export default async function InvoiceSettingsPage({ params }: { params: Promise<
           <CardTitle>Seller details</CardTitle>
           {s.gaps.length > 0 && (
             <div className="mb-4">
-              <Notice tone="warn">Invoices are missing {s.gaps.join(", ").replace(/, ([^,]*)$/, " and $1")}. Ask Zinny support to add them; a GST invoice needs them.</Notice>
+              <Notice tone="warn">
+                Invoices are missing {s.gaps.join(", ").replace(/, ([^,]*)$/, " and $1")}, which a GST invoice needs.{" "}
+                {editsDetails ? (
+                  <ActionLink href={details} icon="edit">
+                    Add them in Institute details
+                  </ActionLink>
+                ) : (
+                  "An Institute Admin adds them in Settings › Institute details."
+                )}
+              </Notice>
             </div>
           )}
           <dl className="space-y-3 text-body">
@@ -131,7 +147,16 @@ export default async function InvoiceSettingsPage({ params }: { params: Promise<
               <dd className="font-mono text-meta">{s.seller.invoicePrefix}/YY-YY/00001</dd>
             </div>
           </dl>
-          <p className="mt-4 text-meta text-muted">The Zinny team keeps these details. Write to Zinny support to change them.</p>
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-2 text-meta text-muted">
+            <span>Name, address, GSTIN and state come from Institute details. Zinny sets the invoice number prefix.</span>
+            {editsDetails ? (
+              <ActionLink href={details} icon="edit">
+                Change in Institute details
+              </ActionLink>
+            ) : (
+              <span>An Institute Admin changes them there.</span>
+            )}
+          </div>
         </Card>
 
         <Card>

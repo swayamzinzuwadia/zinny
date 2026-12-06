@@ -306,6 +306,9 @@ function seesMarketplace(c: AreaCtx) {
 }
 
 /** The institute admin panel's areas, in rail order (4.1). */
+/** The actions behind People › Admissions' queues (see admissionsInReach). */
+export const ADMISSIONS_ACTIONS = ["user.admit", "website.manage", "enrolment.approve", "batch.switch.decide"] as const satisfies readonly Action[];
+
 export const AREAS: readonly AreaDef[] = [
   {
     key: "home",
@@ -345,7 +348,7 @@ export const AREAS: readonly AreaDef[] = [
     // Enquiries pages redirect into it); Staff is one list instead of Administration and Teaching.
     pages: [
       { key: "students", label: "Students", href: "/users/students", group: "Students", icon: "student", keywords: ["Learners", "Users"], action: "user.view", needs: (c) => c.has("user.view", "dept") },
-      { key: "admissions", label: "Admissions", href: "/users/admissions", group: "Students", icon: "inbox", keywords: ["Paid, no seat yet", "Arrivals", "Asked to join", "Join requests", "Asked for a seat", "Asked to switch batch", "Enquiries", "Waiting for a seat"], match: ["/arrivals", "/users/requests", "/website/sections/enquiries"], action: "user.admit", needs: (c) => c.has("user.admit", "dept") },
+      { key: "admissions", label: "Admissions", href: "/users/admissions", group: "Students", icon: "inbox", keywords: ["Paid, no seat yet", "Arrivals", "Asked to join", "Join requests", "Asked for a seat", "Asked to switch batch", "Enquiries", "Waiting for a seat"], match: ["/arrivals", "/users/requests", "/website/sections/enquiries"], action: ADMISSIONS_ACTIONS, needs: admissionsInReach },
       { key: "parents", label: "Parents", href: "/users/parents", group: "Students", icon: "people", keywords: ["Guardians", "Link a parent"], action: "user.view", needs: (c) => c.has("user.view", "all") },
       { key: "import", label: "Import", href: "/users/import", group: "Students", icon: "upload", keywords: ["Bulk import", "Import students", "CSV"], action: "user.import", needs: (c) => c.has("user.import", "all") },
       { key: "staff", label: "Staff", href: "/users/staff", group: "Staff", icon: "teach", keywords: ["Administration", "Teaching", "Faculty", "Teachers", "Admins", "Office", "Change role"], match: ["/users/[group]"], action: "user.view", needs: (c) => c.has("user.view", "dept") },
@@ -466,6 +469,17 @@ export const AREAS: readonly AreaDef[] = [
     ],
   },
 ];
+
+/**
+ * People › Admissions opens for anyone who works in one of its queues: join requests and
+ * students' departments (user.admit), enquiries (website.manage), seat requests (enrolment.approve)
+ * and batch switches (batch.switch.decide), each across a department or more. The admin layout
+ * uses the same rule for the People badge, and the page's queues follow the same actions, so a
+ * website-only role sees Enquiries and the badge always equals the queues.
+ */
+export function admissionsInReach(c: AreaCtx) {
+  return c.has("user.admit", "dept") || c.has("website.manage", "dept") || c.has("enrolment.approve", "dept") || c.has("batch.switch.decide", "dept");
+}
 
 /** The Settings area, as the menu before the shell had it: whoever may change an institute-wide setting. */
 function settingsSection(c: AreaCtx) {

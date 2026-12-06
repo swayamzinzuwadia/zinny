@@ -3,7 +3,7 @@
  * and a date range, then view or download.
  *
  * Who gets in: anyone holding finance.view or insights.view somewhere in the university
- * (Institute Admin, Board / Owner, Accounts & Fees, Heads of Department). Faculty and
+ * (Institute Admin, Board or owner, Accounts and fees, Heads of Department). Faculty and
  * students don't. Which reports they see: those whose own action they hold, checked with
  * reach() so scoped viewers see their scope only. Filter ids that arrive in the URL are
  * checked against that scope here, and each report narrows its rows again itself.
@@ -22,7 +22,7 @@ import { batchInReach, checkParams, hasReach, type Reach } from "./scope";
 
 const PAGE_ACTIONS: Action[] = ["finance.view", "insights.view"];
 
-export const NO_REPORTS_ACCESS = "Reports are for Institute Admins, Board / Owner, Accounts & Fees and Heads of Department.";
+export const NO_REPORTS_ACCESS = "Reports are for Institute Admins, Board or owner, Accounts and fees and Heads of Department.";
 
 /** Can this person open the Reports page at all? */
 export function canOpenReports(actor: Actor): boolean {

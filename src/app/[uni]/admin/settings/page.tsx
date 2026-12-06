@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
 import { Section } from "@/components/section";
-import { ActionLink, Card } from "@/components/ui";
+import { ActionLink, Card, Notice } from "@/components/ui";
 import { PageHeader } from "@/components/ui";
 import { can, reach } from "@/server/authz/engine";
 import { menuFor } from "@/server/authz/menu";
@@ -70,6 +70,9 @@ export default async function SettingsOverview({ params }: { params: Promise<{ u
     seats ? instituteSeats(actor, todayIST()).catch(() => null) : none,
   ]);
   const yy = todayIn(university.timezone).slice(2, 4);
+  // More students than the plan allows: said once, at the top, in the warning tone, with the way to fix it.
+  const cap = plan?.licence?.studentCap ?? null;
+  const overPlan = plan && cap !== null && plan.usage.students > cap ? { students: plan.usage.students, cap } : null;
 
   const groups: Group[] = [];
   if (details)
@@ -158,6 +161,14 @@ export default async function SettingsOverview({ params }: { params: Promise<{ u
     <div className="max-w-standard">
       <PageHeader title="Settings" subtitle="Every institute-wide setting and what it is now. Each has one place where it changes." />
       <div className="space-y-8">
+        {overPlan && (
+          <Notice tone="warn">
+            You have {overPlan.students} students and your plan allows {overPlan.cap}. Add a seat pack or choose a bigger plan so new students can join.{" "}
+            <ActionLink href={`${base}/settings/seats`} icon="forward">
+              Open plan and usage
+            </ActionLink>
+          </Notice>
+        )}
         {groups.map((g) => (
           <Summary key={g.key} g={g} />
         ))}

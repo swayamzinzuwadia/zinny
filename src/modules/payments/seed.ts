@@ -39,14 +39,17 @@ export async function seed(ctx: SeedContext) {
   // A partly refunded order: the marketplace seed's purchase. Institute courses are free for
   // their students, and orders paid on the institute's own website are refunded there, so a
   // marketplace sale is the only order Zinny's gateway can refund.
-  const [sale] = await withTenant(ctx.systemActor, (tx) =>
+  const [found] = await withTenant(ctx.systemActor, (tx) =>
     tx
-      .select()
+      .select({ sale: orders })
       .from(orders)
-      .where(and(eq(orders.universityId, ctx.universityId), eq(orders.status, "paid"), eq(orders.channel, "marketplace")))
+      .innerJoin(users, eq(users.id, orders.userId))
+      // Neha's: the marketplace seed's own purchase, not one of the backdated sales-history learners'.
+      .where(and(eq(orders.universityId, ctx.universityId), eq(orders.status, "paid"), eq(orders.channel, "marketplace"), eq(users.email, "neha@zinny.demo")))
       .orderBy(orders.createdAt)
       .limit(1),
   );
+  const sale = found?.sale;
   if (sale && sale.gateway === gateway().name) {
     await refundOrder(arun, {
       orderId: sale.id,

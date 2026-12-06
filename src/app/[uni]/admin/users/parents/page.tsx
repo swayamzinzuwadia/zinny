@@ -79,14 +79,14 @@ export default async function ParentsPage({ params, searchParams }: { params: Pr
           ) : undefined
         }
       />
-      <FilterBar search={{ label: "Search parents", placeholder: "Parent or student name, or email" }} count={rows.length} noun={["parent", "parents"]} />
+      <FilterBar search={{ label: "Search parents", placeholder: "Name or email" }} count={rows.length} noun={["parent", "parents"]} />
       <DataTable
         label="Parents"
         columns={columns}
         rows={rows}
         rowKey={(p) => p.userId}
         rowLabel={(p) => p.name}
-        actions={canRemove ? (p) => ({ primary: { label: "Remove as a parent", action: revokeRoleAction, fields: { uni, assignmentId: p.assignmentId }, confirm: { title: `Remove ${p.name} as a parent?`, body: "They lose their read-only view of their children here. Their account stays.", confirmLabel: "Remove as a parent", destructive: true } } }) : undefined}
+        actions={canRemove ? (p) => ({ primary: { label: "Remove as a parent", destructive: true, action: revokeRoleAction, fields: { uni, assignmentId: p.assignmentId }, confirm: { title: `Remove ${p.name} as a parent?`, body: "They lose their read-only view of their children here. Their account stays.", confirmLabel: "Remove as a parent", destructive: true } } }) : undefined}
         empty={
           everyone.length === 0 ? (
             <Empty title="No parents yet">Link a parent to a student, and they can follow their child&apos;s classes, results and fees.</Empty>

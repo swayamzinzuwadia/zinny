@@ -54,15 +54,38 @@ export async function inviteStaffAction(_: ActionState, data: FormData): Promise
   });
 }
 
+/**
+ * "Where" on the Change role sheet: `batch:<batchId>:<departmentId>`, `dept:<departmentId>` or `uni`.
+ * The sheet starts on the role's own scope (`whereWas`); only a scope the person picked themselves
+ * may reach further than before (`widenScope`), so the form's default never widens anyone's reach.
+ */
+function parseWhere(v: string): { batchId: string | null; departmentId: string | null; level: "batch" | "department" | "university" } {
+  const [kind, a, b] = v.split(":");
+  if (kind === "batch" && a) return { batchId: a, departmentId: b || null, level: "batch" };
+  if (kind === "dept" && a) return { batchId: null, departmentId: a, level: "department" };
+  return { batchId: null, departmentId: null, level: "university" };
+}
+
 export async function changeRoleAction(_: ActionState, data: FormData): Promise<ActionState> {
   const { uni, actor } = await ctx(data);
   return attempt(async () => {
     const { role, customRoleId } = parseRoleChoice(str(data, "role"));
+    const where = parseWhere(str(data, "where"));
+    const allowed = customRoleId ? null : (ALLOWED_SCOPES[role as RoleName] ?? []);
+    // A role that can't be held where the sheet points is held at the nearest level it can be: a
+    // batch's department, or the whole institute. That reaches further, so it is refused unless
+    // the person picked "Where" themselves.
+    let batchId = where.batchId;
+    let departmentId = where.departmentId;
+    if (batchId && (customRoleId || !allowed!.includes("batch"))) batchId = null;
+    if (!batchId && allowed && !allowed.includes("department")) departmentId = null;
     const a = await changeRole(actor, str(data, "assignmentId"), {
       role: role as RoleName,
       customRoleId,
-      departmentId: (customRoleId || (ALLOWED_SCOPES[role as RoleName] ?? []).includes("department")) ? str(data, "departmentId") || null : null,
+      batchId,
+      departmentId: batchId ? null : departmentId,
       endsAt: endOfDay(str(data, "endsAt")),
+      widenScope: str(data, "where") !== str(data, "whereWas"),
     });
     refresh(uni);
     return `Role changed. They now have the new role${a.endsAt ? " until the date you set" : ""}, and the old one is gone.`;
@@ -105,9 +128,14 @@ export async function removeStaffAction(_: ActionState, data: FormData): Promise
   const { uni, actor } = await ctx(data);
   let gone = false;
   const res = await attempt(async () => {
-    await removeStaff(actor, str(data, "userId"));
+    const { removed, kept } = await removeStaff(actor, str(data, "userId"));
     refresh(uni);
-    gone = true;
+    if (kept.length === 0) {
+      gone = true;
+      return;
+    }
+    // A HOD takes back only the faculty roles in their department; the rest stay, and we say which.
+    return `Took back ${removed === 1 ? "1 role" : `${removed} roles`}. ${kept.join(", ")} ${kept.length === 1 ? "stays" : "stay"}: only an Institute Admin can take ${kept.length === 1 ? "it" : "them"} back.`;
   });
   // Their page is gone with their roles: back to the list.
   if (gone) redirect((await hrefs(uni)).app("/admin/users/staff?removed=1"));

@@ -46,7 +46,7 @@ export default async function FinanceOverviewPage({ params }: { params: Promise<
   const chart = o.days.map((d) => ({ key: d.day, label: String(Number(d.day.slice(8))), value: d.totalPaise, display: formatMoney(d.totalPaise) }));
   const needs: { key: string; tone: "danger" | "warn"; icon: "money" | "invoice"; title: string; detail: string; href: string; label: string }[] = [];
   if (o.refundsFailed > 0)
-    needs.push({ key: "failed", tone: "danger", icon: "money", title: `${o.refundsFailed} ${o.refundsFailed === 1 ? "refund" : "refunds"} failed in the last 14 days`, detail: "Open each order and send it again.", href: `${base}/finance/refunds`, label: "Open refunds" });
+    needs.push({ key: "failed", tone: "danger", icon: "money", title: `${o.refundsFailed} ${o.refundsFailed === 1 ? "refund" : "refunds"} failed in the last 30 days`, detail: "Open each order and send it again.", href: `${base}/finance/refunds`, label: "Open refunds" });
   if (o.refundsDue.count > 0)
     needs.push({ key: "due", tone: "warn", icon: "money", title: `${o.refundsDue.count} ${o.refundsDue.count === 1 ? "order is" : "orders are"} owed a refund`, detail: `${formatMoney(o.refundsDue.paise)} to send back. They paid for a seat they can't use.`, href: `${base}/finance/refunds`, label: "Open refunds" });
   if (o.outstanding.overdueItems > 0)

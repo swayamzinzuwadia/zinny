@@ -2,9 +2,9 @@
  * The two reports that come from core data (PRD page 8): enrolments and transactions.
  * Both read core tables with `select` only, inside withTenant, and narrow every row to
  * where the viewer holds the report's action, whatever ids arrive in the filters:
- *   - Institute Admin and Board / Owner see the whole university (Board read-only).
+ *   - Institute Admin and Board or owner see the whole university (Board read-only).
  *   - A Head of Department sees their own department.
- *   - Accounts & Fees hold finance.view but not enrolment.view: transactions only.
+ *   - Accounts and fees hold finance.view but not enrolment.view: transactions only.
  */
 import { and, asc, desc, eq, gte, isNotNull, lt, sql, type SQL } from "drizzle-orm";
 import { batches, courses, departments, enrolments, invoices, orders, users } from "@/db/schema";

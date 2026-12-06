@@ -35,7 +35,11 @@ function words(step: JourneyStep, source: StudentSource, today: string): { title
   }
 }
 
-/** The journey line: white for what is behind them, gold for where they are now, a ring for what is ahead. */
+/**
+ * The journey line: white for what is behind them, a bright ring for where they are now, a faint
+ * ring for what is ahead. Gold only when the step waits for the institute (a seat to find); a
+ * certificate or a class still to come is not waiting for anyone, so it is never gold (6.3).
+ */
 export function Journey({ steps, source, today }: { steps: JourneyStep[]; source: StudentSource; today: string }) {
   return (
     <ol className="mt-8 grid grid-cols-1 gap-y-4 sm:grid-cols-5 sm:gap-y-0" aria-label="Journey">
@@ -51,7 +55,7 @@ export function Journey({ steps, source, today }: { steps: JourneyStep[]; source
               className={cx(
                 "relative mt-0.5 block size-[18px] shrink-0 rounded-full sm:mt-0",
                 step.state === "done" && "bg-canvas",
-                step.state === "now" && "bg-gold ring-4 ring-gold/30",
+                step.state === "now" && (step.key === "placed" ? "bg-gold ring-4 ring-gold/30" : "border-2 border-canvas bg-canvas/25 ring-4 ring-canvas/15"),
                 open && "border-2 border-canvas/45",
               )}
             />

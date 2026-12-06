@@ -10,6 +10,7 @@ import { razorpayFromEnv } from "./config";
 import { handlers } from "./events";
 import { feeCollectionReport } from "./fee-report";
 import { jobs } from "./jobs";
+import { moneyIn } from "./sales";
 import { seed } from "./seed";
 
 /**
@@ -27,6 +28,8 @@ const payments: ZinnyModule = {
     return razorpayFromEnv() ?? undefined;
   },
   eventHandlers: handlers,
+  // Collected and Revenue for Home, Insights and Finance › Overview (admin redesign 6.11).
+  moneyIn,
   jobs,
   reports: [feeCollectionReport],
   seed,

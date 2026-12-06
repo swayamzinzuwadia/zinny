@@ -3,7 +3,7 @@ import { DataTable, RowTitle, type Column } from "@/components/data-table";
 import { FilterBar, type FilterDef } from "@/components/filter-bar";
 import { formatDate, formatMoney } from "@/components/format";
 import { Pagination } from "@/components/pagination";
-import { Sheet, SheetBody } from "@/components/sheet";
+import { Sheet, SheetBody, SheetLink } from "@/components/sheet";
 import { StatStrip } from "@/components/stat-strip";
 import { ActionAnchor, ActionLink, Empty, Notice, PageHeader } from "@/components/ui";
 import { spaceContext } from "@/server/context";
@@ -69,7 +69,6 @@ export default async function OrdersPage({ params, searchParams }: { params: Pro
   // With GST off, the GST figure only shows while earlier orders in view still carry some.
   const showGst = university.gstEnabled || t.gstPaise > 0;
   const tz = university.timezone;
-  const pageQ = data.page > 1 ? data.page : undefined;
 
   const filters: FilterDef[] = [
     { key: "status", label: "Status", anyLabel: "Any status", options: SALES_STATUSES.map((s) => ({ value: s, label: STATUS_LABEL[s] })) },
@@ -82,7 +81,18 @@ export default async function OrdersPage({ params, searchParams }: { params: Pro
   ];
 
   const columns: Column<SalesRow>[] = [
-    { key: "student", header: "Student", priority: 1, width: "minmax(150px, 1.3fr)", render: (r) => <RowTitle title={r.studentName} meta={r.studentEmail} /> },
+    {
+      key: "student",
+      header: "Student",
+      priority: 1,
+      width: "minmax(150px, 1.3fr)",
+      // The order opens in the sheet over the list, which keeps its place (scroll={false}).
+      render: (r) => (
+        <SheetLink sheet="order" params={{ order: r.id }} aria-label={`${r.studentName}, ${r.course}`} className="dt-link flex min-w-0 flex-1 items-center">
+          <RowTitle title={r.studentName} meta={r.studentEmail} />
+        </SheetLink>
+      ),
+    },
     {
       key: "course",
       header: "Course",
@@ -117,7 +127,11 @@ export default async function OrdersPage({ params, searchParams }: { params: Pro
     <>
       <PageHeader
         title="Orders"
-        facts={[`${t.matched} ${t.matched === 1 ? "order" : "orders"}${filtered ? " match" : ""}`, "Every channel: student app, desk, marketplace and your website"]}
+        facts={[
+          `${t.matched} ${t.matched === 1 ? "order" : "orders"}${filtered ? " match" : ""}`,
+          // The channel line follows the filter.
+          f.channel ? `Channel: ${CHANNEL_LABEL[f.channel]}` : "Every channel: student app, desk, marketplace and your website",
+        ]}
         actions={
           <>
             <ActionLink href={`${admin}/finance/invoices`} icon="forward">
@@ -150,14 +164,13 @@ export default async function OrdersPage({ params, searchParams }: { params: Pro
         )}
         {selected && !detail && <Notice tone="warn">That order wasn&apos;t found. It may belong to another institute, or the link is wrong.</Notice>}
         <div>
-          <FilterBar search={{ label: "Search orders", placeholder: "Student, email, invoice or payment id" }} filters={filters} count={t.matched} noun={["order", "orders"]} />
+          <FilterBar search={{ label: "Search orders", placeholder: "Student, email or invoice" }} filters={filters} count={t.matched} noun={["order", "orders"]} />
           <DataTable
             label="Orders"
             columns={columns}
             rows={data.rows}
             rowKey={(r) => r.id}
             rowLabel={(r) => `${r.studentName}, ${r.course}`}
-            rowHref={(r) => `${base}${query(f, { page: pageQ, sheet: "order", order: r.id })}`}
             empty={
               filtered ? (
                 <Empty title="No orders match these filters">Change or clear the filters to see more.</Empty>

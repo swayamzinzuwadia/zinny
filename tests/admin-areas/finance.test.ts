@@ -13,6 +13,9 @@ import { refundOrder, refundQueue } from "@/modules/payments/refunds";
 import { financeOverview } from "@/modules/payments/sales";
 import { payRefunds } from "@/modules/payments/schema";
 import { paidCourse, paidTwice, startCheckout } from "../payments/helpers";
+import { moneyThisMonth } from "@/server/core";
+import { dashboard } from "@/server/services/dashboard";
+import { loadInsights } from "@/modules/reports-board/insights";
 
 afterAll(closeDb);
 
@@ -62,6 +65,25 @@ describe("Finance › Overview", () => {
     await expect(financeOverview(w.board)).resolves.toMatchObject({ can: { refund: false, manage: false } });
     await expect(financeOverview(w.admin)).resolves.toMatchObject({ can: { refund: true, manage: true } });
     for (const who of [w.hod, w.faculty]) await expect(financeOverview(who)).rejects.toThrow(/access/);
+  });
+});
+
+describe("Collected and Revenue (6.11, the metric dictionary)", () => {
+  it("show the same number on Home, Insights and Finance › Overview", async () => {
+    const o = await financeOverview(w.admin);
+    const shared = await moneyThisMonth(w.admin);
+    expect([shared.collectedPaise, shared.revenuePaise]).toEqual([o.collectedPaise, o.revenuePaise]);
+    // Desk fees count too: Collected is more than the orders.
+    expect(shared.collectedPaise).toBe(shared.ordersPaise + 295_000);
+    const home = await dashboard(w.admin);
+    expect(home.money?.monthPaise).toBe(o.collectedPaise);
+    const insights = await loadInsights(w.admin);
+    expect(insights.stats.revenueThisMonthPaise).toBe(o.revenuePaise);
+    expect(insights.revenue?.byMonth.find((m) => m.current)?.paise).toBe(o.revenuePaise);
+    // The Board and Accounts and fees read the same figures.
+    expect((await moneyThisMonth(w.board)).collectedPaise).toBe(o.collectedPaise);
+    expect((await dashboard(w.accounts)).money?.monthPaise).toBe(o.collectedPaise);
+    await expect(moneyThisMonth(w.hod)).rejects.toThrow(/access/);
   });
 });
 

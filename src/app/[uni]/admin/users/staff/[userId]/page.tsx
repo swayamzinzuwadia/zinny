@@ -54,21 +54,23 @@ export default async function StaffMemberPage({ params, searchParams }: { params
   const hodReach = reach(actor, "user.manage_roles", university.id);
   const departments = await listDepartments(actor);
   const myDepts = departments.filter((d) => isAdmin || hodReach.departmentIds.has(d.id));
-  const deptByName = new Map(departments.map((d) => [d.name, d.id]));
   // What this person may change: an admin any staff role (not their own admin role), a HOD faculty roles in their department.
-  const manageable = p.roles.filter((r) => {
-    if (!STAFF_ROLES.includes(r.role)) return false;
-    if (r.role === "institute_admin" && p.id === actor.userId) return false;
+  const staffRoles = p.roles.filter((r) => STAFF_ROLES.includes(r.role));
+  const mayTakeBack = staffRoles.filter((r) => {
     if (isAdmin) return true;
-    const dept = deptByName.get(r.scope.split(" · ")[0]) ?? deptByName.get(r.scope);
-    return (r.role === "permanent_faculty" || r.role === "visiting_faculty") && !!dept && hodReach.departmentIds.has(dept);
+    return (r.role === "permanent_faculty" || r.role === "visiting_faculty") && !!r.departmentId && hodReach.departmentIds.has(r.departmentId);
   });
+  const manageable = mayTakeBack.filter((r) => !(r.role === "institute_admin" && p.id === actor.userId));
+  const kept = [...new Set(staffRoles.filter((r) => !mayTakeBack.includes(r)).map((r) => r.label))];
   const custom = isAdmin ? (await customRoleChoices(actor, university.id)).filter((c) => c.kind === "custom_institute" || c.kind === "custom_department") : [];
   const choices: RoleName[] = isAdmin ? ["institute_admin", "board_owner", "accounts_fees", "hod", "permanent_faculty", "visiting_faculty"] : ["permanent_faculty", "visiting_faculty"];
   const changing = manageable.find((r) => r.assignmentId === one(sp.role));
   const sheet = one(sp.sheet);
   const account = statusTone("account", p.invited ? "invited" : "active");
-  const canRemove = manageable.length > 0 && manageable.length === p.roles.filter((r) => STAFF_ROLES.includes(r.role)).length && p.id !== actor.userId;
+  const canRemove = mayTakeBack.length > 0 && p.id !== actor.userId;
+  // Where a role applies, as the Change role sheet's "Where" values (see changeRoleAction).
+  const whereOf = (r: (typeof p.roles)[number]) => (r.scopeType === "batch" ? `batch:${r.batchId}:${r.departmentId ?? ""}` : r.scopeType === "department" ? `dept:${r.departmentId}` : "uni");
+  const roleValue = (r: (typeof p.roles)[number]) => (r.customRoleId ? `custom:${r.customRoleId}` : r.role);
 
   return (
     <>
@@ -199,13 +201,20 @@ export default async function StaffMemberPage({ params, searchParams }: { params
           </Card>
           {canRemove && (
             <Card>
-              <CardTitle>Remove from the institute</CardTitle>
-              <p className="mb-3 text-body text-muted">Takes back every staff role here. Their account and anything they did stay.</p>
-              <ActionForm action={removeStaffAction} confirm={`Remove ${p.name} from ${university.name}? They lose every staff role here at once.`}>
+              <CardTitle>{kept.length ? "Remove from your department" : "Remove from the institute"}</CardTitle>
+              <p className="mb-3 text-body text-muted">
+                {kept.length
+                  ? `Takes back their ${[...new Set(mayTakeBack.map((r) => r.label))].join(" and ")} roles in your department. ${kept.join(", ")} ${kept.length === 1 ? "stays" : "stay"}: only an Institute Admin can take ${kept.length === 1 ? "it" : "them"} back.`
+                  : "Takes back every staff role here. Their account and anything they did stay."}
+              </p>
+              <ActionForm
+                action={removeStaffAction}
+                confirm={kept.length ? `Take back ${p.name}'s roles in your department? ${kept.join(", ")} ${kept.length === 1 ? "stays" : "stay"}.` : `Remove ${p.name} from ${university.name}? They lose every staff role here at once.`}
+              >
                 <input type="hidden" name="uni" value={uni} />
                 <input type="hidden" name="userId" value={p.id} />
                 <SubmitButton variant="danger" pendingText="Removing…">
-                  Remove from the institute
+                  {kept.length ? "Remove from your department" : "Remove from the institute"}
                 </SubmitButton>
               </ActionForm>
             </Card>
@@ -218,8 +227,9 @@ export default async function StaffMemberPage({ params, searchParams }: { params
           <SheetForm action={changeRoleAction} submitLabel="Change role" pendingText="Changing…">
             <input type="hidden" name="uni" value={uni} />
             <input type="hidden" name="assignmentId" value={changing.assignmentId} />
+            <input type="hidden" name="whereWas" value={whereOf(changing)} />
             <Field label="New role">
-              <Select name="role" defaultValue={changing.role === "visiting_faculty" ? "permanent_faculty" : choices.find((c) => c !== changing.role)}>
+              <Select name="role" defaultValue={roleValue(changing)}>
                 {choices.map((r) => (
                   <option key={r} value={r}>
                     {ROLE_LABELS[r]}
@@ -232,17 +242,17 @@ export default async function StaffMemberPage({ params, searchParams }: { params
                 ))}
               </Select>
             </Field>
-            {myDepts.length > 0 && (
-              <Field label="Department" hint="For Heads of Department, faculty and department roles. Admin and office roles cover the whole institute.">
-                <Select name="departmentId" defaultValue={deptByName.get(changing.scope) ?? myDepts[0]?.id}>
-                  {myDepts.map((d) => (
-                    <option key={d.id} value={d.id}>
-                      {d.name}
-                    </option>
-                  ))}
-                </Select>
-              </Field>
-            )}
+            <Field label="Where" hint="Starts where the role applies now. Pick another place only to move or widen it: admin and office roles cover the whole institute, Heads of Department and department roles one department, faculty a department or one batch.">
+              <Select name="where" defaultValue={whereOf(changing)}>
+                {changing.scopeType === "batch" && <option value={whereOf(changing)}>Only {changing.scope}</option>}
+                {myDepts.map((d) => (
+                  <option key={d.id} value={`dept:${d.id}`}>
+                    {d.name}
+                  </option>
+                ))}
+                {isAdmin && <option value="uni">Whole institute</option>}
+              </Select>
+            </Field>
             <Field label="Access ends" hint="Needed for visiting faculty.">
               <DateField name="endsAt" />
             </Field>

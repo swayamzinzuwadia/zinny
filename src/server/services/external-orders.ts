@@ -241,7 +241,7 @@ export async function recordExternalOrderTx(tx: Tx, actor: Actor, input: Externa
 
 /**
  * Records a paid order that arrived from the institute's website. Needs `finance.manage`
- * (Institute Admin, Accounts & Fees, or the website connection's own key).
+ * (Institute Admin, Accounts and fees, or the website connection's own key).
  *
  * With a batch, the student is enrolled at once and `enrolment.confirmed` goes out. Whatever
  * happens to the seat, the order is recorded as paid and `payment.confirmed` goes out (with

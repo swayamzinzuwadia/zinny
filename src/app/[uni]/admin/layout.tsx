@@ -11,7 +11,7 @@ import { formatRelative } from "@/components/format";
 import { signOut } from "@/server/auth/session";
 import type { ShellAreaBadge } from "@/server/authz/area-map";
 import { createMenuFor } from "@/server/authz/create-menu";
-import { areaCtx, areasFor } from "@/server/authz/menu";
+import { admissionsInReach, areaCtx, areasFor } from "@/server/authz/menu";
 import { can, isActive } from "@/server/authz/engine";
 import { ROLE_LABELS } from "@/server/authz/roles";
 import { requestedPath, spaceContext } from "@/server/context";
@@ -58,7 +58,7 @@ export default async function AdminLayout({ children, params }: { children: Reac
   // Badges and counts. A failed read must never block the panel.
   const [waiting, reminder, trial, access, notes, notificationsLink] = await Promise.all([
     // Everyone waiting in People › Admissions, the same queues and counts as that page.
-    c.has("user.admit", "dept") ? admissionsWaiting({ uni, href: here.app, actor, university }).catch(() => 0) : 0,
+    admissionsInReach(c) ? admissionsWaiting({ uni, href: here.app, actor, university }).catch(() => 0) : 0,
     manages ? ownLicenceReminder(actor, university.id, today).catch(() => null) : null,
     manages && !actor.supportSessionId ? trialInfo(actor).catch(() => null) : null,
     c.has("marketplace.view") || c.has("marketplace.manage") ? marketplaceAccessOf(university.id).catch(() => null) : null,

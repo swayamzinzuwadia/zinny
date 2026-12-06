@@ -345,7 +345,7 @@ export default async function KitPage({ searchParams }: { searchParams: Promise<
             {TONES.map((t) => (
               <Notice key={t} tone={t}>
                 {t === "neutral"
-                  ? "Only Accounts & Fees and Institute Admins can send refunds."
+                  ? "Only Accounts and fees and Institute Admins can send refunds."
                   : t === "brand"
                     ? "Payment recorded. Receipt R-0042 is ready."
                     : t === "gold"

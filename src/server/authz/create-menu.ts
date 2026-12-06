@@ -38,7 +38,7 @@ export const CREATE_ITEMS: readonly CreateItem[] = [
   { key: "extra", label: "Add an extra class", href: "/live?sheet=extra-class", area: "Live classes", keywords: ["Extra class", "Schedule a class"], action: "batch.update" },
   { key: "fee", label: "Record a payment", href: quickHref("fee"), area: "Finance", keywords: ["Fee payment", "Cash", "Receipt"], action: "finance.manage", needs: (c) => c.has("finance.manage", "all") },
   { key: "invoice", label: "Create an invoice", href: "/finance/invoices/new", area: "Finance", keywords: ["New invoice", "Bill"], action: "finance.manage", needs: (c) => c.has("finance.manage", "all") },
-  { key: "announce", label: "Send an announcement", href: quickHref("announce"), area: "Live classes", keywords: ["Announcement", "Message students", "Notice"], action: "batch.teach" },
+  { key: "announce", label: "Send an announcement", href: "/announcements?sheet=announce", area: "Home", keywords: ["Announcement", "Message students", "Notice"], action: "batch.teach" },
   { key: "staff", label: "Invite staff", href: "/users/staff?sheet=invite", area: "People", keywords: ["Invite", "Add teacher", "New staff"], action: "user.manage_roles", needs: (c) => c.has("user.manage_roles", "dept") },
 ];
 

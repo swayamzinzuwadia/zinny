@@ -70,7 +70,7 @@ export function InsightsView({ data, reportsHref }: { data: Insights; reportsHre
           hint="Completed out of everyone enrolled"
         />
         {stats.revenueThisMonthPaise !== null ? (
-          <Stat label="Revenue this month" value={rupees(stats.revenueThisMonthPaise)} hint="Before GST, refunds left out" />
+          <Stat label="Revenue this month" value={rupees(stats.revenueThisMonthPaise)} hint="Collected minus GST: money received, before refunds" />
         ) : (
           <Stat label="Open batches" value={formatNumber(stats.openBatches)} hint="Taking enrolments now" />
         )}
