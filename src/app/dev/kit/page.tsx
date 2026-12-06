@@ -1,4 +1,3 @@
-import { connection } from "next/server";
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
 import { ActionIcon, type ActionIconName } from "@/components/action-icons";
@@ -118,9 +117,10 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
+// Render per request, so the build never prerenders it (a prerendered page can't carry the CSP nonce).
+export const dynamic = "force-dynamic";
+
 export default async function KitPage({ searchParams }: { searchParams: Promise<{ range?: string; from?: string; to?: string }> }) {
-  // Render per request, so the build never prerenders it (a prerendered page can't carry the CSP nonce).
-  await connection();
   if (process.env.NODE_ENV === "production") notFound();
   const sp = await searchParams;
   // Fixed moments, so the examples read the same on every visit.
