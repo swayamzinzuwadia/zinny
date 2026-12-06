@@ -25,9 +25,9 @@ function OptionDoor({ href, title, line, count, children }: { href: string; titl
   return (
     <Link
       href={href}
-      className="group flex flex-col rounded-[20px] bg-canvas p-4 text-ink shadow-[0_22px_44px_-26px_rgb(0_0_0/0.65)] outline-offset-2 [transition-property:translate,box-shadow] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] hover:-translate-y-1 sm:p-6"
+      className="group flex flex-col rounded-card bg-canvas p-4 text-ink shadow-[0_22px_44px_-26px_rgb(0_0_0/0.65)] outline-offset-2 [transition-property:translate,box-shadow] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] hover:-translate-y-1 sm:p-6"
     >
-      <span className="flex size-10 items-center justify-center rounded-[12px] bg-brand-soft text-brand sm:size-12">
+      <span className="flex size-10 items-center justify-center rounded-control bg-brand-soft text-brand sm:size-12">
         <svg aria-hidden viewBox="0 0 24 24" className="size-5 sm:size-6" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
           {children}
         </svg>

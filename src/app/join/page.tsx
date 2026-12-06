@@ -12,8 +12,8 @@ import { cancelJoinAction, joinAction } from "./actions";
 
 export const metadata = { title: "Join an institute" };
 
-const STATUS: Record<string, { label: string; tone: "gold" | "brand" | "neutral" | "danger" }> = {
-  pending: { label: "Waiting", tone: "gold" },
+const STATUS: Record<string, { label: string; tone: "info" | "brand" | "neutral" | "danger" }> = {
+  pending: { label: "Waiting", tone: "info" },
   approved: { label: "Accepted", tone: "brand" },
   rejected: { label: "Not accepted", tone: "danger" },
   cancelled: { label: "Withdrawn", tone: "neutral" },
@@ -123,7 +123,7 @@ export default async function JoinPage({ searchParams }: { searchParams: Promise
     >
       {locked && (
         <div className="mb-4" role="alert">
-          <Notice tone="gold">{joinCodeLockedMessage(locked)}</Notice>
+          <Notice tone="warn">{joinCodeLockedMessage(locked)}</Notice>
         </div>
       )}
       <InstituteCodeForm code={code} notFound={!!code && !locked} action="/join" />

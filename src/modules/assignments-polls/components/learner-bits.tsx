@@ -9,7 +9,7 @@ import type { LearnerAssignment } from "../service/assignments";
 import type { LearnerPoll } from "../service/polls";
 import { ResultBars, Score, StatusBadge } from "./bits";
 
-/** Due within a day and not handed in: shown in gold ("needs attention"). */
+/** Due within a day and not handed in: shown in warn ("needs attention soon"). */
 export function isDueSoon(a: Pick<LearnerAssignment, "status" | "dueAt">, tz: string, now = new Date()) {
   return (a.status === "due" && calendarDaysUntil(a.dueAt, tz, now) <= 1) || a.status === "overdue";
 }
@@ -20,13 +20,13 @@ export function AssignmentRow({ uni, a, tz, showCourse = true, now = new Date() 
     <Link
       href={learnAssignment(uni, a.id)}
       className={cx(
-        "flex items-start justify-between gap-3 rounded-[18px] border bg-surface p-4 hover:border-brand/40",
-        soon ? "border-gold/70" : "border-line",
+        "flex items-start justify-between gap-3 rounded-card border bg-surface p-4 hover:border-brand/40",
+        soon ? "border-warn/50" : "border-line",
       )}
     >
       <div className="min-w-0">
-        <div className="text-[15px] font-medium leading-snug">{a.title}</div>
-        <div className="mt-0.5 text-[13px] text-muted">
+        <div className="text-body font-medium leading-snug">{a.title}</div>
+        <div className="mt-0.5 text-meta text-muted">
           {showCourse && `${a.courseTitle} · `}
           {a.status === "graded"
             ? `Graded ${a.gradedAt ? formatWhen(a.gradedAt, tz, now) : ""}`
@@ -35,14 +35,14 @@ export function AssignmentRow({ uni, a, tz, showCourse = true, now = new Date() 
               : dueLabel(a.dueAt, tz, now)}
         </div>
         {a.status === "overdue" && (
-          <div className="mt-0.5 text-[12px] text-danger">
+          <div className="mt-0.5 text-caption text-danger">
             Late work accepted{a.latePenaltyPct ? `, with ${a.latePenaltyPct}% off` : ""}
           </div>
         )}
       </div>
       <div className="flex shrink-0 flex-col items-end gap-1">
         <StatusBadge status={a.status} late={a.late} dueSoon={soon} />
-        {a.status === "graded" && <Score marks={a.finalMarks} points={a.points} className="text-[14px]" />}
+        {a.status === "graded" && <Score marks={a.finalMarks} points={a.points} className="text-body" />}
       </div>
     </Link>
   );
@@ -50,13 +50,13 @@ export function AssignmentRow({ uni, a, tz, showCourse = true, now = new Date() 
 
 export function PollCard({ uni, p, tz, now = new Date(), showCourse = true }: { uni: string; p: LearnerPoll; tz: string; now?: Date; showCourse?: boolean }) {
   return (
-    <div className={cx("rounded-[18px] border bg-surface p-4", p.canVote ? "border-gold/70" : "border-line")}>
-      <div className="text-[12px] text-muted">
+    <div className={cx("rounded-card border bg-surface p-4", p.canVote ? "border-brand/40" : "border-line")}>
+      <div className="text-caption text-muted">
         {showCourse && `${p.courseTitle} · `}
         {p.state === "open" ? `Closes ${formatWhen(p.closesAt, tz, now)}` : p.state === "upcoming" ? `Opens ${formatWhen(p.opensAt, tz, now)}` : `Closed ${formatWhen(p.closesAt, tz, now)}`}
         {p.anonymous && " · Anonymous"}
       </div>
-      <h3 className="mt-1 text-[15px] font-medium leading-snug">{p.question}</h3>
+      <h3 className="mt-1 text-body font-medium leading-snug">{p.question}</h3>
       {p.canVote ? (
         <ActionForm action={voteAction} className="mt-3" resetOnSuccess={false}>
           <input type="hidden" name="uni" value={uni} />
@@ -64,7 +64,7 @@ export function PollCard({ uni, p, tz, now = new Date(), showCourse = true }: { 
           <fieldset className="space-y-2">
             <legend className="sr-only">{p.question}</legend>
             {p.options.map((o) => (
-              <label key={o.id} className="flex cursor-pointer items-center gap-3 rounded-xl border border-line px-3 py-2.5 text-[14px] has-[:checked]:border-brand has-[:checked]:bg-brand-soft">
+              <label key={o.id} className="flex cursor-pointer items-center gap-3 rounded-xl border border-line px-3 py-2.5 text-body has-[:checked]:border-brand has-[:checked]:bg-brand-soft">
                 <input type="radio" name="optionId" value={o.id} required className="accent-brand" />
                 {o.label}
               </label>
@@ -73,15 +73,15 @@ export function PollCard({ uni, p, tz, now = new Date(), showCourse = true }: { 
           <div className="mt-3">
             <SubmitButton size="sm">Vote</SubmitButton>
           </div>
-          <p className="mt-2 text-[12px] text-muted">You can vote once. {p.anonymous ? "Nobody can see what you chose." : "Your teachers can see what you chose."}</p>
+          <p className="mt-2 text-caption text-muted">You can vote once. {p.anonymous ? "Nobody can see what you chose." : "Your teachers can see what you chose."}</p>
         </ActionForm>
       ) : p.results ? (
         <div className="mt-3">
           <ResultBars options={p.results.options} total={p.results.totalVotes} />
-          {p.voted && <p className="mt-2 text-[12px] text-muted">You voted{p.myOptionId ? ` for ${p.options.find((o) => o.id === p.myOptionId)?.label}` : ""}.</p>}
+          {p.voted && <p className="mt-2 text-caption text-muted">You voted{p.myOptionId ? ` for ${p.options.find((o) => o.id === p.myOptionId)?.label}` : ""}.</p>}
         </div>
       ) : (
-        <p className="mt-2 text-[14px] text-muted">
+        <p className="mt-2 text-body text-muted">
           {p.voted
             ? `You voted${p.myOptionId ? ` for ${p.options.find((o) => o.id === p.myOptionId)?.label}` : ""}.${p.state === "open" ? " Results come after the poll closes." : ""}`
             : p.state === "upcoming"

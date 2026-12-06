@@ -57,7 +57,7 @@ export default async function FeePlansPage({ params, searchParams }: { params: P
                 <PlanMorph planId={p.id}>
                   <div>
                     <div className="font-medium text-ink">{p.courseTitle}</div>
-                    <div className="text-[13px] text-muted">{p.batchName ?? "Every batch"}</div>
+                    <div className="text-meta text-muted">{p.batchName ?? "Every batch"}</div>
                   </div>
                 </PlanMorph>
                 {p.archived && (
@@ -68,8 +68,8 @@ export default async function FeePlansPage({ params, searchParams }: { params: P
               </Td>
               <Td className="tabular whitespace-nowrap">{describeFee(p)}</Td>
               <Td>
-                <div className="text-[14px]">{describeInstalments(p)}</div>
-                {p.templateName && <div className="text-[13px] text-muted">Started from the {p.templateName} template</div>}
+                <div className="text-body">{describeInstalments(p)}</div>
+                {p.templateName && <div className="text-meta text-muted">Started from the {p.templateName} template</div>}
               </Td>
               <Td className="whitespace-nowrap text-right">
                 {manages && !p.archived && (

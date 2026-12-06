@@ -65,12 +65,12 @@ export default async function JoinRequestsPage({ params, searchParams }: { param
                 <Avatar name={q.name} />
                 <div className="min-w-0 flex-1">
                   <div className="font-medium">{q.name}</div>
-                  <div className="text-[13px] break-all text-muted">{q.email}</div>
-                  <div className="mt-1 text-[13px] text-muted">
+                  <div className="text-meta break-all text-muted">{q.email}</div>
+                  <div className="mt-1 text-meta text-muted">
                     Asked {formatWhen(q.createdAt, tz)}
                     {q.departmentId && deptName.has(q.departmentId) ? ` · for ${deptName.get(q.departmentId)}` : " · didn't pick a department"}
                   </div>
-                  {q.message && <p className="mt-2 rounded-xl bg-canvas px-3 py-2 text-[14px]">“{q.message}”</p>}
+                  {q.message && <p className="mt-2 rounded-xl bg-canvas px-3 py-2 text-body">“{q.message}”</p>}
                 </div>
               </div>
               <ActionForm action={decideJoinAction} className="mt-4 space-y-3">
@@ -78,12 +78,12 @@ export default async function JoinRequestsPage({ params, searchParams }: { param
                 <input type="hidden" name="requestId" value={q.id} />
                 <input type="hidden" name="name" value={q.name} />
                 <fieldset>
-                  <legend className="mb-1.5 text-[13px] font-medium">Departments</legend>
+                  <legend className="mb-1.5 text-meta font-medium">Departments</legend>
                   <div className="flex flex-wrap gap-2">
                     {mine.map((d) => (
                       <label key={d.id} className="cursor-pointer">
                         <input type="checkbox" name="departmentId" value={d.id} defaultChecked={d.id === q.departmentId} className="peer sr-only" />
-                        <span className="inline-flex h-9 items-center rounded-full border border-line px-3.5 text-[13px] peer-checked:border-brand peer-checked:bg-brand-soft peer-checked:font-medium peer-checked:text-brand-strong peer-focus-visible:ring-2 peer-focus-visible:ring-gold">
+                        <span className="inline-flex h-9 items-center rounded-full border border-line px-3.5 text-meta peer-checked:border-brand peer-checked:bg-brand-soft peer-checked:font-medium peer-checked:text-brand-strong peer-focus-visible:ring-2 peer-focus-visible:ring-brand">
                           {d.name}
                         </span>
                       </label>
@@ -106,13 +106,13 @@ export default async function JoinRequestsPage({ params, searchParams }: { param
           {decided.length > 0 && (
             <Card>
               <CardTitle>Answered</CardTitle>
-              <ul className="divide-y divide-line text-[14px]">
+              <ul className="divide-y divide-line text-body">
                 {decided.map((q) => (
                   <li key={q.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2.5">
                     <span className="font-medium">{q.name}</span>
                     <span className="text-muted">{q.email}</span>
                     <Badge tone={q.status === "approved" ? "brand" : "neutral"}>{q.status === "approved" ? "Accepted" : "Declined"}</Badge>
-                    {q.decidedAt && <span className="ml-auto text-[13px] text-muted">{formatWhen(q.decidedAt, tz)}</span>}
+                    {q.decidedAt && <span className="ml-auto text-meta text-muted">{formatWhen(q.decidedAt, tz)}</span>}
                   </li>
                 ))}
               </ul>
@@ -120,9 +120,9 @@ export default async function JoinRequestsPage({ params, searchParams }: { param
           )}
         </div>
 
-        <Card className="h-fit text-[14px]">
+        <Card className="h-fit text-body">
           <CardTitle>Joining code</CardTitle>
-          <div className="tabular text-[28px] font-semibold tracking-[0.2em] text-brand-strong">{settings.code}</div>
+          <div className="tabular text-title font-semibold tracking-[0.2em] text-brand-strong">{settings.code}</div>
           <p className="mt-2 text-muted">
             Students enter it when they sign up, or later under Join an institute. Share this link too:
           </p>
@@ -137,7 +137,7 @@ export default async function JoinRequestsPage({ params, searchParams }: { param
             {settings.mode === "approval" ? "Each student waits here until someone accepts them." : "Students with the code join straight away. Add their departments under Students."}
           </p>
           {isAdmin && (
-            <p className="mt-2 text-[13px] text-muted">
+            <p className="mt-2 text-meta text-muted">
               Students can also sign up from your website&apos;s sign-up link:{" "}
               <Link href={`/${uni}/admin/users/invites`} className="text-brand hover:underline">
                 Invitations
@@ -150,7 +150,7 @@ export default async function JoinRequestsPage({ params, searchParams }: { param
               <ActionForm action={joinModeAction} className="mt-4 space-y-2" resetOnSuccess={false}>
                 <input type="hidden" name="uni" value={uni} />
                 <fieldset className="space-y-2">
-                  <legend className="mb-1 text-[13px] font-medium">When a student uses the code</legend>
+                  <legend className="mb-1 text-meta font-medium">When a student uses the code</legend>
                   {(
                     [
                       ["approval", "Ask Admins or HODs to accept them"],

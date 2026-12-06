@@ -108,7 +108,7 @@ export function PdfViewer({ src, downloadHref, fileName }: { src: string; downlo
   return (
     <div>
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <span className="min-w-0 truncate text-[13px] text-muted">
+        <span className="min-w-0 truncate text-meta text-muted">
           {fileName}
           {doc && ` · ${doc.numPages} page${doc.numPages === 1 ? "" : "s"}`}
         </span>
@@ -121,11 +121,11 @@ export function PdfViewer({ src, downloadHref, fileName }: { src: string; downlo
           </a>
         </span>
       </div>
-      <div ref={box} className="rounded-[18px] border border-line bg-canvas p-2 sm:rounded-[22px] sm:p-4">
+      <div ref={box} className="rounded-card border border-line bg-canvas p-2 sm:rounded-card sm:p-4">
         {failed ? (
           <div className="space-y-3">
             <iframe src={src} title={fileName} className="hidden h-[75vh] w-full rounded-lg bg-white md:block" />
-            <p className="px-2 py-6 text-center text-[14px] text-muted md:hidden">
+            <p className="px-2 py-6 text-center text-body text-muted md:hidden">
               This PDF can&apos;t be shown here.{" "}
               <a href={src} target="_blank" rel="noreferrer" className="text-brand underline">
                 Open it in a new tab
@@ -134,7 +134,7 @@ export function PdfViewer({ src, downloadHref, fileName }: { src: string; downlo
             </p>
           </div>
         ) : !doc ? (
-          <div className="flex aspect-[1/1.3] items-center justify-center text-[14px] text-muted">Loading the PDF…</div>
+          <div className="flex aspect-[1/1.3] items-center justify-center text-body text-muted">Loading the PDF…</div>
         ) : (
           <div className="space-y-3">
             {Array.from({ length: doc.numPages }, (_, i) => (

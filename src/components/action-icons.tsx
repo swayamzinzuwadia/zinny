@@ -174,6 +174,57 @@ const PATHS = {
       <path d="m2.6 4.4 5.4 4.2 5.4-4.2" />
     </>
   ),
+  /* Added in the admin redesign, part 3. */
+  inspect: (
+    <>
+      <circle cx="7" cy="7" r="4.3" />
+      <path d="m10.2 10.2 3.3 3.3" />
+    </>
+  ),
+  extend: (
+    <>
+      <path d="M13.4 8.4A5.4 5.4 0 1 1 7.6 2.6" />
+      <path d="M7.6 5.2v3l2 1.3" />
+      <path d="M12.4 1.9v3.8M10.5 3.8h3.8" />
+    </>
+  ),
+  lock: (
+    <>
+      <rect x="3.2" y="7" width="9.6" height="6.8" rx="1.4" />
+      <path d="M5.4 7V5.1a2.6 2.6 0 0 1 5.2 0V7" />
+    </>
+  ),
+  unlock: (
+    <>
+      <rect x="3.2" y="7" width="9.6" height="6.8" rx="1.4" />
+      <path d="M5.4 7V5.1a2.6 2.6 0 0 1 5-1" />
+    </>
+  ),
+  skip: (
+    <>
+      <path d="M3.5 3.8v8.4L9.8 8z" />
+      <path d="M12.5 3.6v8.8" />
+    </>
+  ),
+  replay: (
+    <>
+      <path d="M2.8 8a5.2 5.2 0 1 0 1.6-3.8" />
+      <path d="M2.6 2.6v2.8h2.8" />
+      <path d="M7 6.1v3.8L9.9 8z" />
+    </>
+  ),
+  takeDown: (
+    <>
+      <circle cx="8" cy="8" r="5.6" />
+      <path d="m4.1 4.1 7.8 7.8" />
+    </>
+  ),
+  place: (
+    <>
+      <path d="M9.4 2.5h2.7c.6 0 1.1.5 1.1 1.1v8.8c0 .6-.5 1.1-1.1 1.1H9.4" />
+      <path d="m5.6 5 3 3-3 3M8.6 8H2.6" />
+    </>
+  ),
 } satisfies Record<string, ReactNode>;
 
 export type ActionIconName = keyof typeof PATHS;
@@ -233,6 +284,18 @@ const BY_VERB: [RegExp, ActionIconName][] = [
   [/^(turn on)\b/i, "power"],
   [/^(contact)\b/i, "mail"],
   [/^(review)\b/i, "view"],
+  /* Added in the admin redesign, part 3. Approve, archive, retry, send back and share are above. */
+  [/^(look inside|inspect)\b/i, "inspect"],
+  [/^(leave)\b/i, "signOut"],
+  [/^(extend)\b/i, "extend"],
+  [/^(lock)\b/i, "lock"],
+  [/^(unlock)\b/i, "unlock"],
+  [/^(run)\b/i, "play"],
+  [/^(skip)\b/i, "skip"],
+  [/^(replay)\b/i, "replay"],
+  [/^(take down)\b/i, "takeDown"],
+  [/^(put back)\b/i, "restore"],
+  [/^(place)\b/i, "place"],
 ];
 
 export function iconFor(label: ReactNode): ActionIconName | null {

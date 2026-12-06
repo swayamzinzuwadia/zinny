@@ -7,7 +7,7 @@ import { ButtonLabel, Field, Input, actionClass, cx } from "@/components/ui";
 function Message({ state }: { state: ActionState }) {
   if (!state?.error && !state?.ok) return null;
   return (
-    <p aria-live="polite" className={cx("mt-3 rounded-xl px-3 py-2 text-[14px]", state.error ? "bg-danger-soft text-danger" : "bg-brand-soft text-brand-strong")}>
+    <p aria-live="polite" className={cx("mt-3 rounded-xl px-3 py-2 text-body", state.error ? "bg-danger-soft text-danger" : "bg-brand-soft text-brand-strong")}>
       {state.error ?? state.ok}
     </p>
   );
@@ -56,13 +56,13 @@ export function CodeForm({ action, uni }: { action: FormAction; uni: string }) {
           disabled={pending}
           className="peer absolute inset-0 h-full w-full cursor-text opacity-0"
         />
-        <span aria-hidden className="grid grid-cols-6 gap-2 peer-focus:[&>span[data-next=true]]:border-brand peer-focus:[&>span[data-next=true]]:ring-4 peer-focus:[&>span[data-next=true]]:ring-gold-soft">
+        <span aria-hidden className="grid grid-cols-6 gap-2 peer-focus:[&>span[data-next=true]]:border-brand peer-focus:[&>span[data-next=true]]:ring-4 peer-focus:[&>span[data-next=true]]:ring-brand/15">
           {Array.from({ length: 6 }, (_, i) => (
             <span
               key={i}
               data-next={i === Math.min(code.length, 5)}
               className={cx(
-                "tabular flex aspect-[5/6] max-h-16 items-center justify-center rounded-2xl border bg-surface text-[24px] font-medium transition-[border-color,box-shadow]",
+                "tabular flex aspect-[5/6] max-h-16 items-center justify-center rounded-2xl border bg-surface text-title font-medium transition-[border-color,box-shadow]",
                 code[i] ? "border-brand" : "border-line",
               )}
             >
@@ -138,14 +138,14 @@ export function AcceptForm({
 }) {
   const [state, formAction] = useActionState(action, null);
   const [age, setAge] = useState("");
-  const choice = "flex cursor-pointer items-center gap-3 rounded-xl border border-line bg-surface px-4 py-3 text-[15px] has-[:checked]:border-brand has-[:checked]:bg-brand-soft";
+  const choice = "flex cursor-pointer items-center gap-3 rounded-xl border border-line bg-surface px-4 py-3 text-body has-[:checked]:border-brand has-[:checked]:bg-brand-soft";
   return (
     <form action={formAction}>
       <input type="hidden" name="uni" value={uni} />
       <fieldset disabled={disabled} className="space-y-4 disabled:opacity-60">
         {askAge && (
           <div>
-            <p className="mb-2 text-[14px] font-medium">How old are you?</p>
+            <p className="mb-2 text-body font-medium">How old are you?</p>
             <div className="grid gap-2 sm:grid-cols-2">
               <label className={choice}>
                 <input type="radio" name="age" value="adult" required className="size-4 accent-brand" checked={age === "adult"} onChange={() => setAge("adult")} />
@@ -159,7 +159,7 @@ export function AcceptForm({
             <div className="conn-unfold" data-open={age === "minor"} inert={age !== "minor"}>
               <div>
                 <div className="space-y-3 pt-3">
-                  <p className="text-[14px] text-muted">The law asks for a parent or guardian&apos;s consent for a student under 18. We will send them a link. You can start your classes meanwhile.</p>
+                  <p className="text-body text-muted">The law asks for a parent or guardian&apos;s consent for a student under 18. We will send them a link. You can start your classes meanwhile.</p>
                   <Field label="Parent or guardian's name">
                     <Input name="guardianName" defaultValue={guardianName} autoComplete="off" maxLength={200} required={age === "minor"} />
                   </Field>
@@ -171,7 +171,7 @@ export function AcceptForm({
             </div>
           </div>
         )}
-        <label className="flex cursor-pointer items-start gap-3 text-[15px]">
+        <label className="flex cursor-pointer items-start gap-3 text-body">
           <input type="checkbox" name="accept" value="yes" required className="mt-1 size-4 shrink-0 accent-brand" />
           <span>I have read how {institute} and Zinny use my details, and I agree.</span>
         </label>

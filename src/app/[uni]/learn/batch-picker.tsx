@@ -76,9 +76,9 @@ export function BatchPicker({
             <label
               key={o.batchId}
               className={cx(
-                "relative block rounded-[20px] border bg-surface p-4 transition",
+                "relative block rounded-card border bg-surface p-4 transition",
                 disabled ? "cursor-not-allowed border-line opacity-55" : "cursor-pointer hover:border-brand/50",
-                selected ? "border-brand ring-4 ring-gold-soft" : "border-line",
+                selected ? "border-brand ring-4 ring-brand/15" : "border-line",
               )}
             >
               <input
@@ -98,7 +98,7 @@ export function BatchPicker({
               <div className={cx("mt-3 text-sm font-medium", disabled ? "text-muted" : "text-brand")}>
                 {full ? "Full" : `${o.seatsLeft} seat${o.seatsLeft === 1 ? "" : "s"} left`}
               </div>
-              {o.faculty.length > 0 && <div className="mt-1 truncate text-xs text-faint">with {o.faculty.join(", ")}</div>}
+              {o.faculty.length > 0 && <div className="mt-1 truncate text-xs text-muted">with {o.faculty.join(", ")}</div>}
               {o.batchId === acceptedBatchId && (
                 <div className="mt-2 rounded-lg bg-brand-soft px-2 py-1 text-xs text-brand-strong">You&apos;re accepted. Pick it to join.</div>
               )}

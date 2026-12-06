@@ -119,21 +119,21 @@ export default async function DataTablePage({
   return (
     <DataPage>
       <Morph name={tableMorphName(t.name)}>
-        <section className="rounded-[22px] border border-line bg-surface">
+        <section className="rounded-card border border-line bg-surface">
           <header className="flex flex-wrap items-start justify-between gap-4 p-5 sm:p-6">
             <div className="flex min-w-0 items-start gap-4">
               <Monogram label={t.label} size="lg" />
               <div className="min-w-0">
-                <h1 className="text-[26px] leading-tight font-semibold">
+                <h1 className="text-title leading-tight font-semibold">
                   {t.label}
                 </h1>
-                <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[14px] text-muted">
-                  <span className="font-mono text-[13px]">{t.name}</span>
+                <div className="mt-1.5 flex flex-wrap items-center gap-2 text-body text-muted">
+                  <span className="font-mono text-meta">{t.name}</span>
                   <Badge>{t.groupLabel}</Badge>
                   {t.hasUniversity ? (
                     <Badge>Per institute</Badge>
                   ) : (
-                    <span className="text-[12.5px] text-faint">Shared</span>
+                    <span className="text-meta text-muted">Shared</span>
                   )}
                   {t.primaryKey.length === 0 && (
                     <Badge tone="warn">No primary key</Badge>
@@ -155,7 +155,7 @@ export default async function DataTablePage({
             )}
           </header>
 
-          <dl className="grid grid-cols-2 border-y border-line text-[13px] sm:grid-cols-4">
+          <dl className="grid grid-cols-2 border-y border-line text-meta sm:grid-cols-4">
             {[
               [filtered ? "Rows that match" : "Rows", formatCount(data.total)],
               ["Columns", formatCount(t.columns.length)],
@@ -180,8 +180,8 @@ export default async function DataTablePage({
                 <dt className="text-muted">{k}</dt>
                 <dd
                   className={cx(
-                    "truncate text-[15px] font-medium",
-                    k === "Primary key" && "font-mono text-[13.5px]",
+                    "truncate text-body font-medium",
+                    k === "Primary key" && "font-mono text-meta",
                   )}
                 >
                   {v}
@@ -206,7 +206,7 @@ export default async function DataTablePage({
               </div>
             )}
             {t.primaryKey.length === 0 && (
-              <p className="mb-4 max-w-3xl text-[13px] text-muted">
+              <p className="mb-4 max-w-3xl text-meta text-muted">
                 This table has no primary key, so rows are found by where they
                 sit on disk. A row moves when it is changed: open it again from
                 this list before changing it a second time.
@@ -306,8 +306,8 @@ export default async function DataTablePage({
                 ) : (
                   <>
                     <div className="max-h-[70dvh] overflow-auto rounded-2xl border border-line">
-                      <table className="w-max min-w-full text-left text-[13.5px]">
-                        <thead className="sticky top-0 z-10 border-b border-line bg-surface text-[12.5px] text-muted">
+                      <table className="w-max min-w-full text-left text-meta">
+                        <thead className="sticky top-0 z-10 border-b border-line bg-surface text-meta text-muted">
                           <tr>
                             <th className="w-10 px-4 py-3">
                               <SelectAll />
@@ -393,7 +393,7 @@ export default async function DataTablePage({
                       </table>
                     </div>
 
-                    <div className="mt-3 flex flex-wrap items-center justify-between gap-3 text-[13px] text-muted">
+                    <div className="mt-3 flex flex-wrap items-center justify-between gap-3 text-meta text-muted">
                       <span>
                         Rows {formatCount(first)} to{" "}
                         {formatCount(first + data.rows.length - 1)} of{" "}
@@ -435,7 +435,7 @@ export default async function DataTablePage({
                     />
                   </Field>
                   <div className="sm:pb-5">
-                    <SubmitButton variant="danger" pendingText="Deleting…">
+                    <SubmitButton variant="dangerSolid" pendingText="Deleting…">
                       Delete selected rows
                     </SubmitButton>
                   </div>

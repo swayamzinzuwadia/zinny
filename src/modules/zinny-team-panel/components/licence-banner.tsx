@@ -7,8 +7,9 @@ import "./platform-topbar.css";
 const KEY = "zinny-licence-banner-dismissed";
 
 /**
- * Tells an institute's owners and admins that their Zinny licence is about to end.
- * Gold, because it needs attention. Dismissing hides it for the rest of the browser session
+ * Tells an institute's owners and admins that their Zinny licence is about to end. Warn,
+ * because it needs attention soon (section 6.3), with Renew as the main button in the last 7
+ * days; danger once it has ended. Dismissing hides it for the rest of the browser session
  * only for today: a new day (or a new session) brings it back, until the licence is renewed.
  */
 export function LicenceBanner({
@@ -56,7 +57,14 @@ export function LicenceBanner({
     // Folds up like the other panels instead of vanishing.
     <div className="lb-wrap" data-hidden={hidden} inert={hidden}>
       <div>
-        <div role="status" className={cx("flex flex-wrap items-center gap-x-4 gap-y-2 border-b px-5 py-2.5 text-[14px] lg:px-10", urgent ? "border-gold bg-gold text-brand-deep" : "border-gold/40 bg-gold-soft text-ink")}>
+        <div
+          role="status"
+          data-tone={ended ? "danger" : "warn"}
+          className={cx(
+            "flex flex-wrap items-center gap-x-4 gap-y-2 border-b px-5 py-2.5 text-body lg:px-10",
+            ended ? "border-danger/30 bg-danger-soft text-ink" : urgent ? "border-warn/50 bg-warn-soft text-ink" : "border-warn/25 bg-warn-soft text-ink",
+          )}
+        >
           <svg aria-hidden viewBox="0 0 20 20" className="size-[18px] shrink-0" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
             <circle cx="10" cy="10" r="7.5" />
             <path d="M10 5.5V10l3 1.8" />

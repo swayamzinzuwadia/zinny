@@ -24,7 +24,7 @@ export function SignInAsButton({ userId, name, universityId, variant = "secondar
       <SubmitButton size="sm" variant={variant} pendingText="Signing in…">
         Sign in as
       </SubmitButton>
-      {state?.error && <p className="mt-1 max-w-[260px] whitespace-normal text-[12.5px] text-danger">{state.error}</p>}
+      {state?.error && <p className="mt-1 max-w-[260px] whitespace-normal text-meta text-danger">{state.error}</p>}
     </form>
   );
 }

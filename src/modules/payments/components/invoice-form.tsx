@@ -9,7 +9,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ActionForm, SubmitButton } from "@/components/forms";
-import { Avatar, Card, CardTitle, Field, Input, Notice, Select, Textarea, buttonClass, cx } from "@/components/ui";
+import { Avatar, Card, CardTitle, DateField, Field, Input, Notice, Select, Textarea, buttonClass, cx } from "@/components/ui";
 import { createInvoiceAction, searchBillableAction, updateInvoiceAction } from "../invoice-actions";
 import { inr, invoiceAmounts, parseRupees } from "../money";
 
@@ -130,18 +130,18 @@ export function InvoiceForm(p: InvoiceFormProps) {
         {e ? (
           <Card>
             <CardTitle hint="Fixed once an invoice is issued. To change them, cancel this invoice and create a new one.">Invoice {e.number}</CardTitle>
-            <dl className="grid gap-4 text-[14px] sm:grid-cols-3">
+            <dl className="grid gap-4 text-body sm:grid-cols-3">
               <div>
-                <dt className="text-[13px] text-muted">Billed to</dt>
+                <dt className="text-meta text-muted">Billed to</dt>
                 <dd className="font-medium">{e.buyerName}</dd>
-                {e.buyerEmail && <dd className="text-[13px] text-muted">{e.buyerEmail}</dd>}
+                {e.buyerEmail && <dd className="text-meta text-muted">{e.buyerEmail}</dd>}
               </div>
               <div>
-                <dt className="text-[13px] text-muted">Category</dt>
+                <dt className="text-meta text-muted">Category</dt>
                 <dd>{e.category}</dd>
               </div>
               <div>
-                <dt className="text-[13px] text-muted">GST</dt>
+                <dt className="text-meta text-muted">GST</dt>
                 <dd>{e.gstApplied ? `${pct(e.gstRateBp)}, ${intra ? "CGST + SGST" : "IGST"}` : "Not charged"}</dd>
               </div>
             </dl>
@@ -179,7 +179,7 @@ export function InvoiceForm(p: InvoiceFormProps) {
                     </Select>
                   </Field>
                 ) : (
-                  <div className="self-end rounded-xl bg-canvas px-3 py-2.5 text-[13px] text-muted ring-1 ring-line">
+                  <div className="self-end rounded-xl bg-canvas px-3 py-2.5 text-meta text-muted ring-1 ring-line">
                     GST is turned off for this institute, so this invoice carries no tax.{" "}
                     <Link href={`/${p.uni}/admin/finance/sales/settings`} className="font-medium text-brand hover:underline">
                       Invoice settings
@@ -187,7 +187,7 @@ export function InvoiceForm(p: InvoiceFormProps) {
                   </div>
                 )}
               </div>
-              <p className="mt-3 text-[13px] text-muted">
+              <p className="mt-3 text-meta text-muted">
                 Need another heading?{" "}
                 <Link href={`${base}/categories`} className="font-medium text-brand hover:underline">
                   Manage categories
@@ -198,7 +198,7 @@ export function InvoiceForm(p: InvoiceFormProps) {
             <Card>
               <CardTitle hint="People with an account see the invoice under Invoices and get a notification.">Bill to</CardTitle>
               <input type="hidden" name="billTo" value={billTo} />
-              <div className="mb-4 inline-flex rounded-full border border-line bg-canvas p-1 text-[13px]" role="tablist" aria-label="Who the invoice is for">
+              <div className="mb-4 inline-flex rounded-full border border-line bg-canvas p-1 text-meta" role="tablist" aria-label="Who the invoice is for">
                 {(
                   [
                     ["person", "Someone at the institute"],
@@ -225,8 +225,8 @@ export function InvoiceForm(p: InvoiceFormProps) {
                     <div className="flex min-w-0 items-center gap-3">
                       <Avatar name={person.name} />
                       <div className="min-w-0">
-                        <div className="truncate text-[14px] font-medium">{person.name}</div>
-                        <div className="truncate text-[13px] text-muted">
+                        <div className="truncate text-body font-medium">{person.name}</div>
+                        <div className="truncate text-meta text-muted">
                           {person.email} · {ROLE_LABEL[person.role] ?? "Staff"}
                         </div>
                       </div>
@@ -247,9 +247,9 @@ export function InvoiceForm(p: InvoiceFormProps) {
                     <Field label="Find a student or staff member" hint="Type at least 2 letters of a name or email.">
                       <Input type="search" value={query} onChange={(ev) => setQuery(ev.target.value)} placeholder="Name or email" autoComplete="off" aria-label="Find a student or staff member" />
                     </Field>
-                    {searching && <p className="mt-2 text-[13px] text-muted">Searching…</p>}
+                    {searching && <p className="mt-2 text-meta text-muted">Searching…</p>}
                     {results && !searching && results.length === 0 && (
-                      <p className="mt-2 text-[13px] text-muted">
+                      <p className="mt-2 text-meta text-muted">
                         No one here matches “{query.trim()}”. Check the spelling, or choose “Someone else” to type their details in.
                       </p>
                     )}
@@ -267,10 +267,10 @@ export function InvoiceForm(p: InvoiceFormProps) {
                             >
                               <Avatar name={r.name} size={30} />
                               <span className="min-w-0 flex-1">
-                                <span className="block truncate text-[14px] font-medium">{r.name}</span>
-                                <span className="block truncate text-[13px] text-muted">{r.email}</span>
+                                <span className="block truncate text-body font-medium">{r.name}</span>
+                                <span className="block truncate text-meta text-muted">{r.email}</span>
                               </span>
-                              <span className="shrink-0 text-[12px] text-muted">{ROLE_LABEL[r.role] ?? "Staff"}</span>
+                              <span className="shrink-0 text-caption text-muted">{ROLE_LABEL[r.role] ?? "Staff"}</span>
                             </button>
                           </li>
                         ))}
@@ -322,7 +322,7 @@ export function InvoiceForm(p: InvoiceFormProps) {
         <Card>
           <CardTitle hint="One line for each thing you're charging for. Prices are in rupees, before GST.">Lines</CardTitle>
           <div className="space-y-3">
-            <div className="hidden grid-cols-[minmax(0,1fr)_72px_130px_110px_32px] gap-3 text-[12px] font-medium text-muted sm:grid">
+            <div className="hidden grid-cols-[minmax(0,1fr)_72px_130px_110px_32px] gap-3 text-caption font-medium text-muted sm:grid">
               <span>Description</span>
               <span>Qty</span>
               <span>Price (₹)</span>
@@ -373,10 +373,10 @@ export function InvoiceForm(p: InvoiceFormProps) {
                       aria-invalid={v.badPrice}
                       className={cx("tabular", v.badPrice && "border-danger")}
                     />
-                    <span className="tabular min-w-20 text-right text-[14px]">{inr(v.quantity * v.unitPricePaise)}</span>
+                    <span className="tabular min-w-20 text-right text-body">{inr(v.quantity * v.unitPricePaise)}</span>
                   </div>
                   {(v.badPrice || v.badQty) && (
-                    <p className="col-span-2 -mt-1 text-[12px] text-danger sm:col-span-5">
+                    <p className="col-span-2 -mt-1 text-caption text-danger sm:col-span-5">
                       {v.badPrice ? "Enter the price in rupees, like 1500 or 1500.50." : "The quantity must be a whole number from 1 to 9,999."}
                     </p>
                   )}
@@ -388,7 +388,7 @@ export function InvoiceForm(p: InvoiceFormProps) {
             <button type="button" className={buttonClass("secondary", "sm")} disabled={lines.length >= 12} onClick={() => setLines((ls) => [...ls, blankLine()])}>
               Add a line
             </button>
-            {lines.length >= 12 && <span className="text-[12px] text-muted">An invoice holds up to 12 lines.</span>}
+            {lines.length >= 12 && <span className="text-caption text-muted">An invoice holds up to 12 lines.</span>}
           </div>
 
           <div className="mt-5 grid gap-4 border-t border-line pt-4 sm:grid-cols-[180px_minmax(0,1fr)]">
@@ -399,7 +399,7 @@ export function InvoiceForm(p: InvoiceFormProps) {
               <Input name="discountNote" value={discountNote} onChange={(ev) => setDiscountNote(ev.target.value)} maxLength={120} disabled={!discount.trim()} />
             </Field>
             {(discountPaise === null || discountTooBig) && (
-              <p className="-mt-2 text-[12px] text-danger sm:col-span-2">
+              <p className="-mt-2 text-caption text-danger sm:col-span-2">
                 {discountPaise === null ? "Enter the discount in rupees, like 500." : "The discount must be less than the lines add up to."}
               </p>
             )}
@@ -410,10 +410,10 @@ export function InvoiceForm(p: InvoiceFormProps) {
           <CardTitle>Dates and notes</CardTitle>
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Invoice date" hint="Today or earlier. The invoice number follows its financial year.">
-              <Input type="date" name="issueDate" value={issueDate} max={p.today} onChange={(ev) => setIssueDate(ev.target.value)} required />
+              <DateField name="issueDate" value={issueDate} max={p.today} onChange={(ev) => setIssueDate(ev.target.value)} required />
             </Field>
             <Field label="Due date (optional)" hint="Unpaid after this day, the invoice shows as overdue.">
-              <Input type="date" name="dueDate" value={dueDate} min={issueDate || undefined} onChange={(ev) => setDueDate(ev.target.value)} />
+              <DateField name="dueDate" value={dueDate} min={issueDate || undefined} onChange={(ev) => setDueDate(ev.target.value)} />
             </Field>
             <div className="sm:col-span-2">
               <Field label="Notes (optional)" hint="Printed on the invoice: how to pay, bank details, what the fee covers.">
@@ -427,7 +427,7 @@ export function InvoiceForm(p: InvoiceFormProps) {
       <div className="xl:sticky xl:top-6">
         <Card>
           <CardTitle>Summary</CardTitle>
-          <dl className="space-y-2 text-[14px]" aria-live="polite">
+          <dl className="space-y-2 text-body" aria-live="polite">
             <div className="flex justify-between gap-4">
               <dt className="text-muted">
                 {lines.filter((l) => l.description.trim() || l.price.trim()).length === 1 ? "1 line" : `${lines.filter((l) => l.description.trim() || l.price.trim()).length} lines`}
@@ -465,14 +465,14 @@ export function InvoiceForm(p: InvoiceFormProps) {
                 )}
               </>
             )}
-            <div className="flex justify-between gap-4 border-t border-line pt-3 text-[18px] font-semibold">
+            <div className="flex justify-between gap-4 border-t border-line pt-3 text-heading font-semibold">
               <dt>Total</dt>
               <dd className="tabular" data-testid="invoice-total">
                 {inr(amounts.totalPaise)}
               </dd>
             </div>
           </dl>
-          <p className="mt-3 text-[13px] text-muted">
+          <p className="mt-3 text-meta text-muted">
             {gstOn
               ? intra
                 ? `Buyer in ${stateName}, the institute's state: GST is split into CGST and SGST.`

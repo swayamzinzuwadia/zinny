@@ -96,7 +96,7 @@ export default async function Cart() {
             </ul>
 
             <aside>
-              <div className="rounded-[22px] bg-surface p-6 shadow-[0_24px_50px_-28px_rgb(6_58_47/0.55)] ring-1 ring-line lg:sticky lg:top-24">
+              <div className="rounded-card bg-surface p-6 shadow-[0_24px_50px_-28px_rgb(6_58_47/0.55)] ring-1 ring-line lg:sticky lg:top-24">
                 <dl className="space-y-2 text-[15px]">
                   <div className="flex justify-between gap-4">
                     <dt className="text-muted">

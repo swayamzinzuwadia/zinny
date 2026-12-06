@@ -31,7 +31,7 @@ export default async function LicencesPage() {
         subtitle="Plan, price, caps, modules and term for each institute, with usage against the caps. Setting up or renewing a licence invoices the institute for its plan. Warnings appear on the home page at 90% of a cap and 30 days before a licence ends."
         actions={
           <div className="flex flex-wrap items-start justify-end gap-2">
-            <Link href="/platform/plans" className="inline-flex h-10 items-center whitespace-nowrap rounded-full border border-line bg-surface px-5 text-[14px] font-medium hover:border-brand/40">
+            <Link href="/platform/plans" className="inline-flex h-10 items-center whitespace-nowrap rounded-full border border-line bg-surface px-5 text-body font-medium hover:border-brand/40">
               Plans and prices
             </Link>
           <ActionForm action={checkLicencesAction} className="flex flex-col items-end">
@@ -88,7 +88,7 @@ export default async function LicencesPage() {
               <Td className={WIDE_ONLY}>
                 <UsageMeter used={r.usage.staff} cap={r.licence?.staffCap ?? null} compact />
               </Td>
-              <Td className={cx(WIDE_ONLY, "text-[13px] text-muted")}>
+              <Td className={cx(WIDE_ONLY, "text-meta text-muted")}>
                 {r.licence ? (
                   <span title={r.licence.modules.map((m) => MODULE_LABEL[m] ?? m).join(", ")}>
                     {r.licence.modules.length} of {Object.keys(MODULE_LABEL).length}
@@ -100,22 +100,22 @@ export default async function LicencesPage() {
               <Td className="whitespace-nowrap">
                 {r.licence ? (
                   <>
-                    <div className="tabular text-[13px]">
+                    <div className="tabular text-meta">
                       {formatDate(r.licence.startDate, { year: false })} to {formatDate(r.licence.endDate)}
                     </div>
-                    <div className="text-[13px]">
+                    <div className="text-meta">
                       <RenewalText daysLeft={r.daysLeft} />
                       <span className="text-muted"> · {r.licence.autoRenew ? "renews automatically" : "auto-renew off"}</span>
                     </div>
                   </>
                 ) : (
-                  <span className="text-faint">Not set</span>
+                  <span className="text-muted">Not set</span>
                 )}
               </Td>
               <Td>
                 <div className="flex flex-col items-end gap-1.5 whitespace-nowrap">
                   {r.openAlerts > 0 && (
-                    <Badge tone="gold">
+                    <Badge tone="warn">
                       {r.openAlerts} warning{r.openAlerts === 1 ? "" : "s"}
                     </Badge>
                   )}

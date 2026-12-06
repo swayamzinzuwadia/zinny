@@ -1,7 +1,6 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ActionForm } from "@/components/forms";
-import { Badge, Card, CardTitle, Field, Input, Select, Textarea, actionClass, ButtonLabel } from "@/components/ui";
+import { Badge, Card, CardTitle, Field, Input, PageHeader, Select, Textarea, actionClass, ButtonLabel } from "@/components/ui";
 import { spaceContext } from "@/server/context";
 import { NotFoundError } from "@/server/errors";
 import { canManageSite } from "@/modules/website-builder/access";
@@ -29,31 +28,25 @@ export default async function EditPostPage({ params }: { params: Promise<{ uni: 
 
   return (
     <>
-      <div className="mb-2 text-sm text-muted">
-        <Link href={`/${uni}/admin/website/sections/blog`} className="hover:text-ink">
-          Blog
-        </Link>
-      </div>
-      <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
-        <div className="min-w-0">
-          <h1 className="text-[30px] font-semibold leading-tight">{post.title}</h1>
-          <div className="mt-1.5 flex flex-wrap items-center gap-3 text-[14px] text-muted">
-            {published ? <Badge tone="brand">Published</Badge> : <Badge>Draft</Badge>}
-            {published && post.publishedAt && <span>Published {formatMoment(post.publishedAt, university.timezone)}</span>}
-            <span>Last saved {formatMoment(post.updatedAt, university.timezone)}</span>
-          </div>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <a href={`/site/${uni}/preview/blog/${post.id}`} target="_blank" rel="noreferrer" className="inline-flex h-10 items-center rounded-full border border-line bg-surface px-5 text-[14px] font-medium hover:border-brand/40">
-            Preview
-          </a>
-          {published && (
-            <a href={`/site/${uni}/blog/${post.slug}`} target="_blank" rel="noreferrer" className={actionClass("View", "md")}>
-              <ButtonLabel icon="open">View live post</ButtonLabel>
+      {/* A record's title, at the title size every admin page has. */}
+      <PageHeader
+        crumbs={[{ label: "Blog", href: `/${uni}/admin/website/sections/blog` }]}
+        title={post.title}
+        status={published ? <Badge tone="brand">Published</Badge> : <Badge>Draft</Badge>}
+        facts={[published && post.publishedAt ? `Published ${formatMoment(post.publishedAt, university.timezone)}` : null, `Last saved ${formatMoment(post.updatedAt, university.timezone)}`]}
+        actions={
+          <>
+            <a href={`/site/${uni}/preview/blog/${post.id}`} target="_blank" rel="noreferrer" className="inline-flex h-10 items-center rounded-full border border-line bg-surface px-5 text-body font-medium hover:border-brand/40">
+              Preview
             </a>
-          )}
-        </div>
-      </div>
+            {published && (
+              <a href={`/site/${uni}/blog/${post.slug}`} target="_blank" rel="noreferrer" className={actionClass("View", "md")}>
+                <ButtonLabel icon="open">View live post</ButtonLabel>
+              </a>
+            )}
+          </>
+        }
+      />
 
       <ActionForm action={savePostAction} resetOnSuccess={false}>
         <input type="hidden" name="uni" value={uni} />
@@ -62,17 +55,17 @@ export default async function EditPostPage({ params }: { params: Promise<{ uni: 
         <div className="grid gap-6 grid-cols-1 xl:grid-cols-[minmax(0,1fr)_340px]">
           <div className="space-y-5">
             <Field label="Title">
-              <Input name="title" defaultValue={post.title} required minLength={3} maxLength={140} className="h-12 text-[18px] font-medium" />
+              <Input name="title" defaultValue={post.title} required minLength={3} maxLength={140} className="h-12 text-heading font-medium" />
             </Field>
             <div>
-              <span className="mb-1.5 block text-[13px] font-medium">Post</span>
+              <span className="mb-1.5 block text-meta font-medium">Post</span>
               <RichTextEditor name="bodyHtml" initialHtml={post.bodyHtml} label="Post text" />
             </div>
           </div>
           <div className="space-y-5">
             <Card>
               <CardTitle>{published ? "Update" : "Publish"}</CardTitle>
-              <p className="mb-4 text-[13px] text-muted">
+              <p className="mb-4 text-meta text-muted">
                 {published ? "Saving updates the live post straight away." : "Publishing puts the post on your blog. It needs a cover image and a few sentences."}
               </p>
               <div className="flex flex-wrap gap-2">
@@ -105,10 +98,10 @@ export default async function EditPostPage({ params }: { params: Promise<{ uni: 
                   initial={post.coverMediaId ? { id: post.coverMediaId, src: mediaPath(uni, post.coverMediaId) } : null}
                 />
                 <Field label="Summary" hint="Shown in the blog list and in search results. One or two sentences.">
-                  <Textarea name="excerpt" defaultValue={post.excerpt} maxLength={300} rows={3} className="text-[14px]" />
+                  <Textarea name="excerpt" defaultValue={post.excerpt} maxLength={300} rows={3} className="text-body" />
                 </Field>
                 <Field label="Web address" hint={`/site/${uni}/blog/… Lowercase letters, numbers and dashes.`}>
-                  <Input name="slug" defaultValue={post.slug} required maxLength={80} pattern="[a-z0-9]+(-[a-z0-9]+)*" className="font-mono text-[13px]" />
+                  <Input name="slug" defaultValue={post.slug} required maxLength={80} pattern="[a-z0-9]+(-[a-z0-9]+)*" className="font-mono text-meta" />
                 </Field>
                 <Field label="Author">
                   <Select name="authorUserId" defaultValue={post.authorUserId ?? ""}>

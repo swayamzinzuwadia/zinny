@@ -18,7 +18,7 @@ import { buyerShop } from "./view";
 export const metadata = { title: "Today" };
 
 /** The timetable's course colours (src/components/week-view.tsx), as dots. No gold: it marks "now". */
-const COURSE_DOT = ["bg-brand", "bg-[#2f4a72]", "bg-[#7a3d66]", "bg-[#7a4a2d]"];
+const COURSE_DOT = ["bg-cat-1", "bg-cat-2", "bg-cat-3", "bg-cat-4"];
 
 /** Home cards from this order on come after the student's own learning (the marketplace). */
 const LATER_CARDS_FROM = 900;
@@ -62,7 +62,7 @@ export default async function LearnHome({ params }: { params: Promise<{ uni: str
     const weeks = await Promise.all(children.map((c) => studentTimetable(actor, undefined, c.id)));
     return (
       <div className="space-y-6">
-        <h1 className="text-[28px] font-semibold leading-tight tracking-[-0.02em]">{dayTitle(todayIn(university.timezone))}</h1>
+        <h1 className="text-title font-semibold leading-tight tracking-[-0.02em]">{dayTitle(todayIn(university.timezone))}</h1>
         {children.length === 0 && <Empty title="No students linked yet">Ask the institute to link your child to your account.</Empty>}
         {children.map((c, i) => (
           <Card key={c.id} className="p-5">
@@ -106,18 +106,18 @@ export default async function LearnHome({ params }: { params: Promise<{ uni: str
           ? `Tomorrow at ${formatTime(next.startTime)}`
           : `${formatDate(next.date, { weekday: true })} at ${formatTime(next.startTime)}`;
   const days = Array.from({ length: 7 }, (_, i) => addDays(weekStart(today), i));
-  const boardLink = "inline-block py-1 text-[13px] sm:text-[14px] text-canvas/80 underline-offset-4 hover:text-canvas hover:underline";
+  const boardLink = "inline-block py-1 text-meta sm:text-body text-canvas/80 underline-offset-4 hover:text-canvas hover:underline";
   const cardLink = "inline-block py-1 font-medium text-brand hover:underline";
 
   return (
     <div className="space-y-4 sm:space-y-6">
       {/* The board: the day, then the live or next class */}
-      <section className="relative overflow-hidden rounded-[var(--radius-board)] bg-brand-deep p-5 text-canvas sm:p-8">
+      <section className="relative overflow-hidden rounded-board bg-brand-deep p-5 text-canvas sm:p-8">
         <div className="relative">
-          <h1 className="text-[24px] font-semibold leading-tight tracking-[-0.02em] sm:text-[32px]">{dayTitle(today)}</h1>
+          <h1 className="text-title font-semibold leading-tight tracking-[-0.02em] sm:text-display">{dayTitle(today)}</h1>
           {next ? (
             <div className="mt-4 border-t border-canvas/15 pt-4">
-              <div className="flex items-center gap-2 text-[13px]">
+              <div className="flex items-center gap-2 text-meta">
                 {isLive ? (
                   <>
                     <span aria-hidden className="now-dot h-2 w-2 rounded-full bg-gold" />
@@ -127,14 +127,14 @@ export default async function LearnHome({ params }: { params: Promise<{ uni: str
                   <span className="text-canvas/70">Next class</span>
                 )}
               </div>
-              <div className="mt-1 text-[22px] font-medium leading-snug sm:text-[24px]">{next.courseTitle}</div>
-              <div className="mt-0.5 text-[14px] text-canvas/75">
+              <div className="mt-1 text-heading font-medium leading-snug sm:text-title">{next.courseTitle}</div>
+              <div className="mt-0.5 text-body text-canvas/75">
                 {when}
                 {next.faculty.length > 0 && `, with ${next.faculty.join(" and ")}`}
               </div>
               {next.clashesWith && (
-                <div className="mt-2 flex items-center gap-2 text-[13px] font-medium text-gold">
-                  <span aria-hidden className="h-2 w-2 shrink-0 rounded-full bg-gold" />
+                <div className="mt-2 flex items-center gap-2 text-meta font-medium text-warn-soft">
+                  <span aria-hidden className="h-2 w-2 shrink-0 rounded-full bg-warn-soft" />
                   Clashes with {[...new Set(next.clashesWith.map((c) => c.courseTitle))].join(" and ")}
                 </div>
               )}
@@ -157,9 +157,9 @@ export default async function LearnHome({ params }: { params: Promise<{ uni: str
               </div>
             </div>
           ) : (
-            <div className="mt-4 border-t border-canvas/15 pt-4 text-[15px] text-canvas/80">
+            <div className="mt-4 border-t border-canvas/15 pt-4 text-body text-canvas/80">
               No classes in the next two weeks.{" "}
-              <Link href={`${here.base}/learn/courses`} className="text-gold underline underline-offset-4">
+              <Link href={`${here.base}/learn/courses`} className="font-medium text-canvas underline underline-offset-4">
                 Find a course
               </Link>
             </div>
@@ -195,11 +195,11 @@ export default async function LearnHome({ params }: { params: Promise<{ uni: str
               Updates
             </CardTitle>
             {notes.length === 0 ? (
-              <p className="text-[14px] text-muted">Nothing new.</p>
+              <p className="text-body text-muted">Nothing new.</p>
             ) : (
               <ul className="-my-3 divide-y divide-line">
                 {notes.map((n) => (
-                  <li key={n.id} className="py-3 text-[14px]">
+                  <li key={n.id} className="py-3 text-body">
                     {n.title}
                   </li>
                 ))}
@@ -220,7 +220,7 @@ export default async function LearnHome({ params }: { params: Promise<{ uni: str
               My courses
             </CardTitle>
             {active.length === 0 ? (
-              <p className="text-[14px] text-muted">
+              <p className="text-body text-muted">
                 You haven&apos;t joined a course yet.{" "}
                 <Link className="text-brand hover:underline" href={`${here.base}/learn/courses`}>
                   Pick a course and a batch that fits your week
@@ -233,8 +233,8 @@ export default async function LearnHome({ params }: { params: Promise<{ uni: str
                     <Link href={`${here.base}/learn/my/${l.enrolmentId}`} className="group flex items-start gap-3 py-3">
                       <span aria-hidden className={cx("mt-[7px] h-2 w-2 shrink-0 rounded-full", colorOf(l.course.id))} />
                       <span className="min-w-0">
-                        <span className="block truncate text-[14px] font-medium group-hover:text-brand">{l.course.title}</span>
-                        <span className="block truncate text-[13px] text-muted">
+                        <span className="block truncate text-body font-medium group-hover:text-brand">{l.course.title}</span>
+                        <span className="block truncate text-meta text-muted">
                           {[l.batch.name, l.batch.timings].filter(Boolean).join(" · ")}
                         </span>
                       </span>

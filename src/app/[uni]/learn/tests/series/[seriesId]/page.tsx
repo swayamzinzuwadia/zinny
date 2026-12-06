@@ -19,16 +19,16 @@ export default async function LearnerSeries({ params }: { params: Promise<{ uni:
   return (
     <>
       <div className="mb-5">
-        <div className="text-[13px] text-muted">Test series · {s.courseTitle}</div>
-        <h1 className="text-[26px] font-semibold leading-tight tracking-tight">{s.title}</h1>
-        <div className="mt-1 text-[14px] text-muted">
+        <div className="text-meta text-muted">Test series · {s.courseTitle}</div>
+        <h1 className="text-title font-semibold leading-tight tracking-tight">{s.title}</h1>
+        <div className="mt-1 text-body text-muted">
           {s.done} of {plural(s.tests.length, "test")} taken
         </div>
       </div>
       <ol className="space-y-3">
         {s.tests.map((t, i) => (
           <li key={t.id} className="flex gap-3">
-            <span className="tabular mt-5 w-5 shrink-0 text-right text-[13px] text-muted">{i + 1}</span>
+            <span className="tabular mt-5 w-5 shrink-0 text-right text-meta text-muted">{i + 1}</span>
             <div className="min-w-0 flex-1">
               <TestCard t={t} uni={uni} timezone={timezone} compact />
             </div>

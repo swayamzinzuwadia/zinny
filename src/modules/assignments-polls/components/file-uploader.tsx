@@ -138,10 +138,10 @@ export function FileUploader({
 
   return (
     <div ref={root}>
-      <span className="mb-1.5 block text-[13px] font-medium">{label}</span>
+      <span className="mb-1.5 block text-meta font-medium">{label}</span>
       <ul className="space-y-2">
         {kept.map((f) => (
-          <li key={f.id} className="flex items-center justify-between gap-3 rounded-xl border border-line bg-surface px-3 py-2 text-[14px]">
+          <li key={f.id} className="flex items-center justify-between gap-3 rounded-xl border border-line bg-surface px-3 py-2 text-body">
             <span className="min-w-0 truncate">
               {f.href ? (
                 <a className="text-brand hover:underline" href={f.href} target="_blank" rel="noreferrer">
@@ -150,12 +150,12 @@ export function FileUploader({
               ) : (
                 f.fileName
               )}{" "}
-              <span className="text-faint">{formatBytes(f.sizeBytes)}</span>
+              <span className="text-muted">{formatBytes(f.sizeBytes)}</span>
             </span>
             {keepName && <input type="hidden" name={keepName} value={f.id} />}
             <button
               type="button"
-              className="shrink-0 text-[13px] text-danger hover:underline"
+              className="shrink-0 text-meta text-danger hover:underline"
               onClick={() => {
                 setKept((l) => l.filter((x) => x.id !== f.id));
                 setRemoved((r) => [...r, f.id]);
@@ -167,23 +167,23 @@ export function FileUploader({
         ))}
         {removeName && removed.map((id) => <input key={id} type="hidden" name={removeName} value={id} />)}
         {items.map((i) => (
-          <li key={i.key} className={cx("rounded-xl border px-3 py-2 text-[14px]", i.error ? "border-danger/40 bg-danger-soft" : "border-line bg-surface")}>
+          <li key={i.key} className={cx("rounded-xl border px-3 py-2 text-body", i.error ? "border-danger/40 bg-danger-soft" : "border-line bg-surface")}>
             <div className="flex items-center justify-between gap-3">
               <span className="min-w-0 truncate">
-                {i.name} <span className="text-faint">{formatBytes(i.size)}</span>
+                {i.name} <span className="text-muted">{formatBytes(i.size)}</span>
               </span>
               <button type="button" className={`${actionClass("Remove")} shrink-0`} onClick={() => setItems((l) => l.filter((x) => x.key !== i.key))}>
                 <ButtonLabel>Remove</ButtonLabel>
               </button>
             </div>
             {i.error ? (
-              <p className="mt-1 text-[13px] text-danger">{i.error}</p>
+              <p className="mt-1 text-meta text-danger">{i.error}</p>
             ) : !i.done ? (
               <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-line" role="progressbar" aria-valuenow={i.progress} aria-valuemin={0} aria-valuemax={100} aria-label={`Uploading ${i.name}`}>
                 <div className="h-full bg-brand transition-all" style={{ width: `${i.progress}%` }} />
               </div>
             ) : (
-              <p className="mt-0.5 text-[12px] text-brand-strong">Uploaded</p>
+              <p className="mt-0.5 text-caption text-brand-strong">Uploaded</p>
             )}
             {i.done && i.fileId && <input type="hidden" name={name} value={i.fileId} />}
           </li>
@@ -195,10 +195,10 @@ export function FileUploader({
           {count ? "Add another file" : "Choose files"}
         </label>
       )}
-      <p className="mt-1.5 text-[12px] text-muted">
+      <p className="mt-1.5 text-caption text-muted">
         {hint ?? `Up to ${max} file${max === 1 ? "" : "s"}, ${maxMb} MB each.`}
       </p>
-      {notice && <p className="mt-2 rounded-xl bg-gold-soft px-3 py-2 text-[13px] text-warn">{notice}</p>}
+      {notice && <p className="mt-2 rounded-xl bg-warn-soft px-3 py-2 text-meta text-warn">{notice}</p>}
     </div>
   );
 }

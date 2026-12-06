@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { DayTimePicker } from "@/components/day-picker";
 import { ActionForm, SubmitButton } from "@/components/forms";
-import { Avatar, Badge, Card, CardTitle, Empty, Field, Input, Notice, PageHeader, Select, Table, Tabs, Td } from "@/components/ui";
+import { statusTone } from "@/components/status";
+import { Avatar, Badge, Card, CardTitle, DateField, Empty, Field, Input, Notice, PageHeader, Select, Table, Tabs, Td } from "@/components/ui";
 import { clashLines } from "@/server/lib/clashes";
 import { SlotList } from "@/components/slots";
 import { EnrolmentRequests, SeatLimitForm } from "@/components/enrolment-requests";
@@ -92,7 +93,7 @@ export default async function BatchPage({ params, searchParams }: { params: Prom
         }
         actions={
           batch.recorded ? undefined : (
-            <Badge tone={seatsLeft <= 0 ? "danger" : "brand"}>
+            <Badge tone={seatsLeft <= 0 ? statusTone("batch", "full").tone : "brand"}>
               {seatsLeft <= 0 ? "Full" : `${seatsLeft} ${seatsLeft === 1 ? "seat" : "seats"} left`} · {seatsTaken}/{batch.seatLimit} taken
             </Badge>
           )
@@ -101,12 +102,12 @@ export default async function BatchPage({ params, searchParams }: { params: Prom
 
       {plan && (
         <>
-          <div className="mb-6 flex flex-wrap items-center justify-between gap-4 rounded-[22px] border border-line bg-surface px-5 py-4">
+          <div className="mb-6 flex flex-wrap items-center justify-between gap-4 rounded-card border border-line bg-surface px-5 py-4">
             <div className="flex items-center gap-3">
               {incharge ? <Avatar name={incharge.name} size={40} /> : <span className="h-10 w-10 rounded-full border border-dashed border-line" aria-hidden />}
               <div>
-                <div className="text-[13px] text-muted">Batch incharge</div>
-                <div className="text-[15px] font-medium">{incharge?.name ?? "No incharge yet"}</div>
+                <div className="text-meta text-muted">Batch incharge</div>
+                <div className="text-body font-medium">{incharge?.name ?? "No incharge yet"}</div>
               </div>
             </div>
             {canEdit && (
@@ -163,10 +164,10 @@ export default async function BatchPage({ params, searchParams }: { params: Prom
       )}
 
       {/* Answers that come back in the address (a change taken back, a request answered), where a redirect lands. */}
-      {tab === "overview" && done && <p className="mb-6 rounded-2xl bg-brand-soft px-4 py-3 text-[14px] text-brand-strong">{done.slice(0, 300)}</p>}
+      {tab === "overview" && done && <p className="mb-6 rounded-2xl bg-brand-soft px-4 py-3 text-body text-brand-strong">{done.slice(0, 300)}</p>}
       {tab === "overview" && changed && (
         <div className="mb-6">
-          <Notice tone="gold">The change you pressed was taken back or replaced in the meantime, so nothing was done. This page now shows the classes as they stand.</Notice>
+          <Notice tone="warn">The change you pressed was taken back or replaced in the meantime, so nothing was done. This page now shows the classes as they stand.</Notice>
         </div>
       )}
       {tab === "overview" && (
@@ -220,7 +221,7 @@ export default async function BatchPage({ params, searchParams }: { params: Prom
           />
 
           {doubleBooked.length > 0 && (
-            <Notice tone="gold">
+            <Notice tone="warn">
               <p className="font-medium">
                 {new Set(doubleBooked.map((d) => d.userId)).size === 1 ? "1 student is" : `${new Set(doubleBooked.map((d) => d.userId)).size} students are`} in two classes at once
               </p>
@@ -250,8 +251,8 @@ export default async function BatchPage({ params, searchParams }: { params: Prom
           {canRoster && (
             <div>
               <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
-                <h2 className="text-[17px] font-semibold">Students</h2>
-                {roster.length > 0 && <span className="text-[13px] text-muted">{rosterSummary}</span>}
+                <h2 className="text-lead font-semibold">Students</h2>
+                {roster.length > 0 && <span className="text-meta text-muted">{rosterSummary}</span>}
               </div>
               {roster.length === 0 ? (
                 <Empty title="No students yet" />
@@ -278,7 +279,7 @@ export default async function BatchPage({ params, searchParams }: { params: Prom
             <CardTitle>Faculty</CardTitle>
             <ul className="mb-4 divide-y divide-line">
               {faculty.map((f) => (
-                <li key={f.userId} className="flex items-center justify-between py-2 text-sm">
+                <li key={f.userId} className="flex items-center justify-between py-2 text-body">
                   <span>
                     <span className="font-medium">{f.name}</span>{" "}
                     <span className="text-muted">
@@ -331,7 +332,7 @@ export default async function BatchPage({ params, searchParams }: { params: Prom
           {canEdit && (
             <Card>
               <CardTitle>Cancel or move a class</CardTitle>
-              <p className="mb-3 text-[13px] text-muted">A cancel or move takes all of that date&apos;s usual classes and replaces any earlier change to them. Extra classes are added alongside. To change a moved class, use its original date.</p>
+              <p className="mb-3 text-meta text-muted">A cancel or move takes all of that date&apos;s usual classes and replaces any earlier change to them. Extra classes are added alongside. To change a moved class, use its original date.</p>
               <ActionForm action={overrideAction} className="space-y-3">
                 <input type="hidden" name="uni" value={uni} />
                 <input type="hidden" name="batchId" value={id} />
@@ -344,11 +345,11 @@ export default async function BatchPage({ params, searchParams }: { params: Prom
                     </Select>
                   </Field>
                   <Field label="Date">
-                    <Input type="date" name="date" required />
+                    <DateField name="date" required />
                   </Field>
                 </div>
                 <Field label="Moved to" hint="For a moved class.">
-                  <Input type="date" name="newDate" />
+                  <DateField name="newDate" />
                 </Field>
                 <div className="grid grid-cols-2 gap-3">
                   <Field label="From">
@@ -370,7 +371,7 @@ export default async function BatchPage({ params, searchParams }: { params: Prom
           {canEdit && !batch.recorded && (
             <Card>
               <CardTitle>Seats</CardTitle>
-              <p className="mb-3 text-sm text-muted">
+              <p className="mb-3 text-body text-muted">
                 {seatsTaken} of {batch.seatLimit} taken. Change it any time; it can&apos;t go below the seats already taken.
               </p>
               <SeatLimitForm uni={uni} batchId={id} seatLimit={batch.seatLimit} taken={seatsTaken} action={seatLimitAction} />
@@ -393,16 +394,16 @@ export default async function BatchPage({ params, searchParams }: { params: Prom
                     end={schedule.slots[0]?.endTime.slice(0, 5)}
                   />
                 ) : (
-                  <p className="text-sm text-muted">
+                  <p className="text-body text-muted">
                     Timings differ by day ({schedule.slots.map((s) => formatTime(s.startTime)).join(", ")}). Pick days and one time below to replace them all.
                   </p>
                 )}
                 <div className="grid grid-cols-2 gap-3">
                   <Field label="Start date">
-                    <Input type="date" name="startDate" defaultValue={batch.startDate} />
+                    <DateField name="startDate" defaultValue={batch.startDate} />
                   </Field>
                   <Field label="End date">
-                    <Input type="date" name="endDate" defaultValue={batch.endDate} />
+                    <DateField name="endDate" defaultValue={batch.endDate} />
                   </Field>
                 </div>
                 {/* Seats are changed in the Seats card above, so this form can't overwrite them. */}
@@ -417,7 +418,7 @@ export default async function BatchPage({ params, searchParams }: { params: Prom
                 <Field label="Live class link">
                   <Input name="meetingUrl" type="url" defaultValue={batch.meetingUrl ?? ""} />
                 </Field>
-                <label className="flex items-start gap-2.5 text-sm">
+                <label className="flex items-start gap-2.5 text-body">
                   <input type="checkbox" name="approvalRequired" defaultChecked={batch.approvalRequired} className="mt-0.5 accent-brand" />
                   <span>
                     <span className="font-medium">Faculty approve each enrolment</span>
@@ -457,15 +458,15 @@ function ChangesMade({ uni, batchId, changes, today }: { uni: string; batchId: s
   );
   return (
     <div className="mt-5 border-t border-line pt-4">
-      <h3 className="mb-2 text-[14px] font-medium">Changes made</h3>
+      <h3 className="mb-2 text-body font-medium">Changes made</h3>
       <ul className="divide-y divide-line">
         {ahead.map((c) => (
           <ChangeRow key={c.id} id={c.id}>
-            <span className="min-w-0 text-[14px]">
+            <span className="min-w-0 text-body">
               <span className="block">{said(c)}</span>
-              {c.note && <span className="block text-[13px] text-muted">{c.note}</span>}
+              {c.note && <span className="block text-meta text-muted">{c.note}</span>}
             </span>
-            {c.whyItStays && <span className="block w-full text-[13px] text-muted">{c.whyItStays}</span>}
+            {c.whyItStays && <span className="block w-full text-meta text-muted">{c.whyItStays}</span>}
             {(c.takeBack || c.cancelMoved) && (
               <span className="flex min-w-0 max-w-full flex-wrap justify-end gap-2">
                 {c.takeBack && (

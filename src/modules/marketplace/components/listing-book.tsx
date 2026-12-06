@@ -156,9 +156,10 @@ export function ListingBook({ left, right }: { left: ReactNode; right: ReactNode
 
       <div className="relative [perspective:2600px]">
         <div data-tilt className="[transform-style:preserve-3d]">
+          {/* on-light: the paper is a light surface on the dark hero, so focus rings on it are brand, not cream. */}
           <div
             data-book
-            className="relative grid rounded-[10px] bg-[#fffaf0] text-ink shadow-[0_1px_0_#efe4c8,0_3px_0_#fffaf0,0_4px_0_#e8dcbd,0_6px_0_#fffaf0,0_7px_0_#e2d4b2,0_40px_70px_-30px_rgb(0_0_0/0.65)] lg:grid-cols-2"
+            className="on-light relative grid rounded-[10px] bg-[#fffaf0] text-ink shadow-[0_1px_0_#efe4c8,0_3px_0_#fffaf0,0_4px_0_#e8dcbd,0_6px_0_#fffaf0,0_7px_0_#e2d4b2,0_40px_70px_-30px_rgb(0_0_0/0.65)] lg:grid-cols-2"
           >
             <div className="relative min-w-0 rounded-t-[10px] p-6 sm:p-10 lg:rounded-l-[10px] lg:rounded-tr-none lg:pr-12">
               <div aria-hidden className="pointer-events-none absolute inset-0 hidden rounded-l-[10px] lg:block" style={GUTTER_LEFT} />

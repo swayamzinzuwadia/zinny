@@ -4,7 +4,7 @@ import { useActionState } from "react";
 import { useFormStatus } from "react-dom";
 import { decideSwitchAction } from "@/app/[uni]/admin/actions";
 import type { ActionState } from "./forms";
-import { Avatar, buttonClass, Card, CardTitle, Empty } from "./ui";
+import { Avatar, ButtonLabel, buttonClass, Card, CardTitle, Empty } from "./ui";
 
 type Req = {
   id: string;
@@ -20,7 +20,7 @@ function Choice({ value, children, variant }: { value: string; children: React.R
   const { pending } = useFormStatus();
   return (
     <button name="choice" value={value} disabled={pending} className={buttonClass(variant, "sm")}>
-      {children}
+      <ButtonLabel>{children}</ButtonLabel>
     </button>
   );
 }
@@ -33,8 +33,8 @@ export function SwitchRequests({ uni, requests, bare = false }: { uni: string; r
   const [state, action] = useActionState<ActionState, FormData>(decideSwitchAction, null);
   const body = (
     <>
-      {state?.ok && <p className="mb-3 rounded-xl bg-brand-soft px-4 py-2.5 text-[14px] text-brand-strong">{state.ok}</p>}
-      {state?.error && <p className="mb-3 rounded-xl bg-danger-soft px-4 py-2.5 text-[14px] text-danger">{state.error}</p>}
+      {state?.ok && <p className="mb-3 rounded-xl bg-brand-soft px-4 py-2.5 text-body text-brand-strong">{state.ok}</p>}
+      {state?.error && <p className="mb-3 rounded-xl bg-danger-soft px-4 py-2.5 text-body text-danger">{state.error}</p>}
       {requests.length === 0 && !bare ? (
         <Empty title="Nothing to approve">Batch switch requests from students appear here.</Empty>
       ) : (
@@ -46,7 +46,7 @@ export function SwitchRequests({ uni, requests, bare = false }: { uni: string; r
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="flex min-w-0 gap-3">
                     <Avatar name={r.student} size={32} />
-                    <div className="min-w-0 text-[14px]">
+                    <div className="min-w-0 text-body">
                       <div className="font-medium">{r.student} wants to switch batch</div>
                       <div className="text-muted">
                         {r.course}: {r.fromBatchName} to <span className="text-ink">{r.toBatchName}</span>

@@ -37,10 +37,10 @@ export default async function MyTimetable({ params, searchParams }: { params: Pr
         subtitle={batches.size > 0 ? `The classes of the ${batches.size === 1 ? "batch" : `${batches.size} batches`} you teach` : "The classes of the batches you teach"}
       />
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm text-muted">
+        <p className="text-body text-muted">
           {monthMode ? monthTitle(month) : `Week of ${formatDate(t.from)}`} · {sessions.length} {sessions.length === 1 ? "class" : "classes"}
         </p>
-        <div className="flex flex-wrap items-center gap-2 text-sm">
+        <div className="flex flex-wrap items-center gap-2 text-body">
           <Link className={buttonClass("secondary", "sm")} href={monthMode ? keep(`month=${shiftMonth(month, -1)}`) : keep(`week=${addDays(t.from, -7)}`)}>
             Previous
           </Link>
@@ -76,14 +76,14 @@ export default async function MyTimetable({ params, searchParams }: { params: Pr
 
       {upcoming.length > 0 && (
         <div className="mt-6">
-          <h2 className="mb-3 text-[17px] font-semibold">Coming up</h2>
+          <h2 className="mb-3 text-lead font-semibold">Coming up</h2>
           <ul className="space-y-2">
             {upcoming.map((s, i) => (
-              <li key={i} className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line bg-surface px-4 py-3 text-sm">
+              <li key={i} className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line bg-surface px-4 py-3 text-body">
                 <span className="min-w-0">
                   <b>{s.courseTitle}</b> · {s.batchName} · {s.date === t.today ? "Today" : formatDate(s.date, { weekday: true })}, {formatTime(s.startTime)}–{formatTime(s.endTime)}
                   {(s.section || s.dayNumber) && (
-                    <span className="block text-[13px] text-muted">
+                    <span className="block text-meta text-muted">
                       {[s.dayNumber && `Day ${s.dayNumber}`, s.section, s.topic, s.section && !s.taughtByMe && s.sectionFaculty?.length ? `taught by ${s.sectionFaculty.join(" and ")}` : null].filter(Boolean).join(" · ")}
                     </span>
                   )}

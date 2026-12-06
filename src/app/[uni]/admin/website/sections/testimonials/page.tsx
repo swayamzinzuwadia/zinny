@@ -26,7 +26,7 @@ function TestimonialFields({ uni, row }: { uni: string; row?: Row }) {
         <Input name="byline" defaultValue={row?.byline} maxLength={120} />
       </Field>
       <Field label="What they said">
-        <Textarea name="quote" defaultValue={row?.quote} required minLength={10} maxLength={600} rows={4} className="text-[14px]" />
+        <Textarea name="quote" defaultValue={row?.quote} required minLength={10} maxLength={600} rows={4} className="text-body" />
       </Field>
       <ImageField
         key={row?.photoMediaId ?? "none"}
@@ -66,7 +66,7 @@ export default async function TestimonialsPage({ params }: { params: Promise<{ u
           ) : (
             <ul className="space-y-3">
               {rows.map((t, i) => (
-                <li key={t.id} className={cx("rounded-[22px] border bg-surface", t.visible ? "border-line" : "border-dashed border-line bg-canvas/50")}>
+                <li key={t.id} className={cx("rounded-card border bg-surface", t.visible ? "border-line" : "border-dashed border-line bg-canvas/50")}>
                   <div className="flex flex-wrap items-start gap-4 px-5 py-4">
                     <Thumb src={t.photoMediaId ? mediaPath(uni, t.photoMediaId) : null} name={t.name} size={48} round />
                     <div className="min-w-0 flex-1">
@@ -74,8 +74,8 @@ export default async function TestimonialsPage({ params }: { params: Promise<{ u
                         <span className="font-medium">{t.name}</span>
                         <VisibilityBadge visible={t.visible} />
                       </div>
-                      {t.byline && <div className="text-[13px] text-muted">{t.byline}</div>}
-                      <p className="mt-2 line-clamp-3 max-w-2xl text-[14px] text-ink/85">“{t.quote}”</p>
+                      {t.byline && <div className="text-meta text-muted">{t.byline}</div>}
+                      <p className="mt-2 line-clamp-3 max-w-2xl text-body text-ink/85">“{t.quote}”</p>
                     </div>
                     <ItemControls uni={uni} collection="testimonials" id={t.id} visible={t.visible} name={`the testimonial from ${t.name}`} first={i === 0} last={i === rows.length - 1} />
                   </div>

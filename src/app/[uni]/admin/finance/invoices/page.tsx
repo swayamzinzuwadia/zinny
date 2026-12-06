@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Badge, Card, CardTitle, Empty, Field, Input, PageHeader, Select, Stat, Table, Td, buttonClass, cx, ActionAnchor, ActionLink } from "@/components/ui";
+import { Badge, Card, CardTitle, DateField, Empty, Field, Input, PageHeader, Select, Stat, Table, Td, buttonClass, cx, ActionAnchor, ActionLink } from "@/components/ui";
 import { spaceContext } from "@/server/context";
 import { can } from "@/server/core";
 import { InvoiceStatusBadge } from "@/modules/payments/components/status-badge";
@@ -69,7 +69,7 @@ export default async function InvoicesPage({ params, searchParams }: { params: P
         }
       />
 
-      <form method="get" className="mb-6 grid gap-3 rounded-[22px] border border-line bg-surface p-4 sm:grid-cols-2 lg:grid-cols-5">
+      <form method="get" className="mb-6 grid gap-3 rounded-card border border-line bg-surface p-4 sm:grid-cols-2 lg:grid-cols-5">
         <Field label="Category">
           <Select name="category" defaultValue={f.category ?? ""}>
             <option value="">All categories</option>
@@ -100,10 +100,10 @@ export default async function InvoicesPage({ params, searchParams }: { params: P
           </Select>
         </Field>
         <Field label="Invoiced from">
-          <Input type="date" name="from" defaultValue={f.from ?? ""} />
+          <DateField name="from" defaultValue={f.from ?? ""} />
         </Field>
         <Field label="Invoiced to">
-          <Input type="date" name="to" defaultValue={f.to ?? ""} />
+          <DateField name="to" defaultValue={f.to ?? ""} />
         </Field>
         <Field label="Search">
           <Input type="search" name="q" defaultValue={f.q ?? ""} placeholder="Number, name or email" />
@@ -150,7 +150,7 @@ export default async function InvoicesPage({ params, searchParams }: { params: P
       <Card className="mb-6">
           <CardTitle hint={filtered ? "For these filters" : undefined}>By category</CardTitle>
           {data.byCategory.length === 0 ? (
-            <p className="text-[14px] text-muted">Nothing to add up yet.</p>
+            <p className="text-body text-muted">Nothing to add up yet.</p>
           ) : (
             <ul className="grid gap-x-8 gap-y-5 sm:grid-cols-2 xl:grid-cols-3">
               {data.byCategory.map((c) => {
@@ -158,15 +158,15 @@ export default async function InvoicesPage({ params, searchParams }: { params: P
                 return (
                   <li key={c.id} className="min-w-0">
                     <div className="flex items-baseline justify-between gap-3">
-                      <Link href={`${base}${query({ ...f, category: c.id, page: undefined })}`} className="min-w-0 truncate text-[14px] font-medium hover:text-brand">
+                      <Link href={`${base}${query({ ...f, category: c.id, page: undefined })}`} className="min-w-0 truncate text-body font-medium hover:text-brand">
                         {c.name}
                       </Link>
-                      <span className="tabular shrink-0 text-[14px] font-medium">{inr(c.billedPaise)}</span>
+                      <span className="tabular shrink-0 text-body font-medium">{inr(c.billedPaise)}</span>
                     </div>
                     <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-canvas ring-1 ring-line" aria-hidden>
                       <div className="h-full rounded-full bg-brand" style={{ width: `${Math.max(share, c.billedPaise > 0 ? 2 : 0)}%` }} />
                     </div>
-                    <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[12.5px] text-muted">
+                    <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-meta text-muted">
                       <span>
                         {c.count} {c.count === 1 ? "invoice" : "invoices"}
                       </span>
@@ -180,7 +180,7 @@ export default async function InvoicesPage({ params, searchParams }: { params: P
             </ul>
           )}
           {!data.gstEnabled && (
-            <p className="mt-4 border-t border-line pt-3 text-[12.5px] text-muted">
+            <p className="mt-4 border-t border-line pt-3 text-meta text-muted">
               GST is turned off, so new invoices carry no tax.{" "}
               <Link href={`/${uni}/admin/finance/sales/settings`} className="font-medium text-brand hover:underline">
                 Invoice settings
@@ -207,30 +207,30 @@ export default async function InvoicesPage({ params, searchParams }: { params: P
                   return (
                     <tr key={`${r.source}:${r.id}`} className={cx("hover:bg-canvas/60", r.status === "cancelled" && "text-muted")}>
                       <Td>
-                        <Link href={href} className="font-mono text-[13px] font-medium hover:text-brand">
+                        <Link href={href} className="font-mono text-meta font-medium hover:text-brand">
                           {r.number}
                         </Link>
-                        <div className="mt-0.5 max-w-[240px] truncate text-[13px] text-muted" title={r.description}>
+                        <div className="mt-0.5 max-w-[240px] truncate text-meta text-muted" title={r.description}>
                           {r.description}
                         </div>
                       </Td>
                       <Td>
                         <div className="font-medium">{r.buyerName}</div>
-                        {r.buyerEmail && <div className="text-[13px] text-muted">{r.buyerEmail}</div>}
+                        {r.buyerEmail && <div className="text-meta text-muted">{r.buyerEmail}</div>}
                       </Td>
                       <Td>
                         <div className="whitespace-nowrap">{r.category}</div>
-                        <div className="text-[12.5px] text-muted">{r.source === "order" ? "Order" : "Raised here"}</div>
+                        <div className="text-meta text-muted">{r.source === "order" ? "Order" : "Raised here"}</div>
                       </Td>
                       <Td className="whitespace-nowrap">
                         <div>{invoiceDate(r.issueDate)}</div>
-                        {r.dueDate && r.status === "unpaid" && <div className={cx("text-[12.5px]", r.overdue ? "text-ink" : "text-muted")}>Due {invoiceDate(r.dueDate)}</div>}
-                        {r.status === "paid" && r.paidOn && r.source === "manual" && <div className="text-[12.5px] text-muted">Paid {invoiceDate(r.paidOn)}</div>}
+                        {r.dueDate && r.status === "unpaid" && <div className={cx("text-meta", r.overdue ? "text-ink" : "text-muted")}>Due {invoiceDate(r.dueDate)}</div>}
+                        {r.status === "paid" && r.paidOn && r.source === "manual" && <div className="text-meta text-muted">Paid {invoiceDate(r.paidOn)}</div>}
                       </Td>
                       <Td className="whitespace-nowrap text-right">
                         <span className={cx("tabular font-medium", r.status === "cancelled" && "line-through")}>{inr(r.totalPaise)}</span>
-                        {r.gstPaise > 0 && <div className="tabular text-[12.5px] text-muted">incl. {inr(r.gstPaise)} GST</div>}
-                        {r.refundedPaise > 0 && <div className="tabular text-[12.5px] text-muted">−{inr(r.refundedPaise)} refunded</div>}
+                        {r.gstPaise > 0 && <div className="tabular text-meta text-muted">incl. {inr(r.gstPaise)} GST</div>}
+                        {r.refundedPaise > 0 && <div className="tabular text-meta text-muted">−{inr(r.refundedPaise)} refunded</div>}
                       </Td>
                       <Td className="whitespace-nowrap">
                         <InvoiceStatusBadge status={r.status} overdue={r.overdue} />
@@ -245,7 +245,7 @@ export default async function InvoicesPage({ params, searchParams }: { params: P
                   );
                 })}
               </Table>
-              <div className="mt-4 flex items-center justify-between text-[14px] text-muted">
+              <div className="mt-4 flex items-center justify-between text-body text-muted">
                 <span>
                   {t.count} {t.count === 1 ? "invoice" : "invoices"}
                   {data.pages > 1 && ` · page ${data.page} of ${data.pages}`}

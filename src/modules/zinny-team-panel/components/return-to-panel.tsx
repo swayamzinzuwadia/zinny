@@ -8,10 +8,10 @@ export function ReturnToPanel() {
   const [state, formAction, pending] = useActionState(returnToPanelAction, null);
   return (
     <form action={formAction} className="inline">
-      <button disabled={pending} className="rounded-full bg-brand-deep px-4 py-1.5 text-[13px] font-medium whitespace-nowrap text-canvas hover:bg-brand disabled:opacity-60">
+      <button disabled={pending} className="rounded-full bg-canvas px-4 py-1.5 text-meta font-medium whitespace-nowrap text-ink hover:bg-surface disabled:opacity-60">
         {pending ? "Returning…" : "Return to the Zinny panel"}
       </button>
-      {state?.error && <span className="ml-2 text-[12.5px]">{state.error}</span>}
+      {state?.error && <span className="ml-2 text-meta">{state.error}</span>}
     </form>
   );
 }

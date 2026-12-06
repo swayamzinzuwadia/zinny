@@ -16,7 +16,7 @@ const when = (d: Date) =>
 
 const STATUS = {
   open: { tone: "danger", label: "Open" },
-  contained: { tone: "gold", label: "Contained" },
+  contained: { tone: "warn", label: "Contained" },
   closed: { tone: "neutral", label: "Closed" },
 } as const;
 
@@ -37,10 +37,10 @@ function Incident({ b }: { b: BreachRow }) {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
-            <h2 className="text-[17px] font-semibold">{b.title}</h2>
+            <h2 className="text-lead font-semibold">{b.title}</h2>
             <Badge tone={STATUS[b.status].tone}>{STATUS[b.status].label}</Badge>
           </div>
-          <p className="mt-1 text-[13px] text-muted">
+          <p className="mt-1 text-meta text-muted">
             Zinny became aware {when(b.detectedAt)}
             {b.occurredAt && <> · happened {when(b.occurredAt)}</>}
             {b.principalsAffected !== null && <> · {b.principalsAffected} people affected</>}
@@ -48,14 +48,14 @@ function Incident({ b }: { b: BreachRow }) {
           </p>
         </div>
       </div>
-      <p className="mt-3 text-[14px]">{b.description}</p>
-      {b.dataCategories && <p className="mt-1 text-[13px] text-muted">Data: {b.dataCategories}</p>}
-      {b.measures && <p className="mt-1 text-[13px] text-muted">Measures: {b.measures}</p>}
+      <p className="mt-3 text-body">{b.description}</p>
+      {b.dataCategories && <p className="mt-1 text-meta text-muted">Data: {b.dataCategories}</p>}
+      {b.measures && <p className="mt-1 text-meta text-muted">Measures: {b.measures}</p>}
 
       <div className="mt-4 grid gap-2 sm:grid-cols-3">
-        <div className={b.boardIntimatedAt ? "rounded-2xl border border-line bg-surface px-3.5 py-3" : "rounded-2xl border border-gold/60 bg-gold-soft/60 px-3.5 py-3"}>
-          <p className="text-[12px] text-muted">First intimation to the Board</p>
-          <p className="mt-0.5 text-[14px] font-medium">{b.boardIntimatedAt ? `Done ${when(b.boardIntimatedAt)}` : "Not yet: send without delay"}</p>
+        <div className={b.boardIntimatedAt ? "rounded-2xl border border-line bg-surface px-3.5 py-3" : "rounded-2xl border border-warn/30 bg-warn-soft px-3.5 py-3"}>
+          <p className="text-caption text-muted">First intimation to the Board</p>
+          <p className="mt-0.5 text-body font-medium">{b.boardIntimatedAt ? `Done ${when(b.boardIntimatedAt)}` : "Not yet: send without delay"}</p>
         </div>
         <Countdown label="Detailed report to the Board" due={clock.board.due.toISOString()} done={b.boardReportAt?.toISOString() ?? null} />
         <Countdown label="Affected people told" due={clock.principals.due.toISOString()} done={b.principalsNotifiedAt?.toISOString() ?? null} />
@@ -116,10 +116,10 @@ export default async function BreachRegisterPage() {
                 <Input name="principalsAffected" type="number" min={0} inputMode="numeric" />
               </Field>
               <div className="sm:col-span-2">
-                <p className="mb-1.5 text-[14px] font-medium">Institutes affected</p>
+                <p className="mb-1.5 text-body font-medium">Institutes affected</p>
                 <div className="max-h-44 overflow-y-auto rounded-xl border border-line bg-surface p-2">
                   {institutes.map((i) => (
-                    <label key={i.id} className="flex items-center gap-2.5 rounded-lg px-2 py-1.5 text-[14px] hover:bg-canvas">
+                    <label key={i.id} className="flex items-center gap-2.5 rounded-lg px-2 py-1.5 text-body hover:bg-canvas">
                       <input type="checkbox" name="instituteIds" value={i.id} className="accent-[var(--color-brand)]" />
                       {i.name}
                     </label>
@@ -143,7 +143,7 @@ export default async function BreachRegisterPage() {
         <Empty title="No incidents logged">Every personal data breach goes here, however small, with what was done about it.</Empty>
       ) : (
         <div className="space-y-4">
-          {open.length > 0 && <p className="text-[14px] text-muted">{open.length} open</p>}
+          {open.length > 0 && <p className="text-body text-muted">{open.length} open</p>}
           {rows.map((b) => (
             <Incident key={b.id} b={b} />
           ))}

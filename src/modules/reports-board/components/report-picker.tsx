@@ -14,7 +14,7 @@ export function ReportPicker({ reports, basePath }: { reports: ReportSummary[]; 
   }
   return (
     <section aria-labelledby="all-reports" className="mt-8">
-      <h2 id="all-reports" className="mb-4 text-[17px] font-medium">
+      <h2 id="all-reports" className="mb-4 text-lead font-medium">
         Your reports
       </h2>
       <ul className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
@@ -23,11 +23,11 @@ export function ReportPicker({ reports, basePath }: { reports: ReportSummary[]; 
             <Link
               href={`${basePath}?${toSearchParams({ reportId: r.id, range: r.filters.includes("dateRange") ? DEFAULT_RANGE : undefined }).toString()}`}
               prefetch={false}
-              className="group flex h-full flex-col rounded-[22px] border border-line bg-surface p-5 transition-colors hover:border-brand/40"
+              className="group flex h-full flex-col rounded-card border border-line bg-surface p-5 transition-colors hover:border-brand/40"
             >
-              <span className="text-[16px] font-medium group-hover:text-brand">{r.label}</span>
-              <span className="mt-1.5 flex-1 text-[14px] text-muted">{r.description}</span>
-              <span className="mt-4 text-[13px] font-medium text-brand">Run for the last 30 days</span>
+              <span className="text-lead font-medium group-hover:text-brand">{r.label}</span>
+              <span className="mt-1.5 flex-1 text-body text-muted">{r.description}</span>
+              <span className="mt-4 text-meta font-medium text-brand">Run for the last 30 days</span>
             </Link>
           </li>
         ))}

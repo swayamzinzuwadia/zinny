@@ -19,7 +19,7 @@ function StepMark({ n, state }: { n: number; state: "now" | "done" | "later" }) 
     <span
       aria-hidden
       className={cx(
-        "inline-flex size-8 shrink-0 items-center justify-center rounded-full text-[14px] font-semibold",
+        "inline-flex size-8 shrink-0 items-center justify-center rounded-full text-body font-semibold",
         state === "now" ? "bg-gold text-brand-deep" : state === "done" ? "bg-brand text-canvas" : "border border-line text-muted",
       )}
     >
@@ -49,29 +49,29 @@ export async function FirstVisitScreen({ uni, actor, welcome }: { uni: string; a
       <div className="mx-auto max-w-[480px] px-5 pt-6 pb-16">
         <div className="mb-6 flex items-center gap-3">
           <Logo height={26} />
-          <span className="min-w-0 truncate text-[14px] text-muted">for {welcome.institute}</span>
+          <span className="min-w-0 truncate text-body text-muted">for {welcome.institute}</span>
         </div>
 
-        <section className="rounded-[var(--radius-board)] bg-brand-deep px-6 py-7 text-canvas">
-          <span aria-hidden className="mb-5 inline-flex size-14 items-center justify-center rounded-2xl bg-canvas text-[24px] font-semibold text-brand-deep">
+        <section className="rounded-board bg-brand-deep px-6 py-7 text-canvas">
+          <span aria-hidden className="mb-5 inline-flex size-14 items-center justify-center rounded-2xl bg-canvas text-title font-semibold text-brand-deep">
             {welcome.institute.trim().charAt(0).toUpperCase()}
           </span>
-          <h1 className="text-[30px] font-semibold leading-tight">Welcome, {welcome.firstName}</h1>
-          <p className="mt-2 text-[16px] leading-relaxed text-canvas/85">
+          <h1 className="text-display font-semibold leading-tight">Welcome, {welcome.firstName}</h1>
+          <p className="mt-2 text-lead leading-relaxed text-canvas/85">
             {welcome.institute} runs its classes here. {phoneDone ? "One quick thing and you are in." : "Two quick things and you are in."}
           </p>
           <div className="mt-5 border-t border-canvas/20 pt-4">
             {welcome.firstClass ? (
               <>
-                <p className="text-[14px] text-canvas/75">Your first class</p>
-                <p className="mt-1 text-[17px] font-medium">
+                <p className="text-body text-canvas/75">Your first class</p>
+                <p className="mt-1 text-lead font-medium">
                   {welcome.firstClass.when} · {welcome.firstClass.what}
                 </p>
               </>
             ) : (
               <>
-                <p className="text-[14px] text-canvas/75">Your classes</p>
-                <p className="mt-1 text-[16px] font-medium">{welcome.waitingForSeat ? `${welcome.institute} is choosing your batch. Your classes will appear here as soon as it has.` : "Your timetable will appear here once you have a batch."}</p>
+                <p className="text-body text-canvas/75">Your classes</p>
+                <p className="mt-1 text-lead font-medium">{welcome.waitingForSeat ? `${welcome.institute} is choosing your batch. Your classes will appear here as soon as it has.` : "Your timetable will appear here once you have a batch."}</p>
               </>
             )}
           </div>
@@ -82,12 +82,12 @@ export async function FirstVisitScreen({ uni, actor, welcome }: { uni: string; a
             <div className="flex items-start gap-4">
               <StepMark n={1} state={phoneDone ? "done" : "now"} />
               <div className="min-w-0 flex-1">
-                <h2 className="text-[17px] font-medium">Confirm your mobile</h2>
+                <h2 className="text-lead font-medium">Confirm your mobile</h2>
                 {phoneDone ? (
-                  <p className="mt-0.5 text-[15px] text-muted">{profile.phone ? `Done. Your number ends ${tail(maskPhone(profile.phone))}.` : "Nothing to do: you already sign in to Zinny with your password."}</p>
+                  <p className="mt-0.5 text-body text-muted">{profile.phone ? `Done. Your number ends ${tail(maskPhone(profile.phone))}.` : "Nothing to do: you already sign in to Zinny with your password."}</p>
                 ) : pending ? (
                   <>
-                    <p className="mt-0.5 mb-4 text-[15px] text-muted">We sent a code to the number ending {tail(pending.masked)}.</p>
+                    <p className="mt-0.5 mb-4 text-body text-muted">We sent a code to the number ending {tail(pending.masked)}.</p>
                     {demoCode && (
                       <div className="mb-4">
                         <DemoNote>
@@ -105,7 +105,7 @@ export async function FirstVisitScreen({ uni, actor, welcome }: { uni: string; a
                   </>
                 ) : known ? (
                   <>
-                    <p className="mt-0.5 mb-4 text-[15px] text-muted">We will text a code to the number ending {tail(maskPhone(known))}, so you can sign in later without going through the website.</p>
+                    <p className="mt-0.5 mb-4 text-body text-muted">We will text a code to the number ending {tail(maskPhone(known))}, so you can sign in later without going through the website.</p>
                     <OneTap action={sendCodeAction} uni={uni} label="Send me the code" pending="Sending…" />
                     <div className="mt-2">
                       <Reveal label="Use another number" closeLabel="Keep this number">
@@ -115,7 +115,7 @@ export async function FirstVisitScreen({ uni, actor, welcome }: { uni: string; a
                   </>
                 ) : (
                   <>
-                    <p className="mt-0.5 text-[15px] text-muted">Enter your number and we will text you a code, so you can sign in later without going through the website.</p>
+                    <p className="mt-0.5 text-body text-muted">Enter your number and we will text you a code, so you can sign in later without going through the website.</p>
                     <NumberForm action={sendCodeAction} uni={uni} label="Send me the code" />
                   </>
                 )}
@@ -127,16 +127,16 @@ export async function FirstVisitScreen({ uni, actor, welcome }: { uni: string; a
             <div className="flex items-start gap-4">
               <StepMark n={2} state={phoneDone ? "now" : "later"} />
               <div className="min-w-0 flex-1">
-                <h2 className={cx("text-[17px] font-medium", !phoneDone && "text-muted")}>How your details are used</h2>
-                <p className="mt-0.5 text-[15px] text-muted">A short read, then one tap.</p>
+                <h2 className={cx("text-lead font-medium", !phoneDone && "text-muted")}>How your details are used</h2>
+                <p className="mt-0.5 text-body text-muted">A short read, then one tap.</p>
                 {phoneDone && (
                   <>
-                    <ul className="my-4 list-disc space-y-2 pl-5 text-[15px] leading-relaxed">
+                    <ul className="my-4 list-disc space-y-2 pl-5 text-body leading-relaxed">
                       <li>{welcome.institute} keeps your name, contact details, classes, attendance, marks and fees, to teach you and to run its courses.</li>
                       <li>Zinny stores them for {welcome.institute} and uses them only to run this service. Nobody sells them.</li>
                       <li>You can see, correct or ask to erase what is kept, at any time, from your profile.</li>
                     </ul>
-                    <p className="mb-5 text-[14px] text-muted">
+                    <p className="mb-5 text-body text-muted">
                       The full notice is at{" "}
                       <Link href="/privacy" target="_blank" className="underline underline-offset-2">
                         zinny privacy
@@ -159,7 +159,7 @@ export async function FirstVisitScreen({ uni, actor, welcome }: { uni: string; a
           </li>
         </ol>
 
-        <p className="mt-8 text-[13px] leading-relaxed text-muted">
+        <p className="mt-8 text-meta leading-relaxed text-muted">
           Your student ID is <span className="tabular font-medium text-ink">{welcome.studentNo}</span>.{" "}
           {signIn.phoneSignIn
             ? "After this you can also sign in at Zinny directly, with a code sent to your mobile."

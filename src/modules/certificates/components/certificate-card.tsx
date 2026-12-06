@@ -21,24 +21,24 @@ export function CertificateCard({ uni, c, svg, showCourse = true }: { uni: strin
         {svg && <CertificateArt svg={svg} label={`Certificate for ${c.courseTitle}`} />}
         <div className="flex min-w-0 flex-col">
           <div className="flex flex-wrap items-start justify-between gap-2">
-            {showCourse ? <h2 className="text-[17px] font-semibold leading-snug">{c.courseTitle}</h2> : <h2 className="text-[17px] font-semibold">Your certificate</h2>}
+            {showCourse ? <h2 className="text-lead font-semibold leading-snug">{c.courseTitle}</h2> : <h2 className="text-lead font-semibold">Your certificate</h2>}
             <StatusBadge status={c.status} />
           </div>
-          <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2 text-[14px]">
+          <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2 text-body">
             <div>
-              <dt className="text-[12px] text-muted">Issued</dt>
+              <dt className="text-caption text-muted">Issued</dt>
               <dd className="tabular">{shortDate(c.issuedOn)}</dd>
             </div>
             <div>
-              <dt className="text-[12px] text-muted">Valid until</dt>
+              <dt className="text-caption text-muted">Valid until</dt>
               <dd className="tabular">{c.validUntil ? shortDate(c.validUntil) : "No expiry"}</dd>
             </div>
             <div className="col-span-2">
-              <dt className="text-[12px] text-muted">Certificate code</dt>
-              <dd className="tabular font-mono text-[13px]">{c.displayCode}</dd>
+              <dt className="text-caption text-muted">Certificate code</dt>
+              <dd className="tabular font-mono text-meta">{c.displayCode}</dd>
             </div>
           </dl>
-          {note && <p className="mt-3 rounded-xl bg-canvas px-3 py-2 text-[13px] text-muted">{note}</p>}
+          {note && <p className="mt-3 rounded-xl bg-canvas px-3 py-2 text-meta text-muted">{note}</p>}
           {/* A revoked certificate is no longer the learner's to hand out: no download, no share link. */}
           {c.status !== "revoked" && (
             <div className="mt-4 flex flex-wrap gap-2 md:mt-auto md:pt-4">

@@ -87,7 +87,7 @@ export function ActionsRow({
                 <Input name="city" defaultValue={s.city ?? ""} maxLength={120} />
               </Field>
               <div className="sm:col-span-2 lg:col-span-3">
-                <p className="mb-3 text-[13.5px] text-muted">This is your institute&apos;s copy of {first}&apos;s details. Changing it never changes how {first} signs in.</p>
+                <p className="mb-3 text-meta text-muted">This is your institute&apos;s copy of {first}&apos;s details. Changing it never changes how {first} signs in.</p>
                 <SubmitButton variant="secondary">Save details</SubmitButton>
               </div>
             </ActionForm>
@@ -111,11 +111,11 @@ export function ActionsRow({
               <ActionForm key={m.enrolmentId} action={moveBatchAction} className="space-y-2.5">
                 <input type="hidden" name="uni" value={uni} />
                 <input type="hidden" name="enrolmentId" value={m.enrolmentId} />
-                <p className="text-[14.5px]">
+                <p className="text-body">
                   From <span className="font-medium">{m.courseTitle}, {m.batchName}</span>
                 </p>
                 {m.batches.length === 0 ? (
-                  <p className="text-[13.5px] text-muted">There is no other open batch of {m.courseTitle} to move to.</p>
+                  <p className="text-meta text-muted">There is no other open batch of {m.courseTitle} to move to.</p>
                 ) : (
                   <>
                     <Select name="toBatchId" defaultValue="" aria-label={`Move from ${m.batchName} to`} required>
@@ -127,7 +127,7 @@ export function ActionsRow({
                         </option>
                       ))}
                     </Select>
-                    <p className="text-[13.5px] text-muted">A full batch, or one that clashes with another class of {first}&apos;s, is refused.</p>
+                    <p className="text-meta text-muted">A full batch, or one that clashes with another class of {first}&apos;s, is refused.</p>
                     <SubmitButton size="sm" variant="secondary" icon="move" pendingText="Moving…">
                       Move to this batch
                     </SubmitButton>
@@ -142,7 +142,7 @@ export function ActionsRow({
       {moves.length > 0 && (
         <Unfold label="Remove from a batch" icon="delete" panelClassName="order-last">
           <Card className="mt-2 max-w-2xl space-y-5">
-            <p className="text-[13.5px] text-muted">The seat becomes free. {first}&apos;s attendance, marks, payments and invoices stay, and {first} stays your student.</p>
+            <p className="text-meta text-muted">The seat becomes free. {first}&apos;s attendance, marks, payments and invoices stay, and {first} stays your student.</p>
             {moves.map((m) => (
               <ActionForm key={m.enrolmentId} action={removeFromBatchAction} confirm={`Remove ${s.displayName} from ${m.batchName}? The seat becomes free.`} className="space-y-2.5">
                 {ids}
@@ -165,8 +165,8 @@ export function ActionsRow({
             {manages && (
               <ActionForm action={signOutAction} confirm={`Sign ${first} out on every phone and browser?`} className="space-y-2">
                 {ids}
-                <h3 className="text-[14.5px] font-medium">Sign out everywhere</h3>
-                <p className="text-[13.5px] text-muted">For a lost phone or a shared computer. {first} signs in again on each phone and browser.</p>
+                <h3 className="text-body font-medium">Sign out everywhere</h3>
+                <p className="text-meta text-muted">For a lost phone or a shared computer. {first} signs in again on each phone and browser.</p>
                 <SubmitButton size="sm" variant="secondary" icon="hide" pendingText="Signing out…">
                   Sign out everywhere
                 </SubmitButton>
@@ -176,10 +176,10 @@ export function ActionsRow({
               <ActionForm action={studentDepartmentsAction} className="space-y-2">
                 <input type="hidden" name="uni" value={uni} />
                 <input type="hidden" name="userId" value={s.userId} />
-                <h3 className="text-[14.5px] font-medium">Departments</h3>
-                <p className="text-[13.5px] text-muted">A student sees the courses of their departments.</p>
+                <h3 className="text-body font-medium">Departments</h3>
+                <p className="text-meta text-muted">A student sees the courses of their departments.</p>
                 {admitDepts.map((d) => (
-                  <label key={d.id} className="flex items-center gap-2 text-[14.5px]">
+                  <label key={d.id} className="flex items-center gap-2 text-body">
                     <input type="checkbox" name="studentDepartmentId" value={d.id} defaultChecked={departments.some((x) => x.id === d.id)} className="h-4 w-4 accent-brand" />
                     {d.name}
                   </label>
@@ -199,8 +199,8 @@ export function ActionsRow({
               <ActionForm action={linkParentAction} className="space-y-2">
                 <input type="hidden" name="uni" value={uni} />
                 <input type="hidden" name="userId" value={s.userId} />
-                <h3 className="text-[14.5px] font-medium">Parent</h3>
-                <p className="text-[13.5px] text-muted">A parent gets a read-only view of this student.</p>
+                <h3 className="text-body font-medium">Parent</h3>
+                <p className="text-meta text-muted">A parent gets a read-only view of this student.</p>
                 <Input name="parentName" placeholder="Parent's name" aria-label="Parent's name" required />
                 <Input name="parentEmail" type="email" placeholder="Parent's email" aria-label="Parent's email" required />
                 <SubmitButton size="sm" variant="secondary">
@@ -212,8 +212,8 @@ export function ActionsRow({
               <ActionForm action={graduateAction} confirm={`Move ${s.displayName} to alumni? Program courses will be removed; certificates stay.`} className="space-y-2">
                 <input type="hidden" name="uni" value={uni} />
                 <input type="hidden" name="userId" value={s.userId} />
-                <h3 className="text-[14.5px] font-medium">Alumni</h3>
-                <p className="text-[13.5px] text-muted">For a student who has finished. Program courses are removed; certificates stay.</p>
+                <h3 className="text-body font-medium">Alumni</h3>
+                <p className="text-meta text-muted">For a student who has finished. Program courses are removed; certificates stay.</p>
                 <SubmitButton size="sm" variant="secondary" icon="forward">
                   Graduate to alumni
                 </SubmitButton>

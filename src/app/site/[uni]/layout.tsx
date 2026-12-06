@@ -2,7 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { notFound } from "next/navigation";
 import type { CSSProperties, ReactNode } from "react";
 import { display } from "@/modules/marketing/fonts";
-import { paletteStyle } from "@/modules/website-builder/branding";
+import { paletteStyle, ZINNY_GREEN } from "@/modules/website-builder/branding";
 import { getSite } from "@/modules/website-builder/cached";
 import { SiteFooter, SiteHeader } from "@/modules/website-builder/components/site/chrome";
 import { truncate } from "@/modules/website-builder/format";
@@ -40,7 +40,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 export async function generateViewport({ params }: Props): Promise<Viewport> {
   const { uni } = await params;
   const site = await getSite(uni);
-  return { themeColor: site?.palette.primary ?? "#0b5e4c" };
+  return { themeColor: site?.palette.primary ?? ZINNY_GREEN };
 }
 
 export default async function SiteLayout({ children, params }: { children: ReactNode; params: Promise<{ uni: string }> }) {

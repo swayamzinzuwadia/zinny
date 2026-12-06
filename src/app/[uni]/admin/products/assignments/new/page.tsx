@@ -22,7 +22,7 @@ export default async function NewAssignment({ params, searchParams }: { params: 
 
   return (
     <>
-      <div className="mb-2 text-sm text-muted">
+      <div className="mb-2 text-body text-muted">
         <Link href={courseTab(uni, courseId, "assignments")} className="hover:text-ink">
           {opts.course.title} / Assignments
         </Link>

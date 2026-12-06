@@ -25,9 +25,9 @@ function Toggle({ name, label, hint, defaultChecked, disabled }: { name: string;
   return (
     <label className="flex items-start gap-3 rounded-2xl border border-line bg-surface px-4 py-3">
       <input type="checkbox" name={name} defaultChecked={defaultChecked} disabled={disabled} className="mt-1 accent-brand" />
-      <span className="text-[14px]">
+      <span className="text-body">
         <span className="font-medium">{label}</span>
-        {hint && <span className="block text-[13px] text-muted">{hint}</span>}
+        {hint && <span className="block text-meta text-muted">{hint}</span>}
       </span>
     </label>
   );
@@ -63,12 +63,12 @@ export function ProctoringTab({ uni, info }: { uni: string; info: TestInfo }) {
           <div className="rounded-2xl border border-line bg-surface px-4 py-3">
             <label className="flex items-start gap-3">
               <input type="checkbox" name="limitTabs" defaultChecked={t.tabSwitchLimit !== null} disabled={ro} className="mt-1 accent-brand" />
-              <span className="text-[14px]">
+              <span className="text-body">
                 <span className="font-medium">Limit tab switches</span>
-                <span className="block text-[13px] text-muted">Leaving the test more times than this submits it.</span>
+                <span className="block text-meta text-muted">Leaving the test more times than this submits it.</span>
               </span>
             </label>
-            <div className="ml-7 mt-2 flex items-center gap-2 text-[13px]">
+            <div className="ml-7 mt-2 flex items-center gap-2 text-meta">
               Allowed
               <Input type="number" name="tabSwitchLimit" min={0} max={50} defaultValue={t.tabSwitchLimit ?? 3} className="h-8! w-20!" disabled={ro} aria-label="Tab switches allowed" />
               times
@@ -78,7 +78,7 @@ export function ProctoringTab({ uni, info }: { uni: string; info: TestInfo }) {
           <Toggle name="shuffleOptions" label="Shuffle options" hint="Choice options in a different order for each student." defaultChecked={t.shuffleOptions} disabled={ro} />
           <Toggle name="onePerPage" label="One question per page" hint="Students move with Next and Previous." defaultChecked={t.onePerPage} disabled={ro} />
         </div>
-        {info.attemptCount > 0 && <Notice tone="gold">Students have started this test. Changes apply to attempts started from now on.</Notice>}
+        {info.attemptCount > 0 && <Notice tone="warn">Students have started this test. Changes apply to attempts started from now on.</Notice>}
         {!ro && <SubmitButton>Save proctoring</SubmitButton>}
       </ActionForm>
     </Card>
@@ -147,7 +147,7 @@ export function SettingsTab({ uni, info, wholeCourse, pickable }: { uni: string;
           <CardTitle>Publish</CardTitle>
           {t.status === "published" ? (
             <>
-              <p className="mb-4 text-[14px] text-muted">
+              <p className="mb-4 text-body text-muted">
                 Published {t.publishedAt ? formatMoment(t.publishedAt, info.timezone) : ""}. Students in its batches can see it{t.seriesId ? " once the series is published" : ""}.
               </p>
               {!ro && (
@@ -161,7 +161,7 @@ export function SettingsTab({ uni, info, wholeCourse, pickable }: { uni: string;
             </>
           ) : (
             <>
-              <p className="mb-4 text-[14px] text-muted">Drafts are hidden from students. Publishing tells the students of its batches.</p>
+              <p className="mb-4 text-body text-muted">Drafts are hidden from students. Publishing tells the students of its batches.</p>
               {!ro && (
                 <ActionForm action={publishAction} resetOnSuccess={false}>
                   <input type="hidden" name="uni" value={uni} />
@@ -176,7 +176,7 @@ export function SettingsTab({ uni, info, wholeCourse, pickable }: { uni: string;
         {!ro && info.attemptCount === 0 && (
           <Card className="h-fit">
             <CardTitle>Delete</CardTitle>
-            <p className="mb-4 text-[14px] text-muted">No student has started it, so it can be deleted. The questions stay in the pool.</p>
+            <p className="mb-4 text-body text-muted">No student has started it, so it can be deleted. The questions stay in the pool.</p>
             <ActionForm action={deleteTestAction} resetOnSuccess={false} confirm={`Delete "${t.title}"? This can't be undone.`}>
               <input type="hidden" name="uni" value={uni} />
               <input type="hidden" name="testId" value={t.id} />
@@ -214,7 +214,7 @@ export async function ResultsTab({ uni, actor, testId, batchId, base }: { uni: s
               </option>
             ))}
           </Select>
-          <button className="text-[14px] text-brand">Show</button>
+          <button className="text-body text-brand">Show</button>
         </form>
       )}
 
@@ -226,11 +226,11 @@ export async function ResultsTab({ uni, actor, testId, batchId, base }: { uni: s
             <tr key={s.userId}>
               <Td>
                 <div className="font-medium">{s.name}</div>
-                <div className="text-[13px] text-muted">{s.email}</div>
+                <div className="text-meta text-muted">{s.email}</div>
               </Td>
               <Td className="text-muted">{s.batchName}</Td>
               <Td>
-                <ul className="space-y-1 text-[13px]">
+                <ul className="space-y-1 text-meta">
                   {s.attempts.map((a) => (
                     <li key={a.id} className="flex flex-wrap items-center gap-2">
                       <Link href={attemptHref(a.id)} className="text-brand hover:underline">
@@ -255,7 +255,7 @@ export async function ResultsTab({ uni, actor, testId, batchId, base }: { uni: s
               <Td>{s.best ? s.best.passed ? <Badge tone="brand">Passed</Badge> : <Badge tone="danger">Not passed</Badge> : <span className="text-muted">–</span>}</Td>
               <Td>
                 {s.attempts.some((a) => a.status === "awaiting_grading" && a.canGrade) && (
-                  <Link href={attemptHref(s.attempts.find((a) => a.status === "awaiting_grading")!.id)} className="text-[13px] font-medium text-brand">
+                  <Link href={attemptHref(s.attempts.find((a) => a.status === "awaiting_grading")!.id)} className="text-meta font-medium text-brand">
                     Grade
                   </Link>
                 )}
@@ -269,8 +269,8 @@ export async function ResultsTab({ uni, actor, testId, batchId, base }: { uni: s
         <Card>
           <CardTitle hint="Across submitted attempts">Correct answers per question</CardTitle>
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[560px] text-[14px]">
-              <thead className="text-left text-[13px] text-muted">
+            <table className="w-full min-w-[560px] text-body">
+              <thead className="text-left text-meta text-muted">
                 <tr>
                   <th className="pb-2 font-normal">Question</th>
                   <th className="pb-2 font-normal">Seen by</th>
@@ -283,18 +283,18 @@ export async function ResultsTab({ uni, actor, testId, batchId, base }: { uni: s
                   <tr key={q.questionId ?? q.prompt}>
                     <td className="max-w-[420px] py-2.5 pr-4">
                       <div className="truncate">{q.prompt}</div>
-                      <div className="text-[12px] text-muted">{TYPE_LABEL[q.type as QuestionType]}</div>
+                      <div className="text-caption text-muted">{TYPE_LABEL[q.type as QuestionType]}</div>
                     </td>
                     <td className="tabular py-2.5">{q.seen}</td>
                     <td className="tabular py-2.5">{q.answered}</td>
                     <td className="py-2.5">
                       {q.percentCorrect === null ? (
-                        <span className="text-[13px] text-muted">
+                        <span className="text-meta text-muted">
                           Average {fmtMarks(Math.round(q.avgScore * 100) / 100)} of {fmtMarks(q.marks)}
                           {q.waiting > 0 && `, ${q.waiting} to grade`}
                         </span>
                       ) : (
-                        <PercentBar value={q.percentCorrect} tone={q.percentCorrect < 40 ? "gold" : "brand"} />
+                        <PercentBar value={q.percentCorrect} tone={q.percentCorrect < 40 ? "warn" : "brand"} />
                       )}
                     </td>
                   </tr>
@@ -323,12 +323,12 @@ export async function SeriesTab({ uni, actor, seriesId }: { uni: string; actor: 
           <ol className="space-y-2">
             {s.children.map((c, i) => (
               <li key={c.id} className="flex flex-wrap items-center gap-3 rounded-2xl border border-line p-4">
-                <span className="tabular w-6 text-[13px] text-muted">{i + 1}.</span>
+                <span className="tabular w-6 text-meta text-muted">{i + 1}.</span>
                 <div className="min-w-0 flex-1">
                   <Link href={`/${uni}/admin/products/tests/${c.id}`} className="font-medium hover:text-brand">
                     {c.title}
                   </Link>
-                  <div className="mt-1 flex flex-wrap items-center gap-2 text-[13px] text-muted">
+                  <div className="mt-1 flex flex-wrap items-center gap-2 text-meta text-muted">
                     <KindBadge kind={c.kind} />
                     <StatusBadge status={c.status} />
                     <span>{c.window}</span>
@@ -347,7 +347,7 @@ export async function SeriesTab({ uni, actor, seriesId }: { uni: string; actor: 
                         Move down
                       </InlineAction>
                     )}
-                    <InlineAction action={removeFromSeriesAction} fields={{ ...fields, childId: c.id }} variant="danger">
+                    <InlineAction action={removeFromSeriesAction} fields={{ ...fields, childId: c.id }}>
                       Remove
                     </InlineAction>
                   </div>
@@ -361,7 +361,7 @@ export async function SeriesTab({ uni, actor, seriesId }: { uni: string; actor: 
         <Card className="h-fit">
           <CardTitle>Add a test</CardTitle>
           {s.candidates.length === 0 ? (
-            <p className="text-[14px] text-muted">Every quiz and mock test of this course is already in a series. Create one from the tests list first.</p>
+            <p className="text-body text-muted">Every quiz and mock test of this course is already in a series. Create one from the tests list first.</p>
           ) : (
             <ActionForm action={addToSeriesAction} className="space-y-3">
               <input type="hidden" name="uni" value={uni} />

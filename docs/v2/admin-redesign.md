@@ -883,8 +883,8 @@ Layout:
   --font-sans: "Lexend Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
 
   /* Text */
-  --color-ink: #14261f;          /* 15.8:1 on surface, 14.7:1 on canvas */
-  --color-muted: #5a6862;        /* secondary text and placeholders: 5.9:1 surface, 5.4:1 canvas, 5.0:1 sunken */
+  --color-ink: #14261f;          /* 15.8:1 on surface, 14.6:1 on canvas */
+  --color-muted: #5a6862;        /* secondary text and placeholders: 5.8:1 surface, 5.4:1 canvas, 5.0:1 sunken */
   --color-faint: #808a84;        /* icons, chevrons, separators, disabled: 3.6:1 surface, 3.3:1 canvas. Never words people must read */
 
   /* Surfaces and lines */
@@ -947,8 +947,9 @@ Layout:
   --z-sticky: 10; --z-column: 20; --z-topbar: 30; --z-bars: 35; --z-rail: 40;
   --z-pop: 60; --z-scrim: 69; --z-sheet: 70; --z-dialog: 80; --z-toast: 90; --z-progress: 95;
 }
-:focus-visible { outline: 2px solid var(--color-brand); outline-offset: 2px; }  /* 7.2:1 on canvas; today's gold ring is 2.1:1 */
+:focus-visible { outline: 2px solid var(--color-brand); outline-offset: 2px; }  /* 7.1:1 on canvas; today's gold ring is 2.1:1 */
 .on-dark :focus-visible { outline-color: var(--color-canvas); }                  /* 11.8:1 on brand-deep */
+.on-dark .on-light :focus-visible { outline-color: var(--color-brand); }       /* a light card or panel inside a dark surface; the surface nearest the element decides */
 ```
 
 **Codemods that ship with the tokens** (part 3, run by the integrator between waves):
@@ -1119,10 +1120,10 @@ All in `src/components/`. Changed components keep their props, so every page imp
 
 | Component | Change or build | Spec |
 |---|---|---|
-| Button | Change | md 40 px (padding 0 16, body 500); sm 32 px (padding 0 12, meta 500); icon-only 40 or 32 px round, with `aria-label` and a tooltip. On coarse pointers, sm grows to 40.<br>Variants: primary, secondary (surface with a `line-strong` border), quiet, quietDanger, danger (solid, inside confirm dialogs only), onDark, and gold (Start or Join class while live, only).<br>`SubmitButton` turns red for Delete and Remove in **every** variant; today only quiet does. New verbs in `action-icons.tsx`: look inside, leave, extend, add 60 minutes, lock, unlock, run, retry, skip, replay, approve, send back, take down, put back, archive, place, share. The tree already added apply, withdraw, pause, resume, end selling, turn on, contact and review |
+| Button | Change | md 40 px (padding 0 16, body 500); sm 32 px (padding 0 12, meta 500); icon-only 40 or 32 px round, with `aria-label` and a tooltip. On coarse pointers, sm grows to 40.<br>Variants: primary, secondary (surface with a `line-strong` border), quiet, quietDanger, danger (outlined red, for a red button on a page), dangerSolid (solid, inside confirm dialogs only, and what a solid button becomes for Delete and Remove), onDark, and gold (Start or Join class while live, only).<br>`SubmitButton` turns red for Delete and Remove in **every** variant; today only quiet does. New verbs in `action-icons.tsx`: look inside, leave, extend, add 60 minutes, lock, unlock, run, retry, skip, replay, approve, send back, take down, put back, archive, place, share. The tree already added apply, withdraw, pause, resume, end selling, turn on, contact and review |
 | Input, Select, Combobox, Date, Time | Change | 40 px, `radius-control`, a `control` border (3.4:1), surface background. Focus: brand border and a 3 px ring of brand at 15%. Error: danger border and a meta-size message with an icon. One `DateField` ("7 Dec 2026") and one `TimeField` ("9:30 am") everywhere. Native `type="date"` is banned; it is replaced in `date-range-filter.tsx`, `platform/people/page.tsx` and `licence-fields.tsx` |
 | Badge | Change | 20 px tall, padding 0 8, caption 500, a pill, an optional 6 px dot. Tones: neutral, brand, gold, info, warn, danger, only through `statusTone()`. Marketplace's `SellerBadge` and the team panel's `SellerStateBadge` become one |
-| Tabs | Change, same API | Underline style: 40 px, body 500, muted going to ink when active, a 2 px brand underline, 24 px between tabs. Counts sit in a caption pill on `sunken`. Past 7 tabs, the rest go under More. Pills stay only for filters and segmented controls |
+| Tabs | Change, same API | Underline style: 40 px, body 500, muted going to ink when active, a 2 px brand underline, 24 px between tabs. Counts sit in a caption pill on `sunken`. Past 7 tabs, the rest go under More. Pills stay only for filters (`variant="pills"`, with a `label` for screen readers) and segmented controls |
 | PageHeader | Change, plus new props | `crumbs`, `status`, `facts`, `tabs`, `width`, `about`. Actions centred on the title row |
 | Card, CardHeader | Change | `radius-card`, a border, `shadow-card`, padding 20. CardHeader is a title (lead 500) and an **`action`** slot that renders an `ActionLink`, replacing `hint` used for actions. Never nested |
 | Stat | Change, then StatStrip | One card holding 2 to 5 figures, divided by vertical lines, each at least 160 px. Each figure has a label (meta, muted), a value (stat) and a change (caption, with an arrow: brand when better, danger when worse, only where direction matters). A definition tooltip on the label. An optional link makes the whole figure clickable |

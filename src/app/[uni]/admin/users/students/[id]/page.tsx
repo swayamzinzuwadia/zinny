@@ -220,22 +220,22 @@ export default async function StudentPage({
   return (
     <>
       <StudentMorph studentId={s.id}>
-        <section className="student-card rounded-[28px] bg-brand-deep px-6 py-8 text-canvas sm:px-10 sm:py-9">
+        <section className="student-card rounded-board bg-brand-deep px-6 py-8 text-canvas sm:px-10 sm:py-9">
           <div className="flex flex-col gap-x-6 gap-y-4 sm:flex-row sm:items-center">
             <span
               aria-hidden
-              className="flex size-[104px] shrink-0 items-center justify-center rounded-full bg-brand text-[30px] font-semibold ring-2 ring-gold"
+              className="flex size-[104px] shrink-0 items-center justify-center rounded-full bg-brand text-display font-semibold ring-2 ring-canvas/25"
             >
               {initials}
             </span>
             <div className="min-w-0">
-              <p className="tabular text-[14px] tracking-[0.18em] text-canvas/70">
+              <p className="tabular text-body tracking-[0.18em] text-canvas/70">
                 {s.studentNo.split("/").join(" / ")}
               </p>
-              <h1 className="mt-1 text-[34px] font-semibold leading-tight">
+              <h1 className="mt-1 text-display font-semibold leading-tight">
                 {s.displayName}
               </h1>
-              <div className="mt-3 flex flex-wrap gap-2 text-[14px]">
+              <div className="mt-3 flex flex-wrap gap-2 text-body">
                 {[
                   ...(s.status === "left"
                     ? ["Has left"]
@@ -254,7 +254,7 @@ export default async function StudentPage({
                   </span>
                 ))}
                 {waiting && (
-                  <span className="rounded-full bg-gold px-3.5 py-1 font-medium text-ink">
+                  <span className="rounded-full bg-warn-soft px-3.5 py-1 font-medium text-warn">
                     Waiting for a seat
                   </span>
                 )}
@@ -271,7 +271,7 @@ export default async function StudentPage({
         </div>
       )}
       {s.status === "left" && (
-        <p className="mt-5 rounded-2xl bg-canvas px-4 py-3 text-[14.5px] text-muted ring-1 ring-line">
+        <p className="mt-5 rounded-2xl bg-canvas px-4 py-3 text-body text-muted ring-1 ring-line">
           {page.erased
             ? `This person's details were erased at their request. The record and its student ID are kept because invoices point to them. They can't be brought back; add them as a new student if they join again.`
             : `${s.displayName} has left. They can't open ${university.name}'s portal; every record is kept. Bring them back to let them in again.`}
@@ -294,8 +294,8 @@ export default async function StudentPage({
 
       <div className="mt-5 grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
         <Card>
-          <h2 className="text-[19px] font-semibold">Details</h2>
-          <dl className="mt-4 grid grid-cols-[110px_minmax(0,1fr)] gap-x-4 gap-y-3 text-[15px]">
+          <h2 className="text-heading font-semibold">Details</h2>
+          <dl className="mt-4 grid grid-cols-[110px_minmax(0,1fr)] gap-x-4 gap-y-3 text-body">
             {detail.map(([label, value]) => (
               <div key={label} className="contents">
                 <dt className="text-muted">{label}</dt>
@@ -308,7 +308,7 @@ export default async function StudentPage({
             ))}
           </dl>
           {extra && (
-            <p className="mt-5 border-t border-line pt-4 text-[14.5px] text-muted">
+            <p className="mt-5 border-t border-line pt-4 text-body text-muted">
               {s.source === "website" ? "Your website also sent" : "Also noted"}
               : {extra}.
             </p>
@@ -319,9 +319,9 @@ export default async function StudentPage({
           {showAttendance && (
             <Card>
               <div className="flex items-baseline justify-between gap-3">
-                <h2 className="text-[19px] font-semibold">Attendance</h2>
+                <h2 className="text-heading font-semibold">Attendance</h2>
                 {dots.length > 0 && (
-                  <span className="tabular text-[15px] font-medium">
+                  <span className="tabular text-body font-medium">
                     {dots.filter((d) => d.status !== "absent").length} of{" "}
                     {dots.length}
                   </span>
@@ -332,7 +332,7 @@ export default async function StudentPage({
                   <ClassDots dots={dots} size="md" />
                 </div>
               )}
-              <p className="mt-3 text-[14.5px] text-muted">
+              <p className="mt-3 text-body text-muted">
                 {attendanceLine(dots, today)}
               </p>
             </Card>
@@ -341,9 +341,9 @@ export default async function StudentPage({
           {seesMoney && (
             <Card>
               <div className="flex items-baseline justify-between gap-3">
-                <h2 className="text-[19px] font-semibold">Fees</h2>
+                <h2 className="text-heading font-semibold">Fees</h2>
                 {due > 0 ? (
-                  <Pill tone="gold">{`${rupees(due)} due`}</Pill>
+                  <Pill tone="warn">{`${rupees(due)} due`}</Pill>
                 ) : toCome > 0 ? (
                   <Pill>{`${rupees(toCome)} to come`}</Pill>
                 ) : paidAnything || heldPayments.length > 0 ? (
@@ -359,11 +359,11 @@ export default async function StudentPage({
                 raised.length === 0 &&
                 heldPayments.length === 0 &&
                 seats.length === 0 && (
-                  <p className="mt-3 text-[14.5px] text-muted">
+                  <p className="mt-3 text-body text-muted">
                     Nothing paid and nothing due.
                   </p>
                 )}
-              <ul className="mt-3 space-y-3 text-[15px]">
+              <ul className="mt-3 space-y-3 text-body">
                 {page.orders.map((o) => (
                   <li key={o.id}>
                     <p>
@@ -382,7 +382,7 @@ export default async function StudentPage({
                         </span>
                       )}
                     </p>
-                    <p className="text-[14px] text-muted">
+                    <p className="text-body text-muted">
                       {o.courseTitle}
                       {o.batchName ? `, ${o.batchName}` : " · No batch yet"}
                     </p>
@@ -407,7 +407,7 @@ export default async function StudentPage({
                         (c) => c.toLowerCase(),
                       )}
                     </p>
-                    <p className="text-[14px] text-muted">
+                    <p className="text-body text-muted">
                       {w.courseName} · Not matched to a course in Zinny yet
                     </p>
                   </li>
@@ -451,8 +451,8 @@ export default async function StudentPage({
 
           {valid.length > 0 && (
             <Card>
-              <h2 className="text-[19px] font-semibold">Certificates</h2>
-              <ul className="mt-3 space-y-2 text-[15px]">
+              <h2 className="text-heading font-semibold">Certificates</h2>
+              <ul className="mt-3 space-y-2 text-body">
                 {valid.map((c) => (
                   <li
                     key={c.id}
@@ -478,9 +478,9 @@ export default async function StudentPage({
       </div>
 
       <Card className="mt-5">
-        <h2 className="text-[19px] font-semibold">What has happened</h2>
+        <h2 className="text-heading font-semibold">What has happened</h2>
         {page.happened.length === 0 ? (
-          <p className="mt-3 text-[14.5px] text-muted">
+          <p className="mt-3 text-body text-muted">
             Nothing has been recorded yet.
           </p>
         ) : (
@@ -488,11 +488,11 @@ export default async function StudentPage({
             {page.happened.map((h) => (
               <li
                 key={h.id}
-                className="grid grid-cols-[84px_minmax(0,1fr)] gap-x-4 py-3.5 text-[15px]"
+                className="grid grid-cols-[84px_minmax(0,1fr)] gap-x-4 py-3.5 text-body"
               >
                 <time
                   dateTime={h.at.toISOString()}
-                  className="text-[14px] text-muted"
+                  className="text-body text-muted"
                 >
                   {dayWord(h.at, timezone, today)}
                 </time>
@@ -502,7 +502,7 @@ export default async function StudentPage({
           </ol>
         )}
         {page.moreHappened && (
-          <p className="mt-3 text-[13.5px] text-muted">
+          <p className="mt-3 text-meta text-muted">
             These are the latest entries. Earlier ones are kept in the audit
             log.
           </p>
@@ -511,8 +511,8 @@ export default async function StudentPage({
 
       {page.seats.some((x) => x.status !== "active") && (
         <Card className="mt-5">
-          <h2 className="text-[19px] font-semibold">Earlier batches</h2>
-          <ul className="mt-3 space-y-2 text-[15px]">
+          <h2 className="text-heading font-semibold">Earlier batches</h2>
+          <ul className="mt-3 space-y-2 text-body">
             {page.seats
               .filter((x) => x.status !== "active")
               .map((x) => (

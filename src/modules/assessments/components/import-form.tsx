@@ -26,9 +26,9 @@ export function ImportQuestionsForm({
         type="file"
         name="file"
         accept=".csv,text/csv"
-        className="block text-sm file:mr-3 file:rounded-full file:border-0 file:bg-brand-soft file:px-4 file:py-2 file:text-brand-strong"
+        className="block text-body file:mr-3 file:rounded-full file:border-0 file:bg-brand-soft file:px-4 file:py-2 file:text-brand-strong"
       />
-      <Textarea name="csv" rows={8} defaultValue={state?.csv ?? sample} aria-label="CSV rows" className="font-mono text-[12px]" />
+      <Textarea name="csv" rows={8} defaultValue={state?.csv ?? sample} aria-label="CSV rows" className="font-mono text-caption" />
       <div className="flex flex-wrap gap-2">
         <button name="mode" value="check" disabled={pending} className={buttonClass("secondary")}>
           Check file
@@ -37,12 +37,12 @@ export function ImportQuestionsForm({
           {pending ? "Working…" : "Import questions"}
         </button>
       </div>
-      {state?.error && <p className="rounded-xl bg-danger-soft px-3 py-2 text-sm text-danger">{state.error}</p>}
-      {state?.ok && <p className="rounded-xl bg-brand-soft px-3 py-2 text-sm text-brand-strong">{state.ok}</p>}
+      {state?.error && <p className="rounded-xl bg-danger-soft px-3 py-2 text-body text-danger">{state.error}</p>}
+      {state?.ok && <p className="rounded-xl bg-brand-soft px-3 py-2 text-body text-brand-strong">{state.ok}</p>}
       {rows.length > 0 && (
         <div className="overflow-x-auto rounded-2xl border border-line bg-surface">
-          <table className="w-full text-sm">
-            <thead className="border-b border-line text-left text-[13px] text-muted">
+          <table className="w-full text-body">
+            <thead className="border-b border-line text-left text-meta text-muted">
               <tr>
                 <th className="px-3 py-2 font-normal">Line</th>
                 <th className="px-3 py-2 font-normal">Type</th>
@@ -53,7 +53,7 @@ export function ImportQuestionsForm({
             <tbody className="divide-y divide-line">
               {rows.map((r) => (
                 <tr key={r.line}>
-                  <td className="px-3 py-2 text-faint">{r.line}</td>
+                  <td className="px-3 py-2 text-muted">{r.line}</td>
                   <td className="px-3 py-2">{r.type}</td>
                   <td className="max-w-[320px] truncate px-3 py-2">{r.prompt}</td>
                   <td className="px-3 py-2">

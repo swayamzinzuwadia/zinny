@@ -43,7 +43,7 @@ export function ShareLink({ path, title, size = "sm", variant = "secondary" }: {
         {state === "copied" ? "Link copied" : sheet ? "Share link" : "Copy share link"}
       </button>
       {state === "failed" && (
-        <span className="text-[12px] text-danger" role="status">
+        <span className="text-caption text-danger" role="status">
           Couldn&apos;t copy. The link is {path}
         </span>
       )}

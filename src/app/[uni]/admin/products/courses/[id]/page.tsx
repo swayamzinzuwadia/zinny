@@ -1,9 +1,10 @@
 import Link from "next/link";
 import { DayTimePicker } from "@/components/day-picker";
+import { formatDate } from "@/components/format";
 import { ActionForm, SubmitButton } from "@/components/forms";
 import { SwitchRequests } from "@/components/switch-requests";
 import { EnrolmentRequests, SeatLimitForm } from "@/components/enrolment-requests";
-import { Badge, Card, CardTitle, Empty, Field, Input, Notice, PageHeader, SeatMap, Select, Tabs, actionClass, ButtonLabel } from "@/components/ui";
+import { Badge, Card, CardTitle, DateField, Empty, Field, Input, Notice, PageHeader, SeatMap, Select, Tabs, actionClass, ButtonLabel } from "@/components/ui";
 import { SlotOutlet } from "@/components/slots";
 import { can } from "@/server/authz/engine";
 import { spaceContext } from "@/server/context";
@@ -84,21 +85,21 @@ export default async function CoursePage({ params, searchParams }: { params: Pro
       />
       {created && (
         <Card className="mb-6 border-brand/30">
-          <p className="text-[15px] font-medium text-brand-strong">
+          <p className="text-body font-medium text-brand-strong">
             {course.status === "published" ? "Course created and published. Students can enrol now." : "Course created as a draft. Publish it when it's ready."}
           </p>
           {nextSteps.length > 0 && (
             <>
-              <h2 className="mt-4 text-[15px] font-medium">What&apos;s next</h2>
+              <h2 className="mt-4 text-body font-medium">What&apos;s next</h2>
               <ul className="mt-2 grid gap-2 md:grid-cols-2">
                 {nextSteps.map((s, i) => (
                   <li key={s.key}>
                     <Link
                       href={s.href}
-                      className={`block h-full rounded-2xl px-4 py-3 text-[14px] hover:border-brand/40 ${i === 0 ? "bg-gold-soft" : "border border-line bg-surface"}`}
+                      className={`block h-full rounded-2xl px-4 py-3 text-body hover:border-brand/40 ${i === 0 ? "border border-brand/30 bg-brand-tint" : "border border-line bg-surface"}`}
                     >
                       <span className="font-medium text-ink">{s.label}</span>
-                      <span className="block text-[13px] text-muted">{s.hint}</span>
+                      <span className="block text-meta text-muted">{s.hint}</span>
                     </Link>
                   </li>
                 ))}
@@ -127,21 +128,21 @@ export default async function CoursePage({ params, searchParams }: { params: Pro
                         <div className="font-semibold">{b.batchName}</div>
                         {b.status !== "open" && <Badge>{STATUS_LABEL[b.status] ?? b.status}</Badge>}
                       </div>
-                      <div className="mt-1 text-sm text-muted">{b.timings}</div>
-                      <div className="text-sm text-muted">Starts {new Date(b.startDate).toLocaleDateString("en-IN", { day: "numeric", month: "long" })}</div>
-                      <div className="mt-3 flex items-center justify-between text-sm">
-                        <span className={b.seatsLeft === 0 ? "font-medium text-danger" : "font-medium text-brand"}>
+                      <div className="mt-1 text-body text-muted">{b.timings}</div>
+                      <div className="text-body text-muted">Starts {formatDate(b.startDate, { year: "auto", timeZone: university.timezone })}</div>
+                      <div className="mt-3 flex items-center justify-between text-body">
+                        <span className={b.seatsLeft === 0 ? "font-medium text-ink" : "font-medium text-brand"}>
                           {b.seatsLeft === 0 ? "Full" : `${b.seatsLeft} ${b.seatsLeft === 1 ? "seat" : "seats"} left`}
                         </span>
-                        <span className="tabular text-faint">
+                        <span className="tabular text-muted">
                           {b.seatsTaken}/{b.seatLimit}
                         </span>
                       </div>
                       <div className="mt-2">
                         <SeatMap limit={b.seatLimit} taken={b.seatsTaken} />
                       </div>
-                      <div className="mt-2 truncate text-xs text-muted">{b.faculty?.join(", ") || "No faculty"}</div>
-                      <div className="truncate text-xs text-muted">{b.incharge ? `Incharge: ${b.incharge}` : "No incharge yet"}</div>
+                      <div className="mt-2 truncate text-caption text-muted">{b.faculty?.join(", ") || "No faculty"}</div>
+                      <div className="truncate text-caption text-muted">{b.incharge ? `Incharge: ${b.incharge}` : "No incharge yet"}</div>
                     </Link>
                     {canEditBatches && (
                       <div className="mt-3 border-t border-line pt-3">
@@ -152,7 +153,7 @@ export default async function CoursePage({ params, searchParams }: { params: Pro
                 ))}
               </div>
             )}
-            {typeof search.done === "string" && <p className="rounded-2xl bg-brand-soft px-4 py-3 text-[14px] text-brand-strong">{search.done}</p>}
+            {typeof search.done === "string" && <p className="rounded-2xl bg-brand-soft px-4 py-3 text-body text-brand-strong">{search.done}</p>}
             {enrolRequests.length > 0 && (
               <Card>
                 <CardTitle>Waiting for a seat</CardTitle>
@@ -179,26 +180,26 @@ export default async function CoursePage({ params, searchParams }: { params: Pro
                   <DayTimePicker />
                   <div className="grid grid-cols-2 gap-3">
                     <Field label="Start date">
-                      <Input type="date" name="startDate" defaultValue={dateDefaults.startDate} required />
+                      <DateField name="startDate" defaultValue={dateDefaults.startDate} required />
                     </Field>
                     <Field label="End date">
-                      <Input type="date" name="endDate" defaultValue={dateDefaults.endDate} required />
+                      <DateField name="endDate" defaultValue={dateDefaults.endDate} required />
                     </Field>
                   </div>
                   <Field label="Seat limit">
                     <Input type="number" name="seatLimit" min={1} defaultValue={30} required />
                   </Field>
                   <div>
-                    <span className="mb-1.5 block text-[13px] font-medium">Faculty</span>
+                    <span className="mb-1.5 block text-meta font-medium">Faculty</span>
                     <div className="space-y-1.5">
                       {teachers.map((t) => (
-                        <label key={t.id} className="flex items-center gap-2 text-sm">
+                        <label key={t.id} className="flex items-center gap-2 text-body">
                           <input type="checkbox" name="faculty" value={t.id} defaultChecked={teachers.length === 1} className="accent-brand" />
-                          {t.id === actor.userId ? `${t.name} (you)` : t.name} <span className="text-faint">{ROLE_LABELS[t.role]}</span>
+                          {t.id === actor.userId ? `${t.name} (you)` : t.name} <span className="text-muted">{ROLE_LABELS[t.role]}</span>
                         </label>
                       ))}
                       {canAddStaff && !iTeachHere && (
-                        <label className="flex items-start gap-2 text-sm">
+                        <label className="flex items-start gap-2 text-body">
                           <input type="checkbox" name="teachMyself" defaultChecked={teachers.length === 0} className="mt-0.5 accent-brand" />
                           <span>
                             <span className="font-medium">I&apos;ll teach it myself</span>
@@ -226,7 +227,7 @@ export default async function CoursePage({ params, searchParams }: { params: Pro
                   <Field label="Live class link" hint="Optional. Shown as the Join button on the timetable.">
                     <Input name="meetingUrl" type="url" placeholder="https://meet.google.com/…" />
                   </Field>
-                  <label className="flex items-start gap-2.5 text-sm">
+                  <label className="flex items-start gap-2.5 text-body">
                     <input type="checkbox" name="approvalRequired" defaultChecked className="mt-0.5 accent-brand" />
                     <span>
                       <span className="font-medium">Faculty approve each enrolment</span>
@@ -275,7 +276,7 @@ export default async function CoursePage({ params, searchParams }: { params: Pro
                 </Field>
               )}
             </div>
-            <label className="flex items-center gap-2 text-sm">
+            <label className="flex items-center gap-2 text-body">
               <input type="checkbox" name="certificate" defaultChecked={course.certificateEnabled} className="accent-brand" />
               Issue a certificate on completion
             </label>

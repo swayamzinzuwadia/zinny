@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Card, Empty, Field, Input, Notice, PageHeader, Select, Stat, Table, Td, buttonClass, cx } from "@/components/ui";
+import { Card, DateField, Empty, Field, Input, Notice, PageHeader, Select, Stat, Table, Td, buttonClass, cx } from "@/components/ui";
 import { spaceContext } from "@/server/context";
 import { can } from "@/server/core";
 import { NotFoundError } from "@/server/errors";
@@ -75,12 +75,12 @@ export default async function SalesPage({ params, searchParams }: { params: Prom
         }
       />
 
-      <form method="get" className="mb-6 grid gap-3 rounded-[22px] border border-line bg-surface p-4 sm:grid-cols-2 lg:grid-cols-4">
+      <form method="get" className="mb-6 grid gap-3 rounded-card border border-line bg-surface p-4 sm:grid-cols-2 lg:grid-cols-4">
         <Field label="From">
-          <Input type="date" name="from" defaultValue={f.from ?? ""} />
+          <DateField name="from" defaultValue={f.from ?? ""} />
         </Field>
         <Field label="To">
-          <Input type="date" name="to" defaultValue={f.to ?? ""} />
+          <DateField name="to" defaultValue={f.to ?? ""} />
         </Field>
         <Field label="Status">
           <Select name="status" defaultValue={f.status ?? ""}>
@@ -147,7 +147,7 @@ export default async function SalesPage({ params, searchParams }: { params: Prom
 
       {t.refundDue > 0 && f.status !== "refund_due" && (
         <div className="mb-6">
-          <Notice tone="gold">
+          <Notice tone="warn">
             {t.refundDue === 1 ? "One order needs" : `${t.refundDue} orders need`} a full refund: the student paid for a seat they can&apos;t use.{" "}
             <Link href={`${base}${query({ ...f, status: "refund_due" })}`} className="font-medium underline underline-offset-2">
               Show them
@@ -174,7 +174,7 @@ export default async function SalesPage({ params, searchParams }: { params: Prom
             <Empty title={filtered ? "No orders match these filters" : "No orders yet"}>{filtered ? "Change or clear the filters to see more." : "Orders appear here when students pick a paid batch."}</Empty>
           ) : (
             <>
-              <Table head={["Student", "Course", "Date", "Amount", "Status"]}>
+              <Table head={["Student", "Course", "Date", { label: "Amount", align: "right" }, "Status"]}>
                 {data.rows.map((r) => {
                   const href = `${base}${query(f, { page: pageQ, order: r.id })}`;
                   return (
@@ -183,26 +183,26 @@ export default async function SalesPage({ params, searchParams }: { params: Prom
                         <Link href={href} scroll={false} className="font-medium hover:text-brand">
                           {r.studentName}
                         </Link>
-                        <div className="text-[13px] text-muted">{r.studentEmail}</div>
+                        <div className="text-meta text-muted">{r.studentEmail}</div>
                       </Td>
                       <Td>
                         <div>{r.course}</div>
-                        <div className="text-[13px] text-muted">{r.batch ? batchLabel({ name: r.batch, recorded: r.batchRecorded }) : "No batch yet"}</div>
+                        <div className="text-meta text-muted">{r.batch ? batchLabel({ name: r.batch, recorded: r.batchRecorded }) : "No batch yet"}</div>
                       </Td>
                       <Td className="whitespace-nowrap text-muted">{invoiceDate(r.day)}</Td>
-                      <Td className="whitespace-nowrap">
+                      <Td align="right" className="whitespace-nowrap">
                         <span className="tabular">{inr(r.totalPaise)}</span>
-                        {r.refundedPaise > 0 && <div className="tabular text-[12.5px] text-muted">−{inr(r.refundedPaise)} refunded</div>}
+                        {r.refundedPaise > 0 && <div className="tabular text-meta text-muted">−{inr(r.refundedPaise)} refunded</div>}
                       </Td>
                       <Td className="whitespace-nowrap">
                         <SalesStatusBadge status={r.display} />
-                        {r.invoiceNumber && <div className="mt-1 font-mono text-[12px] text-muted">{r.invoiceNumber}</div>}
+                        {r.invoiceNumber && <div className="mt-1 font-mono text-caption text-muted">{r.invoiceNumber}</div>}
                       </Td>
                     </OrderRow>
                   );
                 })}
               </Table>
-              <div className="mt-4 flex items-center justify-between text-[14px] text-muted">
+              <div className="mt-4 flex items-center justify-between text-body text-muted">
                 <span>
                   {t.matched} {t.matched === 1 ? "order" : "orders"}
                   {data.pages > 1 && ` · page ${data.page} of ${data.pages}`}
@@ -227,7 +227,7 @@ export default async function SalesPage({ params, searchParams }: { params: Prom
         </div>
       </div>
       {!detail && data.rows.length > 0 && (
-        <Card className="mt-6 p-4 text-[13px] text-muted">Select an order to see the payment ids, the invoice and refunds{data.can.refund ? ", and to send a refund" : ""}.</Card>
+        <Card className="mt-6 p-4 text-meta text-muted">Select an order to see the payment ids, the invoice and refunds{data.can.refund ? ", and to send a refund" : ""}.</Card>
       )}
     </>
   );

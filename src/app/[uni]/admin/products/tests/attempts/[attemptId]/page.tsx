@@ -34,7 +34,7 @@ export default async function StaffAttemptPage({ params }: { params: Promise<{ u
 
   return (
     <>
-      <div className="mb-2 text-sm text-muted">
+      <div className="mb-2 text-body text-muted">
         <Link href={`/${uni}/admin/products/tests/${d.test.id}?tab=results`} className="hover:text-ink">
           {d.test.title}
         </Link>
@@ -63,7 +63,7 @@ export default async function StaffAttemptPage({ params }: { params: Promise<{ u
       </div>
       {waiting > 0 && (
         <div className="mb-6">
-          <Notice tone="gold">
+          <Notice tone="warn">
             {plural(waiting, "short answer")} to grade. The student gets the result once every answer is graded.
             {!d.canGrade && " Only the faculty of this student's batch, the HOD or an admin can grade it."}
           </Notice>
@@ -82,8 +82,8 @@ export default async function StaffAttemptPage({ params }: { params: Promise<{ u
             const correct = new Set(i.correctOptionIds ?? []);
             return (
               <li key={i.id}>
-                <Card className={cx("p-5", i.needsGrading && "border-gold ring-2 ring-gold-soft")}>
-                  <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-[13px]">
+                <Card className={cx("p-5", i.needsGrading && "border-warn/40")}>
+                  <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-meta">
                     <span className="flex items-center gap-2">
                       <span className="tabular text-muted">{i.position + 1}.</span>
                       <Badge>{TYPE_LABEL[i.type]}</Badge>
@@ -100,9 +100,9 @@ export default async function StaffAttemptPage({ params }: { params: Promise<{ u
                       </span>
                     )}
                   </div>
-                  <p className="whitespace-pre-wrap text-[14px] font-medium">{i.prompt}</p>
+                  <p className="whitespace-pre-wrap text-body font-medium">{i.prompt}</p>
                   {i.options.length > 0 && (
-                    <ul className="mt-2 grid gap-1 text-[13px] sm:grid-cols-2">
+                    <ul className="mt-2 grid gap-1 text-meta sm:grid-cols-2">
                       {i.options.map((o, k) => {
                         const picked = given !== null && ((i.response as { option?: string })?.option === o.id || ((i.response as { options?: string[] })?.options ?? []).includes(o.id));
                         return (
@@ -116,29 +116,29 @@ export default async function StaffAttemptPage({ params }: { params: Promise<{ u
                     </ul>
                   )}
                   {i.options.length === 0 && (
-                    <div className="mt-2 rounded-xl bg-canvas px-3 py-2 text-[14px]">
-                      <span className="text-[12px] text-muted">Answer: </span>
+                    <div className="mt-2 rounded-xl bg-canvas px-3 py-2 text-body">
+                      <span className="text-caption text-muted">Answer: </span>
                       {given === null ? <span className="text-muted">Not answered</span> : <span className="whitespace-pre-wrap">{given}</span>}
                     </div>
                   )}
                   {i.correctValue && (
-                    <p className="mt-2 text-[13px] text-brand-strong">
+                    <p className="mt-2 text-meta text-brand-strong">
                       Correct: {i.correctValue.value}
                       {i.correctValue.tolerance > 0 && ` (±${i.correctValue.tolerance})`}
                     </p>
                   )}
-                  {i.guide && <p className="mt-2 text-[13px] text-muted">Guide: {i.guide}</p>}
-                  {i.feedback && !i.needsGrading && <p className="mt-2 text-[13px] text-muted">Feedback: {i.feedback}</p>}
+                  {i.guide && <p className="mt-2 text-meta text-muted">Guide: {i.guide}</p>}
+                  {i.feedback && !i.needsGrading && <p className="mt-2 text-meta text-muted">Feedback: {i.feedback}</p>}
                   {i.needsGrading && d.canGrade && (
                     <ActionForm action={gradeAction} className="mt-4 grid gap-3 border-t border-line pt-4 sm:grid-cols-[140px_1fr_auto] sm:items-end" resetOnSuccess={false}>
                       <input type="hidden" name="uni" value={uni} />
                       <input type="hidden" name="itemId" value={i.id} />
                       <input type="hidden" name="attemptId" value={a.id} />
-                      <label className="block text-[13px] font-medium">
+                      <label className="block text-meta font-medium">
                         Marks (of {fmtMarks(i.marks)})
                         <Input name="score" type="number" step="0.25" min={0} max={i.marks} required className="mt-1.5" />
                       </label>
-                      <label className="block text-[13px] font-medium">
+                      <label className="block text-meta font-medium">
                         Feedback for the student
                         <Textarea name="feedback" rows={1} className="mt-1.5 min-h-10" placeholder="Optional" />
                       </label>
@@ -153,9 +153,9 @@ export default async function StaffAttemptPage({ params }: { params: Promise<{ u
         <Card className="h-fit p-5">
           <CardTitle>Proctoring log</CardTitle>
           {d.events.length === 0 ? (
-            <p className="text-[13px] text-muted">No tab switches or full-screen exits.</p>
+            <p className="text-meta text-muted">No tab switches or full-screen exits.</p>
           ) : (
-            <ul className="space-y-1.5 text-[13px]">
+            <ul className="space-y-1.5 text-meta">
               {d.events.map((e) => (
                 <li key={e.id} className="flex justify-between gap-3">
                   <span>{e.kind === "tab_hidden" ? "Left the test" : "Left full screen"}</span>

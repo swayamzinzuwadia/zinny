@@ -10,8 +10,8 @@ export const CHART = {
   brandSoft: "#e3eee8",
   gold: "#d4a72a",
   canvas: "#faf6ea",
-  surface: "#fffdf7",
-  line: "#e8e0cc",
-  muted: "#5d6b64",
+  surface: "#ffffff",
+  line: "#e6ddc7",
+  muted: "#5a6862",
   ink: "#14261f",
 } as const;

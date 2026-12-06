@@ -22,7 +22,7 @@ function SeatsWithMine({ limit, taken }: { limit: number; taken: number }) {
   return (
     <div className="flex max-w-[420px] flex-wrap gap-[5px]" role="img" aria-label={label}>
       {Array.from({ length: limit }, (_, i) => (
-        <span key={i} className={cx("h-[11px] w-[11px] rounded-[4px]", i < taken ? "bg-brand" : i === taken ? "conn-seat bg-gold" : "border border-[#d9cfb6] bg-transparent")} />
+        <span key={i} className={cx("h-[11px] w-[11px] rounded-sm", i < taken ? "bg-brand" : i === taken ? "conn-seat bg-gold" : "border border-line-strong bg-transparent")} />
       ))}
     </div>
   );
@@ -30,7 +30,8 @@ function SeatsWithMine({ limit, taken }: { limit: number; taken: number }) {
 
 /**
  * One student who paid and has no seat: who they are and what they bought on the left, the
- * suggested batch with its seats on the right. The card is gold only when a person is needed.
+ * suggested batch with its seats on the right. When a person is needed, the reason says why, in warn;
+ * the card itself stays white paper, so a page of arrivals doesn't turn orange.
  */
 export function ArrivalCard({ uni, arrival, timezone }: { uni: string; arrival: Arrival; timezone: string }) {
   const s = arrival.suggestion;
@@ -44,41 +45,41 @@ export function ArrivalCard({ uni, arrival, timezone }: { uni: string; arrival: 
   const others = arrival.choices.filter((b) => b.id !== s?.id);
   const placeable = arrival.reason?.kind !== "already_enrolled";
   return (
-    <article className={cx("rounded-2xl border p-5 sm:p-6", arrival.reason ? "border-gold/50 bg-gold-soft" : "border-line bg-surface")}>
+    <article className="rounded-2xl border border-line bg-surface p-5 sm:p-6">
       <div className="grid gap-5 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:gap-8">
         <div className="min-w-0">
           <div className="flex items-center gap-3.5">
-            {/* The ring keeps a gold avatar visible on a gold card. */}
+            {/* The ring keeps the avatar's edge on the card. */}
             <span className="shrink-0 rounded-full ring-2 ring-surface">
               <Avatar name={arrival.student.name} size={44} />
             </span>
             <div className="min-w-0">
-              <h2 className="truncate text-[17px] font-medium">{arrival.student.name}</h2>
-              <p className="text-[14px] text-muted">
+              <h2 className="truncate text-lead font-medium">{arrival.student.name}</h2>
+              <p className="text-body text-muted">
                 {arrival.paidPaise !== null ? `Paid ${rupees(arrival.paidPaise)} on your website` : "Paid on your website"}
                 <span className="tabular"> · {arrival.student.studentNo}</span>
               </p>
             </div>
           </div>
-          <p className="mt-4 text-[14px] text-muted">
+          <p className="mt-4 text-body text-muted">
             Bought <span className="font-medium text-ink">{arrival.bought}</span> · {ago(arrival.paidAt, timezone)}
           </p>
         </div>
 
         <div className="min-w-0 lg:border-l lg:border-line lg:pl-8">
-          {arrival.reason && <p className="mb-4 inline-block rounded-xl bg-gold/20 px-3.5 py-2 text-[14px] text-gold-strong">{arrival.reason.text}</p>}
+          {arrival.reason && <p className="mb-4 inline-block rounded-xl bg-warn-soft px-3.5 py-2 text-body text-warn">{arrival.reason.text}</p>}
           {s ? (
             <>
-              <h3 className="text-[16px] font-medium">
+              <h3 className="text-lead font-medium">
                 {s.course}, {s.name}
               </h3>
-              <p className="mt-0.5 mb-3 text-[14px] text-muted">
+              <p className="mt-0.5 mb-3 text-body text-muted">
                 {s.timings} · <span className="tabular">{s.taken} of {s.seatLimit}</span> seats taken
               </p>
               <SeatsWithMine limit={s.seatLimit} taken={s.taken} />
             </>
           ) : (
-            placeable && others.some((b) => !b.blocked) && <p className="text-[14px] text-muted">Choose the batch this student joins.</p>
+            placeable && others.some((b) => !b.blocked) && <p className="text-body text-muted">Choose the batch this student joins.</p>
           )}
           {placeable && s && (
             <div className="mt-5 flex flex-wrap items-center gap-x-2 gap-y-3">
@@ -95,7 +96,7 @@ export function ArrivalCard({ uni, arrival, timezone }: { uni: string; arrival: 
             </div>
           )}
           {/* Nothing is suggested, so the choice is the whole job: the list is simply there. */}
-          {placeable && !s && (others.length > 0 ? <BatchPicker uni={uni} arrivalKey={arrival.key} batches={others} /> : <p className="text-[14px] text-muted">There is no running batch to place them in yet. Add a batch first.</p>)}
+          {placeable && !s && (others.length > 0 ? <BatchPicker uni={uni} arrivalKey={arrival.key} batches={others} /> : <p className="text-body text-muted">There is no running batch to place them in yet. Add a batch first.</p>)}
         </div>
       </div>
     </article>

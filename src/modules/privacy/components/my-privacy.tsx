@@ -26,8 +26,9 @@ const day = (d: Date | string) =>
   new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Kolkata" }).format(typeof d === "string" ? new Date(`${d}T00:00:00+05:30`) : d);
 
 const STATUS = {
-  open: { tone: "gold", label: "Waiting" },
-  in_progress: { tone: "gold", label: "Being handled" },
+  // Waiting on the institute: info (section 6.3).
+  open: { tone: "info", label: "Waiting" },
+  in_progress: { tone: "info", label: "Being handled" },
   completed: { tone: "brand", label: "Done" },
   refused: { tone: "danger", label: "Refused" },
 } as const;
@@ -57,9 +58,9 @@ export function MyPrivacy(p: MyPrivacyProps) {
       </div>
 
       {blocked && p.minor.minor && (
-        <Card id="guardian" className="scroll-mt-6 border-gold/60 p-5">
+        <Card id="guardian" className="scroll-mt-6 border-info/30 p-5">
           <div className="flex items-start gap-3">
-            <span aria-hidden className="dp-pulse mt-2 size-2 shrink-0 rounded-full bg-gold" />
+            <span aria-hidden className="dp-pulse mt-2 size-2 shrink-0 rounded-full bg-info" />
             <div className="min-w-0 flex-1">
               <p className="font-medium">Waiting for your parent or guardian</p>
               <p className="mt-1 text-[14px] text-muted">
@@ -88,7 +89,7 @@ export function MyPrivacy(p: MyPrivacyProps) {
                     {c ? <Badge tone="brand">On since {day(c.grantedAt)}</Badge> : <Badge>Off</Badge>}
                   </div>
                   <p className="mt-1 text-[13px] text-muted">{PURPOSE_LINE[purpose]}</p>
-                  {c && <p className="mt-0.5 text-[12px] text-faint">Notice version {c.noticeVersion}</p>}
+                  {c && <p className="mt-0.5 text-[12px] text-muted">Notice version {c.noticeVersion}</p>}
                 </div>
                 <div className="shrink-0">
                   {essential ? (

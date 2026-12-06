@@ -60,7 +60,7 @@ export default async function RegisterPage({
       <>
         <PageHeader title={`Class on ${formatDay(date)}`} />
         <Notice tone="warn">{result.message}</Notice>
-        <div className="mt-4 flex gap-4 text-[14px]">
+        <div className="mt-4 flex gap-4 text-body">
           {to && (
             <ActionLink href={registerHref(uni, id, to.date, to.startTime)} icon="forward">
               Open the register for {formatDay(to.date)}
@@ -94,7 +94,7 @@ export default async function RegisterPage({
   return (
     <>
       {(s.state === "live" || s.state === "open") && <RefreshEvery seconds={30} />}
-      <div className="mb-2 text-sm text-muted">
+      <div className="mb-2 text-body text-muted">
         <Link href={`/${uni}/admin/products/batches/${id}`} className="hover:text-ink">
           {r.courseTitle}, {r.batch.name}
         </Link>{" "}
@@ -123,7 +123,7 @@ export default async function RegisterPage({
       )}
 
       {r.sameDay.length > 1 && (
-        <div className="mb-5 flex flex-wrap gap-2 text-[13px]">
+        <div className="mb-5 flex flex-wrap gap-2 text-meta">
           <span className="self-center text-muted">Classes this day:</span>
           {r.sameDay.map((x) => (
             <Link
@@ -183,7 +183,7 @@ export default async function RegisterPage({
               <CardTitle>{locked ? "Locked" : "Lock the register"}</CardTitle>
               {locked ? (
                 <>
-                  <p className="text-[14px] text-muted">
+                  <p className="text-body text-muted">
                     Locked by {r.lockedBy ?? "staff"} on {formatDay(new Date(r.lockedAt!).toISOString().slice(0, 10))}. Faculty can&apos;t change it now.
                   </p>
                   {r.canUnlock && (
@@ -200,7 +200,7 @@ export default async function RegisterPage({
                   confirm={s.pending ? `Lock the register? ${s.pending} student${s.pending === 1 ? "" : "s"} without a status will be marked absent.` : undefined}
                 >
                   <Hidden {...ref} />
-                  <p className="mb-3 text-[14px] text-muted">
+                  <p className="mb-3 text-body text-muted">
                     Locking saves the register as final. {s.pending ? "Students without a status are marked absent. " : ""}Only a HOD or admin can unlock it.
                   </p>
                   <SubmitButton variant="secondary">Lock register</SubmitButton>
@@ -211,19 +211,19 @@ export default async function RegisterPage({
 
           <Card>
             <CardTitle>Links</CardTitle>
-            <div className="mb-3 text-[14px]">
+            <div className="mb-3 text-body">
               <div className="text-muted">Students join at</div>
               {r.meetingUrl ? (
                 <a href={r.meetingUrl} target="_blank" rel="noreferrer" className="text-brand hover:underline">
                   <LinkText url={r.meetingUrl} />
                 </a>
               ) : (
-                <span className="text-gold-strong">No link yet. Students can&apos;t join until there is one.</span>
+                <span className="text-warn">No link yet. Students can&apos;t join until there is one.</span>
               )}
-              {r.meetingUrl && <div className="text-[12px] text-muted">{r.usesBatchLink ? "The batch's link" : "This class's own link"}</div>}
+              {r.meetingUrl && <div className="text-caption text-muted">{r.usesBatchLink ? "The batch's link" : "This class's own link"}</div>}
             </div>
             {r.recordingUrl && (
-              <div className="mb-3 text-[14px]">
+              <div className="mb-3 text-body">
                 <div className="text-muted">Recording</div>
                 <a href={r.recordingUrl} target="_blank" rel="noreferrer" className="text-brand hover:underline">
                   <LinkText url={r.recordingUrl} />

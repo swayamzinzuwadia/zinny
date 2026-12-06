@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { ActionForm, SubmitButton } from "@/components/forms";
-import { Badge, Card, CardTitle, Empty, Field, Input, Notice, PageHeader, Select, buttonClass, cx } from "@/components/ui";
+import { Badge, Card, CardTitle, DateField, Empty, Field, Input, Notice, PageHeader, Select, buttonClass, cx } from "@/components/ui";
 import { spaceContext } from "@/server/context";
 import { can } from "@/server/core";
 import { NotFoundError } from "@/server/errors";
@@ -121,7 +121,7 @@ export default async function InvoicePage({
       )}
       {d.overdue && (
         <div className="mb-6">
-          <Notice tone="gold">
+          <Notice tone="danger">
             This invoice was due on {invoiceDate(i.dueDate!)} and hasn&apos;t been paid. Record the payment when it comes in, or follow up with {i.buyerName}.
           </Notice>
         </div>
@@ -131,26 +131,26 @@ export default async function InvoicePage({
         <Card className={cx("p-0", i.status === "cancelled" && "opacity-80")}>
           <div className="flex flex-wrap items-start justify-between gap-4 border-b border-line px-6 py-5 sm:px-8">
             <div>
-              <div className="text-[22px] font-semibold leading-tight">{title}</div>
-              <div className="mt-1 text-[13px] text-muted">{d.category.name}{d.category.archived ? " (archived category)" : ""}</div>
+              <div className="text-title font-semibold leading-tight">{title}</div>
+              <div className="mt-1 text-meta text-muted">{d.category.name}{d.category.archived ? " (archived category)" : ""}</div>
             </div>
             <div className="text-right">
-              <div className="font-mono text-[15px] font-semibold">{i.number}</div>
-              <div className="mt-1 text-[13px] text-muted">Date {invoiceDate(i.issueDate)}</div>
-              {i.dueDate && <div className={cx("text-[13px]", d.overdue ? "font-medium text-gold-strong" : "text-muted")}>Due {invoiceDate(i.dueDate)}</div>}
+              <div className="font-mono text-body font-semibold">{i.number}</div>
+              <div className="mt-1 text-meta text-muted">Date {invoiceDate(i.issueDate)}</div>
+              {i.dueDate && <div className={cx("text-meta", d.overdue ? "font-medium text-danger" : "text-muted")}>Due {invoiceDate(i.dueDate)}</div>}
             </div>
           </div>
 
-          <div className="grid gap-6 border-b border-line px-6 py-5 text-[14px] sm:grid-cols-2 sm:px-8">
+          <div className="grid gap-6 border-b border-line px-6 py-5 text-body sm:grid-cols-2 sm:px-8">
             <div>
-              <div className="text-[12.5px] text-muted">From</div>
+              <div className="text-meta text-muted">From</div>
               <div className="mt-1 font-medium">{i.sellerName}</div>
               {i.sellerAddress && <div className="whitespace-pre-line text-muted">{i.sellerAddress}</div>}
               <div className="text-muted">State: {stateLabel(i.sellerStateCode)}</div>
               {i.gstApplied && <div className="text-muted">GSTIN: {i.sellerGstin ?? "not registered"}</div>}
             </div>
             <div>
-              <div className="text-[12.5px] text-muted">Bill to</div>
+              <div className="text-meta text-muted">Bill to</div>
               <div className="mt-1 flex flex-wrap items-center gap-2 font-medium">
                 {i.buyerName}
                 {i.userId && <Badge>Has an account</Badge>}
@@ -168,8 +168,8 @@ export default async function InvoicePage({
           </div>
 
           <div className="overflow-x-auto px-6 py-5 sm:px-8">
-            <table className="w-full min-w-[480px] text-left text-[14px]">
-              <thead className="text-[12.5px] text-muted">
+            <table className="w-full min-w-[480px] text-left text-body">
+              <thead className="text-meta text-muted">
                 <tr className="border-b border-line">
                   <th className="w-8 py-2 font-normal">#</th>
                   <th className="py-2 font-normal">Description</th>
@@ -184,7 +184,7 @@ export default async function InvoicePage({
                   <tr key={l.id}>
                     <td className="py-2.5 text-muted">{l.position}</td>
                     <td className="py-2.5 font-medium">{l.description}</td>
-                    {i.gstApplied && <td className="py-2.5 font-mono text-[13px] text-muted">{i.sacCode}</td>}
+                    {i.gstApplied && <td className="py-2.5 font-mono text-meta text-muted">{i.sacCode}</td>}
                     <td className="tabular py-2.5 text-right">{l.quantity}</td>
                     <td className="tabular py-2.5 text-right">{amount(l.unitPricePaise)}</td>
                     <td className="tabular py-2.5 text-right">{amount(l.amountPaise)}</td>
@@ -193,7 +193,7 @@ export default async function InvoicePage({
               </tbody>
             </table>
 
-            <dl className="ml-auto mt-5 w-full max-w-xs space-y-1.5 text-[14px]">
+            <dl className="ml-auto mt-5 w-full max-w-xs space-y-1.5 text-body">
               {i.discountPaise > 0 && (
                 <>
                   <div className="flex justify-between gap-4">
@@ -202,7 +202,7 @@ export default async function InvoicePage({
                   </div>
                   <div className="flex justify-between gap-4">
                     <dt className="text-muted">
-                      Discount{i.discountNote && <span className="block text-[12px]">{i.discountNote}</span>}
+                      Discount{i.discountNote && <span className="block text-caption">{i.discountNote}</span>}
                     </dt>
                     <dd className="tabular">−{amount(i.discountPaise)}</dd>
                   </div>
@@ -233,18 +233,18 @@ export default async function InvoicePage({
                   )}
                 </>
               )}
-              <div className="flex justify-between gap-4 border-t border-line pt-2 text-[17px] font-semibold">
+              <div className="flex justify-between gap-4 border-t border-line pt-2 text-lead font-semibold">
                 <dt>Total (₹)</dt>
                 <dd className={cx("tabular", i.status === "cancelled" && "line-through")}>{amount(i.totalPaise)}</dd>
               </div>
-              {i.gstApplied && gst === 0 && <p className="text-[12.5px] text-muted">GST at 0%: nothing is added.</p>}
+              {i.gstApplied && gst === 0 && <p className="text-meta text-muted">GST at 0%: nothing is added.</p>}
             </dl>
           </div>
 
           {i.notes && (
             <div className="border-t border-line px-6 py-5 sm:px-8">
-              <div className="text-[12.5px] text-muted">Notes</div>
-              <p className="mt-1 whitespace-pre-line text-[14px]">{i.notes}</p>
+              <div className="text-meta text-muted">Notes</div>
+              <p className="mt-1 whitespace-pre-line text-body">{i.notes}</p>
             </div>
           )}
         </Card>
@@ -254,7 +254,7 @@ export default async function InvoicePage({
             <CardTitle>Payment</CardTitle>
             {i.status === "paid" && (
               <>
-                <dl className="space-y-2 text-[14px]">
+                <dl className="space-y-2 text-body">
                   <div className="flex justify-between gap-4">
                     <dt className="text-muted">Paid on</dt>
                     <dd>{i.paidOn ? invoiceDate(i.paidOn) : "–"}</dd>
@@ -265,10 +265,10 @@ export default async function InvoicePage({
                   </div>
                   <div className="flex justify-between gap-4">
                     <dt className="text-muted">Reference</dt>
-                    <dd className="break-all text-right font-mono text-[13px]">{i.paymentReference ?? "–"}</dd>
+                    <dd className="break-all text-right font-mono text-meta">{i.paymentReference ?? "–"}</dd>
                   </div>
                 </dl>
-                <p className="mt-3 text-[13px] text-muted">A paid invoice is locked. Mark it unpaid to change it, for example when a cheque bounces.</p>
+                <p className="mt-3 text-meta text-muted">A paid invoice is locked. Mark it unpaid to change it, for example when a cheque bounces.</p>
                 {d.canManage && (
                   <ActionForm action={markUnpaidAction} className="mt-3" confirm={`Mark invoice ${i.number} unpaid? The recorded payment is removed.`}>
                     <input type="hidden" name="uni" value={uni} />
@@ -281,12 +281,12 @@ export default async function InvoicePage({
               </>
             )}
             {i.status === "cancelled" && (
-              <dl className="space-y-2 text-[14px]">
+              <dl className="space-y-2 text-body">
                 <div>
                   <dt className="text-muted">Cancelled{i.cancelledAt ? ` on ${invoiceDate(i.cancelledAt.toISOString().slice(0, 10))}` : ""}</dt>
                   <dd className="mt-0.5">{i.cancelReason}</dd>
                 </div>
-                <p className="text-[13px] text-muted">Nothing is payable. The invoice keeps its number and stays in the list.</p>
+                <p className="text-meta text-muted">Nothing is payable. The invoice keeps its number and stays in the list.</p>
               </dl>
             )}
             {i.status === "unpaid" &&
@@ -294,12 +294,12 @@ export default async function InvoicePage({
                 <ActionForm action={recordPaymentAction} className="space-y-4" resetOnSuccess={false}>
                   <input type="hidden" name="uni" value={uni} />
                   <input type="hidden" name="invoiceId" value={i.id} />
-                  <p className="text-[14px]">
+                  <p className="text-body">
                     <span className="tabular font-semibold">{inr(i.totalPaise)}</span> <span className="text-muted">to collect{i.dueDate ? ` by ${invoiceDate(i.dueDate)}` : ""}.</span>
                   </p>
                   <div className="grid grid-cols-2 gap-3">
                     <Field label="Paid on">
-                      <Input type="date" name="paidOn" defaultValue={d.today} min={i.issueDate} max={d.today} required />
+                      <DateField name="paidOn" defaultValue={d.today} min={i.issueDate} max={d.today} required />
                     </Field>
                     <Field label="Paid by">
                       <Select name="mode" defaultValue="upi">
@@ -317,7 +317,7 @@ export default async function InvoicePage({
                   <SubmitButton pendingText="Recording…">Record payment</SubmitButton>
                 </ActionForm>
               ) : (
-                <p className="text-[14px] text-muted">
+                <p className="text-body text-muted">
                   {inr(i.totalPaise)} is unpaid{i.dueDate ? `, due ${invoiceDate(i.dueDate)}` : ""}. Only Accounts &amp; Fees and Institute Admins can record a payment.
                 </p>
               ))}
@@ -342,9 +342,9 @@ export default async function InvoicePage({
           <Card className="p-5">
             <CardTitle>History</CardTitle>
             {d.history.length === 0 ? (
-              <p className="text-[14px] text-muted">Nothing recorded yet.</p>
+              <p className="text-body text-muted">Nothing recorded yet.</p>
             ) : (
-              <ol className="space-y-3 text-[14px]">
+              <ol className="space-y-3 text-body">
                 {d.history.map((h, n) => {
                   const detail = historyDetail(h.action, h.data);
                   return (
@@ -352,8 +352,8 @@ export default async function InvoicePage({
                       <span className={cx("mt-1.5 h-2 w-2 shrink-0 rounded-full", n === 0 ? "bg-brand" : "bg-line")} aria-hidden />
                       <div className="min-w-0">
                         <div className="font-medium">{HISTORY[h.action] ?? h.action}</div>
-                        {detail && <div className="text-[13px] text-muted">{detail}</div>}
-                        <div className="text-[12.5px] text-muted">
+                        {detail && <div className="text-meta text-muted">{detail}</div>}
+                        <div className="text-meta text-muted">
                           {new Intl.DateTimeFormat("en-IN", { timeZone: university.timezone, day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" }).format(h.at)}
                           {h.by ? ` · ${h.by}` : ""}
                         </div>

@@ -54,13 +54,13 @@ export default async function DataRowPage({
     <DataPage>
       <BackTo href={dataTableHref(t.name)}>{t.label}</BackTo>
       <Morph name={rowMorphName(t.name, key)}>
-        <div className="rounded-[22px] border border-line bg-canvas/50 p-5 sm:p-6">
+        <div className="rounded-card border border-line bg-canvas/50 p-5 sm:p-6">
           <PageHeader
             title={`Row in ${t.label.toLowerCase()}`}
             subtitle={
               <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                <span className="font-mono text-[13px]">{t.name}</span>
-                <span className="break-all font-mono text-[13px] text-faint">
+                <span className="font-mono text-meta">{t.name}</span>
+                <span className="break-all font-mono text-meta text-muted">
                   {row.key.join(" · ")}
                 </span>
               </span>
@@ -121,7 +121,7 @@ export default async function DataRowPage({
                 </div>
                 <div className="mt-6 flex flex-wrap items-center gap-3">
                   {t.readOnly ? (
-                    <span className="text-[13px] text-muted">
+                    <span className="text-meta text-muted">
                       This table is the record of what happened, so it can be
                       read here but not changed.
                     </span>
@@ -130,7 +130,7 @@ export default async function DataRowPage({
                       <SubmitButton pendingText="Saving…">
                         Save changes
                       </SubmitButton>
-                      <span className="text-[13px] text-muted">
+                      <span className="text-meta text-muted">
                         Only the values you change are written.
                       </span>
                     </>
@@ -142,24 +142,24 @@ export default async function DataRowPage({
             <div className="min-w-0 space-y-6">
               <Card className="p-5">
                 <CardTitle>About this row</CardTitle>
-                <dl className="space-y-3 text-[14px]">
+                <dl className="space-y-3 text-body">
                   <div>
-                    <dt className="text-[12.5px] text-muted">Table</dt>
-                    <dd className="font-mono text-[13px]">{t.name}</dd>
+                    <dt className="text-meta text-muted">Table</dt>
+                    <dd className="font-mono text-meta">{t.name}</dd>
                   </div>
                   <div>
-                    <dt className="text-[12.5px] text-muted">
+                    <dt className="text-meta text-muted">
                       {t.primaryKey.length
                         ? `Primary key (${t.primaryKey.join(", ")})`
                         : "Position on disk"}
                     </dt>
-                    <dd className="break-all font-mono text-[13px]">
+                    <dd className="break-all font-mono text-meta">
                       {row.key.join(" · ")}
                     </dd>
                   </div>
                   {uni && (
                     <div>
-                      <dt className="text-[12.5px] text-muted">Institute</dt>
+                      <dt className="text-meta text-muted">Institute</dt>
                       <dd>
                         <Link
                           href={`/platform/institutes/${uni}`}
@@ -172,7 +172,7 @@ export default async function DataRowPage({
                   )}
                   {t.name === "users" && row.values.id && (
                     <div>
-                      <dt className="text-[12.5px] text-muted">Person</dt>
+                      <dt className="text-meta text-muted">Person</dt>
                       <dd>
                         <ActionLink href={`/platform/people/${row.values.id}`}>
                           Open on Users
@@ -187,11 +187,11 @@ export default async function DataRowPage({
                 <Card className="p-5">
                   <CardTitle>Rows that point here</CardTitle>
                   {linked.length === 0 ? (
-                    <p className="text-[13px] text-muted">
+                    <p className="text-meta text-muted">
                       No other rows link to this one.
                     </p>
                   ) : (
-                    <ul className="space-y-1.5 text-[14px]">
+                    <ul className="space-y-1.5 text-body">
                       {linked.map((p) => (
                         <li
                           key={`${p.table}.${p.column}`}
@@ -204,10 +204,10 @@ export default async function DataRowPage({
                             })}
                             className="min-w-0 truncate text-brand hover:underline"
                           >
-                            <span className="font-mono text-[13px]">
+                            <span className="font-mono text-meta">
                               {p.table}
                             </span>
-                            <span className="text-[12px] text-muted">
+                            <span className="text-caption text-muted">
                               {" "}
                               by {p.column}
                             </span>
@@ -225,7 +225,7 @@ export default async function DataRowPage({
               {!t.readOnly && (
               <Card className="p-5">
                 <CardTitle>Delete this row</CardTitle>
-                <p className="mb-3 text-[13px] text-muted">
+                <p className="mb-3 text-meta text-muted">
                   This can&apos;t be undone. Rows that point here have to be
                   deleted first, unless the database removes them with it.
                 </p>
@@ -240,7 +240,7 @@ export default async function DataRowPage({
                     />
                   </Field>
                   <div className="mt-3">
-                    <SubmitButton variant="danger" pendingText="Deleting…">
+                    <SubmitButton variant="dangerSolid" pendingText="Deleting…">
                       Delete row
                     </SubmitButton>
                   </div>

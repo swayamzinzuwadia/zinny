@@ -39,7 +39,7 @@ export default async function ReviewsPage({ params, searchParams }: { params: Pr
         subtitle="Visitors write reviews on your website. Nothing appears until you approve it; hide anything that is abusive, off-topic or not genuine."
       />
       <SectionTabs uni={uni} active="reviews" counts={attention} />
-      <Tabs active={status} tabs={FILTERS.map((f) => ({ key: f.key, label: f.label, href: `${base}?show=${f.key}`, count: counts[f.key] ?? 0 }))} />
+      <Tabs variant="pills" label="Filter reviews by status" active={status} tabs={FILTERS.map((f) => ({ key: f.key, label: f.label, href: `${base}?show=${f.key}`, count: counts[f.key] ?? 0 }))} />
 
       {rows.length === 0 ? (
         <Empty title={status === "pending" ? "No reviews waiting" : status === "approved" ? "No approved reviews yet" : "No hidden reviews"}>
@@ -57,10 +57,10 @@ export default async function ReviewsPage({ params, searchParams }: { params: Pr
                       <span className="font-medium">{r.authorName}</span>
                       {courseTitle && <Badge>{courseTitle}</Badge>}
                     </div>
-                    <div className="mt-0.5 text-[13px] text-muted">
+                    <div className="mt-0.5 text-meta text-muted">
                       {r.authorEmail}, {formatMoment(r.createdAt, university.timezone)}
                     </div>
-                    <p className="mt-3 max-w-3xl whitespace-pre-line text-[14px] text-ink/90">{r.body}</p>
+                    <p className="mt-3 max-w-3xl whitespace-pre-line text-body text-ink/90">{r.body}</p>
                   </div>
                   <div className="flex flex-wrap gap-2">
                     {r.status !== "approved" && (
@@ -74,7 +74,7 @@ export default async function ReviewsPage({ params, searchParams }: { params: Pr
                       </ActionButton>
                     )}
                     {r.status === "hidden" && (
-                      <ActionButton action={deleteReviewAction} fields={{ uni, id: r.id }} variant="danger" confirm="Delete this review for good?">
+                      <ActionButton action={deleteReviewAction} fields={{ uni, id: r.id }} variant="quietDanger" confirm="Delete this review for good?">
                         Delete
                       </ActionButton>
                     )}

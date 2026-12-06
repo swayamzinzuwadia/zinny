@@ -31,7 +31,7 @@ export function QuestionPreview({
   const correct = showAnswer && q.answer ? new Set(correctOptionIds(q.answer)) : new Set<string>();
   return (
     <div className="min-w-0">
-      <div className="mb-1.5 flex flex-wrap items-center gap-1.5 text-[12px]">
+      <div className="mb-1.5 flex flex-wrap items-center gap-1.5 text-caption">
         <Badge>{TYPE_LABEL[q.type]}</Badge>
         {q.difficulty && <DifficultyBadge difficulty={q.difficulty} />}
         <span className="text-muted">
@@ -44,9 +44,9 @@ export function QuestionPreview({
           </span>
         ))}
       </div>
-      <p className={cx("whitespace-pre-wrap text-[14px]", !compact && "font-medium")}>{q.prompt}</p>
+      <p className={cx("whitespace-pre-wrap text-body", !compact && "font-medium")}>{q.prompt}</p>
       {!compact && q.options.length > 0 && (
-        <ul className="mt-2 grid gap-1 text-[13px] sm:grid-cols-2">
+        <ul className="mt-2 grid gap-1 text-meta sm:grid-cols-2">
           {q.options.map((o, i) => (
             <li key={o.id} className={cx("flex gap-2 rounded-xl px-2.5 py-1.5", correct.has(o.id) ? "bg-brand-soft text-brand-strong" : "bg-canvas")}>
               <span className="text-muted">{String.fromCharCode(65 + i)}</span>
@@ -57,12 +57,12 @@ export function QuestionPreview({
         </ul>
       )}
       {!compact && showAnswer && q.answer && "value" in q.answer && (
-        <p className="mt-2 text-[13px] text-brand-strong">
+        <p className="mt-2 text-meta text-brand-strong">
           Answer: {q.answer.value}
           {q.answer.tolerance > 0 && ` (±${q.answer.tolerance})`}
         </p>
       )}
-      {!compact && showAnswer && q.answer && "guide" in q.answer && q.answer.guide && <p className="mt-2 text-[13px] text-muted">Guide: {q.answer.guide}</p>}
+      {!compact && showAnswer && q.answer && "guide" in q.answer && q.answer.guide && <p className="mt-2 text-meta text-muted">Guide: {q.answer.guide}</p>}
     </div>
   );
 }
@@ -98,7 +98,7 @@ export function FilterLink({ href, active, children }: { href: string; active: b
     <Link
       href={href}
       className={cx(
-        "whitespace-nowrap rounded-full px-3.5 py-1.5 text-[13px] transition-colors",
+        "whitespace-nowrap rounded-full px-3.5 py-1.5 text-meta transition-colors",
         active ? "bg-brand font-medium text-canvas" : "border border-line bg-surface text-muted hover:text-ink",
       )}
     >
@@ -107,14 +107,14 @@ export function FilterLink({ href, active, children }: { href: string; active: b
   );
 }
 
-/** A horizontal bar for "% correct". */
-export function PercentBar({ value, tone = "brand" }: { value: number; tone?: "brand" | "gold" }) {
+/** A horizontal bar for "% correct", in warn when low. `gold` is the old name for warn, still accepted; never gold. */
+export function PercentBar({ value, tone = "brand" }: { value: number; tone?: "brand" | "warn" | "gold" }) {
   return (
     <div className="flex items-center gap-2">
       <div className="h-2 w-24 overflow-hidden rounded-full bg-line" role="img" aria-label={`${Math.round(value)}%`}>
-        <div className={tone === "gold" ? "h-full bg-gold" : "h-full bg-brand"} style={{ width: `${Math.max(0, Math.min(100, value))}%` }} />
+        <div className={tone === "brand" ? "h-full bg-brand" : "h-full bg-warn"} style={{ width: `${Math.max(0, Math.min(100, value))}%` }} />
       </div>
-      <span className="tabular text-[13px]">{Math.round(value)}%</span>
+      <span className="tabular text-meta">{Math.round(value)}%</span>
     </div>
   );
 }

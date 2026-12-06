@@ -193,7 +193,7 @@ export default async function PrivacyNoticePage({ searchParams }: { searchParams
 function Hindi() {
   const g = grievanceOfficer();
   return (
-    <div lang="hi" className="mt-6 space-y-5 rounded-[22px] border border-line bg-surface p-5 sm:p-7">
+    <div lang="hi" className="mt-6 space-y-5 rounded-card border border-line bg-surface p-5 sm:p-7">
       <h1 className="text-[clamp(1.9rem,5vw,2.6rem)] leading-tight font-medium">गोपनीयता सूचना</h1>
       <p className="text-[16px] leading-relaxed">
         यह सूचना बताती है कि Zinny कौन-सा व्यक्तिगत डेटा लेता है, क्यों, कितने समय तक रखता है, और आप उसे कैसे देख, सुधार या मिटवा सकते हैं। यह डिजिटल व्यक्तिगत डेटा संरक्षण अधिनियम, 2023 और नियम, 2025 के अनुसार है।

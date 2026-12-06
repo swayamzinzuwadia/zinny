@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { buttonClass, Logo } from "@/components/ui";
+import { ButtonLabel, buttonClass, Logo } from "@/components/ui";
 import { display } from "@/modules/marketing/fonts";
 
 const frame = `display-headings flex min-h-dvh flex-col bg-canvas px-5 py-8 text-ink sm:px-10 ${display.variable}`;
@@ -14,7 +14,7 @@ function Body({ children }: { children: React.ReactNode }) {
       </p>
       <div className="mt-8 flex flex-wrap gap-3">
         <Link href="/" className={buttonClass("primary")}>
-          Go to the home page
+          <ButtonLabel>Go to the home page</ButtonLabel>
         </Link>
         {children}
       </div>
@@ -35,7 +35,7 @@ export function PlatformNotFound() {
       </Link>
       <Body>
         <Link href="/marketplace" className={buttonClass("secondary")}>
-          Browse the marketplace
+          <ButtonLabel icon="forward">Browse the marketplace</ButtonLabel>
         </Link>
       </Body>
     </main>

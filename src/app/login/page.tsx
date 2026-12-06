@@ -86,7 +86,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
       subtitle={phone ? undefined : subtitle}
       footer={
         demoAccounts.length > 0 ? (
-          <div className="rounded-[22px] border border-line bg-surface p-5">
+          <div className="rounded-card border border-line bg-surface p-5">
             <p className="font-medium">Try a demo account</p>
             <p className="mb-3 text-[13px] text-muted">Each one shows Zinny as that role sees it. Password for all: zinny123</p>
             {/* While one account signs in, the others can't be clicked. */}

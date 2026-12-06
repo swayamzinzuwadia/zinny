@@ -4,6 +4,7 @@ import { SlotList } from "@/components/slots";
 import { SwitchRequests } from "@/components/switch-requests";
 import { EnrolmentRequests } from "@/components/enrolment-requests";
 import { TodayBoard } from "@/components/today-board";
+import { formatMoney } from "@/components/format";
 import { Card, CardTitle, Stat, cx, ActionLink } from "@/components/ui";
 import type { DashboardCard, DashboardCardProps, DashboardLine, DashboardRow } from "@/contracts/module";
 import { can, reach } from "@/server/authz/engine";
@@ -53,10 +54,10 @@ function ago(d: Date) {
   return `${Math.round(h / 24)} d ago`;
 }
 
-/** Dashboards show whole rupees; paise stay on invoices, receipts and payment forms. */
-const rupees = (paise: number) => `₹${Math.round(paise / 100).toLocaleString("en-IN")}`;
+/** Dashboards show whole rupees (format.ts); paise stay on invoices, receipts and payment forms. */
+const rupees = (paise: number) => formatMoney(paise);
 
-const linkClass = "shrink-0 text-[13px] font-medium text-brand hover:underline";
+const linkClass = "shrink-0 text-meta font-medium text-brand hover:underline";
 
 /** A module's compact dashboard form. One failing module never takes the dashboard down. */
 async function compact<T>(entry: DashboardCard, fn: ((p: DashboardCardProps) => Promise<T[]>) | undefined, props: DashboardCardProps): Promise<T[]> {
@@ -72,9 +73,9 @@ async function compact<T>(entry: DashboardCard, fn: ((p: DashboardCardProps) => 
 /** One "Needs you" row: what is waiting, then one action on the right. */
 function Row({ dot, children, action }: { dot?: "warn" | "danger"; children: ReactNode; action?: ReactNode }) {
   return (
-    <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 text-[14px]">
+    <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 text-body">
       <div className="flex min-w-0 flex-[1_1_16rem] gap-2.5">
-        {dot && <span aria-hidden className={cx("mt-[7px] h-2 w-2 shrink-0 rounded-full", dot === "danger" ? "bg-danger" : "bg-gold")} />}
+        {dot && <span aria-hidden className={cx("mt-[7px] h-2 w-2 shrink-0 rounded-full", dot === "danger" ? "bg-danger" : "bg-warn")} />}
         <div className="min-w-0">{children}</div>
       </div>
       {action}
@@ -175,7 +176,7 @@ export default async function Dashboard({
                   <select
                     name="departmentId"
                     aria-label={`Department for ${q.name}`}
-                    className="h-8 rounded-full border border-line bg-surface px-3 text-[13px]"
+                    className="h-8 rounded-full border border-line bg-surface px-3 text-meta"
                   >
                     {admitDepts.map((d) => (
                       <option key={d.id} value={d.id}>
@@ -201,7 +202,7 @@ export default async function Dashboard({
           }
         >
           <div className="font-medium">{q.name} asked to join</div>
-          <div className="text-[13px] text-muted">
+          <div className="text-meta text-muted">
             {q.email}
             {q.departmentId && deptName.get(q.departmentId) ? `, for ${deptName.get(q.departmentId)}` : ""}
             {q.message ? `. “${q.message}”` : ""}
@@ -249,7 +250,7 @@ export default async function Dashboard({
           <div className="font-medium">
             {e.courseTitle}, {e.batchName} needs a new faculty member
           </div>
-          <div className="text-[13px] text-muted">Visiting faculty access ends on {formatDate(e.endsOn)}, before the batch does.</div>
+          <div className="text-meta text-muted">Visiting faculty access ends on {formatDate(e.endsOn)}, before the batch does.</div>
         </Row>
       ),
     });
@@ -279,7 +280,7 @@ export default async function Dashboard({
             {overdueCount} invoice{overdueCount === 1 ? " is" : "s are"} overdue, <span className="tabular text-danger">{rupees(overdue.totalPaise)}</span> in
             all
           </div>
-          <div className="text-[13px] text-muted">
+          <div className="text-meta text-muted">
             {overdue.reachable ? `${overdue.reachable} can be reminded in Zinny.` : "Billed to people without an account here: remind them yourself."}
           </div>
         </Row>
@@ -301,7 +302,7 @@ export default async function Dashboard({
           <div className="font-medium">
             {refunds} refund{refunds === 1 ? "" : "s"} to process
           </div>
-          <div className="text-[13px] text-muted">{refundWhy}</div>
+          <div className="text-meta text-muted">{refundWhy}</div>
         </Row>
       ),
     });
@@ -319,7 +320,7 @@ export default async function Dashboard({
           }
         >
           <div className="font-medium">{r.text}</div>
-          {r.detail && <div className="text-[13px] text-muted">{r.detail}</div>}
+          {r.detail && <div className="text-meta text-muted">{r.detail}</div>}
         </Row>
       ),
     });
@@ -466,8 +467,8 @@ export default async function Dashboard({
               {showNeeds && (
                 <section>
                   <CardTitle hint={needsCount ? `${needsCount} item${needsCount === 1 ? "" : "s"}` : undefined}>Needs you</CardTitle>
-                  {done && <p className="mb-3 rounded-xl bg-brand-soft px-4 py-3 text-[14px] text-brand-strong">{done}</p>}
-                  {needsCount === 0 && !done && <p className="text-[14px] text-muted">Nothing needs you right now.</p>}
+                  {done && <p className="mb-3 rounded-xl bg-brand-soft px-4 py-3 text-body text-brand-strong">{done}</p>}
+                  {needsCount === 0 && !done && <p className="text-body text-muted">Nothing needs you right now.</p>}
                   <ul className="divide-y divide-line">
                     {shown.map((it) => (
                       <li key={it.key} className={it.rows === 0 ? "border-0 p-0" : "py-3 first:pt-0 last:pb-0"}>
@@ -477,7 +478,7 @@ export default async function Dashboard({
                   </ul>
                   {more.length > 0 && (
                     <details className="group mt-3 border-t border-line pt-3">
-                      <summary className="cursor-pointer list-none text-[13px] font-medium text-brand hover:underline">
+                      <summary className="cursor-pointer list-none text-meta font-medium text-brand hover:underline">
                         <span className="group-open:hidden">See all {needsCount}</span>
                         <span className="hidden group-open:inline">Show fewer</span>
                       </summary>
@@ -500,7 +501,7 @@ export default async function Dashboard({
               <Card>
                 <CardTitle hint={data.seats.length > filling.length ? `${filling.length} of ${data.seats.length}` : undefined}>Batches filling up</CardTitle>
                 {data.seats.length === 0 ? (
-                  <p className="text-[14px] text-muted">
+                  <p className="text-body text-muted">
                     No open batches yet.{" "}
                     {canNewCourse && (
                       <ActionLink href={`${base}/products/courses/new`} icon="add">
@@ -513,12 +514,12 @@ export default async function Dashboard({
                     {filling.map((s) => (
                       <li key={s.batchId} className="py-3 first:pt-0 last:pb-0">
                         <Link href={`${base}/products/batches/${s.batchId}`} className="group block">
-                          <div className="flex items-baseline justify-between gap-3 text-[14px]">
+                          <div className="flex items-baseline justify-between gap-3 text-body">
                             <span className="min-w-0 truncate">
                               <span className="font-medium group-hover:text-brand">{s.courseTitle}</span>
                               <span className="text-muted">, {s.batchName}</span>
                             </span>
-                            <span className={cx("tabular shrink-0 text-[13px]", s.fill >= 1 ? "text-danger" : "text-muted")}>
+                            <span className={cx("tabular shrink-0 text-meta", s.fill >= 1 ? "font-medium text-ink" : "text-muted")}>
                               {s.fill >= 1 ? "Full" : `${s.taken}/${s.limit}`}
                             </span>
                           </div>
@@ -549,15 +550,15 @@ export default async function Dashboard({
             <Card>
               <CardTitle>Updates</CardTitle>
               {updates.length === 0 ? (
-                <p className="text-[14px] text-muted">Nothing new beyond what&apos;s above.</p>
+                <p className="text-body text-muted">Nothing new beyond what&apos;s above.</p>
               ) : (
                 <ul className="divide-y divide-line">
                   {updates.map(({ first: n, count }) => (
-                    <li key={n.id} className="py-3 text-[14px] first:pt-0 last:pb-0">
+                    <li key={n.id} className="py-3 text-body first:pt-0 last:pb-0">
                       <div className="font-medium">{n.title}</div>
-                      <div className="line-clamp-2 text-[13px] text-muted">
+                      <div className="line-clamp-2 text-meta text-muted">
                         {count > 1 ? `And ${count - 1} more like it. ` : n.body ? `${n.body} ` : ""}
-                        <span className="text-faint">{ago(n.createdAt)}</span>
+                        <span className="text-muted">{ago(n.createdAt)}</span>
                       </div>
                     </li>
                   ))}
@@ -568,7 +569,8 @@ export default async function Dashboard({
         </div>
       }
 
-      <div className="grid grid-cols-1 items-start gap-4 md:grid-cols-2 xl:grid-cols-3">
+      {/* The same two columns as the cards above, so the page's edges line up. */}
+      <div className="grid grid-cols-1 items-start gap-4 md:grid-cols-2 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         {monthLines.length > 0 && (
           <Card>
             <CardTitle>This month</CardTitle>
@@ -576,10 +578,10 @@ export default async function Dashboard({
               {monthLines.map((l) => (
                 <li key={l.key} className="py-3 first:pt-0 last:pb-0">
                   <div className="flex items-baseline justify-between gap-3">
-                    <span className="text-[14px]">{l.label}</span>
-                    <span className="tabular text-[20px] font-medium leading-none">{l.value}</span>
+                    <span className="text-body">{l.label}</span>
+                    <span className="tabular text-heading font-medium leading-none">{l.value}</span>
                   </div>
-                  <div className="mt-1.5 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-[13px]">
+                  <div className="mt-1.5 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-meta">
                     <span className="text-muted">{l.hint}</span>
                     <Link href={l.href} className="font-medium text-brand hover:underline">
                       {l.link}

@@ -14,7 +14,7 @@ export async function ImpersonationBanner({ slug }: { slug?: string }) {
     <div
       role="status"
       data-impersonation-banner
-      className="fixed inset-x-3 bottom-[5.25rem] z-[80] flex flex-wrap items-center justify-center gap-x-4 gap-y-2 rounded-2xl bg-gold px-4 py-2.5 text-center text-[13px] text-brand-deep shadow-lg sm:inset-x-0 sm:bottom-0 sm:rounded-none"
+      className="fixed inset-x-3 bottom-[5.25rem] z-[80] flex flex-wrap items-center justify-center gap-x-4 gap-y-2 rounded-2xl bg-ink px-4 py-2.5 text-center text-meta text-canvas shadow-lg sm:inset-x-0 sm:bottom-0 sm:rounded-none"
     >
       <span>
         You&apos;re signed in as <b>{view.name}</b> ({view.role}). Everything you do is recorded as them, with your name alongside.

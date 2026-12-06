@@ -167,7 +167,7 @@ export function InsightsView({ data, reportsHref }: { data: Insights; reportsHre
           chart={
             <div className="grid items-start gap-x-10 gap-y-6 md:grid-cols-[3fr_2fr]">
               <div className="min-w-0">
-                <h3 className="mb-2 text-[13px] text-muted">Per month</h3>
+                <h3 className="mb-2 text-meta text-muted">Per month</h3>
                 {revenue.byMonth.some((m) => m.paise !== 0) ? (
                   <ColumnChart
                     format="money"
@@ -184,7 +184,7 @@ export function InsightsView({ data, reportsHref }: { data: Insights; reportsHre
                 )}
               </div>
               <div className="min-w-0">
-                <h3 className="mb-3 text-[13px] text-muted">By course</h3>
+                <h3 className="mb-3 text-meta text-muted">By course</h3>
                 {revenue.byCourse.length ? (
                   <RankedList rows={revenue.byCourse.slice(0, LIST_LIMIT).map((c) => ({ label: c.title, value: rupees(c.paise), amount: c.paise }))} />
                 ) : (

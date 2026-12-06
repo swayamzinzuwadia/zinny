@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Card, CardTitle, Empty, Input, PageHeader, Select, Table, Td, buttonClass } from "@/components/ui";
+import { ButtonLink, Card, CardTitle, Empty, Input, PageHeader, Select, Table, Td, buttonClass } from "@/components/ui";
 import { spaceContext } from "@/server/context";
 import { createTestAction } from "@/modules/assessments/actions";
 import { FilterLink, KindBadge, StatusBadge } from "@/modules/assessments/components/bits";
@@ -50,9 +50,7 @@ export default async function TestsPage({ params, searchParams }: { params: Prom
         actions={
           <>
             {toGrade > 0 && (
-              <Link href={`${base}/grading`} className={buttonClass("gold")}>
-                Grade {plural(toGrade, "attempt")}
-              </Link>
+              <ButtonLink href={`${base}/grading`}>Grade {plural(toGrade, "attempt")}</ButtonLink>
             )}
             {pools.length > 0 && (
               <Link href={`${base}/pool`} className={buttonClass("secondary")}>
@@ -104,15 +102,15 @@ export default async function TestsPage({ params, searchParams }: { params: Prom
                     </Link>
                     <div className="mt-1 flex flex-wrap items-center gap-1.5">
                       <KindBadge kind={t.kind} />
-                      {t.seriesTitle && <span className="text-[12px] text-muted">In {t.seriesTitle}</span>}
+                      {t.seriesTitle && <span className="text-caption text-muted">In {t.seriesTitle}</span>}
                     </div>
                   </Td>
                   <Td>
                     <div>{t.courseTitle}</div>
-                    <div className="text-[13px] text-muted">{t.allBatches ? "Every batch" : t.batchNames.join(", ")}</div>
+                    <div className="text-meta text-muted">{t.allBatches ? "Every batch" : t.batchNames.join(", ")}</div>
                   </Td>
                   <Td className="tabular-nums">{t.kind === "series" ? plural(t.childCount, "test") : t.questionCount}</Td>
-                  <Td className="text-[13px] text-muted">{t.kind === "series" ? "" : t.window}</Td>
+                  <Td className="text-meta text-muted">{t.kind === "series" ? "" : t.window}</Td>
                   <Td className="tabular-nums">{t.kind === "series" ? "" : t.attemptCount}</Td>
                   <Td>
                     <StatusBadge status={t.status} />

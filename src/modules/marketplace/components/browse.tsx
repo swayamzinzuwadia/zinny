@@ -32,7 +32,7 @@ export function BrowseTop({ id, crumb, title, lede, children }: { id: string; cr
 /** A search box that keeps the page's other filters (passed as hidden fields). */
 export function SearchBar({ action, q, placeholder, label, hidden = {} }: { action: string; q: string; placeholder: string; label: string; hidden?: Record<string, string | undefined> }) {
   return (
-    <form action={action} role="search" className="mt-7 flex max-w-xl items-center rounded-full bg-canvas p-1.5 shadow-[0_18px_40px_-20px_rgb(0_0_0/0.6)]">
+    <form action={action} role="search" className="mt-7 flex max-w-xl items-center rounded-full bg-canvas p-1.5 shadow-[0_18px_40px_-20px_rgb(0_0_0/0.6)] has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-canvas">
       {Object.entries(hidden).map(([name, value]) => value && <input key={name} type="hidden" name={name} value={value} />)}
       <svg aria-hidden viewBox="0 0 20 20" className="ml-4 size-5 shrink-0 text-muted" fill="none" stroke="currentColor" strokeWidth="1.7">
         <circle cx="8.5" cy="8.5" r="5.5" />

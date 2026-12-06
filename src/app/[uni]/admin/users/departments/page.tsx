@@ -62,17 +62,17 @@ export default async function DepartmentsPage({ params }: { params: Promise<{ un
               <Card key={d.id} className="h-fit">
                 <div className="flex items-baseline justify-between">
                   <div className="font-semibold">{d.name}</div>
-                  <span className="text-xs font-medium text-muted">{d.code}</span>
+                  <span className="text-caption font-medium text-muted">{d.code}</span>
                 </div>
-                <div className="mt-2 text-sm text-muted">Head: {d.hods.join(", ") || "Not set"}</div>
-                <div className="text-sm text-muted">
+                <div className="mt-2 text-body text-muted">Head: {d.hods.join(", ") || "Not set"}</div>
+                <div className="text-body text-muted">
                   {d.facultyCount} faculty · {plural(courses.filter((c) => c.departmentId === d.id).length, "course")}
                 </div>
                 {canManage && staff.people.length > 0 && (
                   <ActionForm action={setHodAction} className="mt-3 flex gap-2" resetOnSuccess={false}>
                     <input type="hidden" name="uni" value={uni} />
                     <input type="hidden" name="departmentId" value={d.id} />
-                    <Select name="userId" defaultValue={staff.headId} required aria-label={`Head of ${d.name}`} className="h-8 min-w-0 flex-1 text-[13px]">
+                    <Select name="userId" defaultValue={staff.headId} required aria-label={`Head of ${d.name}`} className="h-8 min-w-0 flex-1 text-meta">
                       {!staff.headId && (
                         <option value="" disabled>
                           Choose a person

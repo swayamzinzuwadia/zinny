@@ -62,7 +62,7 @@ export default async function DuesPage({ params, searchParams }: { params: Promi
         </div>
       )}
       <div className="mb-6 grid gap-3 sm:grid-cols-3">
-        <Link href={link({ when: "overdue", status: "" })} className={cx("rounded-2xl transition-shadow hover:shadow-sm", list.totals.overdueCount > 0 && "ring-2 ring-gold/60")}>
+        <Link href={link({ when: "overdue", status: "" })} className={cx("rounded-2xl transition-shadow hover:shadow-sm", list.totals.overdueCount > 0 && "ring-2 ring-danger/30")}>
           <Stat label="Overdue" value={inr(list.totals.overduePaise)} hint={`${list.totals.overdueCount} ${list.totals.overdueCount === 1 ? "instalment" : "instalments"}`} />
         </Link>
         <Link href={link({ when: "week", status: "" })} className="rounded-2xl transition-shadow hover:shadow-sm">
@@ -140,8 +140,8 @@ export default async function DuesPage({ params, searchParams }: { params: Promi
                   ) : (
                     <span className="font-medium">{d.studentName}</span>
                   )}
-                  {d.studentNo && <span className="ml-2 text-[13px] text-muted">{d.studentNo}</span>}
-                  <div className="text-[13px] text-muted">
+                  {d.studentNo && <span className="ml-2 text-meta text-muted">{d.studentNo}</span>}
+                  <div className="text-meta text-muted">
                     {d.courseTitle} · {d.batchName}
                   </div>
                   <DueLine due={d} />
@@ -171,7 +171,7 @@ export default async function DuesPage({ params, searchParams }: { params: Promi
           })}
         </ol>
       )}
-      {list.more && <p className="mt-3 text-[13px] text-muted">Showing the first 200. Narrow it down with the filters.</p>}
+      {list.more && <p className="mt-3 text-meta text-muted">Showing the first 200. Narrow it down with the filters.</p>}
     </>
   );
 }

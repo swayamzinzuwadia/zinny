@@ -37,7 +37,7 @@ export default async function ChallengePage({ params }: { params: Promise<{ uni:
 
   return (
     <>
-      <div className="mb-2 text-sm text-muted">{data.scopeName}</div>
+      <div className="mb-2 text-body text-muted">{data.scopeName}</div>
       <PageHeader
         title={c.title}
         subtitle={
@@ -58,7 +58,7 @@ export default async function ChallengePage({ params }: { params: Promise<{ uni:
           ) : null
         }
       />
-      {c.description && <p className="-mt-4 mb-6 max-w-2xl text-[15px] text-muted">{c.description}</p>}
+      {c.description && <p className="-mt-4 mb-6 max-w-2xl text-body text-muted">{c.description}</p>}
 
       <div className="mb-6 grid grid-cols-3 gap-3">
         <Stat label="Students" value={rows.length || "–"} />
@@ -74,14 +74,14 @@ export default async function ChallengePage({ params }: { params: Promise<{ uni:
         <Card className="mb-6">
           <CardTitle hint={c.closedAt ? "Final" : "Being finalised"}>Winners</CardTitle>
           {winners.length === 0 ? (
-            <p className="text-[14px] text-muted">Nobody reached the target this time.</p>
+            <p className="text-body text-muted">Nobody reached the target this time.</p>
           ) : (
             <ol className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
               {winners.map((w) => (
                 <li key={w.userId} className={cx("flex items-center gap-3 rounded-2xl border p-3", w.position === 1 ? "border-brand-deep bg-brand-deep text-canvas" : "border-line")}>
                   <span
                     className={cx(
-                      "tabular inline-flex h-8 min-w-8 items-center justify-center rounded-full px-1 text-[13px] font-semibold",
+                      "tabular inline-flex h-8 min-w-8 items-center justify-center rounded-full px-1 text-meta font-semibold",
                       w.position === 1 ? "bg-canvas text-brand-deep" : "bg-brand-soft text-brand-strong",
                     )}
                   >
@@ -89,8 +89,8 @@ export default async function ChallengePage({ params }: { params: Promise<{ uni:
                   </span>
                   <Avatar name={w.name} size={32} />
                   <div className="min-w-0">
-                    <div className="truncate text-[14px] font-medium">{w.name}</div>
-                    <div className={cx("text-[12px]", w.position === 1 ? "text-canvas/70" : "text-muted")}>Reached it {time(w.reachedAt!)}</div>
+                    <div className="truncate text-body font-medium">{w.name}</div>
+                    <div className={cx("text-caption", w.position === 1 ? "text-canvas/70" : "text-muted")}>Reached it {time(w.reachedAt!)}</div>
                   </div>
                 </li>
               ))}
@@ -121,12 +121,12 @@ export default async function ChallengePage({ params }: { params: Promise<{ uni:
                   <div className="flex-1">
                     <ProgressBar value={r.value} target={c.target} label={`${r.name}: ${r.value} of ${c.target}`} />
                   </div>
-                  <span className="tabular w-24 shrink-0 text-right text-[13px] text-muted">
+                  <span className="tabular w-24 shrink-0 text-right text-meta text-muted">
                     {Math.min(r.value, c.target).toLocaleString("en-IN")} of {c.target.toLocaleString("en-IN")} {unit(c.target)}
                   </span>
                 </div>
               </Td>
-              <Td className="text-[13px] text-muted">{r.reachedAt ? time(r.reachedAt) : ""}</Td>
+              <Td className="text-meta text-muted">{r.reachedAt ? time(r.reachedAt) : ""}</Td>
             </tr>
           ))}
         </Table>

@@ -24,15 +24,15 @@ export default async function PollsPage({ params }: { params: Promise<{ uni: str
 
   return (
     <>
-      <h1 className="mb-5 text-[26px] font-semibold tracking-tight">Polls</h1>
+      <h1 className="mb-5 text-title font-semibold tracking-tight">Polls</h1>
       {sections.length === 0 ? (
         <Empty title="No polls yet">When a teacher asks your batch a question, you vote here.</Empty>
       ) : (
         <div className="space-y-7">
           {sections.map((s) => (
             <section key={s.key}>
-              <h2 className="mb-2.5 text-[17px] font-medium">
-                {s.title} <span className="text-[14px] font-normal text-faint">{s.items.length}</span>
+              <h2 className="mb-2.5 text-lead font-medium">
+                {s.title} <span className="text-body font-normal text-muted">{s.items.length}</span>
               </h2>
               <div className="grid gap-3 lg:grid-cols-2">
                 {s.items.map((p) => (

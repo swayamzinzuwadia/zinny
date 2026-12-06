@@ -64,7 +64,7 @@ export default async function FeesPage() {
           <GroupCard title="Limits" now={describeLimits(rules.limits)}>
             <ActionForm action={saveLimitsAction} resetOnSuccess={false} className="space-y-4">
               <LimitFields value={rules.limits} />
-              <p className="text-[13px] text-muted">Plans and concessions that already exist keep their amounts. Only Zinny sets limits; you can give one institute its own.</p>
+              <p className="text-meta text-muted">Plans and concessions that already exist keep their amounts. Only Zinny sets limits; you can give one institute its own.</p>
               <SubmitButton pendingText="Saving…">Save limits</SubmitButton>
             </ActionForm>
           </GroupCard>
@@ -73,20 +73,20 @@ export default async function FeesPage() {
             <ActionForm action={saveInstitutesMayAction} resetOnSuccess={false} className="space-y-4">
               <RuleCheck name="mayReminders" checked={rules.institutesMay.reminders} label="Institutes may set their own reminders" />
               <RuleCheck name="mayLateFees" checked={rules.institutesMay.lateFees} label="Institutes may set their own late fees" />
-              <p className="text-[13px] text-muted">
+              <p className="text-meta text-muted">
                 Untick one and institutes that set their own follow Zinny&apos;s default again; what they set is kept for if you tick it later. Values you set for
                 one institute on its fee rules page always count, and that institute can&apos;t change them.
               </p>
               <SubmitButton pendingText="Saving…">Save what institutes may change</SubmitButton>
             </ActionForm>
           </GroupCard>
-          <p className="px-1 text-[13px] text-muted">{rules.updatedAt ? `Zinny's rules last changed ${formatDateTime(rules.updatedAt)}.` : "Zinny's rules haven't been set yet: nothing is sent or charged."}</p>
+          <p className="px-1 text-meta text-muted">{rules.updatedAt ? `Zinny's rules last changed ${formatDateTime(rules.updatedAt)}.` : "Zinny's rules haven't been set yet: nothing is sent or charged."}</p>
         </div>
 
         <div className="min-w-0 space-y-4">
           <Card>
             <CardTitle hint={`${liveTemplates.length} in use`}>Instalment templates</CardTitle>
-            <p className="mb-3 text-[14px] text-muted">Institutes start a fee plan from one of these, then adjust it within the limits.</p>
+            <p className="mb-3 text-body text-muted">Institutes start a fee plan from one of these, then adjust it within the limits.</p>
             <ol className="-mx-5 divide-y divide-line border-y border-line">
               {liveTemplates.map((t, i) => (
                 <EditRow
@@ -96,7 +96,7 @@ export default async function FeesPage() {
                   actions={<MoveAndArchive list="templates" id={t.id} first={i === 0} last={i === liveTemplates.length - 1} archive={archiveTemplateAction} />}
                 >
                   <div className="font-medium">{t.name}</div>
-                  <div className="text-[13px] text-muted">{describeParts(t.parts)}</div>
+                  <div className="text-meta text-muted">{describeParts(t.parts)}</div>
                 </EditRow>
               ))}
             </ol>
@@ -110,7 +110,7 @@ export default async function FeesPage() {
 
           <Card>
             <CardTitle hint={`${liveConcessions.length} in use`}>Concession types</CardTitle>
-            <p className="mb-3 text-[14px] text-muted">What institutes may take off a student&apos;s fee, and how much at most. Staff give one with a reason.</p>
+            <p className="mb-3 text-body text-muted">What institutes may take off a student&apos;s fee, and how much at most. Staff give one with a reason.</p>
             <ol className="-mx-5 divide-y divide-line border-y border-line">
               {liveConcessions.map((c, i) => (
                 <EditRow
@@ -120,7 +120,7 @@ export default async function FeesPage() {
                   actions={<MoveAndArchive list="concessions" id={c.id} first={i === 0} last={i === liveConcessions.length - 1} archive={archiveConcessionAction} />}
                 >
                   <div className="font-medium">{c.name}</div>
-                  <div className="text-[13px] text-muted">{describeConcession(c)}</div>
+                  <div className="text-meta text-muted">{describeConcession(c)}</div>
                 </EditRow>
               ))}
             </ol>
@@ -180,8 +180,8 @@ export default async function FeesPage() {
 function GroupCard({ title, now, children }: { title: string; now: string; children: ReactNode }) {
   return (
     <Card className="p-6">
-      <h2 className="text-[16px] font-medium">{title}</h2>
-      <p className="mb-4 mt-0.5 text-[13px] text-muted">Now: {now}</p>
+      <h2 className="text-lead font-medium">{title}</h2>
+      <p className="mb-4 mt-0.5 text-meta text-muted">Now: {now}</p>
       {children}
     </Card>
   );
@@ -269,7 +269,7 @@ function Archived({ items, what, action, describe }: { items: (FeeTemplate | Con
           <li key={x.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5 first:pt-0 last:pb-0">
             <span className="min-w-0">
               <span className="block font-medium">{x.name}</span>
-              <span className="block text-[13px] text-muted">{describe(x)}</span>
+              <span className="block text-meta text-muted">{describe(x)}</span>
             </span>
             <ActionForm action={action}>
               <input type="hidden" name="id" value={x.id} />

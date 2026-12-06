@@ -62,11 +62,11 @@ export function SeatPackForm({ action, pricing, term, today, gstRateBp, intraSta
 
       {mode === "zinny" && (
         <>
-          <label className="flex items-start gap-2.5 text-[14px]">
-            <input type="checkbox" name="charge" checked={charge} onChange={(e) => setCharge(e.target.checked)} className="mt-1 h-4 w-4 accent-[#0b5e4c]" />
+          <label className="flex items-start gap-2.5 text-body">
+            <input type="checkbox" name="charge" checked={charge} onChange={(e) => setCharge(e.target.checked)} className="mt-1 h-4 w-4 accent-brand" />
             <span>
               <span className="font-medium">Invoice these packs</span>
-              <span className="block text-[13px] text-muted">Off: the packs are free, say as part of a deal. Write why below.</span>
+              <span className="block text-meta text-muted">Off: the packs are free, say as part of a deal. Write why below.</span>
             </span>
           </label>
           <Field label={charge ? "Note (optional)" : "Why they are free"}>
@@ -75,7 +75,7 @@ export function SeatPackForm({ action, pricing, term, today, gstRateBp, intraSta
         </>
       )}
 
-      <div className="rounded-2xl border border-line bg-canvas/60 p-4 text-[14px]" aria-live="polite">
+      <div className="rounded-2xl border border-line bg-canvas/60 p-4 text-body" aria-live="polite">
         {!valid ? (
           <p className="text-muted">Enter a whole number of packs, from 1 to {MAX_PACKS_PER_PURCHASE}.</p>
         ) : (
@@ -99,7 +99,7 @@ export function SeatPackForm({ action, pricing, term, today, gstRateBp, intraSta
                 )}
                 <div className="flex items-baseline justify-between gap-3 border-t border-line pt-2 font-medium text-ink">
                   <dt>{mode === "institute" ? "You pay" : "Invoice total"}</dt>
-                  <dd className="tabular text-[16px]">{formatINR(sum.totalPaise)}</dd>
+                  <dd className="tabular text-lead">{formatINR(sum.totalPaise)}</dd>
                 </div>
               </>
             ) : (

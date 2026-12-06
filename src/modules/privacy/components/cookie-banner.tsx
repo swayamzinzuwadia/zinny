@@ -82,7 +82,7 @@ export function CookieBanner() {
         role="region"
         aria-label="Cookies"
         data-leaving={state === "leaving"}
-        className="dp-banner pointer-events-auto w-full max-w-[640px] rounded-[22px] border border-line bg-surface p-4 shadow-[0_18px_50px_-20px_rgb(6_58_47/0.45)] sm:p-5"
+        className="dp-banner pointer-events-auto w-full max-w-[640px] rounded-card border border-line bg-surface p-4 shadow-[0_18px_50px_-20px_rgb(6_58_47/0.45)] sm:p-5"
       >
         <p className="text-[15px] font-medium">We use essential cookies only</p>
         <p className="mt-1 text-[14px] text-muted">

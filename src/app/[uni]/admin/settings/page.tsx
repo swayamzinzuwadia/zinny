@@ -91,10 +91,10 @@ export default async function SettingsHub({ params }: { params: Promise<{ uni: s
           {cards
             .filter((c) => open.has(c.opens))
             .map((c) => (
-              <Link key={c.href} href={`${base}${c.href}`} className="group rounded-[22px] border border-line bg-surface px-5 py-4 transition-colors hover:border-brand/40">
-                <div className="text-[16px] font-medium group-hover:text-brand">{c.title}</div>
-                <p className="mt-1 text-[14px] text-muted">{c.line}</p>
-                {c.now && <p className="mt-2 text-[13px] text-ink">{c.now}</p>}
+              <Link key={c.href} href={`${base}${c.href}`} className="group rounded-card border border-line bg-surface px-5 py-4 transition-colors hover:border-brand/40">
+                <div className="text-lead font-medium group-hover:text-brand">{c.title}</div>
+                <p className="mt-1 text-body text-muted">{c.line}</p>
+                {c.now && <p className="mt-2 text-meta text-ink">{c.now}</p>}
               </Link>
             ))}
         </div>

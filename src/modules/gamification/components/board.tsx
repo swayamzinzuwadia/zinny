@@ -19,7 +19,7 @@ export function RankList({
   avatars?: boolean;
   emptyText?: string;
 }) {
-  if (rows.length === 0) return <p className="rounded-2xl bg-canvas px-4 py-6 text-center text-[14px] text-muted">{emptyText}</p>;
+  if (rows.length === 0) return <p className="rounded-2xl bg-canvas px-4 py-6 text-center text-body text-muted">{emptyText}</p>;
   const top = rows[0]?.points || 0;
   const shown = limit && rows.length > limit ? rows.filter((r, i) => i < limit || r.userId === me) : rows;
   return (
@@ -31,7 +31,7 @@ export function RankList({
           <li key={r.userId} className={cx("flex items-center gap-3 px-2 py-2.5 sm:px-3", mine && "rounded-xl bg-brand-soft", gap && "border-t-2 border-dashed")}>
             <span
               className={cx(
-                "tabular inline-flex h-7 min-w-7 shrink-0 items-center justify-center rounded-full px-1.5 text-[13px] font-semibold",
+                "tabular inline-flex h-7 min-w-7 shrink-0 items-center justify-center rounded-full px-1.5 text-meta font-semibold",
                 r.rank <= 3 && r.points > 0 ? "bg-brand text-canvas" : "bg-canvas text-muted ring-1 ring-line",
               )}
               aria-label={`Rank ${r.rank}`}
@@ -45,7 +45,7 @@ export function RankList({
             )}
             <div className="min-w-0 flex-1">
               <div className="flex min-w-0 items-center gap-2">
-                <span className={cx("min-w-0 truncate text-[14px]", mine ? "font-semibold text-ink" : "font-medium")}>{r.name}</span>
+                <span className={cx("min-w-0 truncate text-body", mine ? "font-semibold text-ink" : "font-medium")}>{r.name}</span>
                 {mine && (
                   <span className="shrink-0">
                     <Badge tone="brand">You</Badge>
@@ -56,9 +56,9 @@ export function RankList({
                 <div className="h-full rounded-full bg-brand" style={{ width: top && r.points > 0 ? `${Math.max(2, (r.points / top) * 100)}%` : "0%" }} />
               </div>
             </div>
-            <span className="tabular w-16 shrink-0 text-right text-[14px] font-semibold">
+            <span className="tabular w-16 shrink-0 text-right text-body font-semibold">
               {r.points.toLocaleString("en-IN")}
-              <span className="ml-1 text-[12px] font-normal text-muted">XP</span>
+              <span className="ml-1 text-caption font-normal text-muted">XP</span>
             </span>
           </li>
         );
@@ -77,7 +77,7 @@ export function PeriodSwitch({ active, href }: { active: Period; href: (p: Perio
           href={href(p.key)}
           aria-current={p.key === active ? "page" : undefined}
           className={cx(
-            "whitespace-nowrap rounded-full px-3.5 py-1 text-[13px]",
+            "whitespace-nowrap rounded-full px-3.5 py-1 text-meta",
             p.key === active ? "bg-brand font-medium text-canvas" : "text-muted hover:text-ink",
           )}
         >

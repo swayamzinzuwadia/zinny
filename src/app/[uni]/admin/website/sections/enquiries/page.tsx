@@ -37,10 +37,12 @@ export default async function EnquiriesPage({ params, searchParams }: { params: 
       <SectionTabs uni={uni} active="enquiries" counts={attention} />
       <div className="flex flex-wrap items-start justify-between gap-3">
         <Tabs
+          variant="pills"
+          label="Filter enquiries by status"
           active={status}
           tabs={STATUSES.map((s) => ({ key: s, label: s === "all" ? "All" : ENQUIRY_STATUS_LABEL[s], href: q(s, assignee), count: s === "all" ? total : (counts[s] ?? 0) }))}
         />
-        <nav className="mb-7 flex gap-1 text-[13px]" aria-label="Assigned to">
+        <nav className="mb-7 flex gap-1 text-meta" aria-label="Assigned to">
           {[
             ["anyone", "Everyone's"],
             ["me", "Mine"],
@@ -66,17 +68,17 @@ export default async function EnquiriesPage({ params, searchParams }: { params: 
                 <Link href={`${base}/${e.id}`} className="font-medium text-ink hover:text-brand">
                   {e.name}
                 </Link>
-                <div className="break-all text-[13px] text-muted">{e.email}</div>
-                {e.phone && <div className="text-[13px] text-muted">{e.phone}</div>}
+                <div className="break-all text-meta text-muted">{e.email}</div>
+                {e.phone && <div className="text-meta text-muted">{e.phone}</div>}
               </Td>
-              <Td className="min-w-[14rem] text-[13px]">
+              <Td className="min-w-[14rem] text-meta">
                 <div className="text-muted">About {e.courseTitle ?? "the institute in general"}</div>
-                <div className="mt-0.5 text-ink/80">{e.message ? truncate(e.message, 110) : <span className="text-faint">No message</span>}</div>
+                <div className="mt-0.5 text-ink/80">{e.message ? truncate(e.message, 110) : <span className="text-muted">No message</span>}</div>
               </Td>
-              <Td className="whitespace-nowrap text-[13px] text-muted">{formatMoment(e.createdAt, university.timezone)}</Td>
+              <Td className="whitespace-nowrap text-meta text-muted">{formatMoment(e.createdAt, university.timezone)}</Td>
               <Td className="whitespace-nowrap">
                 <Badge tone={TONE[e.status]}>{ENQUIRY_STATUS_LABEL[e.status]}</Badge>
-                <div className="mt-1 text-[13px] text-muted">{e.assigneeName ? e.assigneeName : "Not assigned"}</div>
+                <div className="mt-1 text-meta text-muted">{e.assigneeName ? e.assigneeName : "Not assigned"}</div>
               </Td>
             </tr>
           ))}

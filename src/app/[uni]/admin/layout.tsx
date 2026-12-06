@@ -84,7 +84,7 @@ export default async function AdminLayout({ children, params }: { children: Reac
       <Link href={base} aria-label={`${university.name} dashboard`} className="zs-head mb-6 block px-3 pt-1">
         <span className="zs-wide-only block">
           <Logo height={28} tone="cream" />
-          <span className="mt-2 block truncate text-[13px] text-canvas/55">{university.name}</span>
+          <span className="mt-2 block truncate text-meta text-canvas/55">{university.name}</span>
         </span>
         <span className="zs-rail-only">
           <LogoMark size={32} />
@@ -99,7 +99,7 @@ export default async function AdminLayout({ children, params }: { children: Reac
         {/* Staff reach their own "My notifications" here; admins also get the Settings item. */}
         {notificationsLink && <SidebarLink href={`${base}/settings/notifications`}>Notifications</SidebarLink>}
         {isLearner && (
-          <SidebarLink href={here.app("/learn")} gold>
+          <SidebarLink href={here.app("/learn")}>
             Learner app
           </SidebarLink>
         )}
@@ -109,11 +109,13 @@ export default async function AdminLayout({ children, params }: { children: Reac
 
   return (
     <AppBaseProvider base={here.base}>
-      <div className="min-h-dvh">
+      {/* The panel's body size. text-body alone fixes the line at 20 px for everything inside, which
+          clips larger text not on a size token yet; leading-snug keeps it a ratio, about the tokens' own. */}
+      <div className="min-h-dvh text-body leading-snug">
         <ImpersonationBanner slug={uni} />
         {actor.supportSessionId && (
           // Stays in view while scrolling, so nobody forgets they're inside someone else's institute.
-          <div role="status" className="sticky top-0 z-30 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 bg-gold px-4 py-2 text-[13px] text-brand-deep">
+          <div role="status" className="sticky top-0 z-30 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 bg-gold px-4 py-2 text-meta text-brand-deep">
             <span>
               You are in support mode at <span className="font-semibold">{university.name}</span>. Everything you do here is logged with your name.
             </span>
@@ -134,7 +136,7 @@ export default async function AdminLayout({ children, params }: { children: Reac
             <details className="group border-b border-line bg-brand-deep md:hidden">
               <summary className="flex cursor-pointer list-none items-center justify-between px-4 py-3">
                 <Logo height={26} tone="cream" />
-                <span className="text-[13px] text-canvas/80">Menu</span>
+                <span className="text-meta text-canvas/80">Menu</span>
               </summary>
               <div className="max-h-[75dvh] overflow-y-auto px-3 pb-4">{sidebar}</div>
             </details>

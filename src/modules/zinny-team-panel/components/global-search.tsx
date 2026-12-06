@@ -209,7 +209,7 @@ function Results({ s, uid }: { s: Search; uid: string }) {
     <ul id={`${uid}-list`} role="listbox" aria-label="Search results" className="max-h-[min(520px,64dvh)] overflow-y-auto overscroll-contain p-1.5" onMouseDown={(e) => e.preventDefault()}>
       {shown.map((g) => (
         <li key={g.label} role="presentation" className="[&+&]:mt-1">
-          <div className="px-3 pt-2 pb-1 text-[12px] font-medium text-muted">{g.label}</div>
+          <div className="px-3 pt-2 pb-1 text-caption font-medium text-muted">{g.label}</div>
           <ul role="group" aria-label={g.label}>
             {g.hits.map((hit) => {
               ix += 1;
@@ -229,14 +229,14 @@ function Results({ s, uid }: { s: Search; uid: string }) {
                     {g.recent ? <ClockIcon /> : <KindIcon kind={hit.kind} />}
                   </span>
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate text-[14px] text-ink">
+                    <span className="block truncate text-body text-ink">
                       <Highlight parts={highlightParts(hit.title, term)} />
                     </span>
-                    <span className="block truncate text-[12.5px] text-muted">
+                    <span className="block truncate text-meta text-muted">
                       <Highlight parts={highlightParts(hit.detail, term)} />
                     </span>
                   </span>
-                  {hit.tag && <span className={cx("hidden max-w-[40%] shrink-0 truncate text-right text-[12px] sm:block", hit.tone === "danger" ? "text-danger" : "text-muted")}>{hit.tag}</span>}
+                  {hit.tag && <span className={cx("hidden max-w-[40%] shrink-0 truncate text-right text-caption sm:block", hit.tone === "danger" ? "text-danger" : "text-muted")}>{hit.tag}</span>}
                 </li>
               );
             })}
@@ -250,14 +250,14 @@ function Results({ s, uid }: { s: Search; uid: string }) {
           aria-selected={s.activeIx === s.rows.length - 1}
           onMouseEnter={() => s.setActiveIx(s.rows.length - 1)}
           onClick={() => s.choose({ submit: true })}
-          className={cx("mt-1 flex cursor-pointer items-center gap-3 rounded-xl border-t border-line px-3 py-2.5 text-[13px] text-muted [transition-property:background-color] duration-100", s.activeIx === s.rows.length - 1 && "bg-brand-soft text-ink")}
+          className={cx("mt-1 flex cursor-pointer items-center gap-3 rounded-xl border-t border-line px-3 py-2.5 text-meta text-muted [transition-property:background-color] duration-100", s.activeIx === s.rows.length - 1 && "bg-brand-soft text-ink")}
         >
           <KindIcon kind="institute" className="mx-[7px] text-faint" />
           <span className="min-w-0 truncate">Search institutes for “{term}”</span>
         </li>
       )}
-      {s.none && <li className="px-3 py-3 text-[14px] text-muted">Nothing matches “{term}”. Try a shorter word, or the name of a page.</li>}
-      {s.failed && <li className="px-3 py-3 text-[14px] text-danger">Search didn’t load. Check your connection and type again.</li>}
+      {s.none && <li className="px-3 py-3 text-body text-muted">Nothing matches “{term}”. Try a shorter word, or the name of a page.</li>}
+      {s.failed && <li className="px-3 py-3 text-body text-danger">Search didn’t load. Check your connection and type again.</li>}
     </ul>
   );
 }
@@ -391,7 +391,7 @@ export function GlobalSearch({ canSearchInstitutes, className }: { canSearchInst
           s.onKeyDown(e);
         }}
         className={cx(
-          "w-full rounded-full border border-line bg-surface pr-16 pl-10 text-[14px] text-ink outline-none [transition-property:border-color,box-shadow] duration-150 placeholder:text-faint focus:border-brand focus:ring-4 focus:ring-gold-soft",
+          "w-full rounded-full border border-line bg-surface pr-16 pl-10 text-body text-ink outline-none [transition-property:border-color,box-shadow] duration-150 placeholder:text-muted focus:border-brand focus:ring-3 focus:ring-brand/15",
           isSheet ? "h-11" : "h-9",
         )}
       />
@@ -406,7 +406,7 @@ export function GlobalSearch({ canSearchInstitutes, className }: { canSearchInst
           />
         ) : (
           !isSheet && (
-            <kbd aria-hidden className="rounded-md border border-line bg-canvas px-1.5 py-0.5 text-[11px] text-faint">
+            <kbd aria-hidden className="rounded-md border border-line bg-canvas px-1.5 py-0.5 text-caption text-muted">
               /
             </kbd>
           )
@@ -447,7 +447,7 @@ export function GlobalSearch({ canSearchInstitutes, className }: { canSearchInst
           <div role="dialog" aria-modal="true" aria-label="Search Zinny" className="gs-sheet mx-3 mt-3 origin-top-right overflow-hidden rounded-2xl border border-line bg-surface shadow-[0_18px_48px_-12px_rgb(0_0_0/0.35)]">
             <div className="flex items-center gap-2 p-3">
               <div className="relative min-w-0 flex-1">{field(sheetInput, true)}</div>
-              <button type="button" onClick={() => setSheet(false)} className="shrink-0 rounded-full px-3 py-2 text-[14px] text-muted hover:text-ink">
+              <button type="button" onClick={() => setSheet(false)} className="shrink-0 rounded-full px-3 py-2 text-body text-muted hover:text-ink">
                 Close
               </button>
             </div>
@@ -473,7 +473,7 @@ function SheetAutofocus({ input }: { input: React.RefObject<HTMLInputElement | n
 
 function Footer() {
   return (
-    <div className="flex items-center gap-4 border-t border-line bg-canvas px-4 py-2 text-[12px] text-muted">
+    <div className="flex items-center gap-4 border-t border-line bg-canvas px-4 py-2 text-caption text-muted">
       <span>
         <kbd className="rounded border border-line bg-surface px-1">↑</kbd> <kbd className="rounded border border-line bg-surface px-1">↓</kbd> to move
       </span>

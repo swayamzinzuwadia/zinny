@@ -4,6 +4,7 @@ import { ActionForm, SubmitButton } from "@/components/forms";
 import { DateRangeFilter } from "@/components/date-range-filter";
 import { describeSpan, resolveRange } from "@/components/date-range";
 import { Badge, Card, CardTitle, Field, Input, PageHeader, Select, Stat, cx, ActionLink } from "@/components/ui";
+import { statusTone } from "@/components/status";
 import { canPlatform } from "@/server/core";
 import { platformContext } from "@/server/context";
 import { acknowledgeAlertAction, startSupportAction } from "@/modules/zinny-team-panel/actions";
@@ -11,7 +12,7 @@ import { canSeeContentFlags } from "@/modules/zinny-team-panel/lib/access";
 import { BarChart } from "@/modules/zinny-team-panel/components/bar-chart";
 import { RangeStat } from "@/modules/zinny-team-panel/components/range-stat";
 import { daysLeftText } from "@/modules/zinny-team-panel/components/licence-reminder";
-import { formatCount, formatDate, formatINR, formatINRShort, formatRupees, plural, timeAgo, timeUntil, todayIST, ZINNY_TZ } from "@/modules/zinny-team-panel/lib/format";
+import { formatCount, formatDate, formatINR, formatINRShort, formatRupees, headerFacts, plural, timeAgo, timeUntil, todayIST, ZINNY_TZ } from "@/modules/zinny-team-panel/lib/format";
 import { billingOverview } from "@/modules/zinny-team-panel/services/automation";
 import { overview } from "@/modules/zinny-team-panel/services/analytics";
 import { overdueInvoices } from "@/modules/zinny-team-panel/services/billing";
@@ -89,13 +90,16 @@ export default async function PlatformHome({ searchParams }: { searchParams: Pro
     <>
       <PageHeader
         title={`${greeting()}, ${firstName}`}
-        subtitle={summary.length ? summary.join(" · ") : seesEverything ? "Nothing needs attention across the institutes right now." : undefined}
+        // One line that truncates: at most three facts, the rest counted. Needs attention and
+        // the support card below list every one.
+        facts={summary.length ? headerFacts(summary) : undefined}
+        subtitle={!summary.length && seesEverything ? "Nothing needs attention across the institutes right now." : undefined}
       />
 
       {stats && (
         <section aria-label="Numbers for the chosen dates" className="mb-6">
           <DateRangeFilter basePath="/platform" active={range} today={today} />
-          <p className="mt-3 mb-4 text-[13px] text-muted">
+          <p className="mt-3 mb-4 text-meta text-muted">
             Showing <span className="font-medium text-ink">{asOf}</span>, compared with {compare}.
           </p>
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -129,12 +133,13 @@ export default async function PlatformHome({ searchParams }: { searchParams: Pro
               />
             </Card>
           </div>
-          <div className="mt-4 grid gap-4 sm:grid-cols-3">
+          {/* On the same four columns as the figures above, so their edges line up. */}
+          <div className="mt-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <Stat label="Active institutes" value={formatCount(stats.now.activeInstitutes)} hint={stats.now.suspended ? `${stats.now.suspended} suspended` : "None suspended"} />
             <Stat label="Active students" value={formatCount(stats.now.activeStudents)} hint={`Of ${formatCount(stats.now.students)} students`} />
             <Stat label="Licences running" value={formatCount(stats.now.licencesRunning)} hint="As of today" />
+            <p className="self-center text-meta text-muted xl:px-1">These three show today&apos;s position, whatever dates are chosen.</p>
           </div>
-          <p className="mt-2 text-[12.5px] text-faint">The last three show today&apos;s position, whatever dates are chosen.</p>
         </section>
       )}
 
@@ -145,11 +150,12 @@ export default async function PlatformHome({ searchParams }: { searchParams: Pro
             <Card className="min-w-0">
               <CardTitle hint={needsCount ? `${needsCount} item${needsCount === 1 ? "" : "s"}` : undefined}>Needs attention</CardTitle>
               {needsCount === 0 ? (
-                <p className="text-[14px] text-muted">Nothing needs attention right now.</p>
+                <p className="text-body text-muted">Nothing needs attention right now.</p>
               ) : (
                 <ul className="divide-y divide-line">
                   {showSellers && (
                     <NeedsRow
+                      dot="gold"
                       title={`${sellers} seller application${sellers === 1 ? "" : "s"} to review`}
                       detail="Institutes asking to sell on the marketplace, the oldest first."
                       action={<RowLink href="/platform/marketplace/sellers">Review sellers</RowLink>}
@@ -158,7 +164,7 @@ export default async function PlatformHome({ searchParams }: { searchParams: Pro
                   {alerts.map((a) => (
                     <NeedsRow
                       key={a.id}
-                      dot={a.level === "critical" ? "danger" : "gold"}
+                      dot={a.level === "critical" ? "danger" : "warn"}
                       title={a.title}
                       detail={a.body}
                       action={
@@ -216,7 +222,7 @@ export default async function PlatformHome({ searchParams }: { searchParams: Pro
             {billing && (
               <Link
                 href={can.finance ? "/platform/billing" : "/platform/plans"}
-                className="group flex flex-wrap items-center gap-x-5 gap-y-1 rounded-2xl border border-line bg-surface px-5 py-3.5 text-[14px] [transition-property:border-color] duration-150 hover:border-brand/40"
+                className="group flex flex-wrap items-center gap-x-5 gap-y-1 rounded-2xl border border-line bg-surface px-5 py-3.5 text-body [transition-property:border-color] duration-150 hover:border-brand/40"
               >
                 <span className="font-medium text-ink">Plans and billing</span>
                 {billing.plans !== null && <span className="tabular text-muted">{plural(billing.plans, "plan")}</span>}
@@ -226,7 +232,7 @@ export default async function PlatformHome({ searchParams }: { searchParams: Pro
                 {billing.unpaidPaise !== null && (
                   <span className="tabular text-muted">{billing.unpaidPaise === 0 ? "Nothing unpaid" : `${formatRupees(billing.unpaidPaise)} unpaid`}</span>
                 )}
-                <span className="ml-auto text-[13px] font-medium text-brand group-hover:underline">Open</span>
+                <span className="ml-auto text-meta font-medium text-brand group-hover:underline">Open</span>
               </Link>
             )}
           </div>
@@ -238,7 +244,7 @@ export default async function PlatformHome({ searchParams }: { searchParams: Pro
               <Card>
                 <CardTitle>Start a support session</CardTitle>
                 {picker.universities.length === 0 ? (
-                  <p className="text-[14px] text-muted">There are no institutes yet.</p>
+                  <p className="text-body text-muted">There are no institutes yet.</p>
                 ) : (
                   <ActionForm action={startSupportAction} className="space-y-3" resetOnSuccess={false}>
                     <Field label="Institute">
@@ -274,26 +280,26 @@ export default async function PlatformHome({ searchParams }: { searchParams: Pro
                 >
                   Support
                 </CardTitle>
-                <h3 className="text-[13px] text-muted">In support mode now</h3>
+                <h3 className="text-meta text-muted">In support mode now</h3>
                 {sessions.length === 0 ? (
-                  <p className="mt-1 text-[14px]">Nobody from the Zinny team is inside an institute.</p>
+                  <p className="mt-1 text-body">Nobody from the Zinny team is inside an institute.</p>
                 ) : (
                   <ul className="divide-y divide-line">
                     {sessions.map((s) => (
                       <li key={s.id} className="flex flex-wrap items-start justify-between gap-3 py-3">
-                        <div className="min-w-0 text-[14px]">
+                        <div className="min-w-0 text-body">
                           <div className="flex items-center gap-2">
                             <span className="now-dot inline-block h-2 w-2 shrink-0 rounded-full bg-gold" aria-hidden />
                             <span>
                               <span className="font-medium">{s.staffName}</span> <span className="text-muted">in</span> {s.universityName}
                             </span>
                           </div>
-                          <div className="mt-0.5 text-[13px] text-muted">
+                          <div className="mt-0.5 text-meta text-muted">
                             {s.reason} · started {timeAgo(s.startedAt)} · ends in {timeUntil(s.expiresAt)} · {formatCount(s.actions)} change{s.actions === 1 ? "" : "s"}
                           </div>
                         </div>
                         {s.staffUserId === actor.userId ? (
-                          <span className="text-[13px] text-muted">You</span>
+                          <span className="text-meta text-muted">You</span>
                         ) : (
                           <ActionLink href={`/platform/support#session-${s.id}`} icon="close">
                             Force-end
@@ -307,22 +313,22 @@ export default async function PlatformHome({ searchParams }: { searchParams: Pro
                 {log && (
                   <>
                     <div className="mt-5 flex items-baseline justify-between gap-3">
-                      <h3 className="text-[13px] text-muted">Recent activity</h3>
-                      <Link href="/platform/support/log" className="text-[13px] text-muted hover:text-brand">
+                      <h3 className="text-meta text-muted">Recent activity</h3>
+                      <Link href="/platform/support/log" className="text-meta text-muted hover:text-brand">
                         Full activity log
                       </Link>
                     </div>
                     {log.entries.length === 0 ? (
-                      <p className="mt-1 text-[14px]">No support sessions yet.</p>
+                      <p className="mt-1 text-body">No support sessions yet.</p>
                     ) : (
-                      <ul className="divide-y divide-line text-[14px]">
+                      <ul className="divide-y divide-line text-body">
                         {log.entries.slice(0, 5).map((e) => (
                           <li key={e.id} className="min-w-0 py-2.5">
                             <div>
                               <span className="font-medium">{e.actorName ?? "Zinny system"}</span> <span className="text-muted">{actionLabel(e.action).toLowerCase()}</span>
                               {e.universityName && <span className="text-muted"> at {e.universityName}</span>}
                             </div>
-                            <div className="truncate text-[13px] text-muted">
+                            <div className="truncate text-meta text-muted">
                               {timeAgo(e.at)}
                               {e.sessionReason && ` · ${e.sessionReason}`}
                             </div>
@@ -341,15 +347,18 @@ export default async function PlatformHome({ searchParams }: { searchParams: Pro
   );
 }
 
-/** One flat "Needs attention" row: a small dot, what is wrong, then its action. */
-function NeedsRow({ title, detail, action, dot = "gold" }: { title: ReactNode; detail: ReactNode; action: ReactNode; dot?: "gold" | "danger" }) {
+/**
+ * One flat "Needs attention" row: a small dot, what is wrong, then its action. The dot follows
+ * the row's tone: gold only for what waits for the Zinny team (applications to review).
+ */
+function NeedsRow({ title, detail, action, dot = "warn" }: { title: ReactNode; detail: ReactNode; action: ReactNode; dot?: "gold" | "warn" | "danger" }) {
   return (
     <li className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-3 first:pt-0 last:pb-0">
-      <div className="flex min-w-0 flex-1 items-start gap-3 text-[14px]">
-        <span aria-hidden className={cx("mt-[7px] h-2 w-2 shrink-0 rounded-full", dot === "danger" ? "bg-danger" : "bg-gold")} />
+      <div className="flex min-w-0 flex-1 items-start gap-3 text-body">
+        <span aria-hidden className={cx("mt-[7px] h-2 w-2 shrink-0 rounded-full", dot === "danger" ? "bg-danger" : dot === "warn" ? "bg-warn" : "bg-gold")} />
         <div className="min-w-0">
           <div className="font-medium text-ink">{title}</div>
-          <div className="text-[13px] text-muted">{detail}</div>
+          <div className="text-meta text-muted">{detail}</div>
         </div>
       </div>
       <div className="flex shrink-0 items-center gap-3 pl-5">{action}</div>
@@ -363,26 +372,26 @@ function RowLink({ href, children }: { href: string; children: ReactNode }) {
   );
 }
 
-/** Institutes whose licence ends within 30 days (or already has), soonest first. Gold marks "needs attention". */
+/** Institutes whose licence ends within 30 days (or already has), soonest first, in the licence tones (warn, then danger once ended). */
 function EndingLicences({ items }: { items: Awaited<ReturnType<typeof licencesEndingSoon>> }) {
   const shown = items.slice(0, 6);
   return (
     <Card className="min-w-0">
       <CardTitle hint={items.length ? `${items.length} in the next 30 days` : undefined}>Licences ending soon</CardTitle>
       {items.length === 0 ? (
-        <p className="text-[14px] text-muted">No licence ends in the next 30 days.</p>
+        <p className="text-body text-muted">No licence ends in the next 30 days.</p>
       ) : (
         <>
           <ul className="divide-y divide-line">
             {shown.map((l) => (
               <li key={l.universityId} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-3 first:pt-0 last:pb-0">
                 <div className="min-w-0 flex-1">
-                  <div className="truncate text-[14px] font-medium text-ink">{l.name}</div>
-                  <div className="tabular text-[13px] text-muted">
+                  <div className="truncate text-body font-medium text-ink">{l.name}</div>
+                  <div className="tabular text-meta text-muted">
                     {l.planName} · {l.level.ended ? "ended" : "ends"} {formatDate(l.endDate)}
                   </div>
                 </div>
-                <Badge tone={l.level.ended ? "danger" : "gold"}>{daysLeftText(l.daysLeft)}</Badge>
+                <Badge tone={statusTone("licence", l.level.ended ? "ended" : "ending").tone}>{daysLeftText(l.daysLeft)}</Badge>
                 <ActionLink href={`/platform/licences/${l.universityId}`}>Renew licence</ActionLink>
               </li>
             ))}

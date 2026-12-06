@@ -23,14 +23,14 @@ export function TargetsPicker({
   const [scope, setScope] = useState<"course" | "batches">(wholeCourse && allBatches ? "course" : "batches");
   return (
     <fieldset disabled={disabled}>
-      <legend className="mb-1.5 text-[13px] font-medium">For</legend>
-      <div className="space-y-2 text-[14px]">
+      <legend className="mb-1.5 text-meta font-medium">For</legend>
+      <div className="space-y-2 text-body">
         {wholeCourse && (
           <label className="flex items-start gap-2">
             <input type="radio" name="scope" value="course" checked={scope === "course"} onChange={() => setScope("course")} className="mt-1 accent-brand" />
             <span>
               Every batch of the course
-              <span className="block text-[12px] text-muted">Batches added later get it too.</span>
+              <span className="block text-caption text-muted">Batches added later get it too.</span>
             </span>
           </label>
         )}
@@ -40,12 +40,12 @@ export function TargetsPicker({
         </label>
         {scope === "batches" && (
           <div className="ml-6 space-y-1.5">
-            {batches.length === 0 && <p className="text-[13px] text-muted">This course has no batches you teach.</p>}
+            {batches.length === 0 && <p className="text-meta text-muted">This course has no batches you teach.</p>}
             {batches.map((b) => (
-              <label key={b.id} className="flex items-center gap-2 text-[14px]">
+              <label key={b.id} className="flex items-center gap-2 text-body">
                 <input type="checkbox" name="batchId" value={b.id} defaultChecked={selected.includes(b.id) || batches.length === 1} className="accent-brand" />
                 {b.name}
-                {b.status !== "open" && <span className="text-[12px] text-faint">{b.status}</span>}
+                {b.status !== "open" && <span className="text-caption text-muted">{b.status}</span>}
               </label>
             ))}
           </div>

@@ -56,14 +56,14 @@ export function TimetableTab({
       <style>{PRINT_CSS}</style>
 
       {timetable.problems.length > 0 && (
-        <Card className="border-gold/60 bg-warn-soft/50">
-          <h2 className="mb-3 text-[17px] font-medium">
+        <Card className="border-warn/30 bg-warn-soft/50">
+          <h2 className="mb-3 text-lead font-medium">
             {timetable.problems.length === 1 ? "1 thing needs attention" : `${timetable.problems.length} things need attention`}
           </h2>
           <ul className="space-y-3">
             {timetable.problems.map((p, i) => (
-              <li key={i} className="flex gap-3 text-[14px]">
-                <span className="mt-[7px] h-2 w-2 shrink-0 rounded-full bg-gold" aria-hidden />
+              <li key={i} className="flex gap-3 text-body">
+                <span className="mt-[7px] h-2 w-2 shrink-0 rounded-full bg-warn" aria-hidden />
                 <div>
                   <div className="font-medium text-ink">{p.message}</div>
                   <div className="text-muted">{p.fix}</div>
@@ -83,7 +83,7 @@ export function TimetableTab({
         <form method="get" action={base} className="flex flex-wrap items-end gap-3">
           <input type="hidden" name="tab" value="timetable" />
           <label className="block">
-            <span className="mb-1.5 block text-[13px] font-medium">Subject</span>
+            <span className="mb-1.5 block text-meta font-medium">Subject</span>
             <Select name="section" defaultValue={sectionId ?? ""} className="w-52">
               <option value="">All subjects</option>
               {sections.map((s) => (
@@ -94,7 +94,7 @@ export function TimetableTab({
             </Select>
           </label>
           <label className="block">
-            <span className="mb-1.5 block text-[13px] font-medium">Faculty</span>
+            <span className="mb-1.5 block text-meta font-medium">Faculty</span>
             <Select name="faculty" defaultValue={facultyUserId ?? ""} className="w-52">
               <option value="">All faculty</option>
               {faculty.map(([id, name]) => (
@@ -129,10 +129,10 @@ export function TimetableTab({
 
       <div id="batch-timetable">
         <div className="print-only mb-4 hidden">
-          <div className="text-[18px] font-semibold">{heading.title}</div>
-          <div className="text-[12px]">{heading.detail}</div>
+          <div className="text-heading font-semibold">{heading.title}</div>
+          <div className="text-caption">{heading.detail}</div>
         </div>
-        <p className="mb-3 text-[13px] text-muted">
+        <p className="mb-3 text-meta text-muted">
           {timetable.classDays} class {timetable.classDays === 1 ? "day" : "days"}
           {timetable.classDays > 0 && `, ${formatDate(timetable.days[0].date)} to ${formatDate(timetable.days[timetable.days.length - 1].date)}`}
           {sections.length > 0 && ` · ${planned} planned`}
@@ -143,9 +143,9 @@ export function TimetableTab({
             {filtering ? "Clear the filters to see the whole batch." : "Set the batch's dates and weekly timings under Batch details, and the timetable fills in."}
           </Empty>
         ) : (
-          <div className="timetable-scroll relative overflow-x-auto rounded-[22px] border border-line bg-surface">
-            <table className="w-full min-w-[860px] text-left text-[14px]">
-              <thead className="border-b border-line text-[13px] text-muted">
+          <div className="timetable-scroll relative overflow-x-auto rounded-card border border-line bg-surface">
+            <table className="w-full min-w-[860px] text-left text-body">
+              <thead className="border-b border-line text-meta text-muted">
                 <tr>
                   {["Day", "Date", "Weekday", "Time", "Subject", "Faculty", "Topic", ""].map((h, i) => (
                     <th key={i} className="px-4 py-3 font-normal">
@@ -213,7 +213,7 @@ export function TimetableTab({
                             <div key={s.id}>{s.topic ?? (r.sections.length > 1 ? "—" : "")}</div>
                           ))}
                         </div>
-                        {r.note && <div className="text-[13px]">{r.note}</div>}
+                        {r.note && <div className="text-meta">{r.note}</div>}
                       </td>
                       <td className="px-4 py-3 text-right align-top">
                         <div className="flex flex-wrap justify-end gap-1.5">

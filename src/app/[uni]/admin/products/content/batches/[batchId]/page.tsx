@@ -28,7 +28,7 @@ export default async function BatchProgressPage({ params }: { params: Promise<{ 
 
   return (
     <>
-      <div className="mb-2 text-sm text-muted">
+      <div className="mb-2 text-body text-muted">
         <Link href={curriculumPath(uni, course.id)} className="hover:text-ink">
           {course.title}
         </Link>
@@ -56,7 +56,7 @@ export default async function BatchProgressPage({ params }: { params: Promise<{ 
                   <Avatar name={s.name} size={32} />
                   <div className="min-w-0">
                     <div className="font-medium">{s.name}</div>
-                    <div className="truncate text-[12.5px] text-muted">{s.email}</div>
+                    <div className="truncate text-meta text-muted">{s.email}</div>
                   </div>
                 </div>
               </Td>
@@ -64,12 +64,12 @@ export default async function BatchProgressPage({ params }: { params: Promise<{ 
                 {s.status === "completed" ? (
                   <div className="flex flex-wrap items-center gap-2">
                     <Badge tone="brand">Completed</Badge>
-                    {s.completedOffline && <span className="text-[12.5px] text-muted">Marked complete by staff ({s.percent}% online)</span>}
+                    {s.completedOffline && <span className="text-meta text-muted">Marked complete by staff ({s.percent}% online)</span>}
                   </div>
                 ) : (
                   <div className="flex items-center gap-3">
                     <ProgressBar percent={s.percent} className="flex-1" label={`${s.name}: ${s.percent}%`} />
-                    <span className="tabular w-10 text-right text-[13px]">{s.percent}%</span>
+                    <span className="tabular w-10 text-right text-meta">{s.percent}%</span>
                   </div>
                 )}
               </Td>
@@ -89,7 +89,7 @@ export default async function BatchProgressPage({ params }: { params: Promise<{ 
         </Table>
       )}
       {canMarkComplete && (
-        <p className="mt-4 max-w-2xl text-[13px] text-muted">
+        <p className="mt-4 max-w-2xl text-meta text-muted">
           Courses complete on their own when a student finishes every required lesson. Use Mark complete for students who finished the course offline; it can&apos;t be undone.
         </p>
       )}

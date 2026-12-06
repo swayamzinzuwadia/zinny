@@ -23,15 +23,15 @@ function NextBadge({ badge, plain = false }: { badge: NonNullable<Awaited<Return
     <div className={cx("flex items-center gap-3", !plain && "rounded-2xl bg-canvas p-3")}>
       <BadgeIcon icon={badge.icon} size={40} state="locked" />
       <div className="min-w-0 flex-1">
-        <div className="text-[13px] text-muted">Next badge</div>
-        <div className="truncate text-[14px] font-medium">
+        <div className="text-meta text-muted">Next badge</div>
+        <div className="truncate text-body font-medium">
           {badge.name}: {badge.criterion.charAt(0).toLowerCase() + badge.criterion.slice(1)}
         </div>
         <div className="mt-1.5 flex items-center gap-2">
           <div className="flex-1">
             <ProgressBar value={badge.value} target={badge.threshold} label={`${badge.name} progress`} />
           </div>
-          <span className="tabular text-[12px] text-muted">
+          <span className="tabular text-caption text-muted">
             {Math.min(badge.value, badge.threshold)}/{badge.threshold}
           </span>
         </div>
@@ -56,10 +56,10 @@ export async function XpHomeCard({ uni, actor }: HomeCardProps) {
         Your XP
       </CardTitle>
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-        <span className="tabular text-[28px] font-medium leading-none">{s.total.toLocaleString("en-IN")}</span>
-        <span className="tabular text-[13px] text-muted">+{s.week.toLocaleString("en-IN")} this week</span>
+        <span className="tabular text-title font-medium leading-none">{s.total.toLocaleString("en-IN")}</span>
+        <span className="tabular text-meta text-muted">+{s.week.toLocaleString("en-IN")} this week</span>
       </div>
-      <p className="mt-1 text-[13px] text-muted">
+      <p className="mt-1 text-meta text-muted">
         {s.best ? (
           <>
             You&apos;re <span className="font-medium text-ink">{ordinal(s.best.rank!)}</span> of {s.best.of} in {s.best.title}, {s.best.subtitle}.
@@ -70,18 +70,18 @@ export async function XpHomeCard({ uni, actor }: HomeCardProps) {
       </p>
       {c ? (
         <div className="mt-4 border-t border-line pt-4">
-          <div className="flex items-baseline justify-between gap-3 text-[14px]">
+          <div className="flex items-baseline justify-between gap-3 text-body">
             <span className="min-w-0 truncate font-medium">{c.title}</span>
-            {c.status === "active" && c.daysLeft !== null && <span className="shrink-0 text-[13px] text-muted">{daysLeft(c.daysLeft)}</span>}
-            {c.status === "upcoming" && <span className="shrink-0 text-[13px] text-muted">Starts {formatDay(c.startDate, { year: false })}</span>}
-            {c.status === "ended" && <span className="shrink-0 text-[13px] text-muted">Ended</span>}
+            {c.status === "active" && c.daysLeft !== null && <span className="shrink-0 text-meta text-muted">{daysLeft(c.daysLeft)}</span>}
+            {c.status === "upcoming" && <span className="shrink-0 text-meta text-muted">Starts {formatDay(c.startDate, { year: false })}</span>}
+            {c.status === "ended" && <span className="shrink-0 text-meta text-muted">Ended</span>}
           </div>
           {c.status !== "upcoming" && (
             <>
               <div className="mt-2">
                 <ProgressBar value={c.value} target={c.target} label={`${c.title}: ${Math.min(c.value, c.target)} of ${c.target}`} />
               </div>
-              <div className="mt-1.5 flex flex-wrap justify-between gap-x-3 text-[13px] text-muted">
+              <div className="mt-1.5 flex flex-wrap justify-between gap-x-3 text-meta text-muted">
                 <span className="tabular">
                   {Math.min(c.value, c.target).toLocaleString("en-IN")} of {c.target.toLocaleString("en-IN")} {c.unit}
                 </span>
@@ -116,13 +116,13 @@ export async function XpHubSection({ uni, actor }: HubSectionProps) {
       <div className="grid gap-5 sm:grid-cols-[160px_1fr]">
         <div>
           <div className="tabular text-[36px] font-semibold leading-none">{s.total.toLocaleString("en-IN")}</div>
-          <div className="mt-1 text-[13px] text-muted">XP in all, +{s.week.toLocaleString("en-IN")} this week</div>
+          <div className="mt-1 text-meta text-muted">XP in all, +{s.week.toLocaleString("en-IN")} this week</div>
         </div>
         {s.ranks.length > 0 && (
           <ul className="space-y-0.5">
             {s.ranks.map((r) => (
               <li key={r.enrolmentId}>
-                <Link href={`/${uni}/learn/my/${r.enrolmentId}?tab=leaderboard`} className="group flex items-center justify-between gap-3 py-1 text-[14px]">
+                <Link href={`/${uni}/learn/my/${r.enrolmentId}?tab=leaderboard`} className="group flex items-center justify-between gap-3 py-1 text-body">
                   <span className="min-w-0 truncate group-hover:text-brand">
                     {r.title}, <span className="text-muted">{r.subtitle}</span>
                   </span>
@@ -145,7 +145,7 @@ export async function XpHubSection({ uni, actor }: HubSectionProps) {
         {s.badges.earned.length > 0 ? (
           <ul className="flex flex-wrap gap-3">
             {s.badges.earned.map((b) => (
-              <li key={b.id} className="flex items-center gap-2 rounded-full bg-canvas py-1 pl-1 pr-3 text-[13px]">
+              <li key={b.id} className="flex items-center gap-2 rounded-full bg-canvas py-1 pl-1 pr-3 text-meta">
                 <BadgeIcon icon={b.icon} size={30} state={b.isNew ? "new" : "earned"} />
                 <span className="font-medium">{b.name}</span>
               </li>
@@ -154,7 +154,7 @@ export async function XpHubSection({ uni, actor }: HubSectionProps) {
         ) : s.badges.next ? (
           <NextBadge badge={s.badges.next} />
         ) : (
-          <p className="text-[14px] text-muted">No badges yet.</p>
+          <p className="text-body text-muted">No badges yet.</p>
         )}
       </div>
     </Card>
@@ -185,7 +185,7 @@ export async function CourseLeaderboardTab({ uni, actor, enrolment, searchParams
                 key={b}
                 href={`${base}&board=${b}&period=${data.period}`}
                 aria-current={b === board ? "page" : undefined}
-                className={cx("rounded-full px-3.5 py-1 text-[13px]", b === board ? "bg-brand font-medium text-canvas" : "text-muted hover:text-ink")}
+                className={cx("rounded-full px-3.5 py-1 text-meta", b === board ? "bg-brand font-medium text-canvas" : "text-muted hover:text-ink")}
               >
                 {b === "batch" ? "My batch" : "Whole course"}
               </Link>
@@ -193,7 +193,7 @@ export async function CourseLeaderboardTab({ uni, actor, enrolment, searchParams
           </nav>
           <PeriodSwitch active={data.period} href={(p) => `${base}&board=${board}&period=${p}`} />
         </div>
-        <p className="mb-3 text-[14px] text-muted">
+        <p className="mb-3 text-body text-muted">
           {data.me && data.me.points > 0 ? (
             <>
               You&apos;re {tied ? "joint " : ""}
@@ -226,12 +226,12 @@ export async function TopLearnersCard({ uni, actor }: DashboardCardProps) {
         Top learners
       </CardTitle>
       {data.rows.length === 0 ? (
-        <p className="text-[14px] text-muted">No XP earned this month yet.</p>
+        <p className="text-body text-muted">No XP earned this month yet.</p>
       ) : (
         <ol className="divide-y divide-line">
           {data.rows.slice(0, 3).map((r) => (
-            <li key={r.userId} className="flex items-center gap-3 py-2.5 text-[14px] first:pt-0">
-              <span className="tabular w-4 shrink-0 text-[13px] text-muted">{r.rank}</span>
+            <li key={r.userId} className="flex items-center gap-3 py-2.5 text-body first:pt-0">
+              <span className="tabular w-4 shrink-0 text-meta text-muted">{r.rank}</span>
               <span className="min-w-0 flex-1 truncate">{r.name}</span>
               <span className="tabular shrink-0 text-muted">{r.points.toLocaleString("en-IN")} XP</span>
             </li>
@@ -239,7 +239,7 @@ export async function TopLearnersCard({ uni, actor }: DashboardCardProps) {
         </ol>
       )}
       {data.earners > 0 && (
-        <p className="mt-3 text-[13px] text-muted">
+        <p className="mt-3 text-meta text-muted">
           {data.total.toLocaleString("en-IN")} XP earned by {data.earners} {data.earners === 1 ? "student" : "students"} this month.
         </p>
       )}

@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { ActionForm, SubmitButton } from "@/components/forms";
-import { Field, Input, Select, buttonClass } from "@/components/ui";
+import { DateField, Field, Input, Select, buttonClass } from "@/components/ui";
 import { createInvoiceAction } from "../actions";
 import { GST_RATES_BP } from "../lib/constants";
 import type { InvoiceTerms } from "../services/billing";
@@ -71,7 +71,7 @@ export function InvoiceForm({ institutes, terms, initial }: { institutes: { id: 
             Fill in from licence
           </button>
         </div>
-        {universityId && !licence && <p className="mt-2 text-[12.5px] text-muted">This institute has no licence yet, so fill in the description and period yourself.</p>}
+        {universityId && !licence && <p className="mt-2 text-meta text-muted">This institute has no licence yet, so fill in the description and period yourself.</p>}
       </div>
       <Field label="Description">
         <Input
@@ -88,9 +88,8 @@ export function InvoiceForm({ institutes, terms, initial }: { institutes: { id: 
       </Field>
       <div className="grid grid-cols-2 gap-3">
         <Field label="Period from">
-          <Input
+          <DateField
             name="periodStart"
-            type="date"
             value={periodStart}
             onChange={(e) => {
               setPeriodStart(e.target.value);
@@ -100,9 +99,8 @@ export function InvoiceForm({ institutes, terms, initial }: { institutes: { id: 
           />
         </Field>
         <Field label="Period to">
-          <Input
+          <DateField
             name="periodEnd"
-            type="date"
             value={periodEnd}
             min={periodStart || undefined}
             onChange={(e) => {
@@ -154,10 +152,10 @@ export function InvoiceForm({ institutes, terms, initial }: { institutes: { id: 
           </Select>
         </Field>
         <Field label="Invoice date">
-          <Input name="issueDate" type="date" defaultValue={initial.issueDate} required />
+          <DateField name="issueDate" defaultValue={initial.issueDate} required />
         </Field>
         <Field label="Due date">
-          <Input name="dueDate" type="date" defaultValue={initial.dueDate} required />
+          <DateField name="dueDate" defaultValue={initial.dueDate} required />
         </Field>
       </div>
       <SubmitButton pendingText="Issuing…">Issue invoice</SubmitButton>

@@ -18,7 +18,7 @@ export default async function CoursePage({ params }: { params: Promise<{ uni: st
     const shop = await buyerShop(university);
     return (
       <div className="max-w-lg">
-        <h1 className="text-[26px] font-semibold tracking-tight">Join {university.name} to enrol</h1>
+        <h1 className="text-title font-semibold tracking-tight">Join {university.name} to enrol</h1>
         <p className="mt-2 text-muted">Batches are for {university.name}&apos;s students. Enter the joining code the institute gave you, then come back here to pick your batch.</p>
         <div className="mt-6 flex flex-wrap items-center gap-4">
           <ButtonLink href="/join">Enter a joining code</ButtonLink>
@@ -33,10 +33,10 @@ export default async function CoursePage({ params }: { params: Promise<{ uni: st
 
   return (
     <>
-      <h1 className="text-[26px] font-semibold tracking-tight">{course.title}</h1>
+      <h1 className="text-title font-semibold tracking-tight">{course.title}</h1>
       {course.description && <p className="mt-1 max-w-2xl text-muted">{course.description}</p>}
 
-      <h2 className="mb-3 mt-8 text-[17px] font-semibold">Pick your batch</h2>
+      <h2 className="mb-3 mt-8 text-lead font-semibold">Pick your batch</h2>
       {myEnrolment?.status !== "active" && myRequest?.status === "approved" && (
         <div className="mb-4">
           <Notice>

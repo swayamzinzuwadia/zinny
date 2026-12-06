@@ -29,7 +29,7 @@ export function DeleteLessonButton({ uni, lessonId, courseId, title }: { uni: st
       <input type="hidden" name="courseId" value={courseId} />
       <input type="hidden" name="from" value="editor" />
       <Submit />
-      {state?.error && <p className="mt-2 text-[13px] text-danger">{state.error}</p>}
+      {state?.error && <p className="mt-2 text-meta text-danger">{state.error}</p>}
     </form>
   );
 }

@@ -119,7 +119,7 @@ export function Loop() {
           </ol>
         </div>
 
-        <div data-reveal className="rounded-[28px] bg-brand-deep p-6 text-canvas shadow-[0_40px_80px_-40px_rgb(6_58_47/0.8)] sm:p-10">
+        <div data-reveal className="rounded-board bg-brand-deep p-6 text-canvas shadow-[0_40px_80px_-40px_rgb(6_58_47/0.8)] sm:p-10">
           <p className="text-[14px] text-canvas/60">Sales in a year</p>
           <p aria-live="polite" className={`${SERIF} ${css.headline} mt-1 text-[clamp(2.6rem,6.4vw,5.4rem)] leading-none tracking-[-0.02em] text-gold [font-variant-numeric:lining-nums_tabular-nums]`}>
             <span ref={num}>{rupees(yearly)}</span>

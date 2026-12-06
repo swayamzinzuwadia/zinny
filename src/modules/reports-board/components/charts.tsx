@@ -52,10 +52,10 @@ function ChartTooltip({ active, payload, format }: TooltipProps) {
   const d = payload?.[0]?.payload as Datum | undefined;
   if (!active || !d) return null;
   return (
-    <div className="rounded-xl border border-line bg-surface px-3 py-2 text-[13px] shadow-sm">
+    <div className="rounded-xl border border-line bg-surface px-3 py-2 text-meta shadow-sm">
       <div className="text-muted">{d.label}</div>
       <div className="tabular font-medium text-ink">{fullValue(d.value, format)}</div>
-      {d.note && <div className="text-[12px] text-muted">{d.note}</div>}
+      {d.note && <div className="text-caption text-muted">{d.note}</div>}
     </div>
   );
 }

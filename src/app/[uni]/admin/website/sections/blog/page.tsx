@@ -32,7 +32,7 @@ export default async function BlogPage({ params }: { params: Promise<{ uni: stri
         title="Blog"
         subtitle="News, results and advice for students. Drafts stay private; published posts appear on your blog and in the Blog highlights section."
         actions={
-          <a href={`/site/${uni}/blog`} target="_blank" rel="noreferrer" className="inline-flex h-10 items-center rounded-full border border-line bg-surface px-5 text-[14px] font-medium hover:border-brand/40">
+          <a href={`/site/${uni}/blog`} target="_blank" rel="noreferrer" className="inline-flex h-10 items-center rounded-full border border-line bg-surface px-5 text-body font-medium hover:border-brand/40">
             View blog
           </a>
         }
@@ -54,7 +54,7 @@ export default async function BlogPage({ params }: { params: Promise<{ uni: stri
                   </Td>
                   <Td className="text-muted">{p.authorName ?? "No author"}</Td>
                   <Td>{p.status === "published" ? <Badge tone="brand">Published</Badge> : <Badge>Draft</Badge>}</Td>
-                  <Td className="whitespace-nowrap text-[13px] text-muted">{formatMoment(p.updatedAt, university.timezone)}</Td>
+                  <Td className="whitespace-nowrap text-meta text-muted">{formatMoment(p.updatedAt, university.timezone)}</Td>
                 </tr>
               ))}
             </Table>

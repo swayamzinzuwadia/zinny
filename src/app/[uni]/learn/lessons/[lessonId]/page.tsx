@@ -65,7 +65,7 @@ export default async function LessonPage({ params }: { params: Promise<{ uni: st
   return (
     <div className="pb-6">
       {!locked && <LessonOpened uni={uni} lessonId={lesson.id} />}
-      <nav className="mb-3 flex items-center gap-2 text-[13px] text-muted" aria-label="Breadcrumb">
+      <nav className="mb-3 flex items-center gap-2 text-meta text-muted" aria-label="Breadcrumb">
         <Link href={hub} className="truncate py-1 hover:text-ink">
           {course.title}
         </Link>
@@ -76,7 +76,7 @@ export default async function LessonPage({ params }: { params: Promise<{ uni: st
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
         <article className="min-w-0">
           <header className="mb-4">
-            <div className="mb-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-muted">
+            <div className="mb-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-meta text-muted">
               <span className="inline-flex items-center gap-1.5">
                 <Icon name={lesson.kind} size={15} />
                 {KIND_LABEL[lesson.kind]}
@@ -85,7 +85,7 @@ export default async function LessonPage({ params }: { params: Promise<{ uni: st
               {!lesson.required && <span>· Optional</span>}
               {progress.completed && <span className="font-medium text-brand">· Completed</span>}
             </div>
-            <h1 className="text-[24px] font-semibold leading-tight tracking-tight sm:text-[28px]">{lesson.title}</h1>
+            <h1 className="text-title font-semibold leading-tight tracking-tight">{lesson.title}</h1>
           </header>
 
           {locked ? (
@@ -93,8 +93,8 @@ export default async function LessonPage({ params }: { params: Promise<{ uni: st
               <span className="mx-auto mb-3 inline-flex h-12 w-12 items-center justify-center rounded-full bg-canvas text-muted ring-1 ring-line">
                 <Icon name="locked" size={22} />
               </span>
-              <p className="text-[17px] font-medium">Opens on {formatDate(unlockOn!, { weekday: true })}</p>
-              <p className="mx-auto mt-1 max-w-sm text-[14px] text-muted">
+              <p className="text-lead font-medium">Opens on {formatDate(unlockOn!, { weekday: true })}</p>
+              <p className="mx-auto mt-1 max-w-sm text-body text-muted">
                 This lesson unlocks {formatDate(unlockOn!)}. Carry on with the lessons that are open until then.
               </p>
               {outline.next && outline.next.id !== lesson.id && (
@@ -124,18 +124,18 @@ export default async function LessonPage({ params }: { params: Promise<{ uni: st
               )}
               {content?.kind === "link" && content.url && (
                 <Card>
-                  <p className="text-[15px]">This lesson is on another website. It opens in a new tab; come back here to mark it complete.</p>
+                  <p className="text-body">This lesson is on another website. It opens in a new tab; come back here to mark it complete.</p>
                   <a href={content.url} target="_blank" rel="noopener noreferrer" className={cx(buttonClass("primary"), "mt-4")}>
                     Open the lesson
                   </a>
-                  <div className="mt-3 break-all text-[13px] text-muted">{new URL(content.url).host}</div>
+                  <div className="mt-3 break-all text-meta text-muted">{new URL(content.url).host}</div>
                 </Card>
               )}
               {content?.kind === "live" && (
                 <Card>
-                  <p className="text-[15px]">This lesson happens in your batch&apos;s live classes.</p>
+                  <p className="text-body">This lesson happens in your batch&apos;s live classes.</p>
                   {sessions.length === 0 ? (
-                    <p className="mt-3 text-[14px] text-muted">No live classes in the next four weeks.</p>
+                    <p className="mt-3 text-body text-muted">No live classes in the next four weeks.</p>
                   ) : (
                     <ul className="mt-4 divide-y divide-line">
                       {sessions.map((s) => {
@@ -144,7 +144,7 @@ export default async function LessonPage({ params }: { params: Promise<{ uni: st
                           <li key={`${s.date}-${s.startTime}`} className="flex flex-wrap items-center justify-between gap-3 py-3">
                             <div>
                               <div className={cx("font-medium", isToday && "text-gold-strong")}>{isToday ? "Today" : formatDate(s.date, { weekday: true })}</div>
-                              <div className="tabular text-[13px] text-muted">
+                              <div className="tabular text-meta text-muted">
                                 {formatTime(s.startTime)} to {formatTime(s.endTime)}
                                 {s.kind !== "regular" && ` · ${s.kind === "extra" ? "Extra class" : "Moved"}`}
                               </div>
@@ -172,44 +172,44 @@ export default async function LessonPage({ params }: { params: Promise<{ uni: st
                     <MarkLessonComplete uni={uni} lessonId={lesson.id} completed={progress.completed} nextHref={next && next.state !== "locked" ? lessonPath(uni, next.id) : null} />
                   </div>
                 ) : (
-                  <p className="mt-5 text-[14px] text-muted">This lesson happens in class. Come back after the class to mark it complete.</p>
+                  <p className="mt-5 text-body text-muted">This lesson happens in class. Come back after the class to mark it complete.</p>
                 ))}
             </>
           )}
 
           <div className="mt-6 grid grid-cols-2 gap-3">
             {prev ? (
-              <Link href={lessonPath(uni, prev.id)} className="group rounded-[18px] border border-line bg-surface px-4 py-3 hover:border-brand/40">
-                <div className="text-[12px] text-muted">Previous</div>
-                <div className="truncate text-[14px] font-medium group-hover:text-brand">{prev.title}</div>
+              <Link href={lessonPath(uni, prev.id)} className="group rounded-card border border-line bg-surface px-4 py-3 hover:border-brand/40">
+                <div className="text-caption text-muted">Previous</div>
+                <div className="truncate text-body font-medium group-hover:text-brand">{prev.title}</div>
               </Link>
             ) : (
               <span />
             )}
             {next ? (
-              <Link href={lessonPath(uni, next.id)} className="group rounded-[18px] border border-line bg-surface px-4 py-3 text-right hover:border-brand/40">
-                <div className="text-[12px] text-muted">{next.state === "locked" ? `Next, opens ${formatDate(next.unlockOn!, { year: false })}` : "Next"}</div>
-                <div className="truncate text-[14px] font-medium group-hover:text-brand">{next.title}</div>
+              <Link href={lessonPath(uni, next.id)} className="group rounded-card border border-line bg-surface px-4 py-3 text-right hover:border-brand/40">
+                <div className="text-caption text-muted">{next.state === "locked" ? `Next, opens ${formatDate(next.unlockOn!, { year: false })}` : "Next"}</div>
+                <div className="truncate text-body font-medium group-hover:text-brand">{next.title}</div>
               </Link>
             ) : (
-              <Link href={hub} className="group rounded-[18px] border border-line bg-surface px-4 py-3 text-right hover:border-brand/40">
-                <div className="text-[12px] text-muted">That&apos;s the last lesson</div>
-                <div className="truncate text-[14px] font-medium group-hover:text-brand">Back to the course</div>
+              <Link href={hub} className="group rounded-card border border-line bg-surface px-4 py-3 text-right hover:border-brand/40">
+                <div className="text-caption text-muted">That&apos;s the last lesson</div>
+                <div className="truncate text-body font-medium group-hover:text-brand">Back to the course</div>
               </Link>
             )}
           </div>
         </article>
 
         <aside className="min-w-0 lg:sticky lg:top-6 lg:self-start">
-          <details className="group rounded-[22px] border border-line bg-surface lg:open:block" open>
+          <details className="group rounded-card border border-line bg-surface lg:open:block" open>
             <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-5 py-4 lg:cursor-default">
               <div className="min-w-0 flex-1">
                 <div className="flex items-baseline justify-between gap-2">
-                  <span className="text-[15px] font-medium">Course progress</span>
-                  <span className="tabular text-[14px] font-medium">{outline.percent}%</span>
+                  <span className="text-body font-medium">Course progress</span>
+                  <span className="tabular text-body font-medium">{outline.percent}%</span>
                 </div>
                 <ProgressBar percent={outline.percent} className="mt-2" />
-                <div className="mt-1.5 text-[12.5px] text-muted">
+                <div className="mt-1.5 text-meta text-muted">
                   {outline.done} of {outline.total} required lessons
                   {enrolment.status === "completed" && " · Course completed"}
                 </div>
@@ -218,7 +218,7 @@ export default async function LessonPage({ params }: { params: Promise<{ uni: st
             <div className="max-h-[60vh] overflow-y-auto border-t border-line px-3 py-3 lg:max-h-[calc(100dvh-14rem)]">
               {outline.sections.map((s) => (
                 <div key={s.id} className="mb-3 last:mb-0">
-                  <div className="px-2 pb-1 pt-1 text-[12px] text-muted">{s.title}</div>
+                  <div className="px-2 pb-1 pt-1 text-caption text-muted">{s.title}</div>
                   <ul>
                     {s.lessons.map((l) => {
                       const current = l.id === lesson.id;
@@ -227,12 +227,12 @@ export default async function LessonPage({ params }: { params: Promise<{ uni: st
                           <Link
                             href={lessonPath(uni, l.id)}
                             aria-current={current ? "page" : undefined}
-                            className={cx("flex items-center gap-3 rounded-xl px-2 py-2 text-[14px]", current ? "bg-brand-soft" : "hover:bg-canvas")}
+                            className={cx("flex items-center gap-3 rounded-xl px-2 py-2 text-body", current ? "bg-brand-soft" : "hover:bg-canvas")}
                           >
                             <StateDot state={l.state} kind={l.kind} />
                             <span className="min-w-0 flex-1">
                               <span className={cx("block truncate", current && "font-medium", l.state === "locked" && "text-muted")}>{l.title}</span>
-                              <span className="block text-[12px] text-muted">
+                              <span className="block text-caption text-muted">
                                 {l.state === "locked" ? `Opens ${formatDate(l.unlockOn!, { year: false })}` : KIND_LABEL[l.kind]}
                                 {l.durationMinutes > 0 && ` · ${formatMinutes(l.durationMinutes)}`}
                                 {!l.required && " · Optional"}

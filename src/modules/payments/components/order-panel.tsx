@@ -16,7 +16,7 @@ function Row({ label, children, mono }: { label: string; children: React.ReactNo
   return (
     <div className="flex justify-between gap-4 py-1">
       <dt className="shrink-0 text-muted">{label}</dt>
-      <dd className={mono ? "min-w-0 break-all text-right font-mono text-[12.5px]" : "tabular text-right"}>{children}</dd>
+      <dd className={mono ? "min-w-0 break-all text-right font-mono text-meta" : "tabular text-right"}>{children}</dd>
     </div>
   );
 }
@@ -30,10 +30,10 @@ export function OrderPanel({ uni, d, closeHref }: { uni: string; d: Detail; clos
     <Card className="space-y-6 p-5">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <h2 className="truncate text-[18px] font-semibold">{o.studentName}</h2>
-          <div className="truncate text-[13px] text-muted">{o.studentEmail}</div>
+          <h2 className="truncate text-heading font-semibold">{o.studentName}</h2>
+          <div className="truncate text-meta text-muted">{o.studentEmail}</div>
         </div>
-        <Link href={closeHref} className="shrink-0 text-[13px] text-muted hover:text-ink">
+        <Link href={closeHref} className="shrink-0 text-meta text-muted hover:text-ink">
           Close
         </Link>
       </div>
@@ -41,11 +41,11 @@ export function OrderPanel({ uni, d, closeHref }: { uni: string; d: Detail; clos
       <div>
         <div className="flex flex-wrap items-center gap-2">
           <SalesStatusBadge status={o.display} />
-          <span className="text-[13px] text-muted">
+          <span className="text-meta text-muted">
             {o.course} · {o.batch ?? "No batch yet"}
           </span>
         </div>
-        <dl className="mt-3 text-[14px]">
+        <dl className="mt-3 text-body">
           <Row label="Course fee">{inr(o.basePaise)}</Row>
           {o.gstPaise === 0 && (!gst || gst.cgst + gst.sgst + gst.igst === 0) ? null : gst && gst.igst > 0 ? (
             <Row label="IGST">{inr(gst.igst)}</Row>
@@ -69,8 +69,8 @@ export function OrderPanel({ uni, d, closeHref }: { uni: string; d: Detail; clos
       </div>
 
       <div>
-        <h3 className="mb-1.5 text-[14px] font-medium">Payment</h3>
-        <dl className="text-[14px]">
+        <h3 className="mb-1.5 text-body font-medium">Payment</h3>
+        <dl className="text-body">
           <Row label="Created">{when(d.timezone, o.createdAt)}</Row>
           {o.paidAt && <Row label="Paid">{when(d.timezone, o.paidAt)}</Row>}
           <Row label="Gateway">{o.gateway === "mock" ? "Test mode" : o.gateway === "razorpay" ? "Razorpay" : o.gateway}</Row>
@@ -87,11 +87,11 @@ export function OrderPanel({ uni, d, closeHref }: { uni: string; d: Detail; clos
       </div>
 
       <div>
-        <h3 className="mb-1.5 text-[14px] font-medium">{o.gstPaise > 0 ? "GST invoice" : "Invoice"}</h3>
+        <h3 className="mb-1.5 text-body font-medium">{o.gstPaise > 0 ? "GST invoice" : "Invoice"}</h3>
         {d.invoice ? (
-          <div className="flex flex-wrap items-center justify-between gap-2 text-[14px]">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-body">
             <span>
-              <span className="font-mono text-[13px]">{d.invoice.number}</span>
+              <span className="font-mono text-meta">{d.invoice.number}</span>
               <span className="text-muted"> · {invoiceDate(dayIn(d.timezone, d.invoice.issuedAt))}</span>
             </span>
             <ActionAnchor href={`/${uni}/admin/finance/sales/invoices/${d.invoice.id}`}>
@@ -99,28 +99,28 @@ export function OrderPanel({ uni, d, closeHref }: { uni: string; d: Detail; clos
             </ActionAnchor>
           </div>
         ) : (
-          <p className="text-[14px] text-muted">{o.status === "refund_due" ? "No invoice: the student wasn't enrolled." : "Issued when the order is paid."}</p>
+          <p className="text-body text-muted">{o.status === "refund_due" ? "No invoice: the student wasn't enrolled." : "Issued when the order is paid."}</p>
         )}
       </div>
 
       <div>
-        <h3 className="mb-1.5 text-[14px] font-medium">Refunds</h3>
+        <h3 className="mb-1.5 text-body font-medium">Refunds</h3>
         {d.refunds.length === 0 ? (
-          <p className="text-[14px] text-muted">None yet.</p>
+          <p className="text-body text-muted">None yet.</p>
         ) : (
-          <ul className="divide-y divide-line text-[14px]">
+          <ul className="divide-y divide-line text-body">
             {d.refunds.map((r) => (
               <li key={r.id} className="py-2.5">
                 <div className="flex items-center justify-between gap-2">
                   <span className="tabular font-medium">{inr(r.amountPaise)}</span>
                   <RefundStatusBadge status={r.status} />
                 </div>
-                <div className="mt-0.5 text-[13px]">{r.reason}</div>
-                <div className="mt-0.5 text-[12.5px] text-muted">
+                <div className="mt-0.5 text-meta">{r.reason}</div>
+                <div className="mt-0.5 text-meta text-muted">
                   {when(d.timezone, r.createdAt)} · {r.requestedByName ?? "Razorpay dashboard"}
                   {r.gatewayRefundId && <span className="font-mono"> · {r.gatewayRefundId}</span>}
                 </div>
-                {r.failureReason && r.status !== "processed" && <div className="mt-0.5 text-[12.5px] text-danger">{r.failureReason}</div>}
+                {r.failureReason && r.status !== "processed" && <div className="mt-0.5 text-meta text-danger">{r.failureReason}</div>}
               </li>
             ))}
           </ul>
@@ -129,7 +129,7 @@ export function OrderPanel({ uni, d, closeHref }: { uni: string; d: Detail; clos
 
       {d.can.refundAccess && tookMoney && (
         <div className="rounded-2xl border border-line p-4">
-          <h3 className="text-[14px] font-medium">Refund this order</h3>
+          <h3 className="text-body font-medium">Refund this order</h3>
           {/* One form that stays mounted, so its result stays on screen after a full refund. */}
           <ActionForm
             action={refundAction}
@@ -139,12 +139,12 @@ export function OrderPanel({ uni, d, closeHref }: { uni: string; d: Detail; clos
             <input type="hidden" name="uni" value={uni} />
             <input type="hidden" name="orderId" value={o.id} />
             {!d.can.refund ? (
-              <p className="text-[13px] text-muted">
+              <p className="text-meta text-muted">
                 {d.totals.inFlightPaise > 0 ? `${inr(d.totals.inFlightPaise)} is on its way back to the student. Nothing else can be refunded until Razorpay confirms it.` : "Refunded in full. Nothing is left to refund."}
               </p>
             ) : (
               <>
-                <p className="text-[13px] text-muted">
+                <p className="text-meta text-muted">
                   {o.status === "refund_due"
                     ? o.paidTwice
                       ? "This student paid twice for the same course and already has a seat. Refund the full amount."
@@ -170,7 +170,7 @@ export function OrderPanel({ uni, d, closeHref }: { uni: string; d: Detail; clos
       )}
 
       {d.webhooks.length > 0 && (
-        <details className="text-[13px]">
+        <details className="text-meta">
           <summary className="cursor-pointer text-muted">Razorpay webhooks ({d.webhooks.length})</summary>
           <ul className="mt-2 space-y-1.5">
             {d.webhooks.map((w) => (

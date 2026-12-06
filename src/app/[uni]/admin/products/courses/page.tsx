@@ -52,7 +52,7 @@ export default async function CoursesPage({ params }: { params: Promise<{ uni: s
                 </Link>
               </Td>
               <Td className="text-muted">{c.departmentName}</Td>
-              <Td className="tabular-nums">
+              <Td align="right">
                 {c.batchCount === 0 ? (
                   <ActionLink href={`/${uni}/admin/products/courses/${c.id}?tab=batches`}>
                     Add a batch
@@ -61,8 +61,8 @@ export default async function CoursesPage({ params }: { params: Promise<{ uni: s
                   c.batchCount
                 )}
               </Td>
-              <Td className="tabular-nums">{c.studentCount}</Td>
-              <Td className="tabular-nums">{c.pricePaise ? formatINR(c.pricePaise) : "Free"}</Td>
+              <Td align="right">{c.studentCount}</Td>
+              <Td align="right">{c.pricePaise ? formatINR(c.pricePaise) : "Free"}</Td>
               <Td>
                 <Badge tone={STATUS_TONE[c.status]}>{c.status[0].toUpperCase() + c.status.slice(1)}</Badge>
               </Td>

@@ -8,7 +8,7 @@ import { Badge, buttonClass, Card, CardTitle, cx, Empty, ActionLink } from "@/co
 import { attendanceHref, registerHref, startHref } from "../links";
 import { batchAttendance, courseLive, todaysClasses, type TodayClass } from "../overview";
 import { formatTime, relativeDay, startable } from "../time";
-import { KindNote, LinkText, Pct, PctBar, StateBadge, when } from "./bits";
+import { KindNote, LinkText, Pct, PctBar, StateBadge, classStatus, when } from "./bits";
 import { StartClassButton } from "./client";
 
 /* ─────────────── Batch page section ─────────────── */
@@ -24,21 +24,21 @@ export async function BatchAttendanceSection({ uni, actor, batch }: BatchSection
       <div className="grid gap-5 grid-cols-1 lg:grid-cols-[220px_1fr]">
         {data.overall === null ? (
           <div className="h-fit rounded-2xl bg-canvas px-4 py-4">
-            <div className="text-[14px] font-medium">No attendance yet</div>
-            <div className="mt-1 text-[13px] text-muted">Numbers appear once classes are started or joined here.</div>
+            <div className="text-body font-medium">No attendance yet</div>
+            <div className="mt-1 text-meta text-muted">Numbers appear once classes are started or joined here.</div>
           </div>
         ) : (
           <div>
-            <div className="text-[13px] text-muted">Across {data.recordedClasses} class{data.recordedClasses === 1 ? "" : "es"}</div>
-            <div className="mt-1 text-[34px] font-semibold leading-none">
+            <div className="text-meta text-muted">Across {data.recordedClasses} class{data.recordedClasses === 1 ? "" : "es"}</div>
+            <div className="mt-1 text-display font-semibold leading-none">
               <Pct value={data.overall} threshold={data.threshold} />
             </div>
             <div className="mt-3">
               <PctBar value={data.overall} threshold={data.threshold} />
             </div>
-            <div className="mt-3 text-[13px]">
+            <div className="mt-3 text-meta">
               {below.length ? (
-                <span className="font-medium text-gold-strong">
+                <span className="font-medium text-warn">
                   {below.length} student{below.length === 1 ? "" : "s"} below {data.threshold}%
                 </span>
               ) : (
@@ -49,10 +49,12 @@ export async function BatchAttendanceSection({ uni, actor, batch }: BatchSection
         )}
         <div className="min-w-0">
           {today && (
-            <div className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-gold-soft px-4 py-3 text-[14px]">
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-gold-soft px-4 py-3 text-body">
               <span>
                 <span className="font-medium">Today, {formatTime(today.startTime)}</span>{" "}
-                <span className="text-gold-strong">{today.state === "live" ? `On now. ${today.present + today.late} of ${today.total} joined.` : "Coming up."}</span>
+                <span className="text-gold-strong">
+                  {today.state === "upcoming" ? `${classStatus(today.state).word}.` : `${classStatus(today.state).word}. ${today.present + today.late} of ${today.total} joined.`}
+                </span>
               </span>
               <span className="flex items-center gap-2">
                 {data.canManage && startable(today) && <StartClassButton action={startHref(uni, batch.id, today.date)} startTime={today.startTime} />}
@@ -63,11 +65,11 @@ export async function BatchAttendanceSection({ uni, actor, batch }: BatchSection
             </div>
           )}
           {recent.length === 0 ? (
-            <p className="text-[14px] text-muted">No classes held yet.</p>
+            <p className="text-body text-muted">No classes held yet.</p>
           ) : (
             <ul className="divide-y divide-line">
               {recent.map((s) => (
-                <li key={s.key} className="flex items-center gap-4 py-2.5 text-[14px]">
+                <li key={s.key} className="flex items-center gap-4 py-2.5 text-body">
                   <Link href={registerHref(uni, batch.id, s.date, s.startTime)} className="min-w-0 flex-1 hover:text-brand">
                     {relativeDay(s.date, data.today)}, {formatTime(s.startTime)}
                   </Link>
@@ -75,12 +77,12 @@ export async function BatchAttendanceSection({ uni, actor, batch }: BatchSection
                     {s.counts ? (
                       <PctBar value={s.percent} threshold={data.threshold} />
                     ) : s.state === "live" ? (
-                      <span className="text-[12px] text-gold-strong">On now</span>
+                      <span className="text-caption text-gold-strong">{classStatus("live").word}</span>
                     ) : (
-                      <span className="text-[12px] text-faint">Not recorded</span>
+                      <span className="text-caption text-muted">Not recorded</span>
                     )}
                   </span>
-                  <span className="tabular w-12 shrink-0 text-right text-[13px] text-muted">
+                  <span className="tabular w-12 shrink-0 text-right text-meta text-muted">
                     {s.counts ? `${s.present + s.late}/${s.total}` : ""}
                   </span>
                   {s.live?.lockedAt && <Badge>Locked</Badge>}
@@ -106,7 +108,7 @@ export async function CourseLiveTab({ uni, actor, course }: CourseTabProps) {
   if (data.batches.length === 0) return <Empty title="No batches you can see">Live classes follow each batch&apos;s timetable. Add a batch first.</Empty>;
   return (
     <div className="space-y-5">
-      <p className="max-w-2xl text-[14px] text-muted">
+      <p className="max-w-2xl text-body text-muted">
         Live classes follow each batch&apos;s timetable. Students join with the Join button on their timetable; it opens 15 minutes before the start, and joining
         more than 10 minutes late marks them late.
       </p>
@@ -115,20 +117,20 @@ export async function CourseLiveTab({ uni, actor, course }: CourseTabProps) {
           <Card key={b.batch.id} className="flex flex-col p-5">
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
-                <Link href={`/${uni}/admin/products/batches/${b.batch.id}`} className="text-[16px] font-semibold hover:text-brand">
+                <Link href={`/${uni}/admin/products/batches/${b.batch.id}`} className="text-lead font-semibold hover:text-brand">
                   {b.batch.name}
                 </Link>
-                <div className="text-[13px] text-muted">
+                <div className="text-meta text-muted">
                   {b.students} student{b.students === 1 ? "" : "s"}
                   {b.batch.status !== "open" && `, ${b.batch.status}`}
                 </div>
               </div>
               {b.overall === null ? (
-                <div className="shrink-0 text-[13px] text-muted">No attendance yet</div>
+                <div className="shrink-0 text-meta text-muted">No attendance yet</div>
               ) : (
                 <div className="text-right">
-                  <Pct value={b.overall} threshold={data.threshold} className="text-[20px]" />
-                  <div className="text-[12px] text-muted">
+                  <Pct value={b.overall} threshold={data.threshold} className="text-heading" />
+                  <div className="text-caption text-muted">
                     {b.recordedClasses} class{b.recordedClasses === 1 ? "" : "es"} recorded
                   </div>
                 </div>
@@ -140,21 +142,21 @@ export async function CourseLiveTab({ uni, actor, course }: CourseTabProps) {
               </div>
             )}
             {b.below > 0 && (
-              <div className="mt-2 text-[13px] font-medium text-gold-strong">
+              <div className="mt-2 text-meta font-medium text-warn">
                 {b.below} below {data.threshold}%
               </div>
             )}
-            <div className="mt-4 text-[13px]">
+            <div className="mt-4 text-meta">
               <span className="text-muted">Class link: </span>
               {b.meetingUrl ? (
                 <a href={b.meetingUrl} target="_blank" rel="noreferrer" className="text-brand hover:underline">
                   <LinkText url={b.meetingUrl} />
                 </a>
               ) : (
-                <span className="text-gold-strong">Not added. Add it on the batch page so students can join.</span>
+                <span className="text-warn">Not added. Add it on the batch page so students can join.</span>
               )}
             </div>
-            <ul className="mt-3 flex-1 space-y-1.5 text-[14px]">
+            <ul className="mt-3 flex-1 space-y-1.5 text-body">
               {b.upcoming.length === 0 && <li className="text-muted">No upcoming classes in the next two weeks.</li>}
               {b.upcoming.map((s) => (
                 <li key={s.key} className="flex items-center justify-between gap-3">
@@ -195,7 +197,7 @@ export async function AttendanceTodayCard({ uni, actor }: DashboardCardProps) {
     <Card>
       <CardTitle hint={classes.length ? `${classes.length} class${classes.length === 1 ? "" : "es"}` : undefined}>Attendance today</CardTitle>
       {classes.length === 0 ? (
-        <p className="text-[14px] text-muted">No live classes today in your batches.</p>
+        <p className="text-body text-muted">No live classes today in your batches.</p>
       ) : (
         <ul className="divide-y divide-line">
           {classes.map((s) => (
@@ -203,21 +205,21 @@ export async function AttendanceTodayCard({ uni, actor }: DashboardCardProps) {
               <div className="flex items-start justify-between gap-4">
                 <div className="min-w-0">
                   <div className="flex items-center gap-2">
-                    <span className="tabular text-[13px] text-muted">
+                    <span className="tabular text-meta text-muted">
                       {formatTime(s.startTime)} to {formatTime(s.endTime)}
                     </span>
                     {(s.state === "live" || s.state === "open") && <StateBadge state={s.state} />}
                     {s.live?.lockedAt && <Badge>Locked</Badge>}
                   </div>
-                  <Link href={registerHref(uni, s.batchId, s.date, s.startTime)} className="text-[14px] font-medium hover:text-brand">
+                  <Link href={registerHref(uni, s.batchId, s.date, s.startTime)} className="text-body font-medium hover:text-brand">
                     {s.courseTitle}, {s.batchName}
                   </Link>
                 </div>
-                <div className="tabular shrink-0 text-right text-[14px]">
+                <div className="tabular shrink-0 text-right text-body">
                   {s.state === "upcoming" ? (
                     <span className="text-muted">{s.total} expected</span>
                   ) : s.state === "ended" && !s.recorded ? (
-                    <span className="text-faint">Not recorded</span>
+                    <span className="text-muted">Not recorded</span>
                   ) : (
                     <>
                       <span className="font-semibold">{s.present + s.late}</span>

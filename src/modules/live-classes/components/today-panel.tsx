@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { ActionForm, SubmitButton, type FormAction } from "@/components/forms";
-import { Badge, Card, CardTitle, Field, Input, buttonClass, cx, ButtonLabel } from "@/components/ui";
+import { Badge, Card, CardTitle, DateField, Field, Input, buttonClass, cx, ButtonLabel } from "@/components/ui";
 import { can, type Actor } from "@/server/core";
 import { markRestPresentAction } from "../actions";
 import { registerHref, startHref } from "../links";
@@ -41,9 +41,9 @@ export function TodayPanel({
 }) {
   const body = (
     <>
-      {notice && <p className="mb-3 rounded-xl bg-brand-soft px-4 py-3 text-[14px] text-brand-strong">{notice}</p>}
+      {notice && <p className="mb-3 rounded-xl bg-brand-soft px-4 py-3 text-body text-brand-strong">{notice}</p>}
       {classes.length === 0 ? (
-        <p className="py-2 text-[14px] text-muted">No classes today in your batches.</p>
+        <p className="py-2 text-body text-muted">No classes today in your batches.</p>
       ) : (
         <ul className="divide-y divide-line">
           {classes.map((s) => {
@@ -75,7 +75,7 @@ export function TodayPanel({
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="tabular text-[13px] text-muted">
+                      <span className="tabular text-meta text-muted">
                         {formatTime(s.startTime)} to {formatTime(s.endTime)}
                       </span>
                       {s.state !== "upcoming" && <StateBadge state={s.state} />}
@@ -83,11 +83,11 @@ export function TodayPanel({
                       {s.kind === "rescheduled" && <Badge>Moved here</Badge>}
                       {locked && <Badge>Locked</Badge>}
                     </div>
-                    <Link href={`/${uni}/admin/products/batches/${s.batchId}`} className="text-[14px] font-medium hover:text-brand">
+                    <Link href={`/${uni}/admin/products/batches/${s.batchId}`} className="text-body font-medium hover:text-brand">
                       {s.courseTitle}, {s.batchName}
                     </Link>
                   </div>
-                  <div className="tabular shrink-0 text-right text-[14px]">
+                  <div className="tabular shrink-0 text-right text-body">
                     {s.state === "upcoming" || !s.recorded ? (
                       <span className="text-muted">
                         {s.total} student{s.total === 1 ? "" : "s"}
@@ -127,7 +127,7 @@ export function TodayPanel({
                       )}
                     </ActionForm>
                   )}
-                  {s.canMark && s.state === "upcoming" && <span className="text-[13px] text-muted">Attendance opens at {clockIn(s.window.opensAt, tz)}</span>}
+                  {s.canMark && s.state === "upcoming" && <span className="text-meta text-muted">Attendance opens at {clockIn(s.window.opensAt, tz)}</span>}
                   {canEdit && (
                     <ActionForm action={cancelAction} resetOnSuccess={false} confirm={
                         several
@@ -148,10 +148,10 @@ export function TodayPanel({
                       <ActionForm action={moveAction} resetOnSuccess={false} className="mt-3 grid grid-cols-1 gap-3 rounded-xl bg-canvas p-4 sm:grid-cols-3">
                         {hidden}
                         {several && (
-                          <p className="text-[13px] text-muted sm:col-span-3">Today&apos;s classes at {times} move together, as one class at the new time.</p>
+                          <p className="text-meta text-muted sm:col-span-3">Today&apos;s classes at {times} move together, as one class at the new time.</p>
                         )}
                         <Field label="New day">
-                          <Input type="date" name="newDate" defaultValue={addDays(today, 1)} min={today} required />
+                          <DateField name="newDate" defaultValue={addDays(today, 1)} min={today} required />
                         </Field>
                         <Field label="From">
                           <Input type="time" name="startTime" defaultValue={s.startTime} required />

@@ -134,7 +134,7 @@ export default async function Institute({ params, searchParams }: Params) {
                   scroll={false}
                   aria-current={on ? "page" : undefined}
                   className={cx(
-                    "shrink-0 rounded-t-[14px] px-4 py-3 text-[15px] whitespace-nowrap [transition-property:background-color,color] duration-150 sm:px-5",
+                    "shrink-0 rounded-t-card px-4 py-3 text-[15px] whitespace-nowrap [transition-property:background-color,color] duration-150 sm:px-5",
                     on ? "bg-canvas font-medium text-brand-deep" : "text-canvas/75 hover:bg-canvas/10 hover:text-canvas",
                   )}
                 >

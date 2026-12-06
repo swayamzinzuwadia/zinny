@@ -38,21 +38,21 @@ export default async function BadgesPage({ params }: { params: Promise<{ uni: st
                     <BadgeIcon icon={b.icon} size={56} state={b.active ? "earned" : "locked"} />
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
-                        <h2 className="text-[16px] font-medium">{b.name}</h2>
+                        <h2 className="text-lead font-medium">{b.name}</h2>
                         {!b.active && <Badge tone="neutral">Off</Badge>}
                       </div>
-                      <p className="text-[14px] text-muted">{b.criterion}</p>
-                      {b.description && <p className="mt-1 text-[13px] text-faint">{b.description}</p>}
+                      <p className="text-body text-muted">{b.criterion}</p>
+                      {b.description && <p className="mt-1 text-meta text-muted">{b.description}</p>}
                     </div>
                   </div>
-                  <div className="mt-4 flex flex-wrap items-center justify-between gap-2 text-[13px]">
+                  <div className="mt-4 flex flex-wrap items-center justify-between gap-2 text-meta">
                     <Badge tone={b.departmentId ? "neutral" : "brand"}>{b.scopeName}</Badge>
                     <span className="tabular text-muted">Earned by {plural(b.earnedBy, "student", "students")}</span>
                   </div>
                   {b.canManage && (
                     <div className="mt-4 flex flex-wrap items-start gap-2 border-t border-line pt-4">
                       <details className="w-full sm:w-auto sm:flex-1">
-                        <summary className="inline-flex h-8 cursor-pointer list-none items-center rounded-full border border-line bg-surface px-3.5 text-[13px] font-medium hover:border-brand/40">
+                        <summary className="inline-flex h-8 cursor-pointer list-none items-center rounded-full border border-line bg-surface px-3.5 text-meta font-medium hover:border-brand/40">
                           Edit badge
                         </summary>
                         <ActionForm action={updateBadgeAction} resetOnSuccess={false} className="mt-3 space-y-3">
@@ -75,7 +75,7 @@ export default async function BadgesPage({ params }: { params: Promise<{ uni: st
                         <input type="hidden" name="uni" value={uni} />
                         <input type="hidden" name="badgeId" value={b.id} />
                         <input type="hidden" name="active" value={b.active ? "false" : "true"} />
-                        <SubmitButton size="sm" variant={b.active ? "danger" : "secondary"}>
+                        <SubmitButton size="sm" variant={b.active ? "quietDanger" : "secondary"}>
                           {b.active ? "Turn off" : "Turn on"}
                         </SubmitButton>
                       </ActionForm>
@@ -91,13 +91,13 @@ export default async function BadgesPage({ params }: { params: Promise<{ uni: st
               <CardTitle>Recently earned</CardTitle>
               <ul className="divide-y divide-line">
                 {recent.map((r) => (
-                  <li key={`${r.badgeId}-${r.userId}`} className="flex items-center gap-3 py-2.5 text-[14px]">
+                  <li key={`${r.badgeId}-${r.userId}`} className="flex items-center gap-3 py-2.5 text-body">
                     <Avatar name={r.name} size={30} />
                     <span className="min-w-0 flex-1 truncate">
                       <span className="font-medium">{r.name}</span> <span className="text-muted">earned {r.badge.name}</span>
                     </span>
                     <BadgeIcon icon={r.badge.icon} size={28} />
-                    <span className="tabular w-14 shrink-0 text-right text-[13px] text-muted">{when(r.awardedAt, university.timezone)}</span>
+                    <span className="tabular w-14 shrink-0 text-right text-meta text-muted">{when(r.awardedAt, university.timezone)}</span>
                   </li>
                 ))}
               </ul>
@@ -142,7 +142,7 @@ export default async function BadgesPage({ params }: { params: Promise<{ uni: st
                 </Select>
               </Field>
               <SubmitButton>Create badge</SubmitButton>
-              <p className="text-[12px] text-muted">Students who already qualify get the badge straight away.</p>
+              <p className="text-caption text-muted">Students who already qualify get the badge straight away.</p>
             </ActionForm>
           </Card>
         )}

@@ -16,12 +16,12 @@ function DueItem({ d, today }: { d: DueRow; today: string }) {
   return (
     <li className="flex items-start justify-between gap-3 py-3 first:pt-0 last:pb-0">
       <div className="min-w-0">
-        <div className="truncate text-[15px] font-medium">{d.courseTitle}</div>
-        <div className="text-[13px] text-muted">
-          Instalment {d.position} of {d.ofCount} · <span className={d.overdue ? "font-medium text-gold-strong" : undefined}>{when}</span>
+        <div className="truncate text-body font-medium">{d.courseTitle}</div>
+        <div className="text-meta text-muted">
+          Instalment {d.position} of {d.ofCount} · <span className={d.overdue ? "font-medium text-danger" : undefined}>{when}</span>
         </div>
       </div>
-      <div className="tabular shrink-0 text-right text-[15px] font-medium">{inr(d.payablePaise)}</div>
+      <div className="tabular shrink-0 text-right text-body font-medium">{inr(d.payablePaise)}</div>
     </li>
   );
 }
@@ -35,14 +35,14 @@ export async function FeesDueCard({ actor, today }: HomeCardProps) {
   if (soon.length === 0) return null;
   const overdue = soon.some((d) => d.overdue);
   return (
-    <Card className={overdue ? "border-gold/60" : undefined}>
+    <Card className={overdue ? "border-danger/30" : undefined}>
       <CardTitle hint={inr(soon.reduce((n, d) => n + d.payablePaise, 0))}>Fees due</CardTitle>
       <ul className="divide-y divide-line">
         {soon.map((d) => (
           <DueItem key={d.id} d={d} today={today} />
         ))}
       </ul>
-      <p className="mt-3 text-[13px] text-muted">Pay at the office. You get a receipt under Invoices.</p>
+      <p className="mt-3 text-meta text-muted">Pay at the office. You get a receipt under Invoices.</p>
     </Card>
   );
 }
