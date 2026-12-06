@@ -74,7 +74,7 @@ export default async function SellersPage({ searchParams }: { searchParams: Prom
           <h2 id="to-review" className="text-[18px] font-semibold">
             To review
           </h2>
-          <span className="tabular text-[13px] text-muted">{toReview.length}</span>
+          <span className="tabular text-meta text-muted">{toReview.length}</span>
         </div>
         {toReview.length === 0 ? (
           <p className="rounded-2xl border border-dashed border-line px-5 py-5 text-[14px] text-muted">No applications to review. New ones show here first.</p>
@@ -108,15 +108,15 @@ export default async function SellersPage({ searchParams }: { searchParams: Prom
                           >
                             {r.name}
                           </Link>
-                          <div className="truncate text-[13px] text-muted">
+                          <div className="truncate text-meta text-muted">
                             zinny.app/{r.slug}
                             {r.trial && " · Trial"}
                           </div>
                           {/* Below 1280 px the storefront has no column of its own. */}
-                          <div className="mt-1 text-[13px] xl:hidden">{storefront}</div>
+                          <div className="mt-1 text-meta xl:hidden">{storefront}</div>
                         </div>
-                        <div className="hidden min-w-0 text-[13px] xl:block">{storefront}</div>
-                        <div className="tabular whitespace-nowrap text-[13px] text-muted">{applied}</div>
+                        <div className="hidden min-w-0 text-meta xl:block">{storefront}</div>
+                        <div className="tabular whitespace-nowrap text-meta text-muted">{applied}</div>
                         <div>
                           <SellerBadge state="applied" forZinny />
                         </div>
@@ -151,7 +151,7 @@ export default async function SellersPage({ searchParams }: { searchParams: Prom
             ))}
           </nav>
         </div>
-        <div className="mb-2 flex items-center justify-between gap-3 text-[13px] text-muted" aria-live="polite">
+        <div className="mb-2 flex items-center justify-between gap-3 text-meta text-muted" aria-live="polite">
           <span className="tabular">{shown.length === rows.length ? `${rows.length} institutes` : `${shown.length} of ${rows.length} institutes`}</span>
           {(state || q) && (
             <ActionLink href="/platform/marketplace/sellers" icon="restore">
@@ -164,7 +164,7 @@ export default async function SellersPage({ searchParams }: { searchParams: Prom
         ) : (
           <div role="table" aria-label="Seller state of every institute" className="rounded-2xl border border-line bg-surface">
             <div role="rowgroup" className="border-b border-line">
-              <div role="row" className={cx(GRID, "py-3 text-[13px] text-muted")}>
+              <div role="row" className={cx(GRID, "py-3 text-meta text-muted")}>
                 <div role="columnheader">Institute</div>
                 <div role="columnheader">Seller state</div>
                 <div role="columnheader" className={WIDE}>
@@ -205,7 +205,7 @@ function Row({ r }: { r: SellerRow }) {
         >
           {r.name}
         </Link>
-        <div className="truncate text-[13px] text-muted">
+        <div className="truncate text-meta text-muted">
           zinny.app/{r.slug}
           {r.status !== "active" ? ` · ${r.status === "suspended" ? "Suspended" : "Frozen"}` : r.trial ? " · Trial" : ""}
         </div>
@@ -213,7 +213,7 @@ function Row({ r }: { r: SellerRow }) {
       <div role="cell">
         <SellerBadge state={r.state} forZinny />
       </div>
-      <div role="cell" className={cx(WIDE, "tabular text-[13px] text-muted")}>
+      <div role="cell" className={cx(WIDE, "tabular text-meta text-muted")}>
         {r.changedAt ? dayText(r.changedAt, TZ) : "Never applied"}
       </div>
       <div role="cell" className={cx(WIDE, "tabular text-right text-[14px]")}>
