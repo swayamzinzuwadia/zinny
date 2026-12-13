@@ -40,7 +40,7 @@ Zinny v2 starts on Supabase (database and files) and Vercel (the app). It will m
 |---|---|---|
 | `DATABASE_URL` | Transaction pooler URL (port 6543), user `zinny_app.<project ref>` | RDS Proxy or direct URL, user `zinny_app` |
 | `DATABASE_URL_OWNER` | Session pooler URL (port 5432), user `postgres.<project ref>` | Direct URL, owner role |
-| `DATABASE_PREPARE` | `0`, because the transaction pooler cannot keep prepared statements | Unset, unless the proxy needs it |
+| `DATABASE_PREPARE` | `0`, because the transaction pooler cannot keep prepared statements. It also makes each connection send one query at a time, which that pooler needs (`src/db/client.ts`) | Unset, unless the proxy needs it |
 | `DATABASE_POOL_MAX` | `3`, because each serverless instance holds its own pool | `10` or more per container |
 | `STORAGE_DRIVER` | `s3` | `s3` |
 | `S3_ENDPOINT` | The project's Storage S3 endpoint | `https://s3.ap-south-1.amazonaws.com` |
