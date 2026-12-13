@@ -1,11 +1,16 @@
 import Link from "next/link";
-import { Badge, Card, CardTitle, Empty, Field, Input, PageHeader, Select, Stat, Table, Td, buttonClass, cx, ActionAnchor, ActionLink } from "@/components/ui";
+import { DataTable, RowTitle, type Column } from "@/components/data-table";
+import { FilterBar } from "@/components/filter-bar";
+import { formatDate, formatMoney } from "@/components/format";
+import { Pagination } from "@/components/pagination";
+import { StatStrip } from "@/components/stat-strip";
+import { ActionAnchor, Badge, ButtonLink, Card, CardTitle, Empty, PageHeader } from "@/components/ui";
+import { InvoiceTabs } from "@/modules/payments/components/invoice-tabs";
 import { spaceContext } from "@/server/context";
+import { hrefs } from "@/server/site/context";
 import { can } from "@/server/core";
 import { InvoiceStatusBadge } from "@/modules/payments/components/status-badge";
-import { REGISTER_STATUSES, REGISTER_STATUS_LABEL, invoiceRegister, parseRegisterFilters, type RegisterFilters } from "@/modules/payments/invoice-register";
-import { inr } from "@/modules/payments/money";
-import { invoiceDate } from "@/modules/payments/pdf/invoice-pdf";
+import { REGISTER_PAGE_SIZE, REGISTER_STATUSES, REGISTER_STATUS_LABEL, invoiceRegister, parseRegisterFilters, type RegisterFilters, type RegisterRow } from "@/modules/payments/invoice-register";
 
 export const metadata = { title: "Invoices" };
 export const dynamic = "force-dynamic";
@@ -24,11 +29,17 @@ function query(f: RegisterFilters, extra: Record<string, string | number | undef
   return s ? `?${s}` : "";
 }
 
+/**
+ * Finance › Invoices (admin redesign 4.7): every invoice, filtered in the address, in the one
+ * table with its pages, and the figures for the filters on top. Money in whole rupees here; the
+ * invoice itself (its page and PDF) keeps the paise.
+ */
 export default async function InvoicesPage({ params, searchParams }: { params: Promise<{ uni: string }>; searchParams: Promise<Search> }) {
   const { uni } = await params;
   const sp = await searchParams;
   const { actor, university } = await spaceContext(uni);
-  const base = `/${uni}/admin/finance/invoices`;
+  const admin = (await hrefs(uni)).app("/admin");
+  const base = `${admin}/finance/invoices`;
 
   if (!can(actor, "finance.view", { universityId: university.id })) {
     return (
@@ -45,112 +56,116 @@ export default async function InvoicesPage({ params, searchParams }: { params: P
   const filtered = Boolean(f.category || f.status || f.from || f.to || f.q);
   const live = data.categories.filter((c) => !c.archived);
   const archived = data.categories.filter((c) => c.archived);
+  const tz = university.timezone;
+  const day = (d: string) => formatDate(d, { year: "auto", timeZone: tz });
+
+  const columns: Column<RegisterRow>[] = [
+    {
+      key: "invoice",
+      header: "Invoice",
+      priority: 1,
+      width: "minmax(180px, 1.4fr)",
+      render: (r) => <RowTitle title={<span className="font-mono text-meta">{r.number}</span>} meta={r.description} />,
+    },
+    { key: "buyer", header: "Billed to", priority: 1, width: "minmax(140px, 1.1fr)", stack: "value", render: (r) => <RowTitle title={r.buyerName} meta={r.buyerEmail} /> },
+    {
+      key: "category",
+      header: "Category",
+      priority: 3,
+      width: "minmax(110px, 1fr)",
+      stack: false,
+      render: (r) => (
+        <span className="min-w-0">
+          <span className="block truncate">{r.category}</span>
+          <span className="block text-meta text-muted">{r.source === "order" ? "Order" : "Raised here"}</span>
+        </span>
+      ),
+    },
+    {
+      key: "date",
+      header: "Invoiced",
+      priority: 2,
+      width: 116,
+      stack: false,
+      render: (r) => (
+        <span className="min-w-0">
+          <span className="block">{day(r.issueDate)}</span>
+          {r.dueDate && r.status === "unpaid" && <span className={r.overdue ? "block text-meta text-ink" : "block text-meta text-muted"}>Due {day(r.dueDate)}</span>}
+          {r.status === "paid" && r.paidOn && r.source === "manual" && <span className="block text-meta text-muted">Paid {day(r.paidOn)}</span>}
+        </span>
+      ),
+    },
+    {
+      key: "amount",
+      header: "Amount",
+      align: "right",
+      priority: 1,
+      width: 120,
+      stack: "value",
+      render: (r) => (
+        <span className="text-right">
+          <span className={r.status === "cancelled" ? "block tabular-nums text-muted line-through" : "block tabular-nums"}>{formatMoney(r.totalPaise)}</span>
+          {r.refundedPaise > 0 && <span className="block text-meta text-muted tabular-nums">−{formatMoney(r.refundedPaise)} refunded</span>}
+        </span>
+      ),
+    },
+    { key: "status", header: "Status", priority: 1, width: 112, stack: "status", render: (r) => <InvoiceStatusBadge status={r.status} overdue={r.overdue} /> },
+    {
+      key: "pdf",
+      header: "PDF",
+      priority: 2,
+      width: 92,
+      stack: false,
+      // Plain link: it opens a file.
+      render: (r) => (
+        <ActionAnchor href={`${base}/${r.id}/pdf`} target="_blank" rel="noreferrer" icon="download" aria-label={`Download ${r.number} as a PDF`}>
+          PDF
+        </ActionAnchor>
+      ),
+    },
+  ];
 
   return (
     <>
       <PageHeader
         title="Invoices"
-        subtitle="Every invoice in one place: course and marketplace orders, and the invoices you raise yourself for exam fees, hostel, workshops and more."
+        facts={[`${t.count} ${t.count === 1 ? "invoice" : "invoices"}${filtered ? " match" : ""}`, "Course and marketplace orders, and the invoices you raise yourself"]}
         actions={
           <>
-            <Link href={`${base}/categories`} className={buttonClass("secondary", "sm")}>
-              Categories
-            </Link>
             {/* Plain link: it downloads a file. */}
-            <a href={`${base}/export${query(f)}`} className={buttonClass("secondary", "sm")}>
+            <ActionAnchor href={`${base}/export${query(f)}`} icon="download">
               Export CSV
-            </a>
+            </ActionAnchor>
             {data.can.manage && (
-              <Link href={`${base}/new`} className={buttonClass("primary", "sm")}>
+              <ButtonLink href={`${base}/new`} icon="add">
                 Create invoice
-              </Link>
+              </ButtonLink>
             )}
           </>
         }
+        tabs={<InvoiceTabs base={base} active="invoices" />}
       />
 
-      <form method="get" className="mb-6 grid gap-3 rounded-[22px] border border-line bg-surface p-4 sm:grid-cols-2 lg:grid-cols-5">
-        <Field label="Category">
-          <Select name="category" defaultValue={f.category ?? ""}>
-            <option value="">All categories</option>
-            {live.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
-            {archived.length > 0 && (
-              <optgroup label="Archived">
-                {archived.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-              </optgroup>
-            )}
-          </Select>
-        </Field>
-        <Field label="Status">
-          <Select name="status" defaultValue={f.status ?? ""}>
-            <option value="">All statuses</option>
-            {REGISTER_STATUSES.map((s) => (
-              <option key={s} value={s}>
-                {REGISTER_STATUS_LABEL[s]}
-              </option>
-            ))}
-          </Select>
-        </Field>
-        <Field label="Invoiced from">
-          <Input type="date" name="from" defaultValue={f.from ?? ""} />
-        </Field>
-        <Field label="Invoiced to">
-          <Input type="date" name="to" defaultValue={f.to ?? ""} />
-        </Field>
-        <Field label="Search">
-          <Input type="search" name="q" defaultValue={f.q ?? ""} placeholder="Number, name or email" />
-        </Field>
-        <div className="flex items-end gap-2 sm:col-span-2 lg:col-span-5">
-          <button type="submit" className={buttonClass("primary")}>
-            Apply filters
-          </button>
-          {filtered && (
-            <Link href={base} className={buttonClass("ghost")}>
-              Clear
-            </Link>
-          )}
-        </div>
-      </form>
-
-      <div className="mb-6 grid grid-cols-2 gap-4 lg:grid-cols-4">
-        <Stat label="Billed" value={inr(t.billedPaise)} hint={`${t.count - t.cancelled} ${t.count - t.cancelled === 1 ? "invoice" : "invoices"}${t.cancelled ? `, ${t.cancelled} cancelled left out` : ""}`} />
-        <Stat label="Collected" value={inr(t.collectedPaise)} hint="Invoices marked paid" />
-        <Stat label="Outstanding" value={inr(t.outstandingPaise)} hint={t.unpaid === 0 ? "Nothing waiting" : `${t.unpaid} unpaid ${t.unpaid === 1 ? "invoice" : "invoices"}`} />
-        <Stat
-          label="Overdue"
-          value={<span className={t.overdue > 0 ? "text-danger" : undefined}>{inr(t.overduePaise)}</span>}
-          hint={
-            t.overdue === 0 ? (
-              "Nothing past its due date"
-            ) : (
-              <>
-                {t.overdue} past {t.overdue === 1 ? "its" : "their"} due date
-                {f.status !== "overdue" && (
-                  <>
-                    {" · "}
-                    <ActionLink href={`${base}${query({ ...f, status: "overdue", page: undefined })}`} icon="view">
-                      Show {t.overdue === 1 ? "it" : "them"}
-                    </ActionLink>
-                  </>
-                )}
-              </>
-            )
-          }
+      <div className="space-y-6">
+        <StatStrip
+          label={filtered ? "Invoices matching the filters" : "Every invoice"}
+          items={[
+            { label: "Billed", value: formatMoney(t.billedPaise), definition: `${t.count - t.cancelled} ${t.count - t.cancelled === 1 ? "invoice" : "invoices"}, including GST${t.cancelled ? `; ${t.cancelled} cancelled left out` : ""}` },
+            { label: "Paid", value: formatMoney(t.collectedPaise), definition: "Invoices marked paid, including GST" },
+            { label: "Outstanding", value: formatMoney(t.outstandingPaise), definition: t.unpaid === 0 ? "Nothing waiting" : `${t.unpaid} unpaid ${t.unpaid === 1 ? "invoice" : "invoices"}` },
+            {
+              label: "Overdue",
+              value: formatMoney(t.overduePaise),
+              definition: t.overdue === 0 ? "Nothing past its due date" : `${t.overdue} past ${t.overdue === 1 ? "its" : "their"} due date`,
+              href: t.overdue > 0 && f.status !== "overdue" ? `${base}${query({ ...f, status: "overdue", page: undefined })}` : undefined,
+            },
+          ]}
         />
-      </div>
 
-      <Card className="mb-6">
+        <Card>
           <CardTitle hint={filtered ? "For these filters" : undefined}>By category</CardTitle>
           {data.byCategory.length === 0 ? (
-            <p className="text-[14px] text-muted">Nothing to add up yet.</p>
+            <p className="text-body text-muted">Nothing to add up yet.</p>
           ) : (
             <ul className="grid gap-x-8 gap-y-5 sm:grid-cols-2 xl:grid-cols-3">
               {data.byCategory.map((c) => {
@@ -158,20 +173,20 @@ export default async function InvoicesPage({ params, searchParams }: { params: P
                 return (
                   <li key={c.id} className="min-w-0">
                     <div className="flex items-baseline justify-between gap-3">
-                      <Link href={`${base}${query({ ...f, category: c.id, page: undefined })}`} className="min-w-0 truncate text-[14px] font-medium hover:text-brand">
+                      <Link href={`${base}${query({ ...f, category: c.id, page: undefined })}`} className="min-w-0 truncate text-body font-medium hover:text-brand">
                         {c.name}
                       </Link>
-                      <span className="tabular shrink-0 text-[14px] font-medium">{inr(c.billedPaise)}</span>
+                      <span className="tabular shrink-0 text-body font-medium">{formatMoney(c.billedPaise)}</span>
                     </div>
                     <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-canvas ring-1 ring-line" aria-hidden>
                       <div className="h-full rounded-full bg-brand" style={{ width: `${Math.max(share, c.billedPaise > 0 ? 2 : 0)}%` }} />
                     </div>
-                    <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[12.5px] text-muted">
+                    <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-meta text-muted">
                       <span>
                         {c.count} {c.count === 1 ? "invoice" : "invoices"}
                       </span>
-                      <span className="tabular">{inr(c.collectedPaise)} collected</span>
-                      {c.outstandingPaise > 0 && <span className="tabular">{inr(c.outstandingPaise)} outstanding</span>}
+                      <span className="tabular">{formatMoney(c.collectedPaise)} paid</span>
+                      {c.outstandingPaise > 0 && <span className="tabular">{formatMoney(c.outstandingPaise)} outstanding</span>}
                       {c.archived && <Badge>Archived</Badge>}
                     </div>
                   </li>
@@ -180,95 +195,51 @@ export default async function InvoicesPage({ params, searchParams }: { params: P
             </ul>
           )}
           {!data.gstEnabled && (
-            <p className="mt-4 border-t border-line pt-3 text-[12.5px] text-muted">
+            <p className="mt-4 border-t border-line pt-3 text-meta text-muted">
               GST is turned off, so new invoices carry no tax.{" "}
-              <Link href={`/${uni}/admin/finance/sales/settings`} className="font-medium text-brand hover:underline">
+              <Link href={`${admin}/settings/invoices`} className="font-medium text-brand hover:underline">
                 Invoice settings
               </Link>
             </p>
           )}
-      </Card>
+        </Card>
 
-      <div>
-        <div className="min-w-0">
-          {data.rows.length === 0 ? (
-            <Empty title={filtered ? "No invoices match these filters" : "No invoices yet"}>
-              {filtered
-                ? "Change or clear the filters to see more."
-                : data.can.manage
-                  ? "Invoices for paid orders appear here on their own. Use Create invoice to bill anything else."
-                  : "Invoices for paid orders appear here on their own."}
-            </Empty>
-          ) : (
-            <>
-              <Table head={["Invoice", "Billed to", "Category", "Dates", <span key="a" className="block text-right">Amount</span>, "Status"]}>
-                {data.rows.map((r) => {
-                  const href = r.source === "manual" ? `${base}/${r.id}` : `/${uni}/admin/finance/sales?order=${r.orderId}`;
-                  return (
-                    <tr key={`${r.source}:${r.id}`} className={cx("hover:bg-canvas/60", r.status === "cancelled" && "text-muted")}>
-                      <Td>
-                        <Link href={href} className="font-mono text-[13px] font-medium hover:text-brand">
-                          {r.number}
-                        </Link>
-                        <div className="mt-0.5 max-w-[240px] truncate text-[13px] text-muted" title={r.description}>
-                          {r.description}
-                        </div>
-                      </Td>
-                      <Td>
-                        <div className="font-medium">{r.buyerName}</div>
-                        {r.buyerEmail && <div className="text-[13px] text-muted">{r.buyerEmail}</div>}
-                      </Td>
-                      <Td>
-                        <div className="whitespace-nowrap">{r.category}</div>
-                        <div className="text-[12.5px] text-muted">{r.source === "order" ? "Order" : "Raised here"}</div>
-                      </Td>
-                      <Td className="whitespace-nowrap">
-                        <div>{invoiceDate(r.issueDate)}</div>
-                        {r.dueDate && r.status === "unpaid" && <div className={cx("text-[12.5px]", r.overdue ? "text-ink" : "text-muted")}>Due {invoiceDate(r.dueDate)}</div>}
-                        {r.status === "paid" && r.paidOn && r.source === "manual" && <div className="text-[12.5px] text-muted">Paid {invoiceDate(r.paidOn)}</div>}
-                      </Td>
-                      <Td className="whitespace-nowrap text-right">
-                        <span className={cx("tabular font-medium", r.status === "cancelled" && "line-through")}>{inr(r.totalPaise)}</span>
-                        {r.gstPaise > 0 && <div className="tabular text-[12.5px] text-muted">incl. {inr(r.gstPaise)} GST</div>}
-                        {r.refundedPaise > 0 && <div className="tabular text-[12.5px] text-muted">−{inr(r.refundedPaise)} refunded</div>}
-                      </Td>
-                      <Td className="whitespace-nowrap">
-                        <InvoiceStatusBadge status={r.status} overdue={r.overdue} />
-                        <div className="mt-1">
-                          {/* Plain link: it opens a file. */}
-                          <ActionAnchor href={`${base}/${r.id}/pdf`} target="_blank" rel="noreferrer" icon="download">
-                            PDF
-                          </ActionAnchor>
-                        </div>
-                      </Td>
-                    </tr>
-                  );
-                })}
-              </Table>
-              <div className="mt-4 flex items-center justify-between text-[14px] text-muted">
-                <span>
-                  {t.count} {t.count === 1 ? "invoice" : "invoices"}
-                  {data.pages > 1 && ` · page ${data.page} of ${data.pages}`}
-                </span>
-                {data.pages > 1 && (
-                  <span className="flex gap-2">
-                    {data.page > 1 && (
-                      <Link href={`${base}${query(f, { page: data.page - 1 > 1 ? data.page - 1 : undefined })}`} className={buttonClass("secondary", "sm")}>
-                        Previous page
-                      </Link>
-                    )}
-                    {data.page < data.pages && (
-                      <Link href={`${base}${query(f, { page: data.page + 1 })}`} className={buttonClass("secondary", "sm")}>
-                        Next page
-                      </Link>
-                    )}
-                  </span>
-                )}
-              </div>
-            </>
-          )}
+        <div>
+          <FilterBar
+            search={{ label: "Search invoices", placeholder: "Number, name or email" }}
+            filters={[
+              {
+                key: "category",
+                label: "Category",
+                anyLabel: "Every category",
+                options: [...live, ...archived].map((c) => ({ value: c.id, label: c.archived ? `${c.name} (archived)` : c.name })),
+              },
+              { key: "status", label: "Status", anyLabel: "Any status", options: REGISTER_STATUSES.map((s) => ({ value: s, label: REGISTER_STATUS_LABEL[s] })) },
+              { kind: "dates", label: "Invoiced", fromKey: "from", toKey: "to" },
+            ]}
+            count={t.count}
+            noun={["invoice", "invoices"]}
+          />
+          <DataTable
+            label="Invoices"
+            columns={columns}
+            rows={data.rows}
+            rowKey={(r) => `${r.source}:${r.id}`}
+            rowLabel={(r) => `${r.number}, ${r.buyerName}`}
+            // A raised invoice opens its page; an order's invoice opens the order on Orders.
+            rowHref={(r) => (r.source === "manual" ? `${base}/${r.id}` : r.orderId ? `${admin}/finance/sales?sheet=order&order=${r.orderId}` : null)}
+            empty={
+              <Empty title={filtered ? "No invoices match these filters" : "No invoices yet"}>
+                {filtered
+                  ? "Change or clear the filters to see more."
+                  : data.can.manage
+                    ? "Invoices for paid orders appear here on their own. Use Create invoice to bill anything else."
+                    : "Invoices for paid orders appear here on their own."}
+              </Empty>
+            }
+          />
+          <Pagination page={data.page} pageSize={REGISTER_PAGE_SIZE} total={t.count} defaultSize={REGISTER_PAGE_SIZE} sizes={[REGISTER_PAGE_SIZE]} noun={["invoice", "invoices"]} />
         </div>
-
       </div>
     </>
   );

@@ -18,7 +18,7 @@ export async function CertificatesHubSection({ uni, actor }: HubSectionProps) {
           <li key={c.id} className="flex items-center justify-between gap-3 py-3 first:pt-0 last:pb-0">
             <div className="min-w-0">
               <div className="truncate font-medium">{c.courseTitle}</div>
-              <div className="text-[13px] text-muted">Issued {shortDate(c.issuedOn)}</div>
+              <div className="text-meta text-muted">Issued {shortDate(c.issuedOn)}</div>
             </div>
             <div className="flex shrink-0 items-center gap-3">
               <StatusBadge status={c.status} />

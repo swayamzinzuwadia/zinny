@@ -71,7 +71,7 @@ export default async function CoursePage({ params }: Props) {
               </a>
             )}
           </div>
-          <aside className="h-fit rounded-[28px] bg-[var(--site-deep)] p-7 text-[var(--site-on-primary)]">
+          <aside className="h-fit rounded-board bg-[var(--site-deep)] p-7 text-[var(--site-on-primary)]">
             <div className="text-[14px] text-[var(--site-on-primary)]/70">Fee</div>
             <div className="tabular mt-1 text-[34px] font-semibold leading-none tracking-[-0.02em]">{course.pricePaise ? formatINR(course.pricePaise) : "Free"}</div>
             {course.pricePaise > 0 && course.gstRateBp > 0 && (
@@ -179,7 +179,7 @@ export default async function CoursePage({ params }: Props) {
             <p className="mt-3 max-w-md text-[17px] text-muted">Ask about the syllabus, fees, instalments or which batch suits you. Our admissions team replies within one working day.</p>
             <p className="mt-6 text-[15px] text-muted">{priceLine(course)}</p>
           </div>
-          <div className="rounded-[28px] bg-surface p-6 sm:p-8">
+          <div className="rounded-card bg-surface p-6 sm:p-8">
             <EnquiryForm uni={uni} action={submitEnquiryAction} courses={home?.courseOptions ?? [{ id: course.id, title: course.title }]} courseId={course.id} source="course" />
           </div>
         </div>

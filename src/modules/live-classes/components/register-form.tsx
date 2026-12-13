@@ -21,7 +21,7 @@ export type RegisterRow = {
 
 const OPTIONS: { value: AttendanceStatus; label: string; on: string }[] = [
   { value: "present", label: "Present", on: "bg-brand text-canvas" },
-  { value: "late", label: "Late", on: "bg-gold text-brand-deep" },
+  { value: "late", label: "Late", on: "bg-warn text-canvas" },
   { value: "absent", label: "Absent", on: "bg-danger text-canvas" },
 ];
 
@@ -97,12 +97,12 @@ export function RegisterForm({
       <input type="hidden" name="date" value={date} />
       <input type="hidden" name="start" value={start} />
       {editable && presetPresent && (
-        <p className="mb-3 rounded-2xl bg-brand-soft px-4 py-3 text-[14px] text-brand-strong">
+        <p className="mb-3 rounded-2xl bg-brand-soft px-4 py-3 text-body text-brand-strong">
           Everyone starts as present. Tap Absent or Late for anyone who wasn&apos;t, then save once.
         </p>
       )}
       {editable && rows.some((r) => !values[r.userId]?.status) && (
-        <div className="mb-3 flex flex-wrap items-center gap-2 text-[13px] text-muted">
+        <div className="mb-3 flex flex-wrap items-center gap-2 text-meta text-muted">
           <span>Students without a status:</span>
           <button type="button" className={buttonClass("secondary", "sm")} onClick={() => setAll("present")}>
             Mark the rest present
@@ -112,13 +112,13 @@ export function RegisterForm({
           </button>
         </div>
       )}
-      <ul className="divide-y divide-line rounded-[22px] border border-line bg-surface">
+      <ul className="divide-y divide-line rounded-card border border-line bg-surface">
         {rows.map((r) => {
           const v = values[r.userId] ?? { status: null, note: "" };
           const changed = v.status !== r.status || (v.note ?? "") !== r.note;
           const showNote = openNote[r.userId] || !!v.note;
           return (
-            <li key={r.userId} className={cx("px-4 py-3 sm:px-5", changed && "bg-gold-soft/40")}>
+            <li key={r.userId} className={cx("px-4 py-3 sm:px-5", changed && "bg-warn-soft/50")}>
               <input type="hidden" name="student" value={r.userId} />
               <input type="hidden" name={`was:${r.userId}`} value={r.status ?? ""} />
               <input type="hidden" name={`wasNote:${r.userId}`} value={r.note} />
@@ -128,10 +128,10 @@ export function RegisterForm({
                 <div className="min-w-[180px] flex-1">
                   <div className="font-medium">
                     {r.name}
-                    {!r.current && <span className="ml-2 text-[12px] font-normal text-muted">No longer in this batch</span>}
-                    {r.lateEnrolment && <span className="ml-2 text-[12px] font-normal text-muted">Joined the batch after this class</span>}
+                    {!r.current && <span className="ml-2 text-caption font-normal text-muted">No longer in this batch</span>}
+                    {r.lateEnrolment && <span className="ml-2 text-caption font-normal text-muted">Joined the batch after this class</span>}
                   </div>
-                  <div className="text-[13px] text-muted">{r.detail}</div>
+                  <div className="text-meta text-muted">{r.detail}</div>
                 </div>
                 <div role="radiogroup" aria-label={`Attendance for ${r.name}`} className="flex rounded-full border border-line bg-canvas p-0.5">
                   {OPTIONS.map((o) => {
@@ -145,7 +145,7 @@ export function RegisterForm({
                         disabled={!editable}
                         onClick={() => setValues((x) => ({ ...x, [r.userId]: { ...v, status: o.value } }))}
                         className={cx(
-                          "rounded-full px-3 py-1 text-[13px] transition-colors disabled:cursor-default",
+                          "rounded-full px-3 py-1 text-meta transition-colors disabled:cursor-default",
                           on ? cx("font-medium", o.on) : "text-muted enabled:hover:text-ink",
                         )}
                       >
@@ -155,7 +155,7 @@ export function RegisterForm({
                   })}
                 </div>
                 {editable && !showNote && (
-                  <button type="button" className="text-[13px] text-brand hover:underline" onClick={() => setOpenNote((x) => ({ ...x, [r.userId]: true }))}>
+                  <button type="button" className="text-meta text-brand hover:underline" onClick={() => setOpenNote((x) => ({ ...x, [r.userId]: true }))}>
                     Add note
                   </button>
                 )}
@@ -169,7 +169,7 @@ export function RegisterForm({
                     readOnly={!editable}
                     placeholder="Why, for example: joined from a phone, connection dropped"
                     onChange={(e) => setValues((x) => ({ ...x, [r.userId]: { ...v, note: e.target.value } }))}
-                    className={cx(inputClass, "h-9 text-[13px]")}
+                    className={cx(inputClass, "h-9 text-meta")}
                     aria-label={`Note for ${r.name}`}
                   />
                 </div>
@@ -182,12 +182,12 @@ export function RegisterForm({
       </ul>
       {editable && (
         <div className="sticky bottom-3 z-10 mt-4 flex flex-wrap items-center justify-between gap-3 rounded-full border border-line bg-surface/95 px-4 py-2 backdrop-blur">
-          <span className="text-[13px] text-muted">{dirty ? "Unsaved changes are highlighted." : "Students who join through Zinny are marked automatically."}</span>
+          <span className="text-meta text-muted">{dirty ? "Unsaved changes are highlighted." : "Students who join through Zinny are marked automatically."}</span>
           <SaveButton dirty={dirty} fresh={presetPresent && rows.every((r) => !r.status)} />
         </div>
       )}
-      {state?.error && <p className="mt-3 rounded-xl bg-danger-soft px-3 py-2 text-sm text-danger">{state.error}</p>}
-      {state?.ok && <p className="mt-3 rounded-xl bg-brand-soft px-3 py-2 text-sm text-brand-strong">{state.ok}</p>}
+      {state?.error && <p className="mt-3 rounded-xl bg-danger-soft px-3 py-2 text-body text-danger">{state.error}</p>}
+      {state?.ok && <p className="mt-3 rounded-xl bg-brand-soft px-3 py-2 text-body text-brand-strong">{state.ok}</p>}
     </form>
   );
 }

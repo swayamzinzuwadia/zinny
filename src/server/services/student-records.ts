@@ -16,7 +16,7 @@
  *    everywhere, a HOD in their own department), as the Students page's other edits do.
  */
 import { and, asc, eq, ilike, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
-import type { Tx } from "@/db/client";
+import { systemDb, type Tx } from "@/db/client";
 import { auditLog, batches, courses, enrolments, orders, roleAssignments, studentDepartments, studentNoCounters, students, universities, users, type StudentSource, type StudentStatus } from "@/db/schema";
 import type { StudentRecord } from "@/contracts/core";
 import { assertCan, reach, type Actor } from "../authz/engine";
@@ -358,6 +358,20 @@ export async function eraseStudentRecordTx(tx: Tx, actor: Actor, userId: string,
     .returning({ id: students.id });
   if (row) await audit(tx, actor, "student.erase", "student", row.id, { userId });
   return !!row;
+}
+
+/**
+ * The owner of a login took it over: they set its first password (a reset, or accepting an
+ * invitation). From now on it is theirs, not any website's: no institute's website may open
+ * it with a link on its own word (`students.website_sign_in` goes off at every institute), and
+ * a mobile number a website session put on it is dropped (the owner confirms their own from
+ * their profile). Call it once the transaction that set the password has committed: it
+ * works on the system connection, across every institute, as sign-in does.
+ */
+export async function ownerClaimedLogin(userId: string): Promise<void> {
+  const db = systemDb();
+  await db.update(students).set({ websiteSignIn: false, updatedAt: new Date() }).where(and(eq(students.userId, userId), eq(students.websiteSignIn, true)));
+  await db.update(users).set({ phone: null, phoneBoundUniversityId: null, phoneBoundBy: null }).where(and(eq(users.id, userId), eq(users.phoneBoundBy, "website")));
 }
 
 /** Whether this record was erased at the person's request (privacy). Such a record reads "left" and must stay that way. */

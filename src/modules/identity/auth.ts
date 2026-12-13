@@ -16,7 +16,7 @@ import bcrypt from "bcryptjs";
 import { systemDb, type Tx } from "@/db/client";
 import { departments, roleAssignments, sessions, universities, users, type RoleName } from "@/db/schema";
 import type { DomainEvent } from "@/contracts/events";
-import { audit, sendEmail, sendSms, systemActorFor, universityLite, withTenant } from "@/server/core";
+import { PLATFORM_SITE, adminLandingFor, audit, hrefsFor, isInstitutePage, ownerClaimedLogin, sendEmail, sendSms, systemActorFor, universityLite, withTenant, type SiteContext } from "@/server/core";
 import { ForbiddenError, NotFoundError, ValidationError } from "@/server/errors";
 import { auditEverywhere, personActor } from "@/server/auth/audit";
 import { AUTH, LIMITS, appUrl, demoEnabled, humanDuration } from "@/server/auth/config";
@@ -31,6 +31,7 @@ import { passwordChangedEmail, resetEmail, signInCodeSms } from "./emails";
 import { ADMIN_PANEL, landingFor, roleTitle } from "./labels";
 import { findInstituteByTypedCode, joinTx, type JoinResult, type JoinTarget } from "./joining";
 import { idnInvites, idnOtpChallenges, idnSettings, idnTokens } from "./schema";
+import { demoCodesShown } from "./cookies";
 
 const normEmail = (e: string) => e.trim().toLowerCase();
 const emailLike = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -40,24 +41,41 @@ const resetUrl = () => `${appUrl()}/reset`;
 
 export type LoginUniversity = { id: string; slug: string; name: string; phoneSignIn: boolean; signupOpen: boolean };
 
-/** Paths that are app routes, not university slugs. */
-const RESERVED = new Set(["login", "signup", "join", "invite", "reset", "platform", "marketplace", "api", "verify", "site", "_next", "brand", "favicon.ico", "privacy", "frozen", "suspended", "book-a-demo", "enter"]);
+/**
+ * Zinny's own top-level pages (src/app), which are never an institute's slug. Only these, not
+ * every name new institutes are refused (RESERVED_SLUGS): an institute made before a name was
+ * reserved keeps its slug, and must still find its sign-in page (tests/identity/signin.test.ts).
+ */
+const ROUTES = new Set(["login", "signup", "join", "invite", "reset", "platform", "marketplace", "api", "verify", "site", "_next", "brand", "favicon.ico", "privacy", "frozen", "suspended", "book-a-demo", "enter", "sample-website", "dev"]);
 
 /** The university slug at the start of a `next` path ("/demo/learn" → "demo"), if any. */
 export function slugFromNext(next: string | null | undefined): string | null {
   if (!next || !next.startsWith("/") || next.startsWith("//") || next.startsWith("/\\")) return null;
   const first = next.split(/[/?#]/)[1]?.toLowerCase();
-  return first && /^[a-z0-9-]{2,40}$/.test(first) && !RESERVED.has(first) ? first : null;
+  return first && /^[a-z0-9-]{2,40}$/.test(first) && !ROUTES.has(first) ? first : null;
 }
 
 /** The university a sign-in screen is for, by slug. Null for unknown or reserved slugs. */
 export async function loginUniversity(slug: string | null | undefined): Promise<LoginUniversity | null> {
   const s = (slug ?? "").toLowerCase();
-  if (!s || RESERVED.has(s) || !/^[a-z0-9-]{2,40}$/.test(s)) return null;
+  if (!s || ROUTES.has(s) || !/^[a-z0-9-]{2,40}$/.test(s)) return null;
+  return loginUniversityWhere(eq(universities.slug, s));
+}
+
+/**
+ * The institute whose own address this is, for the sign-in screens there; null on Zinny's
+ * address. There, ?uni= and the remembered institute (UNI_COOKIE) don't count: the address
+ * decides.
+ */
+export async function instituteHere(site: SiteContext): Promise<LoginUniversity | null> {
+  return site.kind === "institute" ? loginUniversityWhere(eq(universities.id, site.universityId)) : null;
+}
+
+async function loginUniversityWhere(where: ReturnType<typeof eq>): Promise<LoginUniversity | null> {
   const [u] = await systemDb()
     .select({ id: universities.id, slug: universities.slug, name: universities.name, status: universities.status })
     .from(universities)
-    .where(eq(universities.slug, s));
+    .where(where);
   if (!u) return null;
   const [settings] = await withTenant(systemActorFor(u.id), (tx) =>
     tx.select({ phoneSignIn: idnSettings.phoneSignIn, selfSignup: idnSettings.selfSignup }).from(idnSettings).where(eq(idnSettings.universityId, u.id)),
@@ -80,24 +98,55 @@ export async function phoneSignInEnabled(universityId: string): Promise<boolean>
 
 /**
  * A path on this site to go to after signing in, or null. Refuses "//host" and "/\host"
- * (browsers treat both as another site) and anything that isn't a path.
+ * (browsers treat both as another site) and anything that isn't a path. On an institute's own
+ * address the short paths (/learn, /admin, /profile, the website's pages) are real pages and
+ * are kept; on Zinny's address a single segment is an institute's slug, which has no page.
  */
-export function safeNext(next: string | null | undefined): string | null {
+export function safeNext(next: string | null | undefined, site: SiteContext = PLATFORM_SITE): string | null {
   if (!next || !next.startsWith("/") || next.startsWith("//") || next.startsWith("/\\")) return null;
   if (/[\u0000-\u001f]/.test(next) || next.length > 500) return null;
+  if (/^\/(login|reset|invite)(\/|$|\?)/.test(next)) return "/";
+  if (site.kind === "institute") return next;
   // "/demo" alone has no page: the space picker at "/" sends people to the right app.
   const path = next.split(/[?#]/)[0];
   if (/^\/[a-z0-9-]+\/?$/i.test(path) && path !== "/marketplace") return "/";
-  if (/^\/(login|reset|invite)(\/|$|\?)/.test(next)) return "/";
   return next;
+}
+
+/** A page of the learner app or admin panel on an institute's own address (APP_SEGMENTS in src/server/site/paths.ts). */
+const APP_PAGE = /^\/(learn|admin|profile|join-poster)(\/|$|\?|#)/;
+
+/**
+ * Where someone lands in the institute whose own address this is: its admin panel or learner
+ * app, by their roles there (a marketplace purchase alone isn't a place here). Null when they
+ * hold no role there.
+ */
+export async function homeHere(userId: string, universityId: string): Promise<string | null> {
+  const space = (await homeSpacesFor(userId)).find((s) => s.id === universityId);
+  if (!space) return null;
+  // The admin panel opens on Live classes › Today for faculty, Home for everyone else.
+  return space.roles.some((r) => ADMIN_PANEL.has(r as RoleName)) ? adminLandingFor(userId, universityId) : "/learn";
 }
 
 /**
  * Where to go after signing in: `next` when it's a real page; otherwise straight to the
  * person's app when they belong to one institute (or to the one `next` names), so the
  * browser doesn't bounce through the space picker. Zinny team members go to the picker.
+ *
+ * On an institute's own address: `next`, else that institute's app, and never another
+ * institute's. Someone with no role there goes to /login, which tells them this account has
+ * no access here.
  */
-export async function landingAfterSignIn(userId: string, next: string | null | undefined): Promise<string> {
+export async function landingAfterSignIn(userId: string, next: string | null | undefined, site: SiteContext = PLATFORM_SITE): Promise<string> {
+  if (site.kind === "institute") {
+    const safe = safeNext(next, site);
+    const home = await homeHere(userId, site.universityId);
+    // The app's pages need a role here: without one, /login says this account has no access
+    // (the app's layouts would otherwise send them on to the website). Website pages, such as
+    // a course's enrol page, stay open to anyone.
+    if (safe && safe !== "/" && (home || !APP_PAGE.test(safe))) return safe;
+    return home ?? "/login";
+  }
   const safe = safeNext(next) ?? "/";
   if (safe !== "/") return safe;
   if (await activePlatformRole(userId, new Date())) return "/";
@@ -109,20 +158,52 @@ export async function landingAfterSignIn(userId: string, next: string | null | u
     const [learner] = spaces.length === 0 ? await systemDb().select({ id: mktLearners.userId }).from(mktLearners).where(eq(mktLearners.userId, userId)) : [];
     return learner ? "/marketplace" : "/";
   }
-  return `/${space.slug}/${space.roles.some((r) => ADMIN_PANEL.has(r as RoleName)) ? "admin" : "learn"}`;
+  return space.roles.some((r) => ADMIN_PANEL.has(r as RoleName)) ? adminLandingFor(userId, space.id, (p) => `/${space.slug}${p}`) : `/${space.slug}/learn`;
 }
 
 /**
  * Where to go after signing in with a phone code at one institute. The session only counts
- * there (server/auth/session.ts), so `next` is used only when it is inside that institute.
+ * there (server/auth/session.ts), so `next` is used only when it is inside that institute:
+ * on Zinny's address a path under its slug, on its own address one of its app or website
+ * pages (not a shared page such as /join or /privacy/my, which needs a full session and would
+ * send them back to sign in again). The landing is a short path on its own address.
  */
-export async function landingAfterPhoneSignIn(userId: string, universityId: string, next: string | null | undefined): Promise<{ slug: string; landing: string }> {
+export async function landingAfterPhoneSignIn(
+  userId: string,
+  universityId: string,
+  next: string | null | undefined,
+  site: SiteContext = PLATFORM_SITE,
+): Promise<{ slug: string; landing: string }> {
   const [u] = await systemDb().select({ slug: universities.slug }).from(universities).where(eq(universities.id, universityId));
   if (!u) return { slug: "", landing: "/login" };
-  const safe = safeNext(next);
-  if (safe && slugFromNext(safe) === u.slug) return { slug: u.slug, landing: safe };
+  const here = site.kind === "institute";
+  if (here && site.universityId !== universityId) return { slug: u.slug, landing: "/login" };
+  const safe = safeNext(next, site);
+  if (safe && (here ? safe !== "/" && isInstitutePage({ slug: u.slug, purpose: site.purpose }, safe) : slugFromNext(safe) === u.slug)) return { slug: u.slug, landing: safe };
   const space = (await spacesFor(userId)).find((s) => s.id === universityId);
-  return { slug: u.slug, landing: `/${u.slug}/${space?.roles.some((r) => ADMIN_PANEL.has(r as RoleName)) ? "admin" : "learn"}` };
+  const prefix = (p: string) => (here ? p : `/${u.slug}${p}`);
+  const landing = space?.roles.some((r) => ADMIN_PANEL.has(r as RoleName)) ? await adminLandingFor(userId, universityId, prefix) : prefix("/learn");
+  return { slug: u.slug, landing };
+}
+
+/**
+ * A slug path of an institute ("/<slug>/learn") as this address serves it: the short path on
+ * the institute's own address, unchanged on Zinny's.
+ */
+export async function pathHere(path: string, site: SiteContext): Promise<string> {
+  if (site.kind === "platform") return path;
+  const [u] = await systemDb().select({ slug: universities.slug }).from(universities).where(eq(universities.id, site.universityId));
+  return u ? hrefsFor(site, u.slug).fromLegacy(path) : path;
+}
+
+/**
+ * The phone sign-in in progress (PHONE_COOKIE's value) if it may be continued at this address:
+ * on an institute's own address, only one started at that institute. Null otherwise.
+ */
+export function phoneRefHere(ref: string | null | undefined, site: SiteContext): string | null {
+  if (!ref) return null;
+  if (site.kind === "platform") return ref;
+  return phoneRefUniversity(ref) === site.universityId ? ref : null;
 }
 
 /* ───────────────────────────── Student sign-up ───────────────────────────── */
@@ -201,9 +282,12 @@ export async function signUpStudent(input: SignUpInput & { slug: string; departm
   return signUpAndJoin(input, await joinTargetBySlug(university), input.departmentId ?? null);
 }
 
-/** A student account made with an institute's joining code, for /signup?code=<code>. */
-export async function signUpWithCode(input: SignUpInput & { code: string; departmentId?: string | null }): Promise<SignUpResult> {
-  const target = await findInstituteByTypedCode(input.code, { ip: input.ip, userId: null }, input.now);
+/**
+ * A student account made with an institute's joining code, for /signup?code=<code>. On an
+ * institute's own address (`only`), another institute's code is refused like a wrong one.
+ */
+export async function signUpWithCode(input: SignUpInput & { code: string; departmentId?: string | null; only?: string | null }): Promise<SignUpResult> {
+  const target = await findInstituteByTypedCode(input.code, { ip: input.ip, userId: null }, input.now, input.only ?? null);
   if (!target) throw new ValidationError("We can't find an institute with that code. Check it with your institute and try again.", "unknown_code");
   return signUpAndJoin(input, target, input.departmentId ?? null);
 }
@@ -282,8 +366,8 @@ export const DEMO_ACCOUNTS = [
   ["Zinny team", "zara@zinny.demo", "Super Admin"],
   ["Zinny team", "sid@zinny.demo", "Support Agent"],
   ["Administration", "asha@demo.edu", "Institute Admin"],
-  ["Administration", "bharat@demo.edu", "Board / Owner"],
-  ["Administration", "arun@demo.edu", "Accounts & Fees"],
+  ["Administration", "bharat@demo.edu", "Board or owner"],
+  ["Administration", "arun@demo.edu", "Accounts and fees"],
   ["Teaching", "hema@demo.edu", "HOD, Computer Science"],
   ["Teaching", "farah@demo.edu", "Permanent Faculty"],
   ["Teaching", "vikram@demo.edu", "Visiting Faculty"],
@@ -326,7 +410,7 @@ export async function demoSignIn(email: string): Promise<string> {
 
 /* ───────────────────────────── Password reset ───────────────────────────── */
 
-export type ResetRequest = { status: "sent" } | { status: "network_limited"; retryAt: Date };
+export type ResetRequest = { status: "sent"; demoLink?: string } | { status: "network_limited"; retryAt: Date };
 
 /**
  * Starts a password reset. The answer is the same whether or not the account exists:
@@ -340,18 +424,24 @@ export async function requestPasswordReset(input: { email: string; ip: string | 
   if (!emailLike.test(email)) throw new ValidationError("Enter the email address you sign in with, like name@institute.edu.");
   const byIp = await consume(throttleKey("reset-ip", input.ip ?? "unknown"), LIMITS.resetPerIp, now);
   if (!byIp.ok) return { status: "network_limited", retryAt: byIp.retryAt };
-  (input.defer ?? deferAfterResponse)(() => issueResetLink(email, now));
+  // A demo site has no email provider: the link is made now and shown on screen instead.
+  // Never for a Zinny team account (as with one-click demo sign-in): its link only goes by email.
+  if (demoCodesShown()) {
+    const url = await issueResetLink(email, now, { skipTeam: true });
+    return url ? { status: "sent", demoLink: url } : { status: "sent" };
+  }
+  (input.defer ?? deferAfterResponse)(async () => void (await issueResetLink(email, now)));
   return { status: "sent" };
 }
 
-async function issueResetLink(email: string, now: Date) {
+async function issueResetLink(email: string, now: Date, opts: { skipTeam?: boolean } = {}): Promise<string | null> {
   const perEmail = await consume(throttleKey("reset-email", email), LIMITS.resetPerEmail, now);
-  if (!perEmail.ok) return;
+  if (!perEmail.ok) return null;
   const [user] = await systemDb()
     .select({ id: users.id, name: users.name, email: users.email })
     .from(users)
     .where(sql`lower(${users.email}) = ${email}`);
-  if (!user) return;
+  if (!user) return null;
   const token = randomToken();
   await systemDb().insert(idnTokens).values({
     purpose: "reset",
@@ -362,6 +452,9 @@ async function issueResetLink(email: string, now: Date) {
   });
   const mail = resetEmail({ name: user.name, url: `${appUrl()}/reset/${token}`, validMinutes: AUTH.reset.validMs / 60_000 });
   await sendEmail({ to: user.email, ...mail, kind: "security.reset" });
+  if (opts.skipTeam && (await activePlatformRole(user.id, now))) return null;
+  // Relative, so the demo note's link stays on the site it is shown on.
+  return `/reset/${token}`;
 }
 
 export type ResetLink =
@@ -413,6 +506,8 @@ export async function completePasswordReset(input: { token: string; password: st
   });
   await clearThrottle(throttleKey("signin-email", result.user.email));
   await auditEverywhere(result.user.id, "password.reset", { sessionsEnded: result.ended });
+  // The email's owner holds the login now: no website may open it on its own word any more.
+  await ownerClaimedLogin(result.user.id);
   await notifyPasswordChanged(result.user, "reset", now);
   return { userId: result.user.id };
 }
@@ -493,9 +588,21 @@ async function activeRoleInTenant(tx: Tx, userId: string, now: Date) {
   return !!r;
 }
 
-/** What /invite/[token] shows. Never changes anything. */
-export async function inspectInvite(token: string, now = new Date()): Promise<InviteLink> {
+/**
+ * An invitation token as this address may use it: on an institute's own address only that
+ * institute's invitations exist (another's, or the Zinny team's, is simply not valid there,
+ * and nothing says whose it is).
+ */
+function inviteTokenHere(token: string, site: SiteContext) {
   const parsed = parseInviteToken(token);
+  if (!parsed) return null;
+  if (site.kind === "institute" && parsed.universityId !== site.universityId) return null;
+  return parsed;
+}
+
+/** What /invite/[token] shows. Never changes anything. */
+export async function inspectInvite(token: string, now = new Date(), site: SiteContext = PLATFORM_SITE): Promise<InviteLink> {
+  const parsed = inviteTokenHere(token, site);
   if (!parsed) return { state: "invalid" };
   if (!parsed.universityId) return inspectTeamInvite(token, now);
 
@@ -584,9 +691,15 @@ const INVITE_ERRORS: Record<Exclude<InviteLink["state"], "valid">, [string, stri
  * Accepts an invitation: sets the person's first password and marks the link used.
  * Returns where to send them; the caller starts the session.
  */
-export async function acceptInvite(input: { token: string; password: string; confirm: string; now?: Date }): Promise<{ userId: string; landing: string }> {
+export async function acceptInvite(input: {
+  token: string;
+  password: string;
+  confirm: string;
+  now?: Date;
+  site?: SiteContext;
+}): Promise<{ userId: string; landing: string }> {
   const now = input.now ?? new Date();
-  const parsed = parseInviteToken(input.token);
+  const parsed = inviteTokenHere(input.token, input.site ?? PLATFORM_SITE);
   const fail = (state: Exclude<InviteLink["state"], "valid">) => new ValidationError(...INVITE_ERRORS[state]);
   if (!parsed) throw fail("invalid");
   if (!parsed.universityId) return acceptTeamInvite(input.token, input, now);
@@ -594,7 +707,7 @@ export async function acceptInvite(input: { token: string; password: string; con
   const uniId = parsed.universityId;
   const [exists] = await systemDb().select({ id: universities.id }).from(universities).where(eq(universities.id, uniId));
   if (!exists) throw fail("invalid");
-  return withTenant(systemActorFor(uniId), async (tx) => {
+  const accepted = await withTenant(systemActorFor(uniId), async (tx) => {
     const [invite] = await tx.select().from(idnInvites).where(eq(idnInvites.tokenHash, sha256(input.token))).for("update");
     if (!invite) throw fail("invalid");
     const [u] = await tx
@@ -614,13 +727,18 @@ export async function acceptInvite(input: { token: string; password: string; con
     await tx.update(idnInvites).set({ acceptedAt: now }).where(eq(idnInvites.id, invite.id));
     const uni = await universityLite(tx);
     await audit(tx, personActor(uniId, u.id), "invite.accept", "idn_invite", invite.id, { role: invite.role });
-    return { userId: u.id, landing: landingFor(uni.slug, invite.role) };
+    return { userId: u.id, slug: uni.slug, role: invite.role };
   });
+  // The person who chose this password holds the login now: no website may open it on its own word.
+  await ownerClaimedLogin(accepted.userId);
+  // The admin panel opens where it opens on any sign-in: Live classes › Today for faculty.
+  const landing = ADMIN_PANEL.has(accepted.role) ? await adminLandingFor(accepted.userId, uniId, (p) => `/${accepted.slug}${p}`) : landingFor(accepted.slug, accepted.role);
+  return { userId: accepted.userId, landing };
 }
 
 async function acceptTeamInvite(token: string, input: { password: string; confirm: string }, now: Date) {
   const fail = (state: Exclude<InviteLink["state"], "valid">) => new ValidationError(...INVITE_ERRORS[state]);
-  return systemDb().transaction(async (tx) => {
+  const accepted = await systemDb().transaction(async (tx) => {
     const [t] = await tx
       .select()
       .from(idnTokens)
@@ -643,6 +761,8 @@ async function acceptTeamInvite(token: string, input: { password: string; confir
     await tx.update(idnTokens).set({ usedAt: now }).where(eq(idnTokens.id, t.id));
     return { userId: u.id, landing: "/platform" };
   });
+  await ownerClaimedLogin(accepted.userId);
+  return accepted;
 }
 
 /**
@@ -715,6 +835,8 @@ async function membersByPhone(tx: Tx, e164: string, now: Date): Promise<PhoneAcc
     .where(
       and(
         sql`right(regexp_replace(coalesce(${users.phone}, ''), '\\D', '', 'g'), 10) = ${phoneTail(e164)}`,
+        // A number somebody else put on the login signs it in only at the institute that did.
+        sql`(${users.phoneBoundUniversityId} is null or ${users.phoneBoundUniversityId} = zinny_current_university())`,
         sql`exists (
           select 1 from ${roleAssignments} ra
           where ra.user_id = ${users.id} and ra.university_id = zinny_current_university()
@@ -746,7 +868,8 @@ async function assertSendAllowed(e164: string, ip: string | null, now: Date) {
   if (!byIp.ok) throw new ValidationError(`Too many codes were asked for from your network. Try again in ${humanDuration(byIp.retryAt.getTime() - now.getTime())}.`, "rate_limited");
 }
 
-export type PhoneStart = { ref: string; masked: string; resendAt: Date; expiresAt: Date };
+/** `demoCode` is set only on a demo deployment (demoCodesShown), for a number that has an account. */
+export type PhoneStart = { ref: string; masked: string; resendAt: Date; expiresAt: Date; demoCode?: string };
 
 /**
  * Sends a 6-digit code to a mobile number. A challenge is created whether or not the
@@ -790,6 +913,7 @@ export async function startPhoneSignIn(input: { universityId: string; phone: str
     masked: maskPhone(e164),
     resendAt: new Date(now.getTime() + AUTH.otp.resendAfterMs),
     expiresAt,
+    ...(matches.length > 0 && demoCodesShown() ? { demoCode: code } : {}),
   };
 }
 
@@ -912,7 +1036,12 @@ export async function choosePhoneAccount(input: { ref: string | null | undefined
 }
 
 /** A new code for the same sign-in, at most every AUTH.otp.resendAfterMs. */
-export async function resendPhoneCode(input: { ref: string | null | undefined; ip: string | null; now?: Date; defer?: Defer }): Promise<{ resendAt: Date; expiresAt: Date }> {
+export async function resendPhoneCode(input: {
+  ref: string | null | undefined;
+  ip: string | null;
+  now?: Date;
+  defer?: Defer;
+}): Promise<{ resendAt: Date; expiresAt: Date; demoCode?: string }> {
   const now = input.now ?? new Date();
   const r = parseRef(input.ref);
   const restart = () => new ValidationError("This sign-in has timed out. Enter your mobile number again to get a new code.", "restart");
@@ -947,7 +1076,7 @@ export async function resendPhoneCode(input: { ref: string | null | undefined; i
       await sendSms({ to: step.phone, text: signInCodeSms({ code, institute, validMinutes: AUTH.otp.validMs / 60_000 }), kind: "security.otp", universityId: r.universityId });
     });
   }
-  return { resendAt: new Date(now.getTime() + AUTH.otp.resendAfterMs), expiresAt };
+  return { resendAt: new Date(now.getTime() + AUTH.otp.resendAfterMs), expiresAt, ...(matches.length > 0 && demoCodesShown() ? { demoCode: code } : {}) };
 }
 
 /** The phone cookie's lifetime: the whole sign-in, resends included. */

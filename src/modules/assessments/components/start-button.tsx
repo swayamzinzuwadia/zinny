@@ -8,7 +8,7 @@ import { startTestAction } from "../learner-actions";
 function Button({ label }: { label: string }) {
   const { pending } = useFormStatus();
   return (
-    <button type="submit" disabled={pending} className={cx(buttonClass("primary"), "h-12 w-full text-[15px] sm:w-auto sm:px-8")}>
+    <button type="submit" disabled={pending} className={cx(buttonClass("primary"), "h-12 w-full text-body sm:w-auto sm:px-8")}>
       {pending ? "Starting…" : label}
     </button>
   );

@@ -10,6 +10,7 @@ import { createChallenge } from "@/modules/gamification/challenges";
 import { createRule } from "@/modules/gamification/rules";
 import { addDays } from "@/modules/gamification/util";
 import { fakeId, world, type World } from "./world";
+import { slotHref } from "../fixtures";
 
 async function html(node: ReactNode) {
   const { prelude } = await prerenderToNodeStream(<>{node}</>);
@@ -61,7 +62,7 @@ describe("gamification slots", () => {
 
   it("learner home card: XP, rank and the running challenge", async () => {
     const Card = gamification.learnerHomeCards![0].component;
-    const out = await html(await Card({ uni: "u", actor: riya.actor, university, today }));
+    const out = await html(await Card({ uni: "u", href: slotHref("u"), actor: riya.actor, university, today }));
     expect(out).toContain("Your XP");
     expect(out).toContain(">30<");
     expect(out).toMatch(/1st<\/span> of 2 in Data Analytics, Weekday morning/);
@@ -71,7 +72,7 @@ describe("gamification slots", () => {
 
   it("My learning section: XP, ranks and badges", async () => {
     const Section = gamification.learnerHubSections![0].component;
-    const out = await html(await Section({ uni: "u", actor: riya.actor, university, enrolments: [] }));
+    const out = await html(await Section({ uni: "u", href: slotHref("u"), actor: riya.actor, university, enrolments: [] }));
     expect(out).toContain("XP and badges");
     expect(out).toContain("Bookworm");
     expect(out).toContain(`/u/learn/my/${riya.enrolments[w.batch.id]}?tab=leaderboard`);
@@ -82,7 +83,7 @@ describe("gamification slots", () => {
     const batch = { id: w.batch.id, courseId: w.course.id, departmentId: w.dept.id, name: "Weekday morning", startDate: "2030-11-04", endDate: "2031-01-31", seatLimit: 20, status: "open" as const, meetingUrl: null, target: { universityId: w.uni.id, departmentIds: [w.dept.id], batchIds: [w.batch.id] } };
     const out = await html(
       await Tab({
-        uni: "u",
+        uni: "u", href: slotHref("u"),
         actor: riya.actor,
         university,
         enrolment: { enrolmentId: riya.enrolments[w.batch.id], courseId: w.course.id, batchId: w.batch.id, status: "active" },
@@ -101,10 +102,10 @@ describe("gamification slots", () => {
 
   it("dashboard card: top learners in the viewer's reach, full names", async () => {
     const Card = gamification.dashboardCards![0].component;
-    const out = await html(await Card({ uni: "u", actor: w.hod, university, today }));
+    const out = await html(await Card({ uni: "u", href: slotHref("u"), actor: w.hod, university, today }));
     expect(out).toContain("Top learners<");
     expect(out).toContain("Riya Sharma");
-    const mkt = await html(await Card({ uni: "u", actor: w.hodMkt, university, today }));
+    const mkt = await html(await Card({ uni: "u", href: slotHref("u"), actor: w.hodMkt, university, today }));
     expect(mkt).toContain("No XP earned this month yet.");
   });
 });

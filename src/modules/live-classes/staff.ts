@@ -9,7 +9,7 @@
  */
 import { and, eq, inArray } from "drizzle-orm";
 import type { Tx } from "@/db/client";
-import { assertCan, audit, can, emit, peopleLite, reach, withTenant, type Actor, type BatchLite, type PersonLite } from "@/server/core";
+import { annotateWithPlansTx, assertCan, audit, can, emit, peopleLite, reach, withTenant, type Actor, type BatchLite, type PersonLite } from "@/server/core";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "@/server/errors";
 import {
   clockFor,
@@ -55,7 +55,9 @@ async function authorisedSession(tx: Tx, actor: Actor, action: "attendance.view"
   const clock = await clockFor(tx, now);
   const r = resolveSession(sched, ref.date, ref.startTime, clock);
   if (!r.ok) refuse(r);
-  return { batch, courseTitle: sched.courseTitle, session: r.session, sameDay: r.sameDay, clock };
+  // The batch's plan on top: "Day 12 · Joins and unions", the section's teachers. Batches without a plan stay as they are.
+  const [session, ...sameDay] = (await annotateWithPlansTx(tx, uniOf(actor), [sched], [r.session, ...r.sameDay])) as ClassSession[];
+  return { batch, courseTitle: sched.courseTitle, session, sameDay, clock };
 }
 
 /* ─────────────── The register ─────────────── */

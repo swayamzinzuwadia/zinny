@@ -93,7 +93,7 @@ export function Thumb({ src, name, size = 48, round = false }: { src: string | n
 /** Shown / Hidden. */
 export function VisibilityBadge({ visible }: { visible: boolean }) {
   return (
-    <span className={cx("inline-flex items-center gap-1.5 text-[12px]", visible ? "text-brand-strong" : "text-muted")}>
+    <span className={cx("inline-flex items-center gap-1.5 text-caption", visible ? "text-brand-strong" : "text-muted")}>
       <span className={cx("h-1.5 w-1.5 rounded-full", visible ? "bg-brand" : "bg-faint")} aria-hidden />
       {visible ? "Shown" : "Hidden"}
     </span>
@@ -105,8 +105,8 @@ export function Section({ title, hint, children, actions }: { title: string; hin
     <section className="mb-10">
       <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h2 className="text-[19px] font-semibold">{title}</h2>
-          {hint && <p className="mt-0.5 max-w-2xl text-[14px] text-muted">{hint}</p>}
+          <h2 className="text-heading font-semibold">{title}</h2>
+          {hint && <p className="mt-0.5 max-w-2xl text-body text-muted">{hint}</p>}
         </div>
         {actions}
       </div>

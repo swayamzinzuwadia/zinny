@@ -24,8 +24,7 @@ Everything here is new. Working name: **Zinny Connect**.
 | Way | For | Stage |
 |---|---|---|
 | REST API with keys | Sites with a developer | 1B |
-| WordPress plugin (user sign-up and WooCommerce orders; Tutor LMS, LearnDash and LearnPress products) | The most common coaching sites | 1B |
-| Payment gateway listener: the institute adds a Zinny address to its own Razorpay account and Zinny reads paid orders from it | Sites with no developer | 1B, after the API and plugin |
+| Payment gateway listener: the institute adds a Zinny address to its own Razorpay account and Zinny reads paid orders from it | Sites with no developer | 1B, after the API |
 | CSV upload with site IDs and orders (extends today's import) | One-off and catch-up loads | 1B |
 | Cashfree, PayU, Instamojo, PhonePe listeners | Other gateways | after launch |
 | Zapier, Make, Pabbly, Google Sheets | No-code sites (Wix, Shopify, Google Forms) | after launch |
@@ -72,7 +71,7 @@ Student created or updated; student ID assigned; placed in a batch; batch switch
 
 **Developer site**
 
-- Quick start, API reference from an OpenAPI file, webhook guide, sign-in handoff guide, plugin guide, sample code in PHP, Node and Python, a Postman collection, change log.
+- Quick start, API reference from an OpenAPI file, webhook guide, sign-in handoff guide, sample code in PHP, Node and Python, a Postman collection, change log.
 
 ### 6.2 Students, IDs and credentials (1A core, 1B screens)
 
@@ -183,12 +182,12 @@ Public website; sign-up, sign-in, reset, invitation and guardian pages; learner 
 - Settings gains: Plan and billing, Website connection, Brand and web address, Payment gateway, Student ID format, Custom fields, API and webhooks, Activity log for the institute's own admins (1A to 1F).
 - The class meeting link becomes "Built-in classroom or outside link" per batch (1E).
 
-**New: fees** (1G)
+**New: fees** (1G). Built after the first release, with every rule editable by the Super Admin: see `docs/handoff/v2-fees.md`.
 
-- Fee structure per course or batch; instalment plans with due dates; concessions and scholarships; late fees.
-- Dues list, reminders, a pay link through the institute's own gateway, receipts.
-- Credit notes; coupons for the institute's own courses.
-- Fee reports: collected and outstanding by batch, by month and by source.
+- Fee structure per course or batch; instalment plans with due dates; concessions and scholarships; late fees. **Built.**
+- Dues list, reminders, receipts. **Built.** A pay link through the institute's own gateway waits for white label (1C).
+- Credit notes; coupons for the institute's own courses. Not yet.
+- Fee reports: collected and outstanding by batch and by month. **Built.** By source not yet.
 
 **New: admissions** (1G)
 

@@ -18,7 +18,7 @@ export type Piece = {
   Face: () => React.ReactNode;
 };
 
-const paper = "rounded-[3px] bg-white text-[#2a2a2a] shadow-[0_18px_40px_-14px_rgb(20_38_31/0.45),0_2px_4px_rgb(20_38_31/0.12)]";
+const paper = "rounded-sm bg-white text-[#2a2a2a] shadow-[0_18px_40px_-14px_rgb(20_38_31/0.45),0_2px_4px_rgb(20_38_31/0.12)]";
 const app = "overflow-hidden rounded-xl bg-white text-[#1f2933] shadow-[0_24px_50px_-16px_rgb(20_38_31/0.5),0_0_0_1px_rgb(20_38_31/0.08)]";
 
 function Fees() {
@@ -41,7 +41,7 @@ function Fees() {
               <td className="w-6 border-r border-[#e3e5e8] bg-[#f3f4f6] text-center text-[#8a8f98]">{i + 2}</td>
               <td className="border-r border-[#e3e5e8] px-2 py-1">{r[0]}</td>
               <td className="border-r border-[#e3e5e8] px-2 py-1 tabular-nums">{r[1]}</td>
-              <td className={`px-2 py-1 ${i === 2 || i === 3 ? "bg-[#fde2dd] text-[#b4321f]" : ""}`}>{r[2]}</td>
+              <td className={`px-2 py-1 ${i === 2 || i === 3 ? "bg-danger-soft text-danger" : ""}`}>{r[2]}</td>
             </tr>
           ))}
         </tbody>
@@ -118,12 +118,12 @@ function PaperTimetable() {
       <p className="text-center text-[11px] font-bold">TIMETABLE (NEW) (REVISED)</p>
       <div className="mt-2 grid grid-cols-4 gap-px bg-[#2a2a2a] text-center text-[10px]">
         {["Mon", "Tue", "Wed", "Thu", "DA", "ML", "PY", "DA", "PY", "DA", "ML", "PY"].map((c, i) => (
-          <span key={i} className={`bg-white py-1 ${i === 6 ? "text-[#b4321f] line-through" : ""}`}>
+          <span key={i} className={`bg-white py-1 ${i === 6 ? "text-danger line-through" : ""}`}>
             {c}
           </span>
         ))}
       </div>
-      <p className="mt-1.5 font-serif text-[12px] text-[#b4321f] italic">Wed moved to Thu!!</p>
+      <p className="mt-1.5 font-serif text-[12px] text-danger italic">Wed moved to Thu!!</p>
     </div>
   );
 }
@@ -148,7 +148,7 @@ function Marks() {
       <div className="mt-1.5 space-y-0.5 font-serif text-[13px] text-[#20417a] italic">
         <p>Riya 34 / 40</p>
         <p>Kabir 29 / 40</p>
-        <p className="text-[#b4321f] line-through">Tara 31 / 40</p>
+        <p className="text-danger line-through">Tara 31 / 40</p>
         <p>Tara 33 / 40 (rechecked)</p>
       </div>
     </div>
@@ -163,7 +163,7 @@ function WordCertificate() {
       </div>
       <div className="p-3 text-center">
         <p className="font-serif text-[14px]">Certificate of Completion</p>
-        <p className="mt-1 text-[11px] text-[#b4321f]">[STUDENT NAME HERE]</p>
+        <p className="mt-1 text-[11px] text-danger">[STUDENT NAME HERE]</p>
       </div>
     </div>
   );
@@ -184,7 +184,7 @@ function Notebook() {
       <p>Oct total = ?</p>
       <p>4,12,000 + 88,500</p>
       <p>
-        − refunds <span className="text-[#b4321f] not-italic">(check)</span>
+        − refunds <span className="text-danger not-italic">(check)</span>
       </p>
       <p className="border-t border-[#20417a]/40">= ask Arun</p>
     </div>

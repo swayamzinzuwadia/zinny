@@ -74,9 +74,6 @@ export const INSTITUTE_ABILITIES: readonly Ability[] = [
   { key: "teach", section: "products", label: "Teach batches", actions: ["batch.teach"], reach: "batch", needs: ["courses.view"], row: "Teaching", cols: E },
   { key: "content.progress", section: "products", label: "See learning progress", actions: ["content.view_progress"], reach: "batch", readOnly: true, row: "Lessons and progress", cols: V },
   { key: "content.manage", section: "products", label: "Build lessons and content", actions: ["content.manage"], reach: "batch", needs: ["content.progress"], row: "Lessons and progress", cols: ED },
-  { key: "live.manage", section: "products", label: "Run live classes", actions: ["live.manage"], reach: "batch", row: "Live classes", cols: E },
-  { key: "attendance.view", section: "products", label: "See attendance", actions: ["attendance.view"], reach: "batch", readOnly: true, row: "Attendance", cols: V },
-  { key: "attendance.mark", section: "products", label: "Mark attendance", actions: ["attendance.mark"], reach: "batch", needs: ["attendance.view"], row: "Attendance", cols: E },
   { key: "tests.results", section: "products", label: "See test results", actions: ["assess.view_results"], reach: "batch", readOnly: true, row: "Tests", cols: V },
   { key: "tests.manage", section: "products", label: "Create tests", actions: ["assess.manage"], reach: "batch", needs: ["tests.results"], row: "Tests", cols: ED },
   { key: "tests.grade", section: "products", label: "Grade tests", actions: ["assess.grade"], reach: "batch", needs: ["tests.results"], row: "Test grading", cols: E },
@@ -87,6 +84,11 @@ export const INSTITUTE_ABILITIES: readonly Ability[] = [
   { key: "certificates.view", section: "products", label: "See certificates", actions: ["cert.view"], reach: "batch", readOnly: true, row: "Issued certificates", cols: V },
   { key: "certificates.issue", section: "products", label: "Issue certificates", actions: ["cert.issue"], reach: "department", needs: ["certificates.view"], row: "Issued certificates", cols: E },
   { key: "certificates.manage", section: "products", label: "Set up certificate templates", actions: ["cert.manage"], reach: "department", needs: ["certificates.view"], row: "Certificate templates", cols: ED },
+
+  // The Live classes area (admin redesign, part 6). Keys and actions are unchanged, so saved roles keep working.
+  { key: "live.manage", section: "live", label: "Run live classes", actions: ["live.manage"], reach: "batch", row: "Live classes", cols: E },
+  { key: "attendance.view", section: "live", label: "See attendance", actions: ["attendance.view"], reach: "batch", readOnly: true, row: "Attendance", cols: V },
+  { key: "attendance.mark", section: "live", label: "Mark attendance", actions: ["attendance.mark"], reach: "batch", needs: ["attendance.view"], row: "Attendance", cols: E },
 
   { key: "people.view", section: "users", label: "View people", actions: ["user.view"], reach: "batch", readOnly: true, row: "People", cols: V },
   { key: "people.roles", section: "users", label: "Add people and change their roles", actions: ["user.manage_roles"], reach: "department", locked: true, hod: "Add teachers in their department", row: "People", cols: E },
@@ -104,6 +106,21 @@ export const INSTITUTE_ABILITIES: readonly Ability[] = [
   { key: "finance.refund", section: "finance", label: "Give refunds", actions: ["finance.refund"], reach: "institute", needs: ["finance.view"], row: "Refunds", cols: E },
 
   { key: "website.manage", section: "website", label: "Edit the public website", actions: ["website.manage"], reach: "institute", row: "Public website", cols: ED },
+
+  // Selling on Zinny's marketplace (admin redesign, part 1). A HOD's reach is their department's
+  // courses; applying to sell needs "Sell on the marketplace" across the whole institute.
+  { key: "marketplace.view", section: "marketplace", label: "See marketplace sales", actions: ["marketplace.view"], reach: "department", readOnly: true, row: "Marketplace", cols: V },
+  {
+    key: "marketplace.manage",
+    section: "marketplace",
+    label: "Sell on the marketplace",
+    actions: ["marketplace.manage"],
+    reach: "department",
+    needs: ["marketplace.view"],
+    hod: "Sell their department's courses on the marketplace",
+    row: "Marketplace",
+    cols: ED,
+  },
 
   { key: "marketing.manage", section: "marketing", label: "Run marketing", actions: ["marketing.manage"], reach: "department", row: "Marketing", cols: ED, hidden: true },
 
@@ -125,6 +142,9 @@ export const PLATFORM_SECTIONS = [
   { key: "partners", label: "Partners" },
   { key: "billing", label: "Billing" },
   { key: "analytics", label: "Analytics" },
+  { key: "marketplace", label: "Marketplace" },
+  // Admin redesign, part 2: what Zinny watches across institutes (Monitor and System).
+  { key: "monitor", label: "Monitor" },
 ] as const;
 
 export const PLATFORM_ABILITIES: readonly Ability[] = [
@@ -148,6 +168,13 @@ export const PLATFORM_ABILITIES: readonly Ability[] = [
     cols: E,
   },
   { key: "platform.analytics", section: "analytics", label: "View analytics", actions: ["platform.view_analytics"], reach: "institute", readOnly: true, row: "Analytics", cols: V },
+  // The Super Admin's by default; a team role can be given it (the seeded Marketplace Manager).
+  { key: "platform.marketplace", section: "marketplace", label: "Decide who sells on the marketplace", actions: ["platform.marketplace"], reach: "institute", row: "Marketplace sellers", cols: E },
+  // Admin redesign, part 2 (docs/v2/admin-redesign.md 7.2): the control room, Look inside and Live now, read only.
+  { key: "platform.inspect", section: "institutes", label: "Look inside institutes", actions: ["platform.inspect"], reach: "institute", readOnly: true, row: "Look inside", cols: V },
+  { key: "platform.activity", section: "monitor", label: "See all activity", actions: ["platform.activity"], reach: "institute", readOnly: true, row: "Activity", cols: V },
+  // Watching, and the fixes that go with it: resend a message, retry a delivery or a refund.
+  { key: "platform.monitor", section: "monitor", label: "Watch jobs, errors and messages", actions: ["platform.monitor"], reach: "institute", row: "Jobs, errors and messages", cols: E },
 ];
 
 /**

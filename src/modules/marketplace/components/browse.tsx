@@ -32,7 +32,7 @@ export function BrowseTop({ id, crumb, title, lede, children }: { id: string; cr
 /** A search box that keeps the page's other filters (passed as hidden fields). */
 export function SearchBar({ action, q, placeholder, label, hidden = {} }: { action: string; q: string; placeholder: string; label: string; hidden?: Record<string, string | undefined> }) {
   return (
-    <form action={action} role="search" className="mt-7 flex max-w-xl items-center rounded-full bg-canvas p-1.5 shadow-[0_18px_40px_-20px_rgb(0_0_0/0.6)]">
+    <form action={action} role="search" className="mt-7 flex max-w-xl items-center rounded-full bg-canvas p-1.5 shadow-[0_18px_40px_-20px_rgb(0_0_0/0.6)] has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-canvas">
       {Object.entries(hidden).map(([name, value]) => value && <input key={name} type="hidden" name={name} value={value} />)}
       <svg aria-hidden viewBox="0 0 20 20" className="ml-4 size-5 shrink-0 text-muted" fill="none" stroke="currentColor" strokeWidth="1.7">
         <circle cx="8.5" cy="8.5" r="5.5" />
@@ -109,7 +109,7 @@ export function SortLinks<K extends string>({ options, current, href }: { option
 /** What a shelf says when it has nothing on it, with one way onward. */
 export function EmptyShelf({ title, children, href, action }: { title: string; children: ReactNode; href?: string; action?: string }) {
   return (
-    <div className="rounded-[20px] bg-surface px-6 py-12 text-center ring-1 ring-line">
+    <div className="rounded-card bg-surface px-6 py-12 text-center ring-1 ring-line">
       <p className="text-[19px] font-medium">{title}</p>
       <p className="mx-auto mt-2 max-w-md text-[15px] leading-relaxed text-muted">{children}</p>
       {href && action && (
@@ -144,19 +144,21 @@ export function query(base: string, params: Record<string, string | undefined | 
  * come from its published website (website-builder), when it has one. Without a published
  * site it shows by name and brand colour alone.
  */
-export async function instituteFaces<T extends { name: string; slug: string; brandColor?: string | null; recorded: number; live: number }>(
-  list: T[],
-): Promise<(InstituteFace & { hasSite: boolean; fullAbout: string })[]> {
+export async function instituteFaces<
+  T extends { name: string; slug: string; brandColor?: string | null; recorded: number; live: number; storefront?: { about: string; logoUrl: string | null } | null },
+>(list: T[]): Promise<(InstituteFace & { hasSite: boolean; fullAbout: string })[]> {
   const sites = await Promise.all(list.map((i) => getSite(i.slug).catch(() => null)));
   return list.map((i, n) => {
     const site = sites[n]?.live ? sites[n] : null;
+    // The storefront the institute set up for the marketplace comes first, then its website (admin redesign, part 7).
+    const front = i.storefront ?? null;
     return {
       name: i.name,
       slug: i.slug,
-      about: site ? site.tagline || site.about : "",
-      fullAbout: site ? site.about || site.tagline : "",
+      about: front ? front.about : site ? site.tagline || site.about : "",
+      fullAbout: front ? front.about : site ? site.about || site.tagline : "",
       city: site?.city ?? "",
-      logoSrc: site ? (site.logo?.src ?? site.brandingLogoUrl) : null,
+      logoSrc: front?.logoUrl ?? (site ? (site.logo?.src ?? site.brandingLogoUrl) : null),
       color: site ? site.palette.primary : (i.brandColor ?? null),
       recorded: i.recorded,
       live: i.live,

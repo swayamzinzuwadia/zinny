@@ -40,12 +40,12 @@ describe("calendar", () => {
 
 describe("clock", () => {
   it.each([
-    ["00:00", "12:00 AM"],
-    ["00:05", "12:05 AM"],
-    ["09:30", "9:30 AM"],
-    ["12:00", "12:00 PM"],
-    ["14:30", "2:30 PM"],
-    ["23:55", "11:55 PM"],
+    ["00:00", "12 am"],
+    ["00:05", "12:05 am"],
+    ["09:30", "9:30 am"],
+    ["12:00", "12 pm"],
+    ["14:30", "2:30 pm"],
+    ["23:55", "11:55 pm"],
   ])("shows %s as %s and reads it back", (value, shown) => {
     expect(showClock(value)).toBe(shown);
     expect(clockValue(parseClock(value)!)).toBe(value);

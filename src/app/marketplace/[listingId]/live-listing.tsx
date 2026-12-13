@@ -110,7 +110,7 @@ export function LiveListing({
             </div>
 
             {/* The ticket: price, seats and the way to buy. */}
-            <aside aria-label="Buy a seat" className="self-start rounded-[22px] bg-canvas p-6 text-ink shadow-[0_30px_60px_-30px_rgb(0_0_0/0.7)]">
+            <aside aria-label="Buy a seat" className="self-start rounded-card bg-canvas p-6 text-ink shadow-[0_30px_60px_-30px_rgb(0_0_0/0.7)]">
               <div className="flex flex-wrap items-center gap-3">
                 <Price pricePaise={item.pricePaise} compareAtPaise={item.compareAtPaise} size="lg" gst={item.totalPaise > item.pricePaise} />
                 {item.percentOff && item.compareAtPaise && (

@@ -2,6 +2,7 @@ import { afterAll, afterEach, describe, expect, it } from "vitest";
 import type { ReactNode } from "react";
 import { prerenderToNodeStream } from "react-dom/static.node";
 import { closeDb } from "@/db/client";
+import { TodayList } from "@/modules/live-classes/components/live-today";
 import liveClasses from "@/modules/live-classes";
 import { joinClass } from "@/modules/live-classes/join";
 import { lockRegister, startClass } from "@/modules/live-classes/staff";
@@ -9,7 +10,7 @@ import { registerButton } from "@/modules/live-classes/components/staff";
 import { courseTarget, ensureRecordedBatch, systemActorFor, universityLite, withTenant } from "@/server/core";
 import { courseLive } from "@/modules/live-classes/overview";
 import { setTestModules, slotsInReach, visibleSlots } from "@/server/registry";
-import { makeDepartment, person } from "../fixtures";
+import { makeDepartment, person, slotHref } from "../fixtures";
 import { liveSetup } from "./helpers";
 
 afterEach(() => setTestModules([]));
@@ -24,28 +25,30 @@ async function html(node: ReactNode) {
 
 describe("live-classes: slots", () => {
   it("registers the reserved keys and orders", () => {
-    expect(liveClasses.adminCourseTabs?.map((t) => [t.key, t.order, t.action])).toEqual([["live", 200, "attendance.view"]]);
+    // The course page's Live classes tab went (admin redesign, part 8): a course's batches open their workspaces in Live classes.
+    expect(liveClasses.adminCourseTabs).toBeUndefined();
     expect(liveClasses.adminBatchSections?.map((t) => [t.key, t.order, t.action])).toEqual([["attendance", 200, "attendance.view"]]);
     expect(liveClasses.learnerCourseTabs?.map((t) => [t.key, t.order, t.action])).toEqual([["live", 200, "self.join_class"]]);
     expect(liveClasses.learnerHomeCards?.map((t) => [t.key, t.order, t.action])).toEqual([["join-next", 200, "self.join_class"]]);
-    expect(liveClasses.dashboardCards?.map((t) => [t.key, t.order, t.action])).toEqual([["attendance-today", 200, "attendance.view"]]);
+    // The "Attendance today" card went (admin redesign, part 6): Home's Today list and Live classes › Today show those classes.
+    expect(liveClasses.dashboardCards).toBeUndefined();
   });
 
-  it("staff of the batch see the batch section and course tab; another department's HOD and students don't", async () => {
+  it("staff of the batch see the batch section; another department's HOD and students don't; nobody gets a course tab", async () => {
     setTestModules([liveClasses], { only: true });
     const ctx = await liveSetup("Slots Staff U", { students: 1 });
     const target = await withTenant(ctx.hod, (tx) => courseTarget(tx, ctx.uni.id, ctx.course.id));
     const mkt = await makeDepartment(ctx.uni.id, "MKT", "Marketing");
     const otherHod = await (await person("Other Hod", "hod", { universityId: ctx.uni.id, departmentId: mkt.id })).actor();
     for (const who of [ctx.hod, ctx.faculty, ctx.admin]) {
-      expect(visibleSlots("adminCourseTabs", who, target).map((t) => t.key)).toEqual(["live"]);
+      expect(visibleSlots("adminCourseTabs", who, target).map((t) => t.key)).toEqual([]);
       expect(visibleSlots("adminBatchSections", who, target).map((t) => t.key)).toEqual(["attendance"]);
     }
     for (const who of [otherHod, ctx.students[0]]) {
       expect(visibleSlots("adminCourseTabs", who, target)).toEqual([]);
       expect(visibleSlots("adminBatchSections", who, target)).toEqual([]);
     }
-    expect(slotsInReach("dashboardCards", ctx.faculty, ctx.uni.id).map((t) => t.key)).toEqual(["attendance-today"]);
+    expect(slotsInReach("dashboardCards", ctx.faculty, ctx.uni.id)).toEqual([]);
     expect(slotsInReach("dashboardCards", ctx.students[0], ctx.uni.id)).toEqual([]);
   });
 
@@ -76,7 +79,7 @@ describe("live-classes: slots", () => {
       meetingUrl: null,
       target: { universityId: ctx.uni.id, departmentIds: [ctx.dept.id], batchIds: [ctx.batch.id] },
     };
-    const base = { uni: university.slug, university };
+    const base = { uni: university.slug, href: slotHref(university.slug), university };
 
     // The course's recorded batch (marketplace buyers) has no classes: the tab leaves it out.
     const sys = systemActorFor(ctx.uni.id);
@@ -84,12 +87,6 @@ describe("live-classes: slots", () => {
     expect((await courseLive(ctx.hod, ctx.course.id)).batches.map((b) => b.batch.id)).toEqual([ctx.batch.id]);
     expect(recorded.recorded).toBe(true);
 
-    const tab = liveClasses.adminCourseTabs![0].component;
-    const tabHtml = await html(await tab({ ...base, actor: ctx.hod, course, target: batch.target, searchParams: {} }));
-    expect(tabHtml).toContain("Weekday morning");
-    expect(tabHtml).toContain("meet.google.com/live-test");
-    expect(tabHtml).not.toContain("Recorded lessons");
-    expect(tabHtml).not.toContain("Not added");
 
     const section = liveClasses.adminBatchSections![0].component;
     const sectionHtml = await html(await section({ ...base, actor: ctx.faculty, batch, course, target: batch.target }));
@@ -98,7 +95,8 @@ describe("live-classes: slots", () => {
     // Nothing recorded: plain text, not "No classes yet" in the big number.
     expect(sectionHtml).toContain("No attendance yet");
     expect(sectionHtml).not.toContain("Across 0 classes");
-    expect(tabHtml).toContain("No attendance yet");
+    // Its links open the workspace's Attendance tab, on this address.
+    expect(sectionHtml).toContain(`href="/${university.slug}/admin/live/batches/${ctx.batch.id}?tab=attendance"`);
 
     const learner = liveClasses.learnerCourseTabs![0].component;
     const learnerHtml = await html(
@@ -119,8 +117,10 @@ describe("live-classes: slots", () => {
     const card = liveClasses.learnerHomeCards![0].component;
     expect(await card({ ...base, actor: ctx.students[0], today: "2026-10-29" })).toBeNull();
 
-    const dash = liveClasses.dashboardCards![0].component;
-    expect(await html(await dash({ ...base, actor: ctx.faculty, today: "2026-10-29" }))).toContain("Attendance today");
+    // Home's compact Today list, with nothing today (the batch starts in 2030): it says so and links to Live classes.
+    const list = await html(<TodayList uni={university.slug} base={`/${university.slug}/admin`} classes={[]} />);
+    expect(list).toContain("No classes today in your batches.");
+    expect(list).toContain(`href="/${university.slug}/admin/live"`);
   });
 
   it("a register that filled itself (students joined through Zinny, no marks) offers Edit attendance", async () => {

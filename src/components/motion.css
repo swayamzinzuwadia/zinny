@@ -1,0 +1,201 @@
+/*
+ * Motion for the kit (section 6.12 of docs/v2/admin-redesign.md). Times and curves come from
+ * the tokens in src/app/globals.css: --dur-pop 200 ms, --dur-sheet 260 ms, --dur-morph 320 ms,
+ * --ease-standard, --ease-exit. Only transform and opacity animate. With reduced motion only
+ * opacity changes, in 100 ms, and nothing morphs.
+ */
+
+/* Clicks pass through to the live page while a transition runs. */
+::view-transition {
+  pointer-events: none;
+}
+
+/* ── A row or card and its page (Morph): the title grows into the page's title, and back. ── */
+::view-transition-group(.morph) {
+  animation-duration: var(--dur-morph);
+  animation-timing-function: var(--ease-standard);
+}
+
+/* ── A sheet and the button that opened it (SheetMorph): a white panel grows out of the
+   button and folds back into it. The two pictures keep their own size, so text never
+   stretches; the panel is revealed as the frame grows. ── */
+::view-transition-group(.sheet-morph) {
+  animation-duration: var(--dur-pop);
+  animation-timing-function: var(--ease-exit);
+  border-radius: var(--radius-card);
+  overflow: clip;
+  background: var(--color-surface);
+  box-shadow: var(--shadow-sheet);
+}
+::view-transition-old(.sheet-morph),
+::view-transition-new(.sheet-morph) {
+  width: 100%;
+  height: 100%;
+  object-fit: none;
+  object-position: left top;
+}
+/* Folding back: the sheet stays in view while it shrinks, the button appears at the end. */
+::view-transition-old(.sheet-morph) {
+  animation: 160ms linear both kit-fade-out;
+}
+::view-transition-new(.sheet-morph) {
+  animation: 100ms linear 100ms both kit-fade-in;
+}
+/* Opening: 260 ms, the button gives way at once and the sheet fills the growing frame. */
+html:active-view-transition-type(sheet-open)::view-transition-group(.sheet-morph) {
+  animation-duration: var(--dur-sheet);
+  animation-timing-function: var(--ease-standard);
+}
+html:active-view-transition-type(sheet-open)::view-transition-old(.sheet-morph) {
+  animation: 80ms linear both kit-fade-out;
+}
+html:active-view-transition-type(sheet-open)::view-transition-new(.sheet-morph) {
+  animation: 160ms linear 40ms both kit-fade-in;
+}
+
+/* A sheet with no button to grow from (a menu closed under it, or a link) slides 24 px and fades. */
+::view-transition-new(.sheet-in):only-child {
+  animation: var(--dur-sheet) var(--ease-standard) both kit-sheet-in;
+}
+::view-transition-old(.sheet-out):only-child {
+  animation: var(--dur-pop) var(--ease-exit) both kit-sheet-out;
+}
+::view-transition-new(.scrim-in):only-child {
+  animation: var(--dur-sheet) var(--ease-standard) both kit-fade-in;
+}
+::view-transition-old(.scrim-out):only-child {
+  animation: var(--dur-pop) var(--ease-exit) both kit-fade-out;
+}
+
+/* ── Lists (MoveList): rows glide to their new places; arriving and leaving rows scale from
+   0.98 and fade. The page itself doesn't crossfade. ── */
+::view-transition-group(.move) {
+  animation-duration: var(--dur-pop);
+  animation-timing-function: var(--ease-standard);
+}
+::view-transition-new(.pop):only-child {
+  animation: var(--dur-pop) var(--ease-standard) both kit-pop-in;
+}
+::view-transition-old(.pop):only-child {
+  animation: 150ms var(--ease-exit) both kit-pop-out;
+}
+html:active-view-transition-type(list-filter)::view-transition-old(root) {
+  display: none;
+}
+html:active-view-transition-type(list-filter)::view-transition-new(root) {
+  animation: none;
+}
+
+/* ── The same moves without view transitions: a sheet opened straight from its address,
+   dialogs, toasts and the bulk bar. ── */
+.kit-sheet-enter {
+  animation: kit-sheet-in var(--dur-sheet) var(--ease-standard) both;
+}
+.kit-scrim-enter {
+  animation: kit-fade-in var(--dur-sheet) var(--ease-standard) both;
+}
+.kit-sheet-leave {
+  animation: kit-sheet-out var(--dur-pop) var(--ease-exit) both;
+}
+.kit-fade-enter {
+  animation: kit-fade-in var(--dur-pop) var(--ease-standard) both;
+}
+.kit-rise-enter {
+  animation: kit-rise-in var(--dur-pop) var(--ease-standard) both;
+}
+.kit-rise-leave {
+  animation: kit-fall-out 150ms var(--ease-exit) both;
+}
+.kit-bar-enter {
+  animation: kit-bar-in var(--dur-pop) var(--ease-standard) both;
+}
+.kit-pop-leave {
+  animation: kit-pop-out 150ms var(--ease-exit) both;
+}
+.kit-fade-leave {
+  animation: kit-fade-out 150ms var(--ease-exit) both;
+}
+
+@keyframes kit-sheet-in {
+  from {
+    opacity: 0;
+    transform: translateX(24px);
+  }
+}
+@keyframes kit-sheet-out {
+  to {
+    opacity: 0;
+    transform: translateX(24px);
+  }
+}
+@keyframes kit-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes kit-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes kit-pop-in {
+  from {
+    opacity: 0;
+    transform: scale(0.98);
+  }
+}
+@keyframes kit-pop-out {
+  to {
+    opacity: 0;
+    transform: scale(0.98);
+  }
+}
+@keyframes kit-rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+@keyframes kit-fall-out {
+  to {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+@keyframes kit-bar-in {
+  from {
+    opacity: 0;
+    transform: translateY(calc(100% + 16px));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*) {
+    animation: none !important;
+  }
+  /* Nothing morphs (Morph and SheetMorph drop their names). Should a sheet's pair form all the
+     same, its frame isn't painted: no white panel or box snaps into place, the pictures fade. */
+  ::view-transition-group(.sheet-morph) {
+    background: none;
+    box-shadow: none;
+  }
+  ::view-transition-old(*) {
+    animation: 100ms linear both kit-fade-out !important;
+  }
+  ::view-transition-new(*) {
+    animation: 100ms linear both kit-fade-in !important;
+  }
+  .kit-sheet-enter,
+  .kit-scrim-enter,
+  .kit-fade-enter,
+  .kit-rise-enter,
+  .kit-bar-enter {
+    animation: kit-fade-in 100ms linear both;
+  }
+  .kit-rise-leave,
+  .kit-pop-leave,
+  .kit-fade-leave,
+  .kit-sheet-leave {
+    animation: kit-fade-out 100ms linear both;
+  }
+}

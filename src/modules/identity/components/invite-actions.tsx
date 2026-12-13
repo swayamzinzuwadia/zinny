@@ -52,7 +52,7 @@ export function InviteActions({
           >
             <input type="hidden" name="uni" value={uni} />
             <input type="hidden" name="inviteId" value={inviteId} />
-            <SubmitButton size="sm" variant="danger" pendingText="Revoking…">
+            <SubmitButton size="sm" variant="quietDanger" pendingText="Revoking…">
               Revoke
             </SubmitButton>
           </form>
@@ -62,7 +62,7 @@ export function InviteActions({
         <p
           role={latest.error ? "alert" : "status"}
           aria-live="polite"
-          className={cx("col-span-full rounded-xl px-3 py-2 text-[13px]", latest.error ? "bg-danger-soft text-danger" : "bg-brand-soft text-brand-strong")}
+          className={cx("col-span-full rounded-xl px-3 py-2 text-meta", latest.error ? "bg-danger-soft text-danger" : "bg-brand-soft text-brand-strong")}
         >
           {latest.error ?? latest.ok}
         </p>

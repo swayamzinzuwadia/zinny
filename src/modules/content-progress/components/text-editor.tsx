@@ -23,7 +23,7 @@ function ToolButton({ on, active, label, children }: { on: () => void; active?: 
       aria-pressed={active}
       title={label}
       className={cx(
-        "inline-flex h-8 min-w-8 items-center justify-center rounded-lg px-2 text-[13px] transition-colors",
+        "inline-flex h-8 min-w-8 items-center justify-center rounded-lg px-2 text-meta transition-colors",
         active ? "bg-brand text-canvas" : "text-ink hover:bg-brand-soft",
       )}
     >
@@ -139,18 +139,18 @@ export function TextEditor({ uni, lessonId, initialHtml, readOnly }: { uni: stri
       <input type="hidden" name="uni" value={uni} />
       <input type="hidden" name="lessonId" value={lessonId} />
       <input ref={html} type="hidden" name="html" defaultValue={initialHtml} />
-      <div className="overflow-hidden rounded-[18px] border border-line bg-surface focus-within:border-brand focus-within:ring-4 focus-within:ring-gold-soft">
+      <div className="overflow-hidden rounded-card border border-line bg-surface focus-within:border-brand focus-within:ring-4 focus-within:ring-brand/15">
         {editor && !readOnly && <Toolbar editor={editor} />}
         {editor ? <EditorContent editor={editor} /> : <div className="min-h-[320px] px-5 py-4 text-muted">Loading the editor…</div>}
       </div>
       {!readOnly && (
         <div className="mt-3 flex flex-wrap items-center gap-3">
           <SubmitButton pendingText="Saving…">Save text</SubmitButton>
-          {dirty && <span className="text-[13px] text-gold-strong">Unsaved changes</span>}
+          {dirty && <span className="text-meta text-warn">Unsaved changes</span>}
         </div>
       )}
-      {state?.error && <p className="mt-3 rounded-xl bg-danger-soft px-3 py-2 text-sm text-danger">{state.error}</p>}
-      {state?.ok && !dirty && <p className="mt-3 rounded-xl bg-brand-soft px-3 py-2 text-sm text-brand-strong">{state.ok}</p>}
+      {state?.error && <p className="mt-3 rounded-xl bg-danger-soft px-3 py-2 text-body text-danger">{state.error}</p>}
+      {state?.ok && !dirty && <p className="mt-3 rounded-xl bg-brand-soft px-3 py-2 text-body text-brand-strong">{state.ok}</p>}
     </form>
   );
 }

@@ -1,8 +1,9 @@
 /** Small building blocks shared by the /platform pages. Server components. */
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { Meter } from "@/components/meter";
+import { statusTone } from "@/components/status";
 import { Badge, Empty, cx, ActionLink } from "@/components/ui";
-import { formatCount } from "../lib/format";
 
 /** Shown instead of a section the person's platform roles don't open. */
 /** `who` is only for sections no role can be given: anything else depends on how roles are set up. */
@@ -21,8 +22,24 @@ export function NoAccess({ section, who }: { section: string; who?: string }) {
   );
 }
 
+/** An institute's status in its one word and tone (statusTone): Active, Frozen, Suspended… */
 export function StatusBadge({ status }: { status: string }) {
-  return status === "active" ? <Badge tone="brand">Active</Badge> : status === "suspended" ? <Badge tone="danger">Suspended</Badge> : <Badge>{status}</Badge>;
+  const s = statusTone("institute", status);
+  return <Badge tone={s.tone}>{s.word}</Badge>;
+}
+
+/** Seller states on the marketplace (core seller_access), in the status words; "To review" is gold for the Zinny team. */
+type SellerKey = "applied" | "approved" | "paused" | "declined" | "off";
+
+/** An institute's seller state in Zinny's words, from statusTone()'s one seller table (the marketplace's SellerBadge reads it too). */
+export const SELLER_LABEL = Object.fromEntries(
+  (["applied", "approved", "paused", "declined", "off"] as const).map((k) => [k, statusTone("seller", k, { side: "zinny" }).word]),
+) as Record<SellerKey, string>;
+
+/** An institute's seller state, in the words and tones of statusTone() on Zinny's side: "Not approved" is warn. */
+export function SellerStateBadge({ state }: { state: SellerKey }) {
+  const s = statusTone("seller", state, { side: "zinny" });
+  return <Badge tone={s.tone}>{s.word}</Badge>;
 }
 
 /** A licence's plan by name (plans are data: see services/plans.ts). No name means no licence. */
@@ -32,45 +49,19 @@ export function PlanBadge({ name }: { name: string | null }) {
 }
 
 /**
- * Usage against a cap. Green while there is room, gold from 90% (needs attention),
- * red when over the cap.
+ * Usage against a cap: the kit's Meter (`@/components/meter`), brand while there is room,
+ * warn from 90%, danger over the cap. With no cap, just the count.
  */
 export function UsageMeter({ label, used, cap, compact }: { label?: string; used: number; cap: number | null; compact?: boolean }) {
-  if (!cap) {
-    return <span className="tabular text-[14px]">{formatCount(used)}</span>;
-  }
-  const ratio = used / cap;
-  const tone = ratio > 1 ? "bg-danger" : ratio >= 0.9 ? "bg-gold" : "bg-brand";
-  const pct = Math.min(100, ratio * 100);
-  return (
-    <div className={cx(compact ? "min-w-[120px]" : "w-full")}>
-      <div className="flex items-baseline justify-between gap-2 text-[13px]">
-        {label && <span className="text-muted">{label}</span>}
-        <span className="tabular">
-          <span className={cx("font-medium", ratio > 1 ? "text-danger" : ratio >= 0.9 ? "text-gold-strong" : "text-ink")}>{formatCount(used)}</span>
-          <span className="text-muted"> of {formatCount(cap)}</span>
-        </span>
-      </div>
-      <div
-        className="mt-1.5 h-2 overflow-hidden rounded-full bg-line"
-        role="meter"
-        aria-label={label ?? "Usage"}
-        aria-valuemin={0}
-        aria-valuemax={cap}
-        aria-valuenow={used}
-      >
-        <div className={cx("h-full rounded-full", tone)} style={{ width: `${pct}%` }} />
-      </div>
-    </div>
-  );
+  return <Meter label={label ?? "Usage"} showLabel={!!label} value={used} max={cap} className={cx(compact ? "min-w-30" : "w-full")} />;
 }
 
 /** "Ends in 22 days" / "Ended 3 days ago" for a licence end date. */
 export function RenewalText({ daysLeft }: { daysLeft: number | null }) {
   if (daysLeft === null) return null;
   if (daysLeft < 0) return <span className="text-danger">Ended {Math.abs(daysLeft)} day{daysLeft === -1 ? "" : "s"} ago</span>;
-  if (daysLeft === 0) return <span className="text-gold-strong">Ends today</span>;
-  if (daysLeft <= 30) return <span className="text-gold-strong">In {daysLeft} day{daysLeft === 1 ? "" : "s"}</span>;
+  if (daysLeft === 0) return <span className="text-warn">Ends today</span>;
+  if (daysLeft <= 30) return <span className="text-warn">In {daysLeft} day{daysLeft === 1 ? "" : "s"}</span>;
   return <span className="text-muted">In {daysLeft} days</span>;
 }
 
@@ -84,36 +75,14 @@ export function Fact({ label, children }: { label: string; children: ReactNode }
   );
 }
 
-/** Hides a table column below 1280 px, so a tablet keeps the columns that matter. Put it on the column's cells too. */
+/**
+ * Hides a table column below 1280 px. Kept for old tables; DataTable (`@/components/data-table`)
+ * hides columns by their priority and the table's own width instead.
+ */
 export const WIDE_ONLY = "hidden xl:table-cell";
 
+/** A column heading of the old panel tables. */
 export type Column = string | { label: ReactNode; className?: string };
-
-/**
- * The panel's tables: like `Table` from `@/components/ui`, but a column can carry a class
- * (usually {@link WIDE_ONLY}) so tablets see the key columns without scrolling sideways.
- */
-export function PanelTable({ head, children }: { head: Column[]; children: ReactNode }) {
-  return (
-    <div className="relative overflow-x-auto rounded-2xl border border-line bg-surface">
-      <table className="w-full min-w-[560px] text-left text-[14px]">
-        <thead className="border-b border-line text-[13px] text-muted">
-          <tr>
-            {head.map((h, i) => {
-              const col = typeof h === "string" ? { label: h } : h;
-              return (
-                <th key={i} className={cx("px-5 py-3 font-normal", col.className)}>
-                  {col.label}
-                </th>
-              );
-            })}
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-line">{children}</tbody>
-      </table>
-    </div>
-  );
-}
 
 /** A plain link styled as a back link above a page header. */
 export function BackLink({ href, children }: { href: string; children: ReactNode }) {

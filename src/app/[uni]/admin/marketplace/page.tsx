@@ -1,120 +1,164 @@
-import Link from "next/link";
-import { ActionForm, SubmitButton } from "@/components/forms";
-import { Badge, Card, CardTitle, Empty, Field, PageHeader, Select, ActionLink } from "@/components/ui";
+import { morphName } from "@/components/motion";
+import { redirect } from "next/navigation";
+import { ActionIcon } from "@/components/action-icons";
+import { AttentionList, AttentionRow } from "@/components/attention-row";
+import { DataTable, RowTitle, type Column } from "@/components/data-table";
+import { formatDate, formatMoney } from "@/components/format";
+import { Section } from "@/components/section";
+import { StatStrip, type StatItem } from "@/components/stat-strip";
+import { ActionLink, ButtonLink, Card, PageHeader } from "@/components/ui";
 import { spaceContext } from "@/server/context";
-import { formatINR } from "@/server/services/finance";
-import { createListingAction, setListingStatusAction } from "@/modules/marketplace/actions";
-import { BatchStateBadge, KIND_LABEL, ListBatchForm, ListingFieldsInputs, STATE_NOTE, batchLine } from "@/modules/marketplace/components/admin";
-import { listableBatches, listableSources, listListings } from "@/modules/marketplace/listings";
+import { hrefs } from "@/server/site/context";
+import { METRICS, changeOf, marketplaceAnalytics } from "@/modules/marketplace/analytics";
+import { listingRows, needsYou, standOf, type ListingRow } from "@/modules/marketplace/area";
+import { ListingStatusBadge } from "@/modules/marketplace/components/area";
+import { SELL_LABEL } from "@/modules/marketplace/components/listing-sheets";
+import { MarketplaceNoAccess } from "@/modules/marketplace/components/no-access";
+import { nullIfForbidden, sellerGate } from "@/modules/marketplace/gate";
+import { marketplaceLinks } from "@/modules/marketplace/public-links";
 
 export const metadata = { title: "Marketplace" };
 
-export default async function MarketplaceListings({ params }: { params: Promise<{ uni: string }> }) {
+/**
+ * Marketplace › Overview, the area's home (admin redesign 4.8): this month's figures against
+ * last month, what needs the institute, and the listings that sell best. Until Zinny lets the
+ * institute sell, the area opens on Seller status instead (5.5).
+ */
+export default async function MarketplaceOverview({ params }: { params: Promise<{ uni: string }> }) {
   const { uni } = await params;
-  const { actor } = await spaceContext(uni);
-  const [listings, sources, batches] = await Promise.all([listListings(actor), listableSources(actor), listableBatches(actor)]);
-  const base = `/${uni}/admin/marketplace`;
+  const { actor, university } = await spaceContext(uni);
+  const gate = await sellerGate(actor).catch(nullIfForbidden);
+  if (!gate) return <MarketplaceNoAccess title="Marketplace" />;
+  const here = await hrefs(uni);
+  const market = await marketplaceLinks();
+  if (gate.locked) redirect(here.app("/admin/marketplace/seller"));
+
+  const [month, needs, rows] = await Promise.all([marketplaceAnalytics(actor, { period: "month" }), needsYou(actor), listingRows(actor)]);
+  const f = month.figures;
+  const p = month.previous;
+  const analytics = here.app("/admin/marketplace/analytics?period=month");
+  const figure = (key: "sales" | "orders" | "buyers" | "refunded" | "net", value: number, before: number, money: boolean, better: "up" | "down" = "up"): StatItem => ({
+    label: METRICS[key].label,
+    definition: METRICS[key].definition,
+    value: money ? formatMoney(value) : value,
+    change: changeOf(value, before, "last month", { money, better }),
+    href: analytics,
+  });
+  const listing = (id: string) => here.app(`/admin/marketplace/listings/${id}`);
+  const net = (r: ListingRow) => r.salesPaise - r.refundedPaise;
+  const top = rows
+    .filter((r) => r.status !== "removed" && r.orders > 0)
+    .sort((a, b) => net(b) - net(a) || b.orders - a.orders)
+    .slice(0, 5);
+  const attention = [
+    ...needs.offSale.map((o) => (
+      <AttentionRow
+        key={`off-${o.listingId}`}
+        tone="warn"
+        icon={<ActionIcon name="pause" className="size-4" />}
+        title={`${o.title} left the marketplace`}
+        detail={`${o.reason}. ${o.batchName}.`}
+        href={listing(o.listingId)}
+        action={{ href: here.app(`/admin/products/batches/${o.batchId}`), label: "Open the batch", icon: "forward" }}
+      />
+    )),
+    ...needs.full.map((o) => (
+      <AttentionRow
+        key={`full-${o.listingId}`}
+        tone="neutral"
+        icon={<ActionIcon name="view" className="size-4" />}
+        title={`${o.title} is full`}
+        detail={`${o.batchName}: buyers see it as full until a seat frees up or you raise the seat limit.`}
+        href={listing(o.listingId)}
+        action={{ href: here.app(`/admin/products/batches/${o.batchId}`), label: "Open the batch", icon: "forward" }}
+      />
+    )),
+    ...needs.codesEnding.map((c) => (
+      <AttentionRow
+        key={`code-${c.id}`}
+        tone="info"
+        icon={<ActionIcon name="money" className="size-4" />}
+        title={`Code ${c.code} stops working after ${formatDate(c.endsOn, { year: "auto", timeZone: month.timezone })}`}
+        detail="Make a new code if the deal should carry on."
+        href={here.app("/admin/marketplace/codes")}
+      />
+    )),
+    ...(needs.refundsDue
+      ? [
+          <AttentionRow
+            key="refunds"
+            tone="warn"
+            icon={<ActionIcon name="money" className="size-4" />}
+            title={`${needs.refundsDue} marketplace ${needs.refundsDue === 1 ? "order needs" : "orders need"} a refund`}
+            detail="The buyer paid for a seat they can't use."
+            href={here.app("/admin/marketplace/orders?state=refund_due")}
+          />,
+        ]
+      : []),
+  ];
+
+  const columns: Column<ListingRow>[] = [
+    { key: "title", header: "Listing", priority: 1, width: "minmax(180px, 2fr)", render: (r) => <RowTitle title={r.title} meta={SELL_LABEL[r.kind]} /> },
+    { key: "orders", header: "Sold", align: "right", priority: 2, width: 72, render: (r) => r.orders },
+    { key: "net", header: "Net sales", align: "right", priority: 1, width: 112, render: (r) => formatMoney(net(r)) },
+    { key: "status", header: "Status", priority: 1, width: 176, stack: "status", render: (r) => <ListingStatusBadge stand={standOf(gate, r)} /> },
+  ];
 
   return (
     <>
       <PageHeader
         title="Marketplace"
-        subtitle="Sell recorded courses, single lectures and combos, and seats in your live batches, to anyone on Zinny: your own students, other institutes' students and alumni, and independent learners."
+        width="standard"
+        facts={[university.name, `This month to ${formatDate(month.today, { year: false })}, against last month`]}
+        about={{ label: "About these numbers", content: "Figures are before GST and count orders paid through the marketplace, by the day in your institute's time zone. Each one opens Analytics for this month." }}
         actions={
-          <ActionLink href={`/marketplace/institutes/${uni}`} icon="view">
-            See it as buyers do
-          </ActionLink>
+          <>
+            {!gate.paused && (
+              <ActionLink href={market(`/marketplace/institutes/${university.slug}`)} icon="view" size="md">
+                See your storefront
+              </ActionLink>
+            )}
+            {gate.canSell && !gate.paused && (
+              <ButtonLink href={here.app("/admin/marketplace/listings?sheet=new-listing")} icon="add">
+                New listing
+              </ButtonLink>
+            )}
+          </>
         }
       />
-      <div className="space-y-6">
-        <div>
-          {listings.length > 0 && <p className="mb-3 text-[13px] text-muted">{listings.length} listing{listings.length === 1 ? "" : "s"}. Prices are before GST.</p>}
-          {listings.length === 0 ? (
-            <Empty title="Nothing on sale yet">
-              {sources.length > 0 || batches.length > 0
-                ? "List your first recording or live batch below, or from a course's Marketplace tab."
-                : "Upload a video lesson to a course or open a batch, and you can list it here."}
-            </Empty>
-          ) : (
-            <Card className="p-0!">
-              <ul className="divide-y divide-line">
-                {listings.map((l) => (
-                  <li key={l.id} className="flex flex-wrap items-start gap-x-6 gap-y-2 px-5 py-3">
-                    <div className="min-w-0 flex-1 basis-64 text-[14px]">
-                      <div>
-                        <Link href={`${base}/${l.id}`} className="font-medium text-ink hover:text-brand">
-                          {l.title}
-                        </Link>
-                        <span className="text-[13px] text-muted"> · {KIND_LABEL[l.kind]}</span>
-                      </div>
-                      <div className="mt-0.5 text-[13px] text-muted">
-                        {[
-                          l.includes.length > 0 ? l.includes.join(" + ") : null,
-                          l.batch ? batchLine(l.batch) : null,
-                          l.batch ? `${l.batch.seatsTaken} of ${l.batch.seatLimit} seats taken` : null,
-                          `${l.buyers} sold${l.batch ? " here" : ""}`,
-                        ]
-                          .filter(Boolean)
-                          .join(" · ")}
-                      </div>
-                      {l.batch && STATE_NOTE[l.batch.state] && <div className="mt-0.5 max-w-xl text-[13px] text-muted">{STATE_NOTE[l.batch.state]}</div>}
-                    </div>
-                    <div className="flex shrink-0 items-center gap-4">
-                      <span className="tabular whitespace-nowrap text-[14px]" title="Price before GST">
-                        {formatINR(l.pricePaise)}
-                        {l.compareAtPaise && <s className="ml-2 text-[13px] text-muted">{formatINR(l.compareAtPaise)}</s>}
-                      </span>
-                      {l.batch ? <BatchStateBadge state={l.batch.state} /> : <Badge tone={l.status === "live" ? "brand" : "neutral"}>{l.status === "live" ? "On sale" : "Paused"}</Badge>}
-                      <ActionForm action={setListingStatusAction} resetOnSuccess={false}>
-                        <input type="hidden" name="uni" value={uni} />
-                        <input type="hidden" name="listingId" value={l.id} />
-                        <input type="hidden" name="status" value={l.status === "live" ? "paused" : "live"} />
-                        <SubmitButton variant="ghost" size="sm" pendingText="Saving…">
-                          {l.status === "live" ? "Pause" : l.batch ? "Relist" : "Put back on sale"}
-                        </SubmitButton>
-                      </ActionForm>
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            </Card>
-          )}
-        </div>
+      <div className="max-w-standard space-y-8">
+        <StatStrip
+          label="This month"
+          items={[
+            figure("sales", f.salesPaise, p.salesPaise, true),
+            figure("orders", f.orders, p.orders, false),
+            figure("buyers", f.buyers, p.buyers, false),
+            figure("refunded", f.refundedPaise, p.refundedPaise, true, "down"),
+            figure("net", f.netPaise, p.netPaise, true),
+          ]}
+        />
 
-        <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
-          <Card>
-            <CardTitle hint="A seat in a real batch">List a live batch</CardTitle>
-            <ListBatchForm uni={uni} batches={batches} />
-          </Card>
+        <Section title="Needs you">
+          <Card>{attention.length ? <AttentionList label="Needs you">{attention}</AttentionList> : <p className="text-body text-muted">Nothing needs you right now.</p>}</Card>
+        </Section>
 
-          {sources.length > 0 && (
-            <Card>
-              <CardTitle hint="Watch any time">List a recording</CardTitle>
-              <ActionForm action={createListingAction} className="space-y-4">
-                <input type="hidden" name="uni" value={uni} />
-                <Field label="What to sell" hint="Only ready video lessons can be sold. A whole course includes everything in it.">
-                  <Select name="source" required defaultValue="">
-                    <option value="" disabled>
-                      Choose a course or lecture
-                    </option>
-                    {sources.map((s) => (
-                      <optgroup key={s.id} label={s.title}>
-                        {s.canSellWhole && <option value={`course:${s.id}`}>Whole course: {s.title}</option>}
-                        {s.lectures.map((l) => (
-                          <option key={l.id} value={`lecture:${l.id}`}>
-                            Lecture: {l.title}
-                          </option>
-                        ))}
-                      </optgroup>
-                    ))}
-                  </Select>
-                </Field>
-                <ListingFieldsInputs titlePlaceholder="Data analytics, recorded" />
-                <SubmitButton pendingText="Listing…">List on the marketplace</SubmitButton>
-              </ActionForm>
-            </Card>
-          )}
-        </div>
+        <Section title="Top listings" description="By net sales since you started selling, before GST." action={{ href: here.app("/admin/marketplace/listings"), label: "See all listings", icon: "forward" }}>
+          <DataTable
+            label="Top listings"
+            columns={columns}
+            rows={top}
+            rowKey={(r) => r.id}
+            rowHref={(r) => listing(r.id)}
+            rowMorph={(r) => morphName("listing", r.id)}
+            rowLabel={(r) => r.title}
+            empty={
+              <div className="py-6 text-center">
+                <p className="text-lead font-medium text-ink">Nothing sold yet</p>
+                <p className="mt-1 text-body text-muted">Your best sellers show here once buyers start paying for your listings.</p>
+              </div>
+            }
+          />
+        </Section>
       </div>
     </>
   );

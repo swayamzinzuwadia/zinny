@@ -49,7 +49,7 @@ export default async function LessonEditorPage({ params }: { params: Promise<{ u
 
   return (
     <>
-      <div className="mb-2 text-sm text-muted">
+      <div className="mb-2 text-body text-muted">
         <Link href={curriculumPath(uni, course.id)} className="hover:text-ink">
           {course.title}
         </Link>{" "}
@@ -61,18 +61,18 @@ export default async function LessonEditorPage({ params }: { params: Promise<{ u
           <span className="flex flex-wrap items-center gap-2">
             <Badge tone="neutral">{KIND_LABEL[lesson.kind]}</Badge>
             <Badge tone={lesson.required ? "brand" : "neutral"}>{lesson.required ? "Required" : "Optional"}</Badge>
-            {lesson.ready ? <span>Students see this lesson.</span> : <Badge tone="gold">Needs content: hidden from students</Badge>}
+            {lesson.ready ? <span>Students see this lesson.</span> : <Badge tone="warn">Needs content: hidden from students</Badge>}
           </span>
         }
         actions={
           <div className="flex gap-2">
             {prev && (
-              <Link href={lessonEditorPath(uni, prev.id)} className="rounded-full border border-line px-4 py-2 text-[14px] hover:border-brand/40">
+              <Link href={lessonEditorPath(uni, prev.id)} className="rounded-full border border-line px-4 py-2 text-body hover:border-brand/40">
                 Previous lesson
               </Link>
             )}
             {next && (
-              <Link href={lessonEditorPath(uni, next.id)} className="rounded-full border border-line px-4 py-2 text-[14px] hover:border-brand/40">
+              <Link href={lessonEditorPath(uni, next.id)} className="rounded-full border border-line px-4 py-2 text-body hover:border-brand/40">
                 Next lesson
               </Link>
             )}
@@ -84,14 +84,14 @@ export default async function LessonEditorPage({ params }: { params: Promise<{ u
       <div className="mt-6 grid gap-6 grid-cols-1 xl:grid-cols-[minmax(0,1fr)_380px]">
         <Card>
           <CardTitle hint={KIND_LABEL[lesson.kind]}>Content</CardTitle>
-          <p className="-mt-2 mb-5 text-[14px] text-muted">{KIND_HELP[lesson.kind]}</p>
+          <p className="-mt-2 mb-5 text-body text-muted">{KIND_HELP[lesson.kind]}</p>
 
           {parsed.kind === "video" && (
             <div className="space-y-6">
               {parsed.video?.source === "upload" && (
                 <div className="space-y-2">
                   <video controls preload="metadata" playsInline className="aspect-video w-full rounded-2xl bg-brand-deep" src={staffFilePath(uni, lesson.id)} />
-                  <div className="text-[13px] text-muted">
+                  <div className="text-meta text-muted">
                     {parsed.video.fileName} · {formatBytes(parsed.video.size)}
                     {parsed.video.durationSeconds ? ` · ${Math.round(parsed.video.durationSeconds / 60)} min` : ""}
                   </div>
@@ -109,7 +109,7 @@ export default async function LessonEditorPage({ params }: { params: Promise<{ u
                       sandbox="allow-scripts allow-same-origin allow-presentation allow-popups"
                     />
                   </div>
-                  <a href={parsed.video.url} target="_blank" rel="noreferrer" className="text-[13px] text-brand hover:underline">
+                  <a href={parsed.video.url} target="_blank" rel="noreferrer" className="text-meta text-brand hover:underline">
                     {parsed.video.url}
                   </a>
                 </div>
@@ -117,7 +117,7 @@ export default async function LessonEditorPage({ params }: { params: Promise<{ u
               {canEdit && (
                 <>
                   <div>
-                    <div className="mb-2 text-[13px] font-medium">Upload a video file</div>
+                    <div className="mb-2 text-meta font-medium">Upload a video file</div>
                     <FileUpload uploadsUrl={uploadsPath(uni)} lessonId={lesson.id} kind="video" hasFile={parsed.video?.source === "upload"} />
                   </div>
                   <div className="border-t border-line pt-5">
@@ -147,7 +147,7 @@ export default async function LessonEditorPage({ params }: { params: Promise<{ u
                   <Icon name="pdf" className="text-brand" />
                   <div className="min-w-0 flex-1">
                     <div className="truncate font-medium">{parsed.pdf.fileName}</div>
-                    <div className="text-[13px] text-muted">{formatBytes(parsed.pdf.size)}</div>
+                    <div className="text-meta text-muted">{formatBytes(parsed.pdf.size)}</div>
                   </div>
                   <ActionAnchor href={staffFilePath(uni, lesson.id)} target="_blank" rel="noreferrer">
                     Open PDF
@@ -174,7 +174,7 @@ export default async function LessonEditorPage({ params }: { params: Promise<{ u
                 {parsed.url}
               </a>
             ) : (
-              <p className="text-[14px] text-muted">No link yet.</p>
+              <p className="text-body text-muted">No link yet.</p>
             ))}
 
           {parsed.kind === "live" && (

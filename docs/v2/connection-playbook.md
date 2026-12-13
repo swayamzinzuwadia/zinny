@@ -2,10 +2,10 @@
 
 These are the steps the Zinny team follows for each institute, starting with the first pilot. The Integration desk tracks them.
 
-1. **Discovery call.** Record how the site is built (WordPress, custom, site builder), which gateway it uses, what it collects at sign-up, how products are named, and whether a developer is available.
+1. **Discovery call.** Record how the site is built (custom code or a site builder), which gateway it uses, what it collects at sign-up, how products are named, and whether a developer is available.
 2. **Create the institute** on the Direct plan and invite its admin.
 3. **Set up the catalogue in Zinny**: departments, courses, batches, fees, student ID format.
-4. **Pick the connection**: plugin for WordPress, API for a custom site, gateway listener when there is no developer.
+4. **Pick the connection**: the API for a site with a developer, the gateway listener when there is none.
 5. **Issue test keys.** The site sends test sign-ups and orders. Check them in the sync monitor.
 6. **Map products** to courses and batches and set placement rules.
 7. **Add the "Go to my classes" button** to the site's account page and test the handoff.

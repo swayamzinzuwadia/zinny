@@ -10,6 +10,8 @@ afterAll(() => owner.end());
 
 const SPECIAL = ["users", "universities"];
 const APPEND_ONLY = ["audit_log", "domain_events"];
+/** Zinny decides who sells on the marketplace (admin redesign, part 1): an institute reads its seller state, never writes it. */
+const READ_ONLY = ["seller_access"];
 
 async function tables() {
   return owner<{ name: string; rls: boolean; hasUni: boolean }[]>`
@@ -49,12 +51,13 @@ describe("row-level security covers every table", () => {
     expect(missing).toEqual([]);
   });
 
-  it("the app role can use every university table, append-only for the audit log and events", async () => {
+  it("the app role can use every university table, append-only for the audit log and events, read-only for seller access", async () => {
     const wrong: string[] = [];
     for (const t of (await tables()).filter((x) => x.hasUni && !SPECIAL.includes(x.name))) {
       const p = await privileges(t.name);
       const appendOnly = APPEND_ONLY.includes(t.name);
-      const expected = { select: true, insert: true, update: !appendOnly, delete: !appendOnly };
+      const readOnly = READ_ONLY.includes(t.name);
+      const expected = { select: true, insert: !readOnly, update: !appendOnly && !readOnly, delete: !appendOnly && !readOnly };
       if (JSON.stringify(p) !== JSON.stringify(expected)) wrong.push(`${t.name}: ${JSON.stringify(p)}`);
     }
     expect(wrong).toEqual([]);

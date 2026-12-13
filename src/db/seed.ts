@@ -7,7 +7,9 @@
  *
  * Order (contracts.md section 6): the core seed below, then every module's
  * `seed(ctx)` in alphabetical order of module id (gamification last, because its demo only
- * fills in event types the other seeds didn't produce), then pending events are delivered.
+ * fills in event types the other seeds didn't produce), then the white-label institute, then
+ * every module's `lateSeed(ctx)` in the same order, for demo data at institutes other modules'
+ * seeds make. Pending events are delivered after each module's step.
  */
 import "./load-env";
 import bcrypt from "bcryptjs";
@@ -16,7 +18,7 @@ import type { SeedContext, SeedIds } from "../contracts/module";
 import { closeDb, systemDb } from "./client";
 import { batches, courses, departments, enrolments, roleAssignments, studentDepartments, students as studentRecords, universities, users } from "./schema";
 import { drainEvents } from "../server/events-drain";
-import { seeds } from "../server/registry";
+import { lateSeeds, seeds } from "../server/registry";
 import { loadActor, systemActorFor } from "../server/actor";
 import type { Actor } from "../server/authz/engine";
 import { addDays, todayIn, weekStart } from "../server/lib/dates";
@@ -27,10 +29,15 @@ import { createDepartment, listDepartments } from "../server/services/department
 import { holdSeat, requestSwitch } from "../server/services/enrolment";
 import { recordExternalOrder } from "../server/services/external-orders";
 import { createUniversity } from "../server/services/support";
+import { ensureFallbackAddressTx, setUniversityModeTx } from "../server/services/site-addresses";
+import { fallbackHostFor } from "../server/site/hosts";
 import { importPeople, linkParent, listPeople } from "../server/services/users";
+import { sendAnnouncement } from "../server/services/daily";
 
 const PASSWORD = "zinny123";
 const SLUG = "demo";
+/** The white-label test institute: its own address is <slug>.localhost in development. */
+export const WHITE_LABEL_SLUG = "sunrise";
 
 async function upsertStaff(email: string, name: string, role: "super_admin" | "support_agent") {
   const db = systemDb();
@@ -343,6 +350,10 @@ export async function seedDemo(): Promise<SeedContext> {
   const riya = (await listPeople(admin, "students")).find((p) => p.name === "Riya Sharma")!;
   await linkParent(admin, { studentUserId: riya.id, parentEmail: "pallavi@demo.edu", parentName: "Pallavi Sharma" });
 
+  // Home › Announcements (admin redesign part 12a): what Hema and Farah sent their batches.
+  await sendAnnouncement(hema, { batchIds: [daMorning.id, daEvening.id], title: "Mock test on Saturday", body: "One hour, in your usual class link. Bring a calculator." });
+  await sendAnnouncement(await actorFor("farah@demo.edu"), { batchIds: [pyWeekend.id], title: "No class on Sunday", body: "We make it up next Saturday at the usual time." });
+
   // Vikram's access ends before the weekend batch does → Hema gets an alert.
   await facultyExpiryAlerts(systemActorFor(uni.id), 14);
 
@@ -376,7 +387,43 @@ export async function seedDemo(): Promise<SeedContext> {
     .set({ passwordHash: hash })
     .where(and(like(users.email, "%@zinny.demo"), isNull(users.passwordHash)));
 
+  await seedWhiteLabel(zaraActor);
+
+  // Demo data at the institutes the module seeds made (the marketplace's other sellers): once they all exist.
+  for (const { id, seed } of lateSeeds()) {
+    console.log(`Module seed, after the others: ${id}…`);
+    await seed(ctx);
+    await drainEvents({ retryNow: true });
+  }
+
   return ctx;
+}
+
+/**
+ * A white-label institute beside the Demo Institute (replacing it), made the way the Zinny
+ * team makes one: its mode and its fallback address in the transaction that creates it. It
+ * answers at <slug>.localhost:PORT with short paths. Its people, brand and payments come with
+ * the later parts of white label.
+ */
+async function seedWhiteLabel(zinnyTeam: Actor) {
+  console.log("White-label institute…");
+  const db = systemDb();
+  await db.delete(universities).where(eq(universities.slug, WHITE_LABEL_SLUG));
+  await db.transaction(async (tx) => {
+    const [uni] = await tx
+      .insert(universities)
+      .values({
+        name: "Sunrise Academy",
+        slug: WHITE_LABEL_SLUG,
+        invoicePrefix: "SUN",
+        legalName: "Sunrise Learning Foundation",
+        address: "Pune, Maharashtra",
+        gstin: "27AAECS4821K1Z3",
+      })
+      .returning();
+    await setUniversityModeTx(tx, zinnyTeam, uni.id, "white_label");
+    await ensureFallbackAddressTx(tx, zinnyTeam, uni.id);
+  });
 }
 
 /** The core seed's records by name, for module seeds (contracts.md section 6). */
@@ -429,6 +476,7 @@ if (process.argv[1]?.endsWith("seed.ts")) {
     .then(() => {
       const port = process.env.PORT ?? "3000";
       console.log(`\nDone. Open http://localhost:${port}/login — every demo account uses the password "${PASSWORD}".`);
+      console.log(`The white-label institute answers at http://${fallbackHostFor(WHITE_LABEL_SLUG)}:${port}/ (its own address).`);
     })
     .catch((e) => {
       console.error(e);

@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { ActionForm, SubmitButton, type FormAction } from "@/components/forms";
-import { Card, CardTitle, Field, Input, Select } from "@/components/ui";
+import { Card, CardTitle, DateField, Field, Input, Select } from "@/components/ui";
 import { FileUploader, type ExistingFile } from "./file-uploader";
 import { RichTextEditor } from "./rich-text-editor";
 
@@ -89,17 +89,17 @@ export function AssignmentForm({
           <CardTitle>Due date and marks</CardTitle>
           <div className="grid grid-cols-2 gap-3">
             <Field label="Due date">
-              <Input type="date" name="dueDate" required defaultValue={values.dueDate} />
+              <DateField name="dueDate" required defaultValue={values.dueDate} />
             </Field>
             <Field label="Time">
               <Input type="time" name="dueTime" required defaultValue={values.dueTime} />
             </Field>
           </div>
-          <p className="-mt-2 text-[12px] text-muted">{timezoneNote}</p>
+          <p className="-mt-2 text-caption text-muted">{timezoneNote}</p>
           <Field label="Points" hint={lockedPoints}>
             <Input type="number" name="points" min={1} max={1000} required defaultValue={values.points} readOnly={!!lockedPoints} />
           </Field>
-          <label className="flex items-center gap-2 text-[14px]">
+          <label className="flex items-center gap-2 text-body">
             <input type="checkbox" name="allowLate" className="accent-brand" checked={allowLate} onChange={(e) => setAllowLate(e.target.checked)} />
             Accept late work
           </label>
@@ -134,7 +134,7 @@ export function AssignmentForm({
         <Card className="space-y-3">
           <CardTitle>Who it&apos;s for</CardTitle>
           {canAll && (
-            <div className="space-y-2 text-[14px]">
+            <div className="space-y-2 text-body">
               <label className="flex items-center gap-2">
                 <input type="radio" name="scope" value="all" className="accent-brand" checked={scope === "all"} onChange={() => setScope("all")} />
                 Every batch of the course, including new ones
@@ -148,17 +148,17 @@ export function AssignmentForm({
           {!canAll && <input type="hidden" name="scope" value="some" />}
           {scope === "some" && (
             <div className="space-y-1.5 rounded-xl bg-canvas p-3">
-              {batches.length === 0 && <p className="text-[13px] text-muted">You don&apos;t teach a batch of this course.</p>}
+              {batches.length === 0 && <p className="text-meta text-muted">You don&apos;t teach a batch of this course.</p>}
               {batches.map((b) => (
-                <label key={b.id} className="flex items-center gap-2 text-[14px]">
+                <label key={b.id} className="flex items-center gap-2 text-body">
                   <input type="checkbox" name="batchId" value={b.id} defaultChecked={values.batchIds.includes(b.id) || batches.length === 1} className="accent-brand" />
                   {b.name}
-                  {b.note && <span className="text-[12px] text-faint">{b.note}</span>}
+                  {b.note && <span className="text-caption text-muted">{b.note}</span>}
                 </label>
               ))}
             </div>
           )}
-          <p className="text-[12px] text-muted">Students in these batches are told as soon as you save.</p>
+          <p className="text-caption text-muted">Students in these batches are told as soon as you save.</p>
         </Card>
 
         <SubmitButton pendingText="Saving…">{submitLabel}</SubmitButton>

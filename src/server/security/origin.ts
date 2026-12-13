@@ -15,6 +15,10 @@
  *  5. With neither header the caller isn't a browser, so it can't be carrying a victim's
  *     cookies from another site: it passes, and the route's own checks apply.
  *
+ * The proxy runs this on the path that will be served: on an institute's own web address
+ * that is the rewritten one (/learn/… becomes /<slug>/learn/…), so the exemptions below are
+ * written for the slug paths and match short paths too.
+ *
  * Plain module: no Node or Next imports.
  */
 

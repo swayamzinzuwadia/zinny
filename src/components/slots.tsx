@@ -20,7 +20,7 @@ async function renderEntry<P>(slot: string, key: string, component: SlotComponen
       <Notice tone="danger">
         This part of the page couldn&apos;t load. Refresh to try again.
         {process.env.NODE_ENV !== "production" && e instanceof Error && (
-          <span className="mt-1 block font-mono text-[12px]">
+          <span className="mt-1 block font-mono text-caption">
             {slot}.{key}: {e.message}
           </span>
         )}

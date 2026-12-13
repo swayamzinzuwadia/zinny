@@ -57,13 +57,13 @@ export default async function CertificatesPage({ params, searchParams }: { param
 
       <section aria-labelledby="templates" className="space-y-4">
         <div className="flex items-baseline justify-between gap-3">
-          <h2 id="templates" className="text-[19px] font-semibold">
+          <h2 id="templates" className="text-heading font-semibold">
             Templates
           </h2>
           {!canManage && <Badge>View only</Badge>}
         </div>
         {canManage && unsigned.length > 0 && (
-          <Notice tone="gold">
+          <Notice tone="warn">
             {unsigned.length === 1 ? `${unsigned[0].name} is` : `${unsigned.length} templates are`} missing a signatory or a signature image. Open{" "}
             {unsigned.length === 1 ? "it" : "each one"} to add who signs, so certificates carry their signature.
           </Notice>
@@ -79,19 +79,19 @@ export default async function CertificatesPage({ params, searchParams }: { param
                       <span className="truncate font-semibold group-hover:text-brand">{t.name}</span>
                       {t.isDefault && <Badge tone="brand">Default</Badge>}
                     </div>
-                    <div className="text-[13px] text-muted">
+                    <div className="text-meta text-muted">
                       {DESIGNS[t.design].label} design · {t.courses === 1 ? "1 course" : `${t.courses} courses`} · {t.issued} issued
                     </div>
                   </div>
-                  <span className="shrink-0 text-[13px] font-medium text-brand">{canManage ? "Edit" : "View"}</span>
+                  <span className="shrink-0 text-meta font-medium text-brand">{canManage ? "Edit" : "View"}</span>
                 </div>
               </Card>
             </Link>
           ))}
           {canManage && (
             <Card className="h-full">
-              <h3 className="mb-1 text-[17px] font-medium">Add a template</h3>
-              <p className="mb-4 text-[13px] text-muted">Start from one of the three designs, then set its wording and signatories.</p>
+              <h3 className="mb-1 text-lead font-medium">Add a template</h3>
+              <p className="mb-4 text-meta text-muted">Start from one of the three designs, then set its wording and signatories.</p>
               <ActionForm action={createTemplateAction} className="space-y-3">
                 <input type="hidden" name="uni" value={uni} />
                 <Field label="Name">
@@ -112,7 +112,7 @@ export default async function CertificatesPage({ params, searchParams }: { param
           )}
         </div>
         {archived.length > 0 && (
-          <p className="text-[13px] text-muted">
+          <p className="text-meta text-muted">
             Archived:{" "}
             {archived.map((t, i) => (
               <span key={t.id}>
@@ -129,7 +129,7 @@ export default async function CertificatesPage({ params, searchParams }: { param
       {issued && (
         <section aria-labelledby="issued" className="mt-12 space-y-4">
           <div className="flex flex-wrap items-end justify-between gap-3">
-            <h2 id="issued" className="text-[19px] font-semibold">
+            <h2 id="issued" className="text-heading font-semibold">
               Issued certificates
             </h2>
             <form method="get" className="flex flex-wrap gap-2">
@@ -145,7 +145,7 @@ export default async function CertificatesPage({ params, searchParams }: { param
                 ))}
                 </Select>
               </div>
-              <button type="submit" className="h-10 rounded-full border border-line bg-surface px-4 text-[14px] font-medium hover:border-brand/40">
+              <button type="submit" className="h-10 rounded-full border border-line bg-surface px-4 text-body font-medium hover:border-brand/40">
                 Search
               </button>
             </form>
@@ -168,10 +168,10 @@ export default async function CertificatesPage({ params, searchParams }: { param
                       {c.courseTitle}
                     </Link>
                   </Td>
-                  <Td className="tabular whitespace-nowrap font-mono text-[13px]">{c.displayCode}</Td>
+                  <Td className="tabular whitespace-nowrap font-mono text-meta">{c.displayCode}</Td>
                   <Td className="tabular whitespace-nowrap">
                     {shortDate(c.issuedOn)}
-                    {c.source === "manual" && <span className="block text-[12px] text-muted">By hand</span>}
+                    {c.source === "manual" && <span className="block text-caption text-muted">By hand</span>}
                   </Td>
                   <Td>
                     <StatusBadge status={c.status} />
@@ -180,7 +180,7 @@ export default async function CertificatesPage({ params, searchParams }: { param
               ))}
             </Table>
           )}
-          {issued.rows.length === 100 && <p className="text-[13px] text-muted">Showing the newest 100. Search to narrow the list.</p>}
+          {issued.rows.length === 100 && <p className="text-meta text-muted">Showing the newest 100. Search to narrow the list.</p>}
         </section>
       )}
     </>

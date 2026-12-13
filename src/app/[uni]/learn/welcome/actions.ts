@@ -3,25 +3,35 @@
  * The first visit's steps. Each calls the service that owns the rule: the code is identity's,
  * the consent and the guardian's part are privacy's, and marking the visit done is core's.
  */
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import type { ActionState } from "@/components/forms";
 import { attempt, str } from "@/server/action";
 import { appUrl } from "@/server/auth/config";
 import { joinPhone } from "@/server/auth/phone";
-import { clientInfo } from "@/server/auth/session";
+import { clientInfo, cookieOptions } from "@/server/auth/session";
 import { spaceContext } from "@/server/context";
+import { hrefs } from "@/server/site/context";
 import { completeFirstVisit, todayIn } from "@/server/core";
 import { ValidationError } from "@/server/errors";
 import { welcomeFor } from "@/modules/connect/first-visit";
 import { resendPhoneChange, startPhoneChange, verifyPhoneChange } from "@/modules/identity/profile";
+import { DEMO_CODE_COOKIE, demoCodesShown } from "@/modules/identity/cookies";
 import { checkAgeInput, myMinorState, startGuardianConsent } from "@/modules/privacy/services/children";
 import { recordFirstVisitConsents } from "@/modules/privacy/services/consents";
+
+/** Demo mode only (ZINNY_DEMO=1, no SMS provider): keeps the texted code so the first visit can show it. */
+async function keepDemoCode(code: string | undefined) {
+  if (!demoCodesShown() || !code) return;
+  (await cookies()).set(DEMO_CODE_COOKIE, code, { ...cookieOptions(), maxAge: 5 * 60 });
+}
 
 async function ctx(data: FormData) {
   const uni = str(data, "uni");
   const { actor, university } = await spaceContext(uni);
-  return { actor, university, uni, path: `/${uni}/learn` };
+  // `path` is the route (what revalidatePath takes); `home` is the learner home as this address serves it.
+  return { actor, university, uni, path: `/${uni}/learn`, home: (await hrefs(uni)).app("/learn") };
 }
 
 /** Sends the code: to the number the institute's website gave, or to one the student types. */
@@ -35,6 +45,7 @@ export async function sendCodeAction(_: ActionState, data: FormData): Promise<Ac
     if (!phone) throw new ValidationError("Enter your mobile number.");
     const { ip } = await clientInfo();
     const sent = await startPhoneChange(actor, actor.userId, { phone, ip });
+    await keepDemoCode(sent.demoCode);
     revalidatePath(`/${uni}/learn`, "layout");
     return `We sent a code to ${sent.masked}.`;
   });
@@ -45,6 +56,7 @@ export async function resendCodeAction(_: ActionState, data: FormData): Promise<
   return attempt(async () => {
     const { ip } = await clientInfo();
     const sent = await resendPhoneChange(actor, actor.userId, { ip });
+    await keepDemoCode(sent.demoCode);
     revalidatePath(`/${uni}/learn`, "layout");
     return `We sent a new code to ${sent.masked}.`;
   });
@@ -61,7 +73,7 @@ export async function confirmCodeAction(_: ActionState, data: FormData): Promise
 
 /** Accepts how the details are used, starts the guardian's part for a student under 18, and lets the student in. */
 export async function acceptAction(_: ActionState, data: FormData): Promise<ActionState> {
-  const { actor, university, path } = await ctx(data);
+  const { actor, university, path, home } = await ctx(data);
   const state = await attempt(async () => {
     if (str(data, "accept") !== "yes") throw new ValidationError("Tick the box to say you have read how your details are used.");
     const { ip } = await clientInfo();
@@ -76,6 +88,6 @@ export async function acceptAction(_: ActionState, data: FormData): Promise<Acti
     revalidatePath(path, "layout");
     return "You are in.";
   });
-  if (state?.ok) redirect(path);
+  if (state?.ok) redirect(home);
   return state;
 }

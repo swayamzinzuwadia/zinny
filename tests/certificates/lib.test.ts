@@ -62,6 +62,17 @@ describe("links and names", () => {
     expect(() => verifyBaseUrl({ CERTIFICATE_VERIFY_BASE_URL: "javascript:alert(1)" } as unknown as NodeJS.ProcessEnv)).toThrow();
   });
 
+  it("a demo deployment on Vercel links to its own address, never localhost", () => {
+    const env = (e: Record<string, string>) => e as unknown as NodeJS.ProcessEnv;
+    const demo = { NODE_ENV: "production", ZINNY_DEMO: "1", PORT: "3000" };
+    expect(verifyBaseUrl(env({ ...demo, VERCEL_PROJECT_PRODUCTION_URL: "zinny-puce.vercel.app" }))).toBe("https://zinny-puce.vercel.app");
+    expect(verifyBaseUrl(env({ ...demo, APP_URL: "https://demo.zinny.in/", VERCEL_PROJECT_PRODUCTION_URL: "zinny-puce.vercel.app" }))).toBe("https://demo.zinny.in");
+    // The certificate's own setting still wins.
+    expect(verifyBaseUrl(env({ ...demo, CERTIFICATE_VERIFY_BASE_URL: "https://app.zinny.in", APP_URL: "https://demo.zinny.in" }))).toBe("https://app.zinny.in");
+    // A real production deployment still has to say where certificates are verified.
+    expect(() => verifyBaseUrl(env({ NODE_ENV: "production", VERCEL_PROJECT_PRODUCTION_URL: "zinny-puce.vercel.app" }))).toThrow(/CERTIFICATE_VERIFY_BASE_URL/);
+  });
+
   it("download names are plain ASCII", () => {
     expect(downloadName("Certificate", "Data Analytics", "Riya Śharmā")).toBe("Certificate - Data Analytics - Riya Sharma.pdf");
     expect(downloadName('a"b\r\n', "")).toBe("ab -.pdf");

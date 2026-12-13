@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { cx, inputClass } from "@/components/ui";
-import { CREAM, contrast, darkenToContrast, MIN_CONTRAST, normaliseHex } from "../branding";
+import { CREAM, contrast, darkenToContrast, MIN_CONTRAST, normaliseHex, ZINNY_GREEN } from "../branding";
 
 /**
  * The site's main colour: either the university's own branding colour (default) or a custom
@@ -18,9 +18,9 @@ export function ColorField({ initial, brandColor }: { initial: string | null; br
 
   return (
     <fieldset>
-      <legend className="mb-1.5 block text-[13px] font-medium">Main colour</legend>
-      <label className="flex items-center gap-2 text-[14px]">
-        <input type="checkbox" name="useBrandColour" checked={useBrand} onChange={(e) => setUseBrand(e.target.checked)} className="h-4 w-4 accent-[#0b5e4c]" />
+      <legend className="mb-1.5 block text-meta font-medium">Main colour</legend>
+      <label className="flex items-center gap-2 text-body">
+        <input type="checkbox" name="useBrandColour" checked={useBrand} onChange={(e) => setUseBrand(e.target.checked)} className="h-4 w-4 accent-brand" />
         Use the institute&apos;s colour
         <span className="inline-block h-4 w-4 rounded-full border border-line" style={{ background: brandColor }} aria-hidden />
       </label>
@@ -29,28 +29,28 @@ export function ColorField({ initial, brandColor }: { initial: string | null; br
           <input
             type="color"
             aria-label="Pick a colour"
-            value={hex ?? "#0b5e4c"}
+            value={hex ?? ZINNY_GREEN}
             onChange={(e) => setValue(e.target.value)}
             className="h-10 w-12 cursor-pointer rounded-xl border border-line bg-surface p-1"
           />
           <input name="primaryColor" value={value} onChange={(e) => setValue(e.target.value)} className={cx(inputClass, "w-32 font-mono")} aria-label="Colour code" maxLength={7} />
           {hex && !ok && (
-            <button type="button" className="text-[13px] text-brand underline underline-offset-2" onClick={() => setValue(darkenToContrast(hex))}>
+            <button type="button" className="text-meta text-brand underline underline-offset-2" onClick={() => setValue(darkenToContrast(hex))}>
               Use a darker shade
             </button>
           )}
         </div>
       )}
       <div className="mt-3 flex items-center gap-3 rounded-2xl border border-line bg-canvas p-3">
-        <span className="inline-flex h-9 items-center rounded-full px-4 text-[13px] font-medium" style={{ background: shown, color: CREAM }}>
+        <span className="inline-flex h-9 items-center rounded-full px-4 text-meta font-medium" style={{ background: shown, color: CREAM }}>
           Enquire now
         </span>
-        <span className="text-[14px] font-medium" style={{ color: shown }}>
+        <span className="text-body font-medium" style={{ color: shown }}>
           Link on your site
         </span>
       </div>
       {!useBrand && (
-        <span className={cx("mt-1.5 block text-[12px]", ok ? "text-muted" : "text-danger")}>
+        <span className={cx("mt-1.5 block text-caption", ok ? "text-muted" : "text-danger")}>
           {!hex
             ? "Enter a colour code like #17365d."
             : ok

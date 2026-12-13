@@ -2,7 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { notFound } from "next/navigation";
 import type { CSSProperties, ReactNode } from "react";
 import { display } from "@/modules/marketing/fonts";
-import { paletteStyle } from "@/modules/website-builder/branding";
+import { paletteStyle, ZINNY_GREEN } from "@/modules/website-builder/branding";
 import { getSite } from "@/modules/website-builder/cached";
 import { SiteFooter, SiteHeader } from "@/modules/website-builder/components/site/chrome";
 import { truncate } from "@/modules/website-builder/format";
@@ -40,7 +40,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 export async function generateViewport({ params }: Props): Promise<Viewport> {
   const { uni } = await params;
   const site = await getSite(uni);
-  return { themeColor: site?.palette.primary ?? "#0b5e4c" };
+  return { themeColor: site?.palette.primary ?? ZINNY_GREEN };
 }
 
 export default async function SiteLayout({ children, params }: { children: ReactNode; params: Promise<{ uni: string }> }) {
@@ -48,7 +48,8 @@ export default async function SiteLayout({ children, params }: { children: React
   const site = await getSite(uni);
   if (!site) notFound();
   return (
-    <div style={paletteStyle(site.palette) as CSSProperties} className={`display-headings flex min-h-dvh flex-col bg-canvas text-ink selection:bg-[var(--site-soft)] ${display.variable}`}>
+    // data-public-page: the cookie notice shows here at any path (an institute's own address serves the site at its root).
+    <div data-public-page style={paletteStyle(site.palette) as CSSProperties} className={`display-headings flex min-h-dvh flex-col bg-canvas text-ink selection:bg-[var(--site-soft)] ${display.variable}`}>
       <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-full focus:bg-surface focus:px-4 focus:py-2">
         Skip to content
       </a>

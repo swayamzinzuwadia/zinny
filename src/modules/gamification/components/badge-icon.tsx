@@ -3,7 +3,7 @@ import { BADGE_ICON_LABELS, isBadgeIcon, type BadgeIconKey } from "../catalog";
 
 /**
  * The built-in badge icons: a medallion in brand green with a cream glyph. Locked badges
- * are drawn in outline; a badge earned in the last week gets a gold ring (gold = "now").
+ * are drawn in outline; a badge earned in the last week gets a brand ring (gold is never decoration).
  * Glyphs are drawn on a 24-unit grid, centred in a 48-unit medallion.
  */
 const GLYPHS: Record<BadgeIconKey, ReactNode> = {
@@ -102,7 +102,7 @@ export function BadgeIcon({
       aria-label={label}
       aria-hidden={label ? undefined : true}
     >
-      {state === "new" && <circle cx="24" cy="24" r="22.6" fill="none" className="stroke-gold" strokeWidth="2" />}
+      {state === "new" && <circle cx="24" cy="24" r="22.6" fill="none" className="stroke-brand" strokeWidth="2" />}
       <circle cx="24" cy="24" r="19.5" className={lit ? "fill-brand" : "fill-canvas stroke-line"} strokeWidth={lit ? 0 : 1.5} />
       <circle cx="24" cy="24" r="16.6" fill="none" className={lit ? "stroke-brand-deep" : "stroke-line"} strokeWidth="1" strokeDasharray="2 2.4" />
       <g
@@ -124,12 +124,12 @@ export function BadgeIcon({
 export function IconPicker({ name = "icon", defaultValue = "star" }: { name?: string; defaultValue?: string }) {
   return (
     <fieldset>
-      <legend className="mb-1.5 block text-[13px] font-medium">Icon</legend>
+      <legend className="mb-1.5 block text-meta font-medium">Icon</legend>
       <div className="grid grid-cols-6 gap-1.5">
         {(Object.keys(BADGE_ICON_LABELS) as BadgeIconKey[]).map((k) => (
           <label key={k} className="cursor-pointer" title={BADGE_ICON_LABELS[k]}>
             <input type="radio" name={name} value={k} defaultChecked={k === defaultValue} className="peer sr-only" />
-            <span className="flex items-center justify-center rounded-xl border border-transparent p-1 transition peer-checked:border-brand peer-checked:bg-brand-soft peer-focus-visible:ring-2 peer-focus-visible:ring-gold hover:bg-canvas">
+            <span className="flex items-center justify-center rounded-xl border border-transparent p-1 transition peer-checked:border-brand peer-checked:bg-brand-soft peer-focus-visible:ring-2 peer-focus-visible:ring-brand hover:bg-canvas">
               <BadgeIcon icon={k} size={36} label={BADGE_ICON_LABELS[k]} />
             </span>
           </label>

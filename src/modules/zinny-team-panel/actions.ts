@@ -9,7 +9,7 @@ import { redirect } from "next/navigation";
 import type { ActionState } from "@/components/forms";
 import { attempt, str } from "@/server/action";
 import { platformContext } from "@/server/context";
-import { deleteRole, resetRole, roleDraft, saveRole, type RoleScope } from "@/server/core";
+import { clearInspect, deleteRole, readInspect, resetRole, roleDraft, saveRole, startInspect, stopInspect, writeInspect, type RoleScope } from "@/server/core";
 import { currentSession } from "@/server/auth/session";
 import { formatDate, formatINR, parseRupees } from "./lib/format";
 import { setPersonPassword, startImpersonation, stopImpersonation } from "./services/accounts";
@@ -21,9 +21,10 @@ import { flagCourse, markReviewed, resolveFlag } from "./services/content";
 import { acknowledgeAlert, renewLicenceNow, saveLicence, setAutoRenew, syncAllAlerts, type LicenceInput } from "./services/licences";
 import { saveBillingSettings } from "./services/billing-settings";
 import { describeRun, runBillingNow } from "./services/automation";
-import { forceEndSupport, leaveSupport, startSupport } from "./services/support";
+import { extendSupport, forceEndSupport, leaveSupport, startSupport } from "./services/support";
 import { startViewAs, stopViewAs } from "./services/view-as";
 import { clearViewAs, readViewAs, writeViewAs } from "@/server/auth/view-as";
+import { adminLanding, reasonFrom } from "./lib/support-links";
 import { createUniversityWithLicence, setUniversityStatus, updateBasics } from "./services/universities";
 import { PLATFORM_ROLE_LABELS, isPlatformRole } from "./lib/constants";
 import { ValidationError } from "@/server/errors";
@@ -341,14 +342,59 @@ export async function checkLicencesAction(): Promise<ActionState> {
 
 /* ── Support ── */
 
+/**
+ * Starts a support session with a quick reason or the person's own words, and lands on the
+ * institute's admin panel, or the exact admin page an "Open in institute" link named (`to`).
+ * A look inside the same browser ends first: support mode is how changes are made.
+ */
 export async function startSupportAction(_: ActionState, data: FormData): Promise<ActionState> {
   const actor = await platformContext();
-  let slug = "";
+  let landing = "";
   const res = await attempt(async () => {
-    ({ slug } = await startSupport(actor, str(data, "universityId"), str(data, "reason")));
+    const started = await startSupport(actor, str(data, "universityId"), reasonFrom(str(data, "reason"), str(data, "ownReason")), { to: str(data, "to") || null });
+    landing = started.landing;
+    const looking = await readInspect();
+    if (looking) {
+      await clearInspect();
+      if (looking.staffUserId === actor.userId) await stopInspect(actor, looking.universityId).catch(() => undefined);
+    }
   });
-  if (slug) redirect(`/${slug}/admin`);
+  if (landing) redirect(landing);
   return res;
+}
+
+/** Adds 60 minutes to your own open support session, once (Super Admins). */
+export async function extendSupportAction(_: ActionState, data: FormData): Promise<ActionState> {
+  const actor = await platformContext();
+  return attempt(async () => {
+    await extendSupport(actor, str(data, "sessionId"));
+    revalidatePath("/platform", "layout");
+    return "Added 60 minutes to your session.";
+  });
+}
+
+/**
+ * Opens an institute's admin panel read only ("Look inside") for 30 minutes. `ok` is the page
+ * to open next: the browser goes there with a normal page load, because a redirect from the
+ * action would render the panel inside the action request, which a look inside refuses.
+ */
+export async function lookInsideAction(_: ActionState, data: FormData): Promise<ActionState> {
+  const actor = await platformContext();
+  return attempt(async () => {
+    const universityId = str(data, "universityId");
+    const { slug } = await startInspect(actor, universityId);
+    await writeInspect({ universityId, staffUserId: actor.userId });
+    return adminLanding(slug, str(data, "to") || null);
+  });
+}
+
+/** Leaves a look inside and goes back to the institute in the panel. Uses platformContext, not spaceContext, which refuses actions while looking inside. */
+export async function leaveInspectAction() {
+  const actor = await platformContext();
+  const target = await readInspect();
+  await clearInspect();
+  if (target && target.staffUserId === actor.userId) await stopInspect(actor, target.universityId).catch(() => undefined);
+  redirect(target ? `/platform/institutes/${target.universityId}` : "/platform/institutes");
 }
 
 /** Starts viewing the learner app as one person, read only. `ok` is the page to open next. */
@@ -358,7 +404,7 @@ export async function viewAsAction(_: ActionState, data: FormData): Promise<Acti
   const userId = str(data, "userId");
   return attempt(async () => {
     const { slug } = await startViewAs(actor, universityId, userId);
-    await writeViewAs({ universityId, userId });
+    await writeViewAs({ universityId, userId }, actor.userId);
     return `/${slug}/learn`;
   });
 }
@@ -368,17 +414,22 @@ export async function stopViewAsAction() {
   const actor = await platformContext();
   const target = await readViewAs();
   await clearViewAs();
-  if (target) await stopViewAs(actor, target.universityId, target.userId);
+  if (target && target.viewerUserId === actor.userId) await stopViewAs(actor, target.universityId, target.userId);
   redirect(target ? `/platform/people/${target.userId}` : "/platform/people");
 }
 
+/** Leaves your own session and shows what changed in it ("Changes made in this session"). */
 export async function leaveSupportAction(_: ActionState, data: FormData): Promise<ActionState> {
   const actor = await platformContext();
-  return attempt(async () => {
-    await leaveSupport(actor, str(data, "sessionId"));
+  const sessionId = str(data, "sessionId");
+  let left = false;
+  const res = await attempt(async () => {
+    await leaveSupport(actor, sessionId);
     revalidatePath("/platform", "layout");
-    return "You have left support mode.";
+    left = true;
   });
+  if (left) redirect(`/platform/support?left=${encodeURIComponent(sessionId)}`);
+  return res;
 }
 
 export async function forceEndSupportAction(_: ActionState, data: FormData): Promise<ActionState> {

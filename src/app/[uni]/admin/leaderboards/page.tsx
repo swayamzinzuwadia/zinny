@@ -40,7 +40,7 @@ export default async function LeaderboardPage({ params, searchParams }: { params
               <form method="get" className="flex flex-wrap items-end gap-3">
                 <input type="hidden" name="period" value={data.period} />
                 <label className="min-w-[240px] flex-1">
-                  <span className="mb-1.5 block text-[13px] font-medium">Course or batch</span>
+                  <span className="mb-1.5 block text-meta font-medium">Course or batch</span>
                   <Select name="scope" defaultValue={selected ? scopeKey(selected.scope) : undefined}>
                     {data.groups.map((g) => (
                       <optgroup key={g.courseId} label={g.courseTitle}>
@@ -64,8 +64,8 @@ export default async function LeaderboardPage({ params, searchParams }: { params
             <>
               <div className="flex flex-wrap items-end justify-between gap-3">
                 <div className="min-w-0">
-                  <h2 className="text-[20px] font-semibold leading-tight">{selected.title}</h2>
-                  <p className="text-[14px] text-muted">
+                  <h2 className="text-heading font-semibold leading-tight">{selected.title}</h2>
+                  <p className="text-body text-muted">
                     {selected.subtitle}, {period.toLowerCase()}
                   </p>
                 </div>
@@ -91,14 +91,14 @@ export default async function LeaderboardPage({ params, searchParams }: { params
           {mode && (
             <Card>
               <CardTitle>Student names</CardTitle>
-              <p className="mb-4 text-[14px] text-muted">How students see each other on leaderboards. Staff always see full names.</p>
+              <p className="mb-4 text-body text-muted">How students see each other on leaderboards. Staff always see full names.</p>
               <ActionForm action={setNameDisplayAction} resetOnSuccess={false} className="space-y-3">
                 <input type="hidden" name="uni" value={uni} />
                 {NAME_DISPLAYS.map((o) => (
                   <label key={o.key} className="flex cursor-pointer items-center gap-3 rounded-2xl border border-line px-4 py-3 has-[:checked]:border-brand has-[:checked]:bg-brand-soft">
                     <input type="radio" name="nameDisplay" value={o.key} defaultChecked={mode === o.key} className="accent-[var(--color-brand)]" />
-                    <span className="min-w-0 flex-1 text-[14px] font-medium">{o.label}</span>
-                    <span className="text-[13px] text-muted">{o.example}</span>
+                    <span className="min-w-0 flex-1 text-body font-medium">{o.label}</span>
+                    <span className="text-meta text-muted">{o.example}</span>
                   </label>
                 ))}
                 <SubmitButton variant="secondary">Save name setting</SubmitButton>
@@ -107,7 +107,7 @@ export default async function LeaderboardPage({ params, searchParams }: { params
           )}
           <Card>
             <CardTitle>The XP system</CardTitle>
-            <ul className="space-y-3 text-[14px]">
+            <ul className="space-y-3 text-body">
               <li>
                 <ActionLink href={`${base}/xp-rules`} icon="settings">
                   XP rules

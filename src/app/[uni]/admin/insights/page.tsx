@@ -1,5 +1,6 @@
 import { Empty, PageHeader } from "@/components/ui";
 import { spaceContext } from "@/server/context";
+import { hrefs } from "@/server/site/context";
 import { InsightsView } from "@/modules/reports-board/components/insights-view";
 import { canOpenInsights, loadInsights, NO_INSIGHTS_ACCESS } from "@/modules/reports-board/insights";
 import { canOpenReports } from "@/modules/reports-board/service";
@@ -20,5 +21,5 @@ export default async function InsightsPage({ params }: { params: Promise<{ uni: 
   }
 
   const data = await loadInsights(actor);
-  return <InsightsView data={data} reportsHref={canOpenReports(actor) ? `/${uni}/admin/finance/reports` : null} />;
+  return <InsightsView data={data} reportsHref={canOpenReports(actor) ? (await hrefs(uni)).app("/admin/insights/reports") : null} />;
 }

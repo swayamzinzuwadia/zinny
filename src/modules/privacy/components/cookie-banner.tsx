@@ -16,6 +16,21 @@ export const OPEN_COOKIE_SETTINGS = "zinny:cookie-settings";
 const PUBLIC = ["/privacy", "/marketplace", "/signup", "/login", "/book-a-demo", "/verify", "/site", "/join", "/reset", "/invite"];
 const isPublic = (path: string) => path === "/" || PUBLIC.some((p) => path === p || path.startsWith(`${p}/`));
 
+/**
+ * Marks a public page whatever its path: an institute's website lives at its own address's
+ * root ("/courses/1"), not under /site. The website's layout sets it (src/app/site/[uni]/layout.tsx).
+ */
+export const PUBLIC_PAGE_ATTRIBUTE = "data-public-page";
+const markedPublic = () => document.querySelector(`[${PUBLIC_PAGE_ATTRIBUTE}]`) !== null;
+
+/**
+ * Whether the notice shows on this page (for someone who hasn't chosen yet): a public path, or
+ * a page marked public whatever its path (`marked`: an element carries data-public-page).
+ */
+export function cookieNoticeShows(path: string, marked: boolean): boolean {
+  return isPublic(path) || marked;
+}
+
 export function readCookieChoice(): "essential" | "analytics" | null {
   if (typeof document === "undefined") return null;
   const raw = document.cookie.split("; ").find((c) => c.startsWith(`${COOKIE_CHOICE}=`));
@@ -42,7 +57,7 @@ export function CookieBanner() {
   useEffect(() => {
     // Reading the cookie needs the browser, so the banner decides after the first paint.
     const choice = readCookieChoice();
-    if (!choice && isPublic(path)) setState("shown");
+    if (!choice && cookieNoticeShows(path, markedPublic())) setState("shown");
     const reopen = () => {
       setAnalytics(readCookieChoice() === "analytics");
       setState("shown");
@@ -67,7 +82,7 @@ export function CookieBanner() {
         role="region"
         aria-label="Cookies"
         data-leaving={state === "leaving"}
-        className="dp-banner pointer-events-auto w-full max-w-[640px] rounded-[22px] border border-line bg-surface p-4 shadow-[0_18px_50px_-20px_rgb(6_58_47/0.45)] sm:p-5"
+        className="dp-banner pointer-events-auto w-full max-w-[640px] rounded-card border border-line bg-surface p-4 shadow-[0_18px_50px_-20px_rgb(6_58_47/0.45)] sm:p-5"
       >
         <p className="text-[15px] font-medium">We use essential cookies only</p>
         <p className="mt-1 text-[14px] text-muted">

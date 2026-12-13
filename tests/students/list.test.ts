@@ -199,7 +199,7 @@ describe("fees on the list", () => {
     } as typeof payManualInvoices.$inferInsert);
     const due = await studentFeeStates(s.admin);
     expect([...due.keys()]).toEqual([ishaan.userId]);
-    expect(due.get(ishaan.userId)).toEqual({ userId: ishaan.userId, duePaise: 600_000, dueDate: "2026-12-10", paidPaise: 0 });
+    expect(due.get(ishaan.userId)).toEqual({ userId: ishaan.userId, duePaise: 600_000, dueDate: "2026-12-10", paidPaise: 0, upcomingPaise: 0, nextDueDate: null });
     expect((await studentFeeStates(s.admin, [ishaan.userId, riya.userId])).get(ishaan.userId)).toMatchObject({ duePaise: 600_000 });
     // A HOD has no Finance: they are told nothing about fees.
     expect((await studentFeeStates(s.hod)).size).toBe(0);

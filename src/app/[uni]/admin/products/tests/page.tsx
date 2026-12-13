@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Card, CardTitle, Empty, Input, PageHeader, Select, Table, Td, buttonClass } from "@/components/ui";
+import { ButtonLink, Card, CardTitle, Empty, Input, PageHeader, Select, Table, Td, buttonClass } from "@/components/ui";
 import { spaceContext } from "@/server/context";
 import { createTestAction } from "@/modules/assessments/actions";
 import { FilterLink, KindBadge, StatusBadge } from "@/modules/assessments/components/bits";
@@ -7,6 +7,7 @@ import { NewTestForm } from "@/modules/assessments/components/targets";
 import { KIND_PLURAL, plural } from "@/modules/assessments/lib/labels";
 import { listTests, testCourseChoices } from "@/modules/assessments/manage";
 import { gradingQueue } from "@/modules/assessments/attempts";
+import { listPools } from "@/modules/assessments/pool";
 
 export const metadata = { title: "Tests" };
 
@@ -20,11 +21,12 @@ export default async function TestsPage({ params, searchParams }: { params: Prom
   const kind = one(search.kind);
   const q = one(search.q);
   const courseId = one(search.course);
-  const [tests, allTests, choices, queue] = await Promise.all([
+  const [tests, allTests, choices, queue, pools] = await Promise.all([
     listTests(actor, { kind, q, courseId }),
     listTests(actor, { courseId }),
     testCourseChoices(actor),
     gradingQueue(actor),
+    listPools(actor),
   ]);
   const base = `/${uni}/admin/products/tests`;
   const counts = { quiz: 0, mock_test: 0, series: 0 } as Record<string, number>;
@@ -48,13 +50,13 @@ export default async function TestsPage({ params, searchParams }: { params: Prom
         actions={
           <>
             {toGrade > 0 && (
-              <Link href={`${base}/grading`} className={buttonClass("gold")}>
-                Grade {plural(toGrade, "attempt")}
+              <ButtonLink href={`${base}/grading`}>Grade {plural(toGrade, "attempt")}</ButtonLink>
+            )}
+            {pools.length > 0 && (
+              <Link href={`${base}/pool`} className={buttonClass("secondary")}>
+                Question pool
               </Link>
             )}
-            <Link href={`${base}/pool`} className={buttonClass("secondary")}>
-              Question pool
-            </Link>
           </>
         }
       />
@@ -100,15 +102,15 @@ export default async function TestsPage({ params, searchParams }: { params: Prom
                     </Link>
                     <div className="mt-1 flex flex-wrap items-center gap-1.5">
                       <KindBadge kind={t.kind} />
-                      {t.seriesTitle && <span className="text-[12px] text-muted">In {t.seriesTitle}</span>}
+                      {t.seriesTitle && <span className="text-caption text-muted">In {t.seriesTitle}</span>}
                     </div>
                   </Td>
                   <Td>
                     <div>{t.courseTitle}</div>
-                    <div className="text-[13px] text-muted">{t.allBatches ? "Every batch" : t.batchNames.join(", ")}</div>
+                    <div className="text-meta text-muted">{t.allBatches ? "Every batch" : t.batchNames.join(", ")}</div>
                   </Td>
                   <Td className="tabular-nums">{t.kind === "series" ? plural(t.childCount, "test") : t.questionCount}</Td>
-                  <Td className="text-[13px] text-muted">{t.kind === "series" ? "" : t.window}</Td>
+                  <Td className="text-meta text-muted">{t.kind === "series" ? "" : t.window}</Td>
                   <Td className="tabular-nums">{t.kind === "series" ? "" : t.attemptCount}</Td>
                   <Td>
                     <StatusBadge status={t.status} />

@@ -2,7 +2,7 @@
 
 /** When a lesson opens: straight away, N days after the student's batch starts, or on a date. */
 import { useState } from "react";
-import { Field, Input, Select } from "@/components/ui";
+import { DateField, Field, Input, Select } from "@/components/ui";
 import type { DripMode } from "../lib/kinds";
 
 export function DripFields({ mode, days, date, disabled }: { mode: DripMode; days: number | null; date: string | null; disabled?: boolean }) {
@@ -23,7 +23,7 @@ export function DripFields({ mode, days, date, disabled }: { mode: DripMode; day
       )}
       {m === "on_date" && (
         <Field label="Opening date" hint="In the institute's time zone. It opens at the start of that day.">
-          <Input name="dripDate" type="date" required defaultValue={date ?? ""} disabled={disabled} />
+          <DateField name="dripDate" required defaultValue={date ?? ""} disabled={disabled} />
         </Field>
       )}
     </div>

@@ -37,30 +37,30 @@ export default async function XpRulesPage({ params }: { params: Promise<{ uni: s
               <div className="flex flex-wrap items-start justify-between gap-4">
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
-                    <h2 className={cx("text-[16px] font-medium", !r.active && "text-muted")}>{r.name}</h2>
+                    <h2 className={cx("text-lead font-medium", !r.active && "text-muted")}>{r.name}</h2>
                     <Badge tone={r.departmentId ? "neutral" : "brand"}>{r.scopeName}</Badge>
                     {!r.active && <Badge tone="neutral">Off</Badge>}
                   </div>
-                  <p className="mt-1 text-[14px] text-muted">
+                  <p className="mt-1 text-body text-muted">
                     {r.description}
                     {r.dailyCap ? `. Up to ${r.dailyCap} a day per student (${(r.dailyCap * r.points).toLocaleString("en-IN")} XP)` : ". No daily cap"}.
                   </p>
-                  <p className="mt-2 text-[13px] text-faint">
+                  <p className="mt-2 text-meta text-muted">
                     {r.awards === 0
                       ? "Not given yet."
                       : `Given ${plural(r.awards, "time", "times")} to ${plural(r.students, "student", "students")}, ${r.pointsAwarded.toLocaleString("en-IN")} XP in all.`}
                   </p>
                 </div>
                 <div className="tabular shrink-0 text-right">
-                  <div className={cx("text-[26px] font-semibold leading-none", r.active ? "text-brand" : "text-faint")}>+{r.points}</div>
-                  <div className="text-[12px] text-muted">XP</div>
+                  <div className={cx("text-title font-semibold leading-none", r.active ? "text-brand" : "text-faint")}>+{r.points}</div>
+                  <div className="text-caption text-muted">XP</div>
                 </div>
               </div>
 
               {r.canManage && (
                 <div className="mt-4 flex flex-wrap items-start gap-2 border-t border-line pt-4">
                   <details className="group w-full sm:w-auto sm:flex-1">
-                    <summary className="inline-flex h-8 cursor-pointer list-none items-center rounded-full border border-line bg-surface px-3.5 text-[13px] font-medium hover:border-brand/40">
+                    <summary className="inline-flex h-8 cursor-pointer list-none items-center rounded-full border border-line bg-surface px-3.5 text-meta font-medium hover:border-brand/40">
                       Edit rule
                     </summary>
                     <ActionForm action={updateRuleAction} resetOnSuccess={false} className="mt-3 grid gap-3 sm:grid-cols-2">
@@ -102,7 +102,7 @@ export default async function XpRulesPage({ params }: { params: Promise<{ uni: s
                     <input type="hidden" name="uni" value={uni} />
                     <input type="hidden" name="ruleId" value={r.id} />
                     <input type="hidden" name="active" value={r.active ? "false" : "true"} />
-                    <SubmitButton size="sm" variant={r.active ? "danger" : "secondary"}>
+                    <SubmitButton size="sm" variant={r.active ? "quietDanger" : "secondary"}>
                       {r.active ? "Turn off" : "Turn on"}
                     </SubmitButton>
                   </ActionForm>

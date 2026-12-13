@@ -411,8 +411,15 @@
   }
   .piece,
   .desk,
-  .play {
+  .play,
+  .cue {
     display: none;
+  }
+  /* The "used to run on WhatsApp" heading sits in the flow, above "Now,", not over the board. */
+  .messTitle {
+    position: static;
+    translate: none;
+    padding-top: 6rem;
   }
   .now {
     position: static;
@@ -456,9 +463,14 @@
   .strike {
     stroke-dashoffset: 0;
   }
+  /* The film turns the gold panel green before this scene; without the film, the scene brings its own green. */
   .saleScene {
     position: static;
-    padding-top: 2rem;
+    max-width: none;
+    padding-block: 5rem;
+    padding-inline: max(1.25rem, calc((100% - 1180px) / 2 + 1.25rem));
+    background-color: var(--color-brand-deep);
+    color: var(--color-canvas);
   }
   .door {
     transition: none;

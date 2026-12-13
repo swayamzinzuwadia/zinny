@@ -13,15 +13,15 @@ export const metadata = { title: "Notification settings" };
 export default async function LearnerNotificationSettings({ params }: { params: Promise<{ uni: string }> }) {
   const { uni } = await params;
   const { actor, university } = await spaceContext(uni);
-  sendParentsHome(actor, uni);
+  await sendParentsHome(actor, uni);
   if (!can(actor, "self.profile", { universityId: university.id, ownerUserId: actor.userId })) notFound();
   const [prefs, paid] = await Promise.all([getPreferences(actor, actor.userId), hasInvoices(actor)]);
   // Learner kinds only, in the learner's own words; payment ones only for someone who has paid here.
   const rows = prefs.rows.filter((r) => forLearnerSettings(r.kind, paid)).map((r) => ({ ...r, description: learnerDescription(r.kind) }));
   return (
     <>
-      <h1 className="text-[26px] font-semibold tracking-tight">Notifications</h1>
-      <p className="mb-5 mt-1 text-[14px] text-muted">Choose how {university.name} reaches you. You&apos;ll always see notifications in the app.</p>
+      <h1 className="text-title font-semibold tracking-tight">Notifications</h1>
+      <p className="mb-5 mt-1 text-body text-muted">Choose how {university.name} reaches you. You&apos;ll always see notifications in the app.</p>
       <PreferencesForm uni={uni} rows={rows} email={prefs.email} phone={prefs.phone} profileHref={`/${uni}/profile`} />
     </>
   );

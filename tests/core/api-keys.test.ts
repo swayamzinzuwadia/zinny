@@ -34,9 +34,9 @@ describe("tenant isolation", () => {
 describe("making, listing and revoking keys", () => {
   it("returns the full key once, stores only its hash, and lists it by a short prefix", async () => {
     const { uni, admin } = await setupCourse({ name: "Keys University" });
-    const made = await createApiKey(admin, { name: "  Our  WordPress site ", mode: "live" });
+    const made = await createApiKey(admin, { name: "  Our  main website ", mode: "live" });
     expect(made.key).toMatch(/^zk_live_[A-Za-z0-9_-]{43}$/);
-    expect(made.info).toMatchObject({ name: "Our WordPress site", mode: "live", revokedAt: null, lastUsedAt: null });
+    expect(made.info).toMatchObject({ name: "Our main website", mode: "live", revokedAt: null, lastUsedAt: null });
     expect(made.info.prefix).toBe(made.key.slice(0, 14));
     expect(made.info).not.toHaveProperty("keyHash");
 
@@ -51,7 +51,7 @@ describe("making, listing and revoking keys", () => {
     const listed = await listApiKeys(admin);
     expect(listed.map((k) => [k.name, k.mode])).toEqual([
       ["Trying it out", "test"],
-      ["Our WordPress site", "live"],
+      ["Our main website", "live"],
     ]);
     expect(JSON.stringify(listed)).not.toContain(made.key.slice(20));
     expect(JSON.stringify(listed)).not.toContain(sha256(made.key));

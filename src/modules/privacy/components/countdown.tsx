@@ -9,7 +9,7 @@ const when = (d: Date) =>
   new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit", hour12: true, timeZone: "Asia/Kolkata" }).format(d);
 
 /**
- * One 72-hour clock: a live countdown while it runs (gold under a day, red once overdue), or
+ * One 72-hour clock: a live countdown while it runs (warn under a day, red once overdue), or
  * when it was done and whether that was in time. Ticks every 30 seconds.
  */
 export function Countdown({ label, due, done }: { label: string; due: string; done: string | null }) {
@@ -26,25 +26,25 @@ export function Countdown({ label, due, done }: { label: string; due: string; do
     const late = doneAt > dueAt;
     return (
       <div className="rounded-2xl border border-line bg-surface px-3.5 py-3">
-        <p className="text-[12px] text-muted">{label}</p>
-        <p className={cx("mt-0.5 text-[14px] font-medium", late ? "text-danger" : "text-brand-strong")}>
+        <p className="text-caption text-muted">{label}</p>
+        <p className={cx("mt-0.5 text-body font-medium", late ? "text-danger" : "text-brand-strong")}>
           Done {when(doneAt)} {late ? "(late)" : "(in time)"}
         </p>
       </div>
     );
   }
   const left = now === null ? null : dueAt.getTime() - now;
-  const tone = left === null ? "" : left < 0 ? "danger" : left < 24 * 3_600_000 ? "gold" : "";
+  const tone = left === null ? "" : left < 0 ? "danger" : left < 24 * 3_600_000 ? "warn" : "";
   return (
-    <div className={cx("rounded-2xl border px-3.5 py-3", tone === "danger" ? "border-danger/40 bg-danger-soft" : tone === "gold" ? "border-gold/60 bg-gold-soft/60" : "border-line bg-surface")}>
-      <p className="flex items-center gap-1.5 text-[12px] text-muted">
-        {tone && <span aria-hidden className={cx("dp-pulse size-1.5 rounded-full", tone === "danger" ? "bg-danger" : "bg-gold")} />}
+    <div className={cx("rounded-2xl border px-3.5 py-3", tone === "danger" ? "border-danger/40 bg-danger-soft" : tone === "warn" ? "border-warn/30 bg-warn-soft" : "border-line bg-surface")}>
+      <p className="flex items-center gap-1.5 text-caption text-muted">
+        {tone && <span aria-hidden className={cx("dp-pulse size-1.5 rounded-full", tone === "danger" ? "bg-danger" : "bg-warn")} />}
         {label}
       </p>
-      <p className={cx("tabular mt-0.5 text-[14px] font-medium", tone === "danger" ? "text-danger" : tone === "gold" ? "text-gold-strong" : "")} aria-live="polite">
+      <p className={cx("tabular mt-0.5 text-body font-medium", tone === "danger" ? "text-danger" : tone === "warn" ? "text-warn" : "")} aria-live="polite">
         {left === null ? `Due ${when(dueAt)}` : countdownText(left)}
       </p>
-      <p className="text-[12px] text-muted">Due {when(dueAt)}</p>
+      <p className="text-caption text-muted">Due {when(dueAt)}</p>
     </div>
   );
 }

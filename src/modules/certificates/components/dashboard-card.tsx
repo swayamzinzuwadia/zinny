@@ -42,21 +42,21 @@ export async function CertificatesDashboardCard({ uni, actor, today }: Dashboard
     <Card>
       <CardTitle hint={month}>Certificates issued</CardTitle>
       <div className="flex flex-wrap items-end gap-x-6 gap-y-2">
-        <div className="tabular text-[28px] font-medium leading-none">{s.thisMonth}</div>
-        <div className="pb-1 text-[13px] text-muted">
+        <div className="tabular text-title font-medium leading-none">{s.thisMonth}</div>
+        <div className="pb-1 text-meta text-muted">
           {s.thisMonth > 0 ? `${s.automatic} automatic, ${s.manual} by hand` : "None yet this month"}
           <span className="block">{s.lastMonth} last month</span>
         </div>
       </div>
       {s.expiringSoon > 0 && (
-        <div className="mt-4 flex gap-2 rounded-xl bg-gold-soft px-4 py-3 text-[14px]">
-          <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-gold" />
+        <div className="mt-4 flex gap-2 rounded-xl bg-warn-soft px-4 py-3 text-body">
+          <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-warn" />
           <span>
             {s.expiringSoon === 1 ? "1 certificate expires" : `${s.expiringSoon} certificates expire`} in the next {EXPIRING_SOON_DAYS} days.
           </span>
         </div>
       )}
-      <div className="mt-4 flex gap-4 text-[14px]">
+      <div className="mt-4 flex gap-4 text-body">
         <ActionLink href={`${base}#issued`} icon="view">
           See issued certificates
         </ActionLink>

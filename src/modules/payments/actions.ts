@@ -130,7 +130,8 @@ export async function refundAction(_: ActionState, data: FormData): Promise<Acti
     const amountPaise = parseRupees(str(data, "amount"));
     if (amountPaise === null) throw new ValidationError("Enter the amount in rupees, like 1000 or 1000.50.");
     const out = await refundOrder(actor, { orderId, amountPaise, reason: str(data, "reason") });
-    revalidatePath(`/${uni}/admin/finance/sales`);
+    // Orders, Refunds and the Overview all show it.
+    revalidatePath(`/${uni}/admin/finance`, "layout");
     return out.message;
   });
 }
@@ -141,7 +142,7 @@ export async function saveInvoiceSettingsAction(_: ActionState, data: FormData):
   return attempt(async () => {
     const actor = await ctx(uni);
     await updateInvoiceSettings(actor, { sacCode: str(data, "sacCode"), invoiceFooter: String(data.get("invoiceFooter") ?? "") });
-    revalidatePath(`/${uni}/admin/finance/sales/settings`);
+    revalidatePath(`/${uni}/admin/settings/invoices`);
     return "Invoice settings saved. New invoices use them; invoices already issued don't change.";
   });
 }

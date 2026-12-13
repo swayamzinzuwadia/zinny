@@ -1,6 +1,6 @@
 /**
  * Insights (PRD page 3): a read-only view of enrolment, completion, revenue and faculty
- * load for Board / Owner and admins (whole university) and Heads of Department (their own
+ * load for Board or owner and admins (whole university) and Heads of Department (their own
  * department). Revenue needs finance.view as well, so a HOD never sees it.
  *
  * Everything is computed from core tables with `select` and from the core calendar
@@ -8,16 +8,16 @@
  * university's time zone.
  */
 import "server-only";
-import { and, asc, eq, gte, inArray, isNotNull, ne, sql } from "drizzle-orm";
+import { and, asc, eq, gte, inArray, isNotNull, sql } from "drizzle-orm";
 import type { Tx } from "@/db/client";
-import { batches, courses, departments, enrolments, invoices, orders, roleAssignments } from "@/db/schema";
-import { expandSessions, peopleLite, reach, scheduledBatches, universityLite, withTenant, type Actor } from "@/server/core";
+import { batches, courses, departments, enrolments, orders, roleAssignments } from "@/db/schema";
+import { expandSessions, moneyByMonth, peopleLite, reach, scheduledBatches, universityLite, withTenant, type Actor } from "@/server/core";
 import { ForbiddenError } from "@/server/errors";
 import { addDays, addMonths, formatDayShort, formatMonth, monthStart, todayIn, toMinutes, weekStart, zonedInstant } from "./lib/dates";
 import type { BatchFill, CourseCompletion, CourseRevenue, FacultyLoad, MonthPoint, WeekPoint } from "./lib/takeaways";
 import { batchInReach, dayStart, hasReach } from "./scope";
 
-export const NO_INSIGHTS_ACCESS = "Insights are for Institute Admins, Board / Owner and Heads of Department.";
+export const NO_INSIGHTS_ACCESS = "Insights are for Institute Admins, Board or owner and Heads of Department.";
 
 export const WEEKS = 12;
 export const MONTHS = 12;
@@ -60,7 +60,8 @@ export async function loadInsights(actor: Actor, asOf = new Date()): Promise<Ins
   const uni = actor.universityId!;
   const scope = reach(actor, "insights.view", uni);
   const money = reach(actor, "finance.view", uni);
-  const showMoney = hasReach(money);
+  // Money is the institute's (finance.view across it), so it shows on the whole-institute view only.
+  const showMoney = money.all && scope.all;
 
   return withTenant(actor, async (tx) => {
     const university = await universityLite(tx);
@@ -125,39 +126,24 @@ export async function loadInsights(actor: Actor, asOf = new Date()): Promise<Ins
       .innerJoin(batches, eq(batches.id, enrolments.batchId))
       .where(and(eq(enrolments.status, "active"), inScope));
 
-    // ── Revenue per month and per course: invoiced value before GST, refunded orders left out
+    // ── Revenue per month (6.11: Collected minus GST), the one definition Home and Finance ›
+    // Overview use too (core's moneyByMonth), and per course from the same paid orders.
     let revenue: Insights["revenue"] = null;
     if (showMoney) {
       const firstMonth = addMonths(today, -(MONTHS - 1));
-      const where = and(
-        ne(orders.status, "refunded"),
-        gte(invoices.issuedAt, dayStart(firstMonth, tz)),
-        inScope,
-        batchInReach(money, batches.id, batches.departmentId),
-      );
-      const monthly = await tx
-        .select({
-          month: sql<string>`to_char(date_trunc('month', ${invoices.issuedAt} at time zone ${tz}), 'YYYY-MM-DD')`,
-          paise: sql<number>`coalesce(sum(${invoices.basePaise}), 0)::bigint`,
-        })
-        .from(invoices)
-        .innerJoin(orders, eq(orders.id, invoices.orderId))
-        .innerJoin(batches, eq(batches.id, orders.batchId))
-        .where(where)
-        .groupBy(sql`1`);
+      const months = await moneyByMonth(actor, { from: firstMonth.slice(0, 7), to: today.slice(0, 7) });
+      const paidDay = sql`(${orders.paidAt} at time zone ${tz})::date`;
       const byCourse = await tx
-        .select({ courseId: courses.id, title: courses.title, paise: sql<number>`coalesce(sum(${invoices.basePaise}), 0)::bigint` })
-        .from(invoices)
-        .innerJoin(orders, eq(orders.id, invoices.orderId))
-        .innerJoin(batches, eq(batches.id, orders.batchId))
-        .innerJoin(courses, eq(courses.id, batches.courseId))
-        .where(where)
+        .select({ courseId: courses.id, title: courses.title, paise: sql<number>`coalesce(sum(${orders.basePaise}), 0)::bigint` })
+        .from(orders)
+        .innerJoin(courses, eq(courses.id, orders.courseId))
+        .where(and(inArray(orders.status, ["paid", "refund_due", "refunded"]), isNotNull(orders.paidAt), sql`${paidDay} >= ${firstMonth}::date`))
         .groupBy(courses.id, courses.title);
       const thisMonth = monthStart(today);
       revenue = {
         byMonth: Array.from({ length: MONTHS }, (_, i) => {
           const start = addMonths(firstMonth, i);
-          return { start, label: formatMonth(start), paise: Number(monthly.find((m) => m.month === start)?.paise ?? 0), current: start === thisMonth };
+          return { start, label: formatMonth(start), paise: months.find((m) => m.month === start.slice(0, 7))?.revenuePaise ?? 0, current: start === thisMonth };
         }),
         byCourse: byCourse
           .map((c) => ({ ...c, paise: Number(c.paise) }))

@@ -49,7 +49,7 @@ export function FileDrop({
         <label htmlFor={id} className="text-[14px] font-medium">
           {label}
         </label>
-        {required ? <Badge tone="gold">Required</Badge> : <span className="text-[12px] text-muted">Optional</span>}
+        {required ? <Badge tone="warn">Required</Badge> : <span className="text-[12px] text-muted">Optional</span>}
       </div>
       <input
         ref={input}
@@ -117,7 +117,7 @@ export function FileDrop({
             take(e.dataTransfer.files?.[0]);
           }}
           className={cx(
-            "flex cursor-pointer flex-col items-center justify-center gap-1 rounded-2xl border-[1.5px] border-dashed px-4 py-5 text-center transition-[background-color,border-color,transform] duration-150 outline-none focus-visible:ring-4 focus-visible:ring-gold-soft",
+            "flex cursor-pointer flex-col items-center justify-center gap-1 rounded-2xl border-[1.5px] border-dashed px-4 py-5 text-center transition-[background-color,border-color,transform] duration-150 outline-none focus-visible:ring-4 focus-visible:ring-brand/15",
             over ? "scale-[1.01] border-brand bg-brand-soft" : error ? "border-danger/50 bg-surface" : "border-line bg-surface hover:border-brand/50",
           )}
         >

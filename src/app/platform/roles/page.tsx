@@ -60,19 +60,19 @@ export default async function RolesPage({ searchParams }: { searchParams: Promis
                 key={t.key}
                 href={t.href}
                 aria-current={scope === t.key ? "page" : undefined}
-                className={cx("rounded-full px-4 py-1.5 text-[14px]", scope === t.key ? "bg-brand font-medium text-canvas" : "text-muted hover:text-ink")}
+                className={cx("rounded-full px-4 py-1.5 text-body", scope === t.key ? "bg-brand font-medium text-canvas" : "text-muted hover:text-ink")}
               >
                 {t.label}
               </Link>
             ))}
             {picked && (
-              <span aria-current="page" className="rounded-full bg-brand px-4 py-1.5 text-[14px] font-medium text-canvas">
+              <span aria-current="page" className="rounded-full bg-brand px-4 py-1.5 text-body font-medium text-canvas">
                 {picked.name}
               </span>
             )}
           </nav>
           <form className="flex flex-wrap items-end gap-2" action="/platform/roles">
-            <label className="block text-[13px] text-muted">
+            <label className="block text-meta text-muted">
               One institute
               <Select name="for" defaultValue={picked?.id ?? ""} className="mt-1 h-10 w-64 rounded-full">
                 <option value="" disabled>
@@ -85,10 +85,10 @@ export default async function RolesPage({ searchParams }: { searchParams: Promis
                 ))}
               </Select>
             </label>
-            <button className="h-10 rounded-full bg-brand px-5 text-[14px] font-medium text-canvas hover:bg-brand-strong">Open its roles</button>
+            <button className="h-10 rounded-full bg-brand px-5 text-body font-medium text-canvas hover:bg-brand-strong">Open its roles</button>
           </form>
         </div>
-        <p className="mt-3 text-[14px] text-muted">{explain}</p>
+        <p className="mt-3 text-body text-muted">{explain}</p>
       </div>
 
       <RoleSwitches

@@ -37,7 +37,7 @@ export default async function InstituteProfilePage({ params }: { params: Promise
         title="Manage profile"
         subtitle="Who you are and how to reach you. Saved changes appear on your public website straight away."
         actions={
-          <a href={`/site/${uni}`} target="_blank" rel="noreferrer" className="inline-flex h-10 items-center rounded-full border border-line bg-surface px-5 text-[14px] font-medium hover:border-brand/40">
+          <a href={`/site/${uni}`} target="_blank" rel="noreferrer" className="inline-flex h-10 items-center rounded-full border border-line bg-surface px-5 text-body font-medium hover:border-brand/40">
             View website
           </a>
         }
@@ -55,7 +55,7 @@ export default async function InstituteProfilePage({ params }: { params: Promise
                   <Input name="tagline" defaultValue={profile.tagline} maxLength={160} />
                 </Field>
                 <Field label="About" hint="A few paragraphs about your history, what you teach and what makes you different. Leave a blank line between paragraphs.">
-                  <Textarea name="about" defaultValue={profile.about} rows={9} maxLength={6000} className="text-[14px]" />
+                  <Textarea name="about" defaultValue={profile.about} rows={9} maxLength={6000} className="text-body" />
                 </Field>
                 <Field label="Founded in" hint="Optional. Four digits.">
                   <Input name="foundedYear" defaultValue={profile.foundedYear ?? ""} inputMode="numeric" maxLength={4} className="w-32" />
@@ -68,7 +68,7 @@ export default async function InstituteProfilePage({ params }: { params: Promise
               <div className="grid gap-4 md:grid-cols-2">
                 <div className="md:col-span-2">
                   <Field label="Address">
-                    <Textarea name="address" defaultValue={profile.address} rows={3} maxLength={400} className="text-[14px]" />
+                    <Textarea name="address" defaultValue={profile.address} rows={3} maxLength={400} className="text-body" />
                   </Field>
                 </div>
                 <Field label="City">
@@ -133,7 +133,7 @@ export default async function InstituteProfilePage({ params }: { params: Promise
               <ColorField initial={profile.primaryColor} brandColor={brand} />
             </Card>
             <Card className="bg-canvas">
-              <p className="text-[14px] text-muted">
+              <p className="text-body text-muted">
                 Your website lives at{" "}
                 <a href={`/site/${uni}`} target="_blank" rel="noreferrer" className="font-medium text-brand underline underline-offset-2">
                   /site/{uni}

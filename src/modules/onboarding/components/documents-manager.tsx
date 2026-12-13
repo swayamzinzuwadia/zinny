@@ -20,8 +20,8 @@ export type DocumentOnFile = {
   uploadedOn: string;
 };
 
-const STATUS: Record<string, { tone: "brand" | "gold" | "danger" | "neutral"; label: string }> = {
-  pending: { tone: "gold", label: "Waiting for review" },
+const STATUS: Record<string, { tone: "brand" | "info" | "danger" | "neutral"; label: string }> = {
+  pending: { tone: "info", label: "Waiting for review" },
   approved: { tone: "brand", label: "Approved" },
   rejected: { tone: "danger", label: "Needs a new file" },
 };
@@ -69,7 +69,7 @@ export function DocumentsManager({
   return (
     <div className="space-y-4">
       {done && (
-        <p role="status" className="onb-pop rounded-xl bg-brand-soft px-4 py-3 text-[14px] text-brand-strong">
+        <p role="status" className="onb-pop rounded-xl bg-brand-soft px-4 py-3 text-body text-brand-strong">
           {done}
         </p>
       )}
@@ -110,8 +110,8 @@ export function DocumentsManager({
               ) : (
                 <div>
                   <div className="mb-3 flex items-baseline justify-between gap-3">
-                    <h3 className="text-[14px] font-medium">{k.label}</h3>
-                    {k.required ? <Badge tone="neutral">Required</Badge> : <span className="text-[12px] text-muted">Optional</span>}
+                    <h3 className="text-body font-medium">{k.label}</h3>
+                    {k.required ? <Badge tone="neutral">Required</Badge> : <span className="text-caption text-muted">Optional</span>}
                   </div>
                   <ul className="space-y-3">
                     {onFile.map((d) => {
@@ -119,23 +119,23 @@ export function DocumentsManager({
                       return (
                         <li key={d.id} className="onb-pop rounded-xl border border-line bg-canvas/60 p-3">
                           <div className="flex items-center gap-3">
-                            <span aria-hidden className="grid size-10 shrink-0 place-items-center rounded-xl bg-brand-soft text-[11px] font-semibold text-brand-strong">
+                            <span aria-hidden className="grid size-10 shrink-0 place-items-center rounded-xl bg-brand-soft text-caption font-semibold text-brand-strong">
                               {DOCUMENT_TYPES[d.contentType]?.label ?? "File"}
                             </span>
                             <div className="min-w-0 flex-1">
-                              <div className="truncate text-[14px] font-medium" title={d.fileName}>
+                              <div className="truncate text-body font-medium" title={d.fileName}>
                                 {d.fileName}
                               </div>
-                              <div className="text-[12px] text-muted">
+                              <div className="text-caption text-muted">
                                 {formatBytes(d.sizeBytes)} · uploaded {d.uploadedOn}
                               </div>
                             </div>
                             <Badge tone={st.tone}>{st.label}</Badge>
                           </div>
                           {d.status === "rejected" && d.reviewerNote && (
-                            <p className="mt-2 rounded-lg bg-danger-soft px-3 py-2 text-[13px] text-danger">The Zinny team says: {d.reviewerNote}</p>
+                            <p className="mt-2 rounded-lg bg-danger-soft px-3 py-2 text-meta text-danger">The Zinny team says: {d.reviewerNote}</p>
                           )}
-                          {d.status === "approved" && d.reviewerNote && <p className="mt-2 text-[13px] text-muted">Note from the Zinny team: {d.reviewerNote}</p>}
+                          {d.status === "approved" && d.reviewerNote && <p className="mt-2 text-meta text-muted">Note from the Zinny team: {d.reviewerNote}</p>}
                           <div className="mt-2 flex flex-wrap gap-1">
                             <a href={`/${uni}/admin/choose-plan/documents/${d.id}`} target="_blank" rel="noopener" className={buttonClass("quiet", "sm")}>
                               <ActionIcon name="open" />
@@ -172,11 +172,11 @@ export function DocumentsManager({
                     })}
                   </ul>
                   {errors[k.key] && (
-                    <p role="alert" className={cx("onb-pop mt-2 text-[13px] text-danger")}>
+                    <p role="alert" className={cx("onb-pop mt-2 text-meta text-danger")}>
                       {errors[k.key]}
                     </p>
                   )}
-                  <p className="mt-2 text-[12px] text-muted">{k.hint}</p>
+                  <p className="mt-2 text-caption text-muted">{k.hint}</p>
                 </div>
               )}
             </li>

@@ -44,7 +44,7 @@ export default async function NewUniversityPage() {
               </Field>
               {/* Rarely changed, so it stays out of the way until asked for. */}
               <details className="group rounded-xl border border-line px-4 py-3 open:bg-canvas/50">
-                <summary className="cursor-pointer list-none text-[14px] text-muted group-open:text-ink">Invoice prefix, optional</summary>
+                <summary className="cursor-pointer list-none text-body text-muted group-open:text-ink">Invoice prefix, optional</summary>
                 <div className="mt-3">
                   <Field label="Invoice prefix" hint="1 to 4 letters or numbers on its student invoices. Left empty, the web address is used.">
                     <Input name="invoicePrefix" placeholder="LCA" maxLength={4} className="uppercase" />
@@ -53,7 +53,7 @@ export default async function NewUniversityPage() {
               </details>
             </div>
             <div className="mt-6 border-t border-line pt-5">
-              <h3 className="mb-3 text-[15px] font-medium">Institute Admin</h3>
+              <h3 className="mb-3 text-body font-medium">Institute Admin</h3>
               <div className="space-y-4">
                 <Field label="Name">
                   <Input name="adminName" placeholder="Full name" required minLength={2} />
@@ -82,9 +82,9 @@ export default async function NewUniversityPage() {
                 charge={{ invoiceDate: today, ...settings!, intraState: zinnySeller().stateCode === "27" }}
               />
             ) : canLicence ? (
-              <p className="text-[14px] text-muted">Every plan is archived. Restore one on the Plans page, then set up the licence from Licences.</p>
+              <p className="text-body text-muted">Every plan is archived. Restore one on the Plans page, then set up the licence from Licences.</p>
             ) : (
-              <p className="text-[14px] text-muted">A Super Admin, Account Manager or Finance Admin sets up the licence afterwards.</p>
+              <p className="text-body text-muted">A Super Admin, Account Manager or Finance Admin sets up the licence afterwards.</p>
             )}
           </Card>
         </div>

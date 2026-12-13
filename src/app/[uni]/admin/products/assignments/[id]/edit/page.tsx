@@ -24,7 +24,7 @@ export default async function EditAssignment({ params }: { params: Promise<{ uni
 
   return (
     <>
-      <div className="mb-2 text-sm text-muted">
+      <div className="mb-2 text-body text-muted">
         <Link href={staffAssignment(uni, a.id)} className="hover:text-ink">
           {d.courseTitle} / {a.title}
         </Link>
@@ -65,7 +65,7 @@ export default async function EditAssignment({ params }: { params: Promise<{ uni
           />
           <Card className="mt-8 max-w-xl border-danger/30">
             <CardTitle>Delete assignment</CardTitle>
-            <p className="mb-4 text-[14px] text-muted">
+            <p className="mb-4 text-body text-muted">
               {submitted
                 ? `${submitted} student${submitted === 1 ? " has" : "s have"} handed in work. Deleting removes their work, files and grades for good.`
                 : "Nobody has handed in work yet. Deleting can't be undone."}

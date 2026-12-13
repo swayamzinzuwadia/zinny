@@ -146,7 +146,8 @@ export async function coursePreview(actor: Actor, courseId: string) {
           .select({ batchId: roleAssignments.batchId, name: users.name, role: roleAssignments.role })
           .from(roleAssignments)
           .innerJoin(users, eq(users.id, roleAssignments.userId))
-          .where(and(inArray(roleAssignments.batchId, ids), inArray(roleAssignments.role, [...FACULTY_ROLES]), isNull(roleAssignments.revokedAt))),
+          .where(and(inArray(roleAssignments.batchId, ids), inArray(roleAssignments.role, [...FACULTY_ROLES]), isNull(roleAssignments.revokedAt)))
+          .orderBy(asc(users.name)),
       ])
     : [[], [], []];
 

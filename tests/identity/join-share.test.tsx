@@ -54,13 +54,15 @@ describe("sharing the joining code", () => {
     expect(approval).toContain("Copy code");
     expect(approval).toContain("Share on WhatsApp");
     expect(approval).toContain('href="/bright/join-poster"');
-    expect(approval).toContain('href="/bright/admin/users/requests"');
+    // Join requests are People › Admissions › Asked to join; the joining settings are in Settings (part 12).
+    expect(approval).toContain('href="/bright/admin/users/admissions?queue=join"');
+    expect(approval).toContain('href="/bright/admin/settings/joining"');
     expect(approval).toContain("wait for an Admin or HOD to accept them");
-    expect(approval).toContain("Join requests and settings");
+    expect(approval).toContain("Change joining settings");
     // A HOD answers requests but can't change how students join.
     const instant = await html(<InviteStrip uni="bright" institute="Brightpath Academy" code="PTFQX5" mode="instant" canManage={false} />);
     expect(instant).toContain("join straight away");
-    expect(instant).not.toContain("and settings");
+    expect(instant).not.toContain("Change joining settings");
   });
 });
 

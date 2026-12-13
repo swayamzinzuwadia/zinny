@@ -40,8 +40,8 @@ export function ChartCard({
   return (
     <Card className={cx("flex min-w-0 flex-col", className)}>
       <div className="mb-4 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-        <h2 className="text-[16px] font-medium">{title}</h2>
-        <div className="flex flex-wrap items-baseline gap-x-3 text-[13px] text-muted">
+        <h2 className="text-lead font-medium">{title}</h2>
+        <div className="flex flex-wrap items-baseline gap-x-3 text-meta text-muted">
           {hint && <span>{hint}</span>}
           <button type="button"
             aria-expanded={open}
@@ -52,7 +52,7 @@ export function ChartCard({
         </div>
       </div>
       <div className="min-w-0">{chart}</div>
-      <div className="mt-4 text-[14px] leading-relaxed text-ink">{takeaway}</div>
+      <div className="mt-4 text-body leading-relaxed text-ink">{takeaway}</div>
       <div id={id} hidden={!open}>
         {open && tables.map((t) => <DataTable key={t.caption} {...t} />)}
       </div>
@@ -61,10 +61,10 @@ export function ChartCard({
 }
 
 export function DataTable({ caption, head, rows, numeric = [], current = [] }: FallbackTable) {
-  if (rows.length === 0) return <p className="mt-3 text-[13px] text-muted">No data to show.</p>;
+  if (rows.length === 0) return <p className="mt-3 text-meta text-muted">No data to show.</p>;
   return (
     <div className="mt-3 max-h-80 overflow-auto rounded-xl border border-line">
-      <table className="w-full text-left text-[13px]">
+      <table className="w-full text-left text-meta">
         <caption className="sr-only">{caption}</caption>
         <thead className="sticky top-0 bg-surface text-muted">
           <tr>
@@ -100,7 +100,7 @@ export function DataTable({ caption, head, rows, numeric = [], current = [] }: F
 /** Shown in place of a chart when there is nothing to draw yet. */
 export function ChartEmpty({ children, height = 120 }: { children: ReactNode; height?: number }) {
   return (
-    <div className="flex items-center justify-center px-6 text-center text-[14px] text-muted" style={{ height }}>
+    <div className="flex items-center justify-center px-6 text-center text-body text-muted" style={{ height }}>
       {children}
     </div>
   );

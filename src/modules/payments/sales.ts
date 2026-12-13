@@ -2,23 +2,27 @@
  * Finance → Sales (PRD page 8: orders, payments, GST invoices; page 2: finance reports).
  *
  *  - Filters: date (the day the order was paid, or created if never paid, in the
- *    university's time zone), status, course, batch, and a student search.
+ *    university's time zone), status, channel (portal, desk, marketplace, website: admin
+ *    redesign, part 7), course, batch, and a student search.
  *  - Totals over everything the filters match: gross collected, GST, refunds, net.
  *  - Order detail: amounts, gateway ids, invoice, refund history, webhook log.
  *  - CSV export of the filtered orders.
  *
- * Viewing needs `finance.view` (Admin, Board / Owner, Accounts & Fees). Refunding needs
+ * Viewing needs `finance.view` (Admin, Board or owner, Accounts and fees). Refunding needs
  * `finance.refund`; editing invoice settings needs `finance.manage`.
  */
 import { and, asc, desc, eq, ilike, inArray, or, sql, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { batches, courses, enrolments, invoices, orders, universities, users } from "@/db/schema";
+import type { MonthMoney } from "@/contracts/module";
+import type { Tx } from "@/db/client";
 import { assertCan, audit, can, withTenant, type Actor } from "@/server/core";
 import { NotFoundError } from "@/server/errors";
 import { dayIn, MONEY_IN, refundTotals, uni } from "./internal";
 import { decimal } from "./money";
 import { refundableNow } from "./refunds";
-import { payRefunds } from "./schema";
+import { duePayable } from "./fee-dues";
+import { payFeeDues, payManualInvoices, payRefunds } from "./schema";
 import { webhookLog } from "./webhooks";
 
 export const SALES_STATUSES = ["paid", "partly_refunded", "refund_due", "refunded", "pending", "failed", "expired"] as const;
@@ -34,10 +38,17 @@ export const STATUS_LABEL: Record<SalesStatus, string> = {
   expired: "Expired",
 };
 
+/** Where an order was placed (core's order_channel). */
+export const SALES_CHANNELS = ["portal", "desk", "marketplace", "website"] as const;
+export type SalesChannel = (typeof SALES_CHANNELS)[number];
+
+export const CHANNEL_LABEL: Record<SalesChannel, string> = { portal: "Student app", desk: "At the desk", marketplace: "Marketplace", website: "Your website" };
+
 export type SalesFilters = {
   from?: string;
   to?: string;
   status?: SalesStatus;
+  channel?: SalesChannel;
   courseId?: string;
   batchId?: string;
   q?: string;
@@ -58,6 +69,7 @@ export function parseFilters(sp: Record<string, string | string[] | undefined>):
   if (DATE.test(one("from"))) f.from = one("from");
   if (DATE.test(one("to"))) f.to = one("to");
   if ((SALES_STATUSES as readonly string[]).includes(one("status"))) f.status = one("status") as SalesStatus;
+  if ((SALES_CHANNELS as readonly string[]).includes(one("channel"))) f.channel = one("channel") as SalesChannel;
   if (ID.test(one("course"))) f.courseId = one("course");
   if (ID.test(one("batch"))) f.batchId = one("batch");
   if (one("q")) f.q = one("q").slice(0, 80);
@@ -82,6 +94,7 @@ function where(f: SalesFilters, timezone: string): SQL | undefined {
   const conds: (SQL | undefined)[] = [
     f.from ? sql`${day} >= ${f.from}::date` : undefined,
     f.to ? sql`${day} <= ${f.to}::date` : undefined,
+    f.channel ? eq(orders.channel, f.channel) : undefined,
     f.courseId ? eq(orders.courseId, f.courseId) : undefined,
     f.batchId ? eq(orders.batchId, f.batchId) : undefined,
   ];
@@ -125,6 +138,7 @@ function base(tx: Parameters<Parameters<typeof withTenant>[1]>[0]) {
       totalPaise: orders.totalPaise,
       createdAt: orders.createdAt,
       paidAt: orders.paidAt,
+      channel: orders.channel,
       gateway: orders.gateway,
       gatewayOrderId: orders.gatewayOrderId,
       gatewayPaymentId: orders.gatewayPaymentId,
@@ -280,6 +294,7 @@ export async function salesCsv(actor: Actor, f: SalesFilters): Promise<{ csv: st
       "Email",
       "Course",
       "Batch",
+      "Channel",
       "Status",
       "Taxable value (INR)",
       "GST (INR)",
@@ -302,6 +317,7 @@ export async function salesCsv(actor: Actor, f: SalesFilters): Promise<{ csv: st
           r.studentEmail,
           r.course,
           r.batch ?? "",
+          CHANNEL_LABEL[r.channel as SalesChannel] ?? r.channel,
           STATUS_LABEL[displayStatus(r.status, r.refundedPaise)],
           decimal(r.basePaise),
           decimal(r.gstPaise),
@@ -341,10 +357,219 @@ export async function financeAttention(actor: Actor) {
       .where(and(eq(orders.status, "refund_due"), sql`${refunded} + ${inFlight} < ${orders.totalPaise}`));
     const [{ failed, waiting }] = await tx
       .select({
-        failed: sql<number>`count(*) filter (where ${payRefunds.status} = 'failed' and ${payRefunds.createdAt} > now() - interval '14 days')::int`,
+        failed: sql<number>`count(*) filter (where ${payRefunds.status} = 'failed' and ${payRefunds.createdAt} > now() - interval '30 days')::int`,
         waiting: sql<number>`count(*) filter (where ${payRefunds.status} in ('requested', 'pending'))::int`,
       })
       .from(payRefunds);
     return { due, dueCount, failedRefunds: failed, refundsInProgress: waiting };
+  });
+}
+
+/* ─────────────── Collected and Revenue, one definition (admin redesign 6.11) ─────────────── */
+
+const firstOfNext = (month: string) => {
+  const [y, m] = month.split("-").map(Number);
+  return m === 12 ? `${y + 1}-01-01` : `${y}-${String(m + 1).padStart(2, "0")}-01`;
+};
+
+/**
+ * Money received per month from `from` to `to` ("YYYY-MM", in `timezone`): Collected (orders paid
+ * on every channel, whatever became of them since, and fees recorded at the desk; including GST,
+ * before refunds) and Revenue (the same before GST). The one definition behind Home, Insights and
+ * Finance › Overview (core's `moneyByMonth`, from this module's `moneyIn`). Months with nothing
+ * are left out.
+ */
+export async function monthMoneyTx(tx: Tx, timezone: string, from: string, to: string): Promise<MonthMoney[]> {
+  const start = `${from}-01`;
+  const end = firstOfNext(to);
+  const paidDay = sql`(${orders.paidAt} at time zone ${timezone})::date`;
+  const orderRows = await tx
+    .select({
+      month: sql<string>`to_char(${paidDay}, 'YYYY-MM')`,
+      n: sql<number>`count(*)::int`,
+      total: sql<number>`coalesce(sum(${orders.totalPaise}), 0)::bigint`,
+      base: sql<number>`coalesce(sum(${orders.basePaise}), 0)::bigint`,
+    })
+    .from(orders)
+    .where(and(inArray(orders.status, [...MONEY_IN]), sql`${orders.paidAt} is not null`, sql`${paidDay} >= ${start}::date`, sql`${paidDay} < ${end}::date`))
+    .groupBy(sql`1`);
+  const deskRows = await tx
+    .select({
+      month: sql<string>`to_char(${payManualInvoices.paidOn}, 'YYYY-MM')`,
+      total: sql<number>`coalesce(sum(${payManualInvoices.totalPaise}), 0)::bigint`,
+      base: sql<number>`coalesce(sum(${payManualInvoices.taxablePaise}), 0)::bigint`,
+    })
+    .from(payManualInvoices)
+    .where(and(eq(payManualInvoices.status, "paid"), sql`${payManualInvoices.paidOn} >= ${start}::date`, sql`${payManualInvoices.paidOn} < ${end}::date`))
+    .groupBy(sql`1`);
+  const out = new Map<string, MonthMoney>();
+  const at = (month: string) => out.get(month) ?? out.set(month, { month, collectedPaise: 0, revenuePaise: 0, orders: 0, ordersPaise: 0 }).get(month)!;
+  for (const r of orderRows) {
+    const m = at(r.month);
+    m.collectedPaise += Number(r.total);
+    m.revenuePaise += Number(r.base);
+    m.orders += r.n;
+    m.ordersPaise += Number(r.total);
+  }
+  for (const r of deskRows) {
+    const m = at(r.month);
+    m.collectedPaise += Number(r.total);
+    m.revenuePaise += Number(r.base);
+  }
+  return [...out.values()].sort((a, b) => a.month.localeCompare(b.month));
+}
+
+/** `ZinnyModule.moneyIn`: the months' money for this institute. Needs `finance.view` across the institute. */
+export async function moneyIn(actor: Actor, months: { from: string; to: string }): Promise<MonthMoney[]> {
+  assertCan(actor, "finance.view", { universityId: uni(actor) });
+  return withTenant(actor, async (tx) => {
+    const [u] = await tx.select({ timezone: universities.timezone }).from(universities).where(eq(universities.id, uni(actor)));
+    return monthMoneyTx(tx, u?.timezone ?? "Asia/Kolkata", months.from, months.to);
+  });
+}
+
+/* ─────────────── Finance › Overview (admin redesign 4.7, part 12b) ─────────────── */
+
+/** The four ways money comes in. Desk payments are orders placed at the desk and fees recorded there (receipts). */
+export const OVERVIEW_CHANNELS = SALES_CHANNELS;
+
+export type ChannelMoney = Record<SalesChannel, number>;
+
+export type FinanceOverview = {
+  /** "YYYY-MM", in the institute's time zone. */
+  month: string;
+  today: string;
+  timezone: string;
+  /** Collected: money received this month, including GST, before refunds (6.11). */
+  collectedPaise: number;
+  /** Revenue: collected minus GST. */
+  revenuePaise: number;
+  /** Collected last month up to the same day of the month (all of it, for a past month), for the change. */
+  lastMonthPaise: number;
+  /** Collected this month, by channel. The channels add up to `collectedPaise`. */
+  byChannel: ChannelMoney;
+  /** Each day of the month so far: collected, by channel. */
+  days: { day: string; byChannel: ChannelMoney; totalPaise: number }[];
+  /** Fee instalments fallen due and unpaid, and unpaid invoices past their due date, with GST. */
+  outstanding: { paise: number; items: number; overdueItems: number };
+  /** Orders owed a refund (paid for a seat they can't use) and what is left to send back. */
+  refundsDue: { count: number; paise: number };
+  /** Refunds that failed in the last 30 days (the same window as Finance › Refunds). */
+  refundsFailed: number;
+  can: { refund: boolean; manage: boolean };
+};
+
+const emptyChannels = (): ChannelMoney => ({ portal: 0, desk: 0, marketplace: 0, website: 0 });
+
+/**
+ * Finance › Overview: this month's money in, by channel and by day, what is owed, and refunds
+ * to send. Needs `finance.view` across the institute. Orders count on the day they were paid
+ * (status paid, refund due or refunded: money that came in); fees recorded at the desk count on
+ * their paid date, as desk money.
+ */
+export async function financeOverview(actor: Actor, opts: { month?: string } = {}): Promise<FinanceOverview> {
+  assertCan(actor, "finance.view", { universityId: uni(actor) });
+  return withTenant(actor, async (tx) => {
+    const [u] = await tx.select({ timezone: universities.timezone, gstEnabled: universities.gstEnabled }).from(universities).where(eq(universities.id, uni(actor)));
+    const timezone = u?.timezone ?? "Asia/Kolkata";
+    const today = dayIn(timezone, new Date());
+    const month = opts.month && /^\d{4}-(0[1-9]|1[0-2])$/.test(opts.month) ? opts.month : today.slice(0, 7);
+    const first = `${month}-01`;
+    const [y, m] = month.split("-").map(Number);
+    const next = m === 12 ? `${y + 1}-01-01` : `${y}-${String(m + 1).padStart(2, "0")}-01`;
+    const prev = m === 1 ? `${y - 1}-12-01` : `${y}-${String(m - 1).padStart(2, "0")}-01`;
+    const paidDay = sql`(${orders.paidAt} at time zone ${timezone})::date`;
+    const orderRows = await tx
+      .select({
+        day: sql<string>`to_char(${paidDay}, 'YYYY-MM-DD')`,
+        channel: orders.channel,
+        total: sql<number>`coalesce(sum(${orders.totalPaise}), 0)::bigint`,
+        base: sql<number>`coalesce(sum(${orders.basePaise}), 0)::bigint`,
+      })
+      .from(orders)
+      .where(and(inArray(orders.status, [...MONEY_IN]), sql`${orders.paidAt} is not null`, sql`${paidDay} >= ${prev}::date`, sql`${paidDay} < ${next}::date`))
+      .groupBy(sql`1`, orders.channel);
+    const deskRows = await tx
+      .select({
+        day: sql<string>`to_char(${payManualInvoices.paidOn}, 'YYYY-MM-DD')`,
+        total: sql<number>`coalesce(sum(${payManualInvoices.totalPaise}), 0)::bigint`,
+        base: sql<number>`coalesce(sum(${payManualInvoices.taxablePaise}), 0)::bigint`,
+      })
+      .from(payManualInvoices)
+      .where(and(eq(payManualInvoices.status, "paid"), sql`${payManualInvoices.paidOn} >= ${prev}::date`, sql`${payManualInvoices.paidOn} < ${next}::date`))
+      .groupBy(sql`1`);
+
+    const byDay = new Map<string, ChannelMoney>();
+    const byChannel = emptyChannels();
+    let collected = 0;
+    let revenue = 0;
+    let lastMonth = 0;
+    const add = (day: string, channel: SalesChannel, total: number, base: number) => {
+      if (day < first) {
+        // Like for like: last month's first days, as many as this month has had so far.
+        if (month !== today.slice(0, 7) || Number(day.slice(8)) <= Number(today.slice(8))) lastMonth += total;
+        return;
+      }
+      const d = byDay.get(day) ?? emptyChannels();
+      d[channel] += total;
+      byDay.set(day, d);
+      byChannel[channel] += total;
+      collected += total;
+      revenue += base;
+    };
+    for (const r of orderRows) add(r.day, r.channel as SalesChannel, Number(r.total), Number(r.base));
+    for (const r of deskRows) add(r.day, "desk", Number(r.total), Number(r.base));
+    // Collected and Revenue themselves come from the one definition Home and Insights read too.
+    const [thisMonth] = await monthMoneyTx(tx, timezone, month, month);
+    collected = thisMonth?.collectedPaise ?? 0;
+    revenue = thisMonth?.revenuePaise ?? 0;
+
+    // Every day of the month up to today (or the whole month, for a past one).
+    const last = month === today.slice(0, 7) ? today : dayIn("UTC", new Date(Date.parse(`${next}T00:00:00Z`) - 86_400_000));
+    const days: FinanceOverview["days"] = [];
+    for (let t = Date.parse(`${first}T00:00:00Z`); t <= Date.parse(`${last}T00:00:00Z`); t += 86_400_000) {
+      const day = new Date(t).toISOString().slice(0, 10);
+      const c = byDay.get(day) ?? emptyChannels();
+      days.push({ day, byChannel: c, totalPaise: c.portal + c.desk + c.marketplace + c.website });
+    }
+
+    // What is owed: instalments fallen due, and invoices past their due date.
+    const dues = await tx
+      .select({ amountPaise: payFeeDues.amountPaise, concessionPaise: payFeeDues.concessionPaise, lateFeePaise: payFeeDues.lateFeePaise, gstRateBp: payFeeDues.gstRateBp, dueOn: payFeeDues.dueOn })
+      .from(payFeeDues)
+      .where(and(eq(payFeeDues.status, "open"), sql`${payFeeDues.dueOn} <= ${today}::date`));
+    const [inv] = await tx
+      .select({ n: sql<number>`count(*)::int`, paise: sql<number>`coalesce(sum(${payManualInvoices.totalPaise}), 0)::bigint` })
+      .from(payManualInvoices)
+      .where(and(eq(payManualInvoices.status, "unpaid"), sql`${payManualInvoices.dueDate} < ${today}::date`));
+    const duesPaise = dues.reduce((n, d) => n + duePayable(d, u?.gstEnabled ?? true).totalPaise, 0);
+    const overdueDuesCount = dues.filter((d) => d.dueOn < today).length;
+
+    const [due] = await tx
+      .select({
+        count: sql<number>`count(*)::int`,
+        paise: sql<number>`coalesce(sum(${orders.totalPaise} - ${refunded} - ${inFlight}), 0)::bigint`,
+      })
+      .from(orders)
+      .leftJoin(sql`${refundAgg()} r`, sql`r.order_id = ${orders.id}`)
+      .where(and(eq(orders.status, "refund_due"), sql`${refunded} + ${inFlight} < ${orders.totalPaise}`));
+    const [{ failed }] = await tx
+      .select({ failed: sql<number>`count(*) filter (where ${payRefunds.status} = 'failed' and ${payRefunds.createdAt} > now() - interval '30 days')::int` })
+      .from(payRefunds);
+
+    return {
+      month,
+      today,
+      timezone,
+      collectedPaise: collected,
+      revenuePaise: revenue,
+      lastMonthPaise: lastMonth,
+      byChannel,
+      days,
+      outstanding: { paise: duesPaise + Number(inv.paise), items: dues.length + inv.n, overdueItems: overdueDuesCount + inv.n },
+      refundsDue: { count: due.count, paise: Number(due.paise) },
+      refundsFailed: failed,
+      can: { refund: can(actor, "finance.refund", { universityId: uni(actor) }), manage: can(actor, "finance.manage", { universityId: uni(actor) }) },
+    };
   });
 }

@@ -77,10 +77,10 @@ export function RichTextEditor({ name, defaultValue = "", placeholder, label }: 
 
   return (
     <div>
-      <span className="mb-1.5 block text-[13px] font-medium" id={`${name}-label`}>
+      <span className="mb-1.5 block text-meta font-medium" id={`${name}-label`}>
         {label}
       </span>
-      <div className="rounded-xl border border-line bg-surface focus-within:border-brand focus-within:ring-4 focus-within:ring-gold-soft">
+      <div className="rounded-xl border border-line bg-surface focus-within:border-brand focus-within:ring-4 focus-within:ring-brand/15">
         <div className="flex flex-wrap gap-1 border-b border-line px-2 py-1.5" role="toolbar" aria-label="Formatting">
           {commands.map((c) => (
             <button
@@ -92,7 +92,7 @@ export function RichTextEditor({ name, defaultValue = "", placeholder, label }: 
               onMouseDown={(e) => e.preventDefault()}
               onClick={c.run}
               className={cx(
-                "h-7 min-w-7 rounded-lg px-2 text-[13px] text-muted hover:bg-brand-soft hover:text-brand-strong",
+                "h-7 min-w-7 rounded-lg px-2 text-meta text-muted hover:bg-brand-soft hover:text-brand-strong",
                 c.label === "B" && "font-bold",
                 c.label === "I" && "italic",
                 c.active?.() && "bg-brand-soft text-brand-strong",
@@ -103,7 +103,7 @@ export function RichTextEditor({ name, defaultValue = "", placeholder, label }: 
           ))}
         </div>
         <div className="relative">
-          {empty && placeholder && <div className="pointer-events-none absolute left-3 top-2.5 text-[14px] text-faint">{placeholder}</div>}
+          {empty && placeholder && <div className="pointer-events-none absolute left-3 top-2.5 text-body text-muted">{placeholder}</div>}
           <div
             ref={area}
             role="textbox"
@@ -118,7 +118,7 @@ export function RichTextEditor({ name, defaultValue = "", placeholder, label }: 
             className={cx(
               inputClass,
               "h-auto min-h-40 rounded-none border-0 bg-transparent py-2.5 leading-relaxed focus:ring-0",
-              "[&_a]:text-brand [&_a]:underline [&_h3]:mt-2 [&_h3]:text-[16px] [&_h3]:font-semibold [&_ol]:list-decimal [&_ol]:pl-5 [&_p]:my-1 [&_ul]:list-disc [&_ul]:pl-5",
+              "[&_a]:text-brand [&_a]:underline [&_h3]:mt-2 [&_h3]:text-lead [&_h3]:font-semibold [&_ol]:list-decimal [&_ol]:pl-5 [&_p]:my-1 [&_ul]:list-disc [&_ul]:pl-5",
             )}
           />
         </div>

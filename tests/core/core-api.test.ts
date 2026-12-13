@@ -18,12 +18,18 @@ const CONTRACT_EXPORTS = [
   "getCourseLite", "courseTarget", "batchLite", "listCourseBatches", "facultyBatchIds",
   "batchStudentIds", "studentEnrolments", "enrolmentById", "markEnrolmentCompleted",
   "scheduledBatches", "expandSessions", "studentTimetable",
+  // Admin redesign, part 6: the whole institute's batches and timetable (Live classes).
+  "instituteBatches", "instituteTimetable", "newBatchOptions",
+  // Admin redesign, part 8: holidays across batches, and teachers in two classes at once.
+  "previewHoliday", "addHoliday", "removeHoliday", "teacherClashes", "annotateWithPlansTx",
+  // ... and where the admin panel opens for someone (Today for faculty, else Home).
+  "adminLanding", "adminLandingFor",
   "notify", "hodsOf", "storage", "sendEmail", "sendSms", "gateway",
   "orderForCheckout", "confirmPayment", "failPayment", "holdSeat", "markOrderRefunded", "orderUniversity",
   "listUniversities", "createUniversity", "updateUniversity", "enterSupportMode", "exitSupportMode", "supportTrail",
   "grantPlatformRole", "revokePlatformRole", "assertPlatform", "canPlatform",
   // Added by later integrations; listed at the end of contracts section 8.
-  "findClashes", "todayIn", "loadActor", "settleNotifications",
+  "findClashes", "latestOverrides", "usualClasses", "todayIn", "loadActor", "settleNotifications",
   "admitStudentTx", "ensureStudentRoleTx", "addStudentDepartmentsTx",
   "cancelHold", "holdRecordedSeat", "holdMarketplaceSeat", "ensureRecordedBatch", "createLectureCourse",
   "gstFor", "splitGst", "nextInvoiceNumber", "gstEnabledFor", "setGstEnabled",
@@ -53,6 +59,72 @@ const CONTRACT_EXPORTS = [
       "bringStudentBack",
       "hasLeftInstitute",
       "getStudentNoPrefix",
+      "ownerClaimedLogin",
+      "wasErasedTx",
+      // v2 fees, part 1: the rules.
+      "feeRulesFor",
+      "listFeeRuleInstitutes",
+      "readFeeDefaults",
+      "listFeeTemplates",
+      "listConcessionTypes",
+      "canManageFeeRules",
+      "saveFeeDefaults",
+      "createFeeTemplate",
+      "updateFeeTemplate",
+      "setFeeTemplateArchived",
+      "createConcessionType",
+      "updateConcessionType",
+      "setConcessionTypeArchived",
+      "moveFeeListItem",
+      "getInstituteFeeRules",
+      "saveInstituteFeeRules",
+      // White label (1C), part 1: an institute's mode and its fallback web address.
+      "setUniversityModeTx",
+      "ensureFallbackAddressTx",
+      // White label (1C), part 1: which address a request came to, and links that fit it.
+      "siteContext",
+      "hrefs",
+      "hrefsFor",
+      "links",
+      "originFor",
+      "platformOrigin",
+      // Whether a path on an institute's address is one of its own app or website pages.
+      "isInstitutePage",
+      // White label (1C), part 1: no marketplace inside a white-label institute's portal.
+      "marketplaceVisible",
+      // Admin redesign, part 1: who may sell on the marketplace.
+      "marketplaceAccessOf",
+      "marketplaceRequestRefusal",
+      "requestMarketplaceAccess",
+      "setMarketplaceAccess",
+      "zinnyMovesFrom",
+      // Admin redesign, part 2: reading across institutes for the Zinny team.
+      "withPlatformRead",
+      // Admin redesign, part 9: doors and safety (Add 60 minutes, Look inside, sign in as).
+      "extendSupportMode",
+      "supportSessionExtended",
+      "inspectActorFor",
+      "startInspect",
+      "stopInspect",
+      "readInspect",
+      "writeInspect",
+      "clearInspect",
+      "beginImpersonation",
+      "endImpersonation",
+      "holdsTeamRole",
+      // Admin redesign, part 12 a-c: the institute's own details, staff roles in one step, announcements, parents.
+      "updateOwnInstitute",
+      "ownInstitute",
+      "changeRole",
+      "setRoleEnd",
+      "listStaff",
+      "staffMember",
+      "removeStaff",
+      "listAnnouncements",
+      "listParentsWithChildren",
+      "listDepartments",
+      "moneyByMonth",
+      "moneyThisMonth",
 ];
 
 describe("contracts section 8: the core API facade", () => {

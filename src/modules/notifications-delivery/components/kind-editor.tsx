@@ -20,11 +20,11 @@ export function KindEditor({ uni, editor, providers, backHref }: { uni: string; 
     <div className="space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
-          <Link href={backHref} className="text-[13px] text-muted hover:text-ink">
+          <Link href={backHref} className="text-meta text-muted hover:text-ink">
             All notifications
           </Link>
-          <h2 className="mt-1 text-[22px] font-semibold">{editor.label}</h2>
-          <p className="mt-1 max-w-2xl text-[14px] text-muted">{editor.description}</p>
+          <h2 className="mt-1 text-heading font-semibold">{editor.label}</h2>
+          <p className="mt-1 max-w-2xl text-body text-muted">{editor.description}</p>
         </div>
         <div className="flex flex-wrap gap-2">
           <Badge>{editor.kind}</Badge>
@@ -46,8 +46,8 @@ export function KindEditor({ uni, editor, providers, backHref }: { uni: string; 
               </Notice>
             ) : (
               <section>
-                <h3 className="mb-1 text-[15px] font-medium">Channels</h3>
-                <p className="mb-3 text-[13px] text-muted">In-app notifications always appear. Choose what else goes out, and whether people can change it.</p>
+                <h3 className="mb-1 text-body font-medium">Channels</h3>
+                <p className="mb-3 text-meta text-muted">In-app notifications always appear. Choose what else goes out, and whether people can change it.</p>
                 <div className="grid gap-3 sm:grid-cols-3">
                   {CHANNELS.map((c) => (
                     <Field
@@ -71,8 +71,8 @@ export function KindEditor({ uni, editor, providers, backHref }: { uni: string; 
             {!security && (
               <section className="space-y-4">
                 <div>
-                  <h3 className="mb-1 text-[15px] font-medium">Email</h3>
-                  <p className="text-[13px] text-muted">
+                  <h3 className="mb-1 text-body font-medium">Email</h3>
+                  <p className="text-meta text-muted">
                     Sent in your institute&apos;s branded layout, with a button to the right page and an unsubscribe link.
                   </p>
                 </div>
@@ -87,8 +87,8 @@ export function KindEditor({ uni, editor, providers, backHref }: { uni: string; 
 
             <section className="space-y-4">
               <div>
-                <h3 className="mb-1 text-[15px] font-medium">SMS and WhatsApp</h3>
-                <p className="text-[13px] text-muted">
+                <h3 className="mb-1 text-body font-medium">SMS and WhatsApp</h3>
+                <p className="text-meta text-muted">
                   In India, texts must match a DLT-registered template. Register the text below with your SMS provider, then paste the MSG91 template id here.
                 </p>
               </div>
@@ -110,12 +110,12 @@ export function KindEditor({ uni, editor, providers, backHref }: { uni: string; 
             </section>
 
             {!security && (
-              <details className="rounded-2xl border border-line px-4 py-3 text-[13px]">
+              <details className="rounded-2xl border border-line px-4 py-3 text-meta">
                 <summary className="cursor-pointer font-medium">Variables you can use</summary>
                 <dl className="mt-3 grid gap-x-4 gap-y-1.5 sm:grid-cols-[auto_1fr]">
                   {TEMPLATE_VARIABLES.map((v) => (
                     <div key={v} className="contents">
-                      <dt className="font-mono text-[12.5px] text-brand-strong">{`{{${v}}}`}</dt>
+                      <dt className="font-mono text-meta text-brand-strong">{`{{${v}}}`}</dt>
                       <dd className="text-muted">{VARIABLE_HELP[v]}</dd>
                     </div>
                   ))}
@@ -129,7 +129,7 @@ export function KindEditor({ uni, editor, providers, backHref }: { uni: string; 
 
             <div className="flex flex-wrap items-center gap-3">
               <SubmitButton>Save changes</SubmitButton>
-              {editor.updatedAt && <span className="text-[12.5px] text-muted">Last changed {editor.updatedAt.toISOString().slice(0, 10)}</span>}
+              {editor.updatedAt && <span className="text-meta text-muted">Last changed {editor.updatedAt.toISOString().slice(0, 10)}</span>}
             </div>
           </ActionForm>
           {!security && editor.saved && (
@@ -147,10 +147,10 @@ export function KindEditor({ uni, editor, providers, backHref }: { uni: string; 
           {!security && (
             <Card className="p-0">
               <div className="flex items-baseline justify-between gap-3 px-6 pb-3 pt-5">
-                <h3 className="text-[15px] font-medium">Preview</h3>
-                <span className="text-[12.5px] text-muted">Saved version, with sample details</span>
+                <h3 className="text-body font-medium">Preview</h3>
+                <span className="text-meta text-muted">Saved version, with sample details</span>
               </div>
-              <div className="border-y border-line px-6 py-2.5 text-[13px]">
+              <div className="border-y border-line px-6 py-2.5 text-meta">
                 <span className="text-muted">Subject: </span>
                 <span className="font-medium">{editor.preview.subject}</span>
               </div>
@@ -158,21 +158,21 @@ export function KindEditor({ uni, editor, providers, backHref }: { uni: string; 
                 title={`Email preview: ${editor.label}`}
                 srcDoc={editor.preview.html}
                 sandbox=""
-                className="block h-[520px] w-full rounded-b-[22px] bg-canvas"
+                className="block h-[520px] w-full rounded-b-card bg-canvas"
               />
             </Card>
           )}
           {!security && (
             <Card>
               <CardTitle hint="As a text">SMS and WhatsApp</CardTitle>
-              <p className="rounded-2xl bg-canvas px-4 py-3 text-[13.5px] leading-relaxed">{editor.preview.sms}</p>
-              <p className="mt-2 text-[12px] text-muted">{editor.preview.sms.length} characters</p>
+              <p className="rounded-2xl bg-canvas px-4 py-3 text-meta leading-relaxed">{editor.preview.sms}</p>
+              <p className="mt-2 text-caption text-muted">{editor.preview.sms.length} characters</p>
             </Card>
           )}
           {!security && (
             <Card>
               <CardTitle>Send a test</CardTitle>
-              <p className="mb-4 text-[13px] text-muted">Sends the saved version to you now, with sample details. Tests ignore quiet hours.</p>
+              <p className="mb-4 text-meta text-muted">Sends the saved version to you now, with sample details. Tests ignore quiet hours.</p>
               <ActionForm action={testSendAction} resetOnSuccess={false}>
                 <input type="hidden" name="uni" value={uni} />
                 <input type="hidden" name="kind" value={editor.kind} />
@@ -184,7 +184,7 @@ export function KindEditor({ uni, editor, providers, backHref }: { uni: string; 
                   ))}
                 </div>
               </ActionForm>
-              <ul className="mt-4 space-y-1 text-[12.5px] text-muted">
+              <ul className="mt-4 space-y-1 text-meta text-muted">
                 {CHANNELS.map((c) => (
                   <li key={c}>
                     {CHANNEL_LABEL[c]}: {providers[c].provider}

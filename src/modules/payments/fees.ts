@@ -12,10 +12,11 @@
  */
 import { and, desc, eq, gte, inArray, isNotNull, isNull, lt, sql } from "drizzle-orm";
 import type { Tx } from "@/db/client";
-import { courses, notifications, orders, roleAssignments, users } from "@/db/schema";
+import { batches, courses, invoices, notifications, orders, roleAssignments, users } from "@/db/schema";
 import { assertCan, audit, can, notify, todayIn, withTenant, type Actor } from "@/server/core";
 import { ValidationError } from "@/server/errors";
 import { COURSE_FEES_ID } from "./categories";
+import { openDueTotals } from "./fee-dues";
 import { UUID_RE, uni, universityRow } from "./internal";
 import { MODE_LABEL, createManualInvoiceTx, recordManualPaymentTx, type ManualInvoiceRow } from "./manual-invoices";
 import { inr } from "./money";
@@ -110,11 +111,14 @@ export async function overdueFees(actor: Actor): Promise<OverdueSummary> {
 
 export type StudentFeeState = {
   userId: string;
-  /** Unpaid raised invoices: their total, and the earliest due date among them. */
+  /** Unpaid raised invoices and fee instalments that have fallen due (v2 fees): their total, and the earliest due date among them. */
   duePaise: number;
   dueDate: string | null;
   /** Paid in all: orders (the portal, the desk, the website) and raised invoices marked paid. */
   paidPaise: number;
+  /** Fee instalments still to come (not yet due), and the next one's date. Only when asked about `userIds`. */
+  upcomingPaise: number;
+  nextDueDate: string | null;
 };
 
 /**
@@ -128,7 +132,7 @@ export async function studentFeeStates(actor: Actor, userIds?: readonly string[]
   if (userIds && userIds.length === 0) return out;
   const get = (userId: string) => {
     let s = out.get(userId);
-    if (!s) out.set(userId, (s = { userId, duePaise: 0, dueDate: null, paidPaise: 0 }));
+    if (!s) out.set(userId, (s = { userId, duePaise: 0, dueDate: null, paidPaise: 0, upcomingPaise: 0, nextDueDate: null }));
     return s;
   };
   await withTenant(actor, async (tx) => {
@@ -155,6 +159,16 @@ export async function studentFeeStates(actor: Actor, userIds?: readonly string[]
         s.duePaise += r.totalPaise;
         s.dueDate = r.dueDate;
       } else s.paidPaise += r.totalPaise;
+    }
+    // Instalments that have fallen due and are still open. Paid ones are counted by their receipts above.
+    const u = await universityRow(tx);
+    for (const [userId, d] of await openDueTotals(tx, todayIn(u.timezone), u.gstEnabled, userIds)) {
+      if (!userIds && d.duePaise === 0) continue;
+      const s = get(userId);
+      s.duePaise += d.duePaise;
+      if (d.dueDate) s.dueDate = s.dueDate && s.dueDate < d.dueDate ? s.dueDate : d.dueDate;
+      s.upcomingPaise += d.upcomingPaise;
+      s.nextDueDate = d.nextDate;
     }
     if (!userIds) return;
     const paid = await tx
@@ -264,3 +278,42 @@ export async function feeChoices(actor: Actor): Promise<FeeChoices | null> {
 }
 
 export type { ManualInvoiceRow };
+
+export type StudentOrderLine = {
+  id: string;
+  totalPaise: number;
+  channel: string;
+  status: string;
+  paidAt: Date | null;
+  course: string;
+  batch: string | null;
+  invoiceId: string | null;
+  invoiceNumber: string | null;
+};
+
+/** One student's orders that took money (paid, refund due, refunded), newest first, for the student page's Fees tab. Needs `finance.view`: anyone else gets none. */
+export async function studentOrders(actor: Actor, userId: string): Promise<StudentOrderLine[]> {
+  if (!can(actor, "finance.view", { universityId: uni(actor) })) return [];
+  return withTenant(actor, async (tx) => {
+    const rows = await tx
+      .select({
+        id: orders.id,
+        totalPaise: orders.totalPaise,
+        channel: orders.channel,
+        status: orders.status,
+        paidAt: orders.paidAt,
+        course: courses.title,
+        batch: batches.name,
+        invoiceId: invoices.id,
+        invoiceNumber: invoices.number,
+      })
+      .from(orders)
+      .innerJoin(courses, eq(courses.id, orders.courseId))
+      // An order paid on the institute's website can still wait for its seat: no batch yet.
+      .leftJoin(batches, eq(batches.id, orders.batchId))
+      .leftJoin(invoices, eq(invoices.orderId, orders.id))
+      .where(and(eq(orders.userId, userId), inArray(orders.status, ["paid", "refund_due", "refunded"])))
+      .orderBy(desc(orders.paidAt));
+    return rows;
+  });
+}

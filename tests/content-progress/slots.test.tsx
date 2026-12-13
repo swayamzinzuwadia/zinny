@@ -11,6 +11,7 @@ import { markLessonComplete } from "@/modules/content-progress/learn";
 import { contentCourseProgress } from "@/modules/content-progress/schema";
 import { completeFinishedEnrolments } from "@/modules/content-progress/events";
 import { setupLearning, tempStorage } from "./helpers";
+import { slotHref } from "../fixtures";
 
 let restore: () => void;
 beforeAll(() => {
@@ -54,7 +55,7 @@ describe("learner slots", () => {
         slot="learnerCourseTabs"
         entry={tab}
         props={{
-          uni: ctx.uni.slug,
+          uni: ctx.uni.slug, href: slotHref(ctx.uni.slug),
           actor: s.actor,
           ...props,
           enrolment: { enrolmentId: s.enrolmentId, courseId: ctx.course.id, batchId: ctx.batch.id, status: "active" },
@@ -84,7 +85,7 @@ describe("learner slots", () => {
       target: await courseTarget(tx, ctx.uni.id, ctx.course.id),
     }));
     const tab = visibleSlots("adminCourseTabs", ctx.hod, props.target).find((t) => t.key === "curriculum")!;
-    const out = await html(<SlotOutlet slot="adminCourseTabs" entry={tab} props={{ uni: ctx.uni.slug, actor: ctx.hod, ...props, searchParams: {} }} />);
+    const out = await html(<SlotOutlet slot="adminCourseTabs" entry={tab} props={{ uni: ctx.uni.slug, href: slotHref(ctx.uni.slug), actor: ctx.hod, ...props, searchParams: {} }} />);
     expect(out).toContain("Progress by batch");
     expect(out).toContain("Running batch");
     expect(out).toContain("Recorded lessons");
@@ -101,12 +102,12 @@ describe("learner slots", () => {
     expect(entries).toHaveLength(1);
     expect(entries[0].order).toBe(100);
     const university = await withTenant(s.actor, (tx) => universityLite(tx));
-    const out = await html(<SlotList slot="learnerHomeCards" entries={entries} props={{ uni: ctx.uni.slug, actor: s.actor, university, today: "2026-10-29" }} />);
+    const out = await html(<SlotList slot="learnerHomeCards" entries={entries} props={{ uni: ctx.uni.slug, href: slotHref(ctx.uni.slug), actor: s.actor, university, today: "2026-10-29" }} />);
     expect(out).toContain("Continue learning");
     expect(out).toContain("Second talk");
     expect(out).toContain(ctx.course.title);
     const newcomer = await ctx.student("Not Enrolled Yet");
-    const empty = await html(<SlotList slot="learnerHomeCards" entries={entries} props={{ uni: ctx.uni.slug, actor: newcomer, university, today: "2026-10-29" }} />);
+    const empty = await html(<SlotList slot="learnerHomeCards" entries={entries} props={{ uni: ctx.uni.slug, href: slotHref(ctx.uni.slug), actor: newcomer, university, today: "2026-10-29" }} />);
     expect(empty).toBe("");
   });
 });

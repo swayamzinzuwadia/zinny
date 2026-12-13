@@ -55,7 +55,7 @@ export default async function DocumentsPage({ params, searchParams }: { params: 
       )}
       {!hasUsablePan(docs) && (
         <div className="mb-6">
-          <Notice tone="gold">Upload your institute&apos;s PAN card. You&apos;ll need it before you choose a plan.</Notice>
+          <Notice tone="warn">Upload your institute&apos;s PAN card. You&apos;ll need it before you choose a plan.</Notice>
         </div>
       )}
       <DocumentsManager uni={uni} documents={documents} remove={removeDocumentAction.bind(null, uni)} />

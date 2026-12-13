@@ -46,7 +46,7 @@ The suite started at 195 files and 2,081 tests, green. It ends at **199 files an
 
 All left out on purpose; the brief and `docs/v2/first-release.md` put them later.
 
-- No messages back to the website, no gateway listener, no reconciliation or merge tools, no field mapping, no sandbox institute, no WordPress plugin.
+- No messages back to the website, no gateway listener, no reconciliation or merge tools, no field mapping, no sandbox institute.
 - **No refund or "refunded on the website" mark** for a website order. A student who paid twice for a course shows in Arrivals with "already studies it; refund this order on your website" and stays there. Step 3 may add a way to close such an order.
 - **The website's own address** is not known to Zinny, so the screens say "your website" where the mock-ups show a domain.
 - **The code is not sent by itself** when the first visit opens. The student taps "Send me the code" once. Sending an SMS every time a page is drawn would send one on every reload.

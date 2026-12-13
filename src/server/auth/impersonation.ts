@@ -6,6 +6,8 @@ import "server-only";
  *
  *  - Only an active platform Super Admin can start one, checked against the database,
  *    not against whatever the caller says. Never as yourself, and never from inside one.
+ *  - Never as anyone who holds a Zinny team role (admin redesign part 9): that would hand
+ *    over their Zinny powers, with none of the doors' own limits.
  *  - It is a real session for the target, marked with `impersonator_user_id`, that lasts
  *    two hours and is never extended. It stops resolving the moment the Super Admin's
  *    role ends.
@@ -59,6 +61,30 @@ export async function isActiveSuperAdmin(userId: string, now = new Date()): Prom
     .limit(1);
   return !!row;
 }
+
+/**
+ * Holds any Zinny team role right now (a platform assignment, built in or custom, not
+ * revoked, started and not ended). Such a person is never signed in as.
+ */
+export async function holdsTeamRole(userId: string, now = new Date()): Promise<boolean> {
+  const [row] = await systemDb()
+    .select({ id: roleAssignments.id })
+    .from(roleAssignments)
+    .where(
+      and(
+        eq(roleAssignments.userId, userId),
+        eq(roleAssignments.scopeType, "platform"),
+        isNull(roleAssignments.revokedAt),
+        lte(roleAssignments.startsAt, new Date(now.getTime() + CLOCK_SKEW_MS)),
+        or(isNull(roleAssignments.endsAt), gt(roleAssignments.endsAt, now)),
+      ),
+    )
+    .limit(1);
+  return !!row;
+}
+
+/** What a refusal to sign in as a team member says. */
+export const TEAM_MEMBER_REFUSAL = "Zinny team members can't be signed in as. To see what they see, ask them to share their screen.";
 
 async function jarOf(jar?: CookieJar): Promise<CookieJar> {
   return jar ?? ((await cookies()) as unknown as CookieJar);
@@ -116,6 +142,7 @@ export async function beginImpersonation(targetUserId: string, opts: { jar?: Coo
   const db = systemDb();
   const [target] = await db.select({ id: users.id }).from(users).where(eq(users.id, targetUserId));
   if (!target) throw new NotFoundError("Person");
+  if (await holdsTeamRole(targetUserId, now)) throw new ForbiddenError(TEAM_MEMBER_REFUSAL);
 
   const token = randomToken();
   const expiresAt = new Date(now.getTime() + IMPERSONATION_MS);

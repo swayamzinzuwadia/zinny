@@ -31,7 +31,7 @@ export function MarkCompleteButton({ uni, batchId, enrolmentId, name, percent }:
       <input type="hidden" name="enrolmentId" value={enrolmentId} />
       <input type="hidden" name="name" value={name} />
       <Submit />
-      {state?.error && <span className="max-w-56 text-right text-[12.5px] text-danger">{state.error}</span>}
+      {state?.error && <span className="max-w-56 text-right text-meta text-danger">{state.error}</span>}
     </form>
   );
 }

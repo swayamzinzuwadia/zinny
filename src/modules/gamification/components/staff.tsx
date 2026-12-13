@@ -38,7 +38,7 @@ export function SectionNav({ uni, active }: { uni: string; active: string }) {
           key={s.href}
           href={`/${uni}/admin/leaderboards${s.href}`}
           aria-current={s.href === active ? "page" : undefined}
-          className={cx("whitespace-nowrap rounded-full px-3.5 py-1.5 text-[13px]", s.href === active ? "bg-brand font-medium text-canvas" : "text-muted")}
+          className={cx("whitespace-nowrap rounded-full px-3.5 py-1.5 text-meta", s.href === active ? "bg-brand font-medium text-canvas" : "text-muted")}
         >
           {s.label}
         </Link>
@@ -56,11 +56,11 @@ export function Podium({ rows }: { rows: RankRow[] }) {
         return (
           <div
             key={r.userId}
-            className={cx("flex items-center gap-3 rounded-[22px] border p-4", first ? "border-brand-deep bg-brand-deep text-canvas" : "border-line bg-surface")}
+            className={cx("flex items-center gap-3 rounded-card border p-4", first ? "border-brand-deep bg-brand-deep text-canvas" : "border-line bg-surface")}
           >
             <span
               className={cx(
-                "tabular inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[15px] font-semibold",
+                "tabular inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-body font-semibold",
                 first ? "bg-canvas text-brand-deep" : "bg-brand-soft text-brand-strong",
               )}
             >
@@ -68,8 +68,8 @@ export function Podium({ rows }: { rows: RankRow[] }) {
             </span>
             <Avatar name={r.name} size={36} />
             <div className="min-w-0">
-              <div className="truncate text-[15px] font-medium">{r.name}</div>
-              <div className={cx("tabular text-[13px]", first ? "text-canvas/75" : "text-muted")}>{r.points.toLocaleString("en-IN")} XP</div>
+              <div className="truncate text-body font-medium">{r.name}</div>
+              <div className={cx("tabular text-meta", first ? "text-canvas/75" : "text-muted")}>{r.points.toLocaleString("en-IN")} XP</div>
             </div>
           </div>
         );

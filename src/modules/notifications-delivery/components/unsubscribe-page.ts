@@ -1,7 +1,8 @@
 /**
  * The standalone unsubscribe page (served by a route handler, outside the app's layouts,
- * so it works without signing in). Plain HTML with the brand tokens and the university's
- * own name, logo and colour. Every value is escaped.
+ * so it works without signing in). Plain HTML with the brand tokens written out (it can't
+ * read src/app/globals.css; keep them in step) and the university's own name, logo and colour.
+ * Every value is escaped.
  */
 import { absoluteUrl } from "../config";
 import { brandColor, escapeHtml, logoUrl } from "../render";
@@ -18,18 +19,18 @@ const shell = (title: string, inner: string, color: string) => `<!doctype html>
   *{box-sizing:border-box}
   body{margin:0;background:#FAF6EA;color:#14261F;font-family:"Lexend Variable",Lexend,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;-webkit-font-smoothing:antialiased}
   main{max-width:480px;margin:0 auto;padding:40px 16px}
-  .card{background:#FFFDF7;border:1px solid #E8E0CC;border-radius:22px;padding:28px}
+  .card{background:#FFFFFF;border:1px solid #E6DDC7;border-radius:16px;padding:28px}
   h1{margin:0 0 10px;font-size:22px;line-height:1.3;font-weight:600;letter-spacing:-0.02em}
-  p{margin:0 0 14px;font-size:15px;line-height:1.6;color:#5D6B64}
+  p{margin:0 0 14px;font-size:15px;line-height:1.6;color:#5A6862}
   strong{color:#14261F;font-weight:500}
   .brand{margin:0 0 18px 4px;font-size:17px;font-weight:600;color:${color}}
   .brand img{display:block;height:36px;max-width:220px}
   button{appearance:none;border:0;border-radius:999px;height:42px;padding:0 22px;font:inherit;font-size:14px;font-weight:500;cursor:pointer}
   .primary{background:${color};color:#FAF6EA}
-  .secondary{background:#FFFDF7;color:#14261F;border:1px solid #E8E0CC}
-  button:focus-visible{outline:2px solid #D4A72A;outline-offset:2px}
+  .secondary{background:#FFFFFF;color:#14261F;border:1px solid #D6CAB0}
+  button:focus-visible{outline:2px solid #0B5E4C;outline-offset:2px}
   .done{background:#E3EEE8;color:#084A3C;border-radius:16px;padding:12px 14px;font-size:14px;margin:0 0 16px}
-  .foot{margin-top:18px;font-size:12px;color:#98A39D;text-align:center}
+  .foot{margin-top:18px;font-size:12px;color:#5A6862;text-align:center}
 </style>
 </head>
 <body><main>${inner}<p class="foot">Sent by Zinny</p></main></body>

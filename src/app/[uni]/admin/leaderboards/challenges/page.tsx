@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { ActionForm, SubmitButton } from "@/components/forms";
-import { Badge, Card, CardTitle, Empty, Field, Input, PageHeader, Select, cx } from "@/components/ui";
+import { Badge, Card, CardTitle, DateField, Empty, Field, Input, PageHeader, Select, cx } from "@/components/ui";
 import { spaceContext } from "@/server/context";
 import { createChallengeAction } from "@/modules/gamification/actions";
 import { CHALLENGE_METRICS, METRICS } from "@/modules/gamification/catalog";
@@ -31,33 +31,33 @@ function ChallengeCard({ uni, c }: { uni: string; c: Item }) {
       <Card className="h-full p-5 transition group-hover:border-brand/40">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <h3 className="text-[16px] font-medium group-hover:text-brand">{c.title}</h3>
-            <p className="text-[13px] text-muted">{c.scopeName}</p>
+            <h3 className="text-lead font-medium group-hover:text-brand">{c.title}</h3>
+            <p className="text-meta text-muted">{c.scopeName}</p>
           </div>
           <Badge tone={s.tone}>{s.label}</Badge>
         </div>
-        <p className="mt-3 text-[14px]">{c.goal}</p>
-        <p className="text-[13px] text-muted">
+        <p className="mt-3 text-body">{c.goal}</p>
+        <p className="text-meta text-muted">
           {formatDay(c.startDate, { year: false })} to {formatDay(c.endDate)}
         </p>
         {(c.status === "active" || c.status === "ended") && (
           <div className="mt-4 space-y-2">
             <ProgressBar value={c.finished} target={Math.max(1, c.members)} label={`${c.finished} of ${c.members} students finished`} />
-            <div className="flex flex-wrap justify-between gap-2 text-[13px]">
+            <div className="flex flex-wrap justify-between gap-2 text-meta">
               <span className="text-muted">
                 {c.finished} of {plural(c.members, "student", "students")} {c.status === "ended" ? "finished" : "finished so far"}
               </span>
-              {c.daysLeft !== null && <span className={cx(c.daysLeft <= 1 ? "font-medium text-gold-strong" : "text-muted")}>{daysLeftText(c.daysLeft)}</span>}
+              {c.daysLeft !== null && <span className={cx(c.daysLeft <= 1 ? "font-medium text-warn" : "text-muted")}>{daysLeftText(c.daysLeft)}</span>}
             </div>
             {c.leader && (
-              <p className="text-[13px] text-muted">
+              <p className="text-meta text-muted">
                 {c.status === "ended" ? "First" : "Leading"}: <span className="font-medium text-ink">{c.leader.name}</span>, {c.leader.value.toLocaleString("en-IN")}{" "}
                 {METRICS[c.metric].unit(c.leader.value)}
               </p>
             )}
           </div>
         )}
-        {c.status === "upcoming" && <p className="mt-3 text-[13px] text-muted">{plural(c.members, "student", "students")} will take part.</p>}
+        {c.status === "upcoming" && <p className="mt-3 text-meta text-muted">{plural(c.members, "student", "students")} will take part.</p>}
       </Card>
     </Link>
   );
@@ -86,8 +86,8 @@ export default async function ChallengesPage({ params }: { params: Promise<{ uni
           )}
           {groups.map((g) => (
             <section key={g.key}>
-              <h2 className="mb-3 text-[17px] font-medium">
-                {g.title} <span className="text-[14px] font-normal text-muted">{g.items.length}</span>
+              <h2 className="mb-3 text-lead font-medium">
+                {g.title} <span className="text-body font-normal text-muted">{g.items.length}</span>
               </h2>
               <div className="grid gap-4 md:grid-cols-2">
                 {g.items.map((c) => (
@@ -138,10 +138,10 @@ export default async function ChallengesPage({ params }: { params: Promise<{ uni
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <Field label="Starts">
-                  <Input name="startDate" type="date" defaultValue={data.today} required />
+                  <DateField name="startDate" defaultValue={data.today} required />
                 </Field>
                 <Field label="Ends">
-                  <Input name="endDate" type="date" defaultValue={addDays(data.today, 13)} min={data.today} required />
+                  <DateField name="endDate" defaultValue={addDays(data.today, 13)} min={data.today} required />
                 </Field>
               </div>
               <SubmitButton>Set challenge</SubmitButton>

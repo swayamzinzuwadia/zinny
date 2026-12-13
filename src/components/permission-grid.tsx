@@ -93,7 +93,7 @@ type Props = {
 export function PermissionGrid({ items, on, onChange, label }: Props) {
   const rows = layoutGrid(items);
   return (
-    <table className="w-full table-fixed border-collapse text-[14px]">
+    <table className="w-full table-fixed border-collapse text-body">
       <caption className="sr-only">{label}</caption>
       <colgroup>
         <col />
@@ -107,7 +107,7 @@ export function PermissionGrid({ items, on, onChange, label }: Props) {
             <span className="sr-only">What it covers</span>
           </th>
           {COLUMNS.map((c) => (
-            <th key={c.key} scope="col" className="px-1 pb-2 text-center text-[12.5px] leading-tight font-normal text-muted">
+            <th key={c.key} scope="col" className="px-1 pb-2 text-center text-meta leading-tight font-normal text-muted">
               {c.label}
             </th>
           ))}
@@ -118,7 +118,7 @@ export function PermissionGrid({ items, on, onChange, label }: Props) {
           <tr key={r.name} className="border-t border-line">
             <th scope="row" className="py-2.5 pr-3 text-left align-middle font-normal">
               <span className="block leading-snug">{r.name}</span>
-              {r.hint && <span className="mt-0.5 block text-[12.5px] leading-snug text-muted">{r.hint}</span>}
+              {r.hint && <span className="mt-0.5 block text-meta leading-snug text-muted">{r.hint}</span>}
             </th>
             {r.cells.map((c) => (
               <Cell key={c.cols[0]} cell={c} on={on} onChange={onChange} />
@@ -184,8 +184,8 @@ function Box({ checked, locked, editable }: { checked: boolean; locked?: boolean
       aria-hidden
       className={cx(
         "relative flex size-5 items-center justify-center rounded-md border [transition-property:background-color,border-color] duration-150",
-        checked ? "border-brand bg-brand text-canvas" : "border-faint bg-surface text-transparent",
-        editable && "peer-focus-visible:ring-2 peer-focus-visible:ring-gold peer-focus-visible:ring-offset-1",
+        checked ? "border-brand bg-brand text-canvas" : "border-control bg-surface text-transparent",
+        editable && "peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-brand",
         editable && !checked && "group-hover:border-brand",
       )}
     >
@@ -203,7 +203,7 @@ function Box({ checked, locked, editable }: { checked: boolean; locked?: boolean
 export function GridLegend({ locked, className }: { locked?: boolean; className?: string }) {
   const item = "inline-flex items-center gap-2";
   return (
-    <ul className={cx("flex flex-wrap gap-x-5 gap-y-2 text-[13px] text-muted", className)}>
+    <ul className={cx("flex flex-wrap gap-x-5 gap-y-2 text-meta text-muted", className)}>
       <li className={item}>
         <Box checked editable={false} />
         Can do it

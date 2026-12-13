@@ -75,31 +75,31 @@ export function QuestionForm({
       ))}
       {poolField}
       <fieldset>
-        <legend className="mb-1.5 text-[13px] font-medium">Type</legend>
+        <legend className="mb-1.5 text-meta font-medium">Type</legend>
         <div className="grid gap-2 sm:grid-cols-3 lg:grid-cols-5">
           {TYPES.map((t) => (
             <label
               key={t.value}
               className={cx(
-                "cursor-pointer rounded-2xl border px-3 py-2.5 text-[13px] transition-colors",
+                "cursor-pointer rounded-2xl border px-3 py-2.5 text-meta transition-colors",
                 type === t.value ? "border-brand bg-brand-soft text-brand-strong" : "border-line bg-surface hover:border-brand/40",
               )}
             >
               <input type="radio" name="type" value={t.value} checked={type === t.value} onChange={() => setType(t.value)} className="sr-only" />
               <span className="block font-medium">{t.label}</span>
-              <span className="block text-[12px] text-muted">{t.hint}</span>
+              <span className="block text-caption text-muted">{t.hint}</span>
             </label>
           ))}
         </div>
       </fieldset>
 
       <Field label="Question">
-        <Textarea name="prompt" defaultValue={start.prompt} required rows={3} placeholder="Which SQL clause filters groups after aggregation?" className="text-[14px]" />
+        <Textarea name="prompt" defaultValue={start.prompt} required rows={3} placeholder="Which SQL clause filters groups after aggregation?" className="text-body" />
       </Field>
 
       {choice && (
         <fieldset>
-          <legend className="mb-1.5 text-[13px] font-medium">
+          <legend className="mb-1.5 text-meta font-medium">
             Options <span className="font-normal text-muted">{type === "single" ? "(pick the right one)" : "(tick every right one)"}</span>
           </legend>
           <div className="space-y-2">
@@ -115,7 +115,7 @@ export function QuestionForm({
                     aria-label={`Option ${String.fromCharCode(65 + i)} is correct`}
                   />
                 </label>
-                <span className="w-5 text-center text-[13px] text-muted">{String.fromCharCode(65 + i)}</span>
+                <span className="w-5 text-center text-meta text-muted">{String.fromCharCode(65 + i)}</span>
                 <Input name="option" defaultValue={r.text} placeholder={`Option ${String.fromCharCode(65 + i)}`} className="min-w-0 flex-1" />
               </div>
             ))}
@@ -130,13 +130,13 @@ export function QuestionForm({
 
       {type === "true_false" && (
         <fieldset>
-          <legend className="mb-1.5 text-[13px] font-medium">The statement is</legend>
+          <legend className="mb-1.5 text-meta font-medium">The statement is</legend>
           <div className="flex gap-2">
             {[
               ["true", "True"],
               ["false", "False"],
             ].map(([v, l]) => (
-              <label key={v} className="flex cursor-pointer items-center gap-2 rounded-full border border-line bg-surface px-4 py-2 text-[14px]">
+              <label key={v} className="flex cursor-pointer items-center gap-2 rounded-full border border-line bg-surface px-4 py-2 text-body">
                 <input type="radio" name="isTrue" value={v} defaultChecked={start.isTrue === (v === "true")} className="accent-brand" required />
                 {l}
               </label>

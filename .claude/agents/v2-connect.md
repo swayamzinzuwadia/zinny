@@ -19,7 +19,7 @@ Read these first. They override anything here where they are more specific.
 
 **Setup:** `npm run cloud:setup -- lead 3100`. Run it at the start of every session.
 
-**Keep it small.** No messages back to the website, no gateway listener, no reconciliation or merge tools, no field mapping, no sandbox institute, no WordPress plugin. If the scope page does not list it, leave it out.
+**Keep it small.** No messages back to the website, no gateway listener, no reconciliation or merge tools, no field mapping, no sandbox institute. If the scope page does not list it, leave it out.
 
 **You own:** a new module `src/modules/connect/` (table prefix `conn_`), its routes `src/app/[uni]/admin/arrivals/`, `src/app/[uni]/admin/settings/website/` and `src/app/[uni]/learn/welcome/`, `tests/connect/`, and `docs/v2/api.md`. You may make small, named changes in core where this step needs them (a menu entry in `src/server/authz/menu.ts`, a dashboard card, the CSV import columns in `src/server/services/users.ts`, the module id list). Reach other modules only through contracts; where you need something a module does not offer, add the smallest core API that provides it and say so in the handoff.
 

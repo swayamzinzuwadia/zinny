@@ -21,16 +21,16 @@ export function ImportForm({ uni, batches = [] }: { uni: string; batches?: { id:
     <form action={action} className="space-y-4">
       <input type="hidden" name="uni" value={uni} />
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <label className="block text-sm">
-          <span className="mb-1.5 block text-[13px] font-medium">CSV file</span>
-          <input type="file" name="file" accept=".csv,text/csv" className="block text-sm file:mr-3 file:rounded-full file:border-0 file:bg-brand-soft file:px-4 file:py-2 file:text-brand-strong" />
+        <label className="block text-body">
+          <span className="mb-1.5 block text-meta font-medium">CSV file</span>
+          <input type="file" name="file" accept=".csv,text/csv" className="block text-body file:mr-3 file:rounded-full file:border-0 file:bg-brand-soft file:px-4 file:py-2 file:text-brand-strong" />
         </label>
         <a href={`data:text/csv;charset=utf-8,${encodeURIComponent(TEMPLATE)}`} download="zinny-people-template.csv" className={buttonClass("ghost", "sm")}>
           Download template
         </a>
       </div>
       <label className="block">
-        <span className="mb-1.5 block text-[13px] font-medium">Or paste the rows</span>
+        <span className="mb-1.5 block text-meta font-medium">Or paste the rows</span>
         <Textarea name="csv" rows={8} defaultValue={state?.csv ?? ""} placeholder={SAMPLE} />
       </label>
       {batches.length > 0 && (
@@ -53,12 +53,12 @@ export function ImportForm({ uni, batches = [] }: { uni: string; batches?: { id:
           Import
         </button>
       </div>
-      {state?.error && <p className="rounded-xl bg-danger-soft px-3 py-2 text-sm text-danger">{state.error}</p>}
-      {state?.ok && <p className="rounded-xl bg-brand-soft px-3 py-2 text-sm text-brand-strong">{state.ok}</p>}
+      {state?.error && <p className="rounded-xl bg-danger-soft px-3 py-2 text-body text-danger">{state.error}</p>}
+      {state?.ok && <p className="rounded-xl bg-brand-soft px-3 py-2 text-body text-brand-strong">{state.ok}</p>}
       {rows.length > 0 && (
         <div className="overflow-x-auto rounded-2xl border border-line bg-surface">
-          <table className="w-full text-sm">
-            <thead className="border-b border-line text-left text-[13px] text-muted">
+          <table className="w-full text-body">
+            <thead className="border-b border-line text-left text-meta text-muted">
               <tr>
                 <th className="px-3 py-2 font-normal">Line</th>
                 <th className="px-3 py-2 font-normal">Name</th>
@@ -70,7 +70,7 @@ export function ImportForm({ uni, batches = [] }: { uni: string; batches?: { id:
             <tbody className="divide-y divide-line">
               {rows.map((r) => (
                 <tr key={r.line}>
-                  <td className="px-3 py-2 text-faint">{r.line}</td>
+                  <td className="px-3 py-2 text-muted">{r.line}</td>
                   <td className="px-3 py-2">{r.name}</td>
                   <td className="px-3 py-2 text-muted">{r.email}</td>
                   <td className="px-3 py-2">{r.role}</td>

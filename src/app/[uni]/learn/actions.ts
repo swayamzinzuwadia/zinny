@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import type { ActionState } from "@/components/forms";
 import { attempt, str } from "@/server/action";
 import { spaceContext } from "@/server/context";
+import { hrefs } from "@/server/site/context";
 import { ForbiddenError, ValidationError } from "@/server/errors";
 import { confirmPayment, orderForCheckout } from "@/server/core";
 import { testPaymentsAllowed } from "@/server/payments/gateway";
@@ -29,7 +30,7 @@ export async function enrolAction(_: EnrolState, data: FormData): Promise<EnrolS
       revalidatePath(`/${uni}/learn`, "layout");
       return "Request sent. The batch's faculty will accept or decline it, and we'll let you know.";
     }
-    next = `/${uni}/learn/timetable?enrolled=1`;
+    next = (await hrefs(uni)).app("/learn/timetable?enrolled=1");
   });
   if (next) redirect(next);
   return res;
@@ -51,14 +52,14 @@ export async function payTestAction(_: ActionState, data: FormData): Promise<Act
     if (out.status === "refund_due") throw new ValidationError("The batch filled up before payment finished. Your money will be refunded.");
     done = true;
   });
-  if (done) redirect(`/${uni}/learn/timetable?enrolled=1`);
+  if (done) redirect((await hrefs(uni)).app("/learn/timetable?enrolled=1"));
   return res;
 }
 
 export async function cancelHoldAction(_: ActionState, data: FormData): Promise<ActionState> {
   const { uni, actor } = await ctx(data);
   await cancelHold(actor, str(data, "enrolmentId"));
-  redirect(`/${uni}/learn/courses`);
+  redirect((await hrefs(uni)).app("/learn/courses"));
 }
 
 export async function requestSwitchAction(_: EnrolState, data: FormData): Promise<EnrolState> {

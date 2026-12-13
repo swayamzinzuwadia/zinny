@@ -1,6 +1,7 @@
 import type { ZinnyModule } from "@/contracts/module";
 import { withTenant } from "@/server/core";
 import { todayIST } from "./lib/format";
+import { LicenceBannerSlot } from "./components/licence-banner";
 import { seed } from "./seed";
 import { licenceEndRemindersFor, runBillingFor } from "./services/automation";
 import { syncAlertsFor } from "./services/licences";
@@ -9,6 +10,9 @@ import { planNames } from "./services/plans";
 /** zinny-team-panel: the Zinny team panel under /platform. Brief: .claude/agents/zinny-team-panel.md */
 const zinnyTeamPanel: ZinnyModule = {
   id: "zinny-team-panel",
+  // The licence reminder: a full banner on Home and Plan and usage, and in its last 7 days a
+  // bar on every page, so it is placed "everywhere" and decides from the page (contracts.md section 3).
+  adminBanners: [{ key: "licence", order: 100, action: "settings.manage", where: "everywhere", component: LicenceBannerSlot }],
   jobs: [
     {
       // Licence warnings: 90% of a cap, 30 days before the end date. Runs once per

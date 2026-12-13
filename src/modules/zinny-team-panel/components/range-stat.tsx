@@ -26,9 +26,9 @@ export function RangeStat({
   const up = now > before;
   return (
     <div className="rounded-2xl border border-line bg-surface px-5 py-4">
-      <div className="text-[13px] text-muted">{label}</div>
-      <div className="tabular mt-1.5 text-[28px] leading-none font-medium">{value}</div>
-      <div className="mt-2.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[13px]">
+      <div className="text-meta text-muted">{label}</div>
+      <div className="tabular mt-1.5 text-title leading-none font-medium">{value}</div>
+      <div className="mt-2.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-meta">
         {same ? (
           <span className="text-muted">No change</span>
         ) : (
@@ -40,7 +40,7 @@ export function RangeStat({
             <span className="sr-only">{up ? " higher" : " lower"}</span>
           </span>
         )}
-        <span className="tabular text-faint">{hint ?? `was ${format(before)}`}</span>
+        <span className="tabular text-muted">{hint ?? `was ${format(before)}`}</span>
       </div>
     </div>
   );

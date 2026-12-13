@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import "./combobox.css";
-import { cx } from "./ui";
+import { cx, inputClass } from "./ui";
 
 /**
  * A search box with a live list of matches under it (the ARIA combobox pattern).
@@ -172,7 +172,7 @@ export function Combobox<T>({
 
   return (
     <div className={cx("relative", className)}>
-      <svg aria-hidden viewBox="0 0 20 20" className="pointer-events-none absolute top-1/2 left-3.5 size-[17px] -translate-y-1/2 text-faint" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round">
+      <svg aria-hidden viewBox="0 0 20 20" className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-faint" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round">
         <circle cx="9" cy="9" r="5.5" />
         <path d="m13.5 13.5 3.5 3.5" />
       </svg>
@@ -199,10 +199,7 @@ export function Combobox<T>({
         onFocus={() => setOpen(true)}
         onBlur={() => setOpen(false)}
         onKeyDown={onKeyDown}
-        className={cx(
-          "w-full rounded-full border border-line bg-surface pr-16 pl-10 text-[14px] text-ink outline-none [transition-property:border-color,box-shadow] duration-150 placeholder:text-faint focus:border-brand focus:ring-4 focus:ring-gold-soft",
-          size === "sm" ? "h-9" : "h-10",
-        )}
+        className={cx(inputClass.replace("h-10 ", "").replace("px-3 ", ""), "pr-16 pl-9", size === "sm" ? "h-9" : "h-10")}
       />
       <div className="absolute top-1/2 right-2 flex -translate-y-1/2 items-center gap-1">
         {loading && <span aria-hidden className="cbx-spin size-3.5 rounded-full border-2 border-line border-t-brand" />}
@@ -217,7 +214,7 @@ export function Combobox<T>({
               onClear?.();
               input.current?.focus();
             }}
-            className="grid size-6 place-items-center rounded-full text-faint [transition-property:background-color,color] duration-150 hover:bg-canvas hover:text-ink"
+            className="grid size-6 place-items-center rounded-full text-muted [transition-property:background-color,color] duration-150 hover:bg-sunken hover:text-ink"
           >
             <svg aria-hidden viewBox="0 0 16 16" className="size-3.5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
               <path d="m4 4 8 8M12 4 4 12" />
@@ -225,15 +222,15 @@ export function Combobox<T>({
           </button>
         )}
         {!q && hotkey && (
-          <kbd aria-hidden className="hidden rounded-md border border-line bg-canvas px-1.5 py-0.5 text-[11px] text-faint sm:block">
+          <kbd aria-hidden className="hidden rounded-chip border border-line bg-canvas px-1.5 font-sans text-caption text-muted sm:block">
             {hotkey === "k" ? "Ctrl K" : hotkey}
           </kbd>
         )}
       </div>
 
       {showList && (items.length > 0 || none) && (
-        <div className="cbx-pop absolute top-[calc(100%+6px)] right-0 left-0 z-40 origin-top overflow-hidden rounded-2xl border border-line bg-surface shadow-[0_12px_32px_-8px_rgb(0_0_0/0.18)]">
-          <ul id={listId} role="listbox" aria-label={label} className="max-h-[min(360px,60dvh)] overflow-y-auto p-1.5" onMouseDown={(e) => e.preventDefault()}>
+        <div className="cbx-pop absolute top-full right-0 left-0 z-(--z-pop) mt-1.5 origin-top overflow-hidden rounded-control border border-line bg-surface shadow-pop">
+          <ul id={listId} role="listbox" aria-label={label} className="max-h-[min(360px,60dvh)] overflow-y-auto p-1" onMouseDown={(e) => e.preventDefault()}>
             {items.map((item, i) => (
               <li
                 key={itemKey(item)}
@@ -242,7 +239,7 @@ export function Combobox<T>({
                 aria-selected={active === i}
                 onMouseEnter={() => setActive(i)}
                 onClick={() => choose(i)}
-                className={cx("cursor-pointer rounded-xl px-3 py-2 [transition-property:background-color] duration-100", active === i ? "bg-brand-soft" : "")}
+                className={cx("cursor-pointer rounded-chip px-3 py-2 [transition-property:background-color] duration-100", active === i ? "bg-sunken" : "")}
               >
                 {renderItem(item, term)}
               </li>
@@ -255,14 +252,14 @@ export function Combobox<T>({
                 onMouseEnter={() => setActive(items.length)}
                 onClick={() => choose(items.length)}
                 className={cx(
-                  "mt-1 cursor-pointer rounded-xl border-t border-line px-3 py-2 text-[13px] text-muted [transition-property:background-color] duration-100",
-                  active === items.length && "bg-brand-soft text-ink",
+                  "mt-1 cursor-pointer rounded-chip border-t border-line px-3 py-2 text-meta text-muted [transition-property:background-color] duration-100",
+                  active === items.length && "bg-sunken text-ink",
                 )}
               >
                 {submitLabel ? submitLabel(term) : `Search for “${term}”`}
               </li>
             )}
-            {none && <li className="px-3 py-3 text-[14px] text-muted">{emptyText ? emptyText(term) : `Nothing matches “${term}”.`}</li>}
+            {none && <li className="px-3 py-3 text-body text-muted">{emptyText ? emptyText(term) : `Nothing matches “${term}”.`}</li>}
           </ul>
         </div>
       )}
@@ -279,7 +276,7 @@ export function Highlight({ parts }: { parts: { text: string; hit: boolean }[] }
     <>
       {parts.map((p, i) =>
         p.hit ? (
-          <mark key={i} className="bg-transparent font-semibold text-brand-strong underline decoration-gold decoration-2 underline-offset-[3px]">
+          <mark key={i} className="bg-transparent font-medium text-brand-strong underline decoration-brand/40 decoration-2 underline-offset-3">
             {p.text}
           </mark>
         ) : (

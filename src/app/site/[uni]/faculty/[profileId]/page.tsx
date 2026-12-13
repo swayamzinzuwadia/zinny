@@ -40,7 +40,7 @@ export default async function FacultyProfilePage({ params }: Props) {
         ← Faculty
       </Link>
       <div className="mt-8 grid gap-10 md:grid-cols-[300px_1fr] lg:gap-16">
-        <div className="relative aspect-[4/5] w-full max-w-[300px] overflow-hidden rounded-[28px] bg-[var(--site-soft)]">
+        <div className="relative aspect-[4/5] w-full max-w-[300px] overflow-hidden rounded-card bg-[var(--site-soft)]">
           {f.photo ? (
             <SiteImage image={f.photo} alt={`Photo of ${f.name}`} priority sizes="300px" className="h-full w-full object-cover" />
           ) : (

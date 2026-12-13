@@ -23,7 +23,7 @@ function Hero({ site, s, data, uni }: { site: SiteInfo; s: PageSection; data: Ho
   const next = data.hero.nextBatch;
   return (
     <section id="hero" className={cx(container, "pt-5 sm:pt-8")}>
-      <div className="relative overflow-hidden rounded-[28px] bg-[var(--site-deep)] text-[var(--site-on-primary)]">
+      <div className="relative overflow-hidden rounded-board bg-[var(--site-deep)] text-[var(--site-on-primary)]">
         <div className="grid lg:grid-cols-[1.15fr_1fr]">
           <div className="relative z-10 flex flex-col justify-center gap-6 px-6 py-11 sm:px-12 sm:py-16 lg:py-24">
             {next && (
@@ -228,7 +228,7 @@ function Reviews({ uni, s, data }: { uni: string; s: PageSection; data: HomeData
             </ul>
           )}
           {s.allowSubmissions && (
-            <details className="group mt-6 rounded-[22px] border border-[var(--site-line)] bg-surface" open={r.count === 0}>
+            <details className="group mt-6 rounded-card border border-[var(--site-line)] bg-surface" open={r.count === 0}>
               <summary className="flex cursor-pointer list-none items-center justify-between px-6 py-4 text-[15px] font-medium [&::-webkit-details-marker]:hidden">
                 Write a review
                 <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden className="transition-transform group-open:rotate-45">
@@ -255,7 +255,7 @@ function Gallery({ s, data }: { s: PageSection; data: HomeData }) {
       <div className="columns-1 gap-4 sm:columns-2 lg:columns-3">
         {data.gallery.map((g) => (
           <figure key={g.id} className="mb-4 break-inside-avoid">
-            <SiteImage image={g.image} sizes="(min-width: 1024px) 370px, (min-width: 640px) 50vw, 100vw" className="h-auto w-full rounded-[18px]" />
+            <SiteImage image={g.image} sizes="(min-width: 1024px) 370px, (min-width: 640px) 50vw, 100vw" className="h-auto w-full rounded-card" />
             {g.caption && <figcaption className="mt-2 text-[13px] text-muted">{g.caption}</figcaption>}
           </figure>
         ))}
@@ -372,7 +372,7 @@ function Enquiry({ uni, site, s, data }: { uni: string; site: SiteInfo; s: PageS
             )}
           </ul>
         </div>
-        <div className="rounded-[28px] bg-surface p-6 shadow-[0_1px_0_var(--site-line)] sm:p-8">
+        <div className="rounded-card bg-surface p-6 shadow-[0_1px_0_var(--site-line)] sm:p-8">
           <EnquiryForm uni={uni} action={submitEnquiryAction} courses={data.courseOptions} source="home" />
         </div>
       </div>
@@ -464,7 +464,7 @@ export function RecordedShelf({ uni, items }: { uni: string; items: RecordedItem
           <li key={r.id}>
             <Link
               href={`/marketplace/${r.id}`}
-              className="group flex h-full flex-col rounded-[22px] border border-[var(--site-line)] bg-surface p-5 transition-colors hover:border-[var(--site-primary)]"
+              className="group flex h-full flex-col rounded-card border border-[var(--site-line)] bg-surface p-5 transition-colors hover:border-[var(--site-primary)]"
             >
               <span className="text-[13px] text-muted">
                 {r.kind === "lecture" ? "Single lecture" : `${r.kind === "combo" ? "Combo" : "Course"} · ${r.lessons} ${r.lessons === 1 ? "lesson" : "lessons"}`}

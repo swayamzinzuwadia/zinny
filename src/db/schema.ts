@@ -100,6 +100,23 @@ export const orderChannel = pgEnum("order_channel", ["portal", "desk", "marketpl
 /** How a person became a student of an institute. */
 export const studentSource = pgEnum("student_source", ["website", "staff", "import", "joining_code", "marketplace"]);
 export const studentStatus = pgEnum("student_status", ["active", "left", "alumni"]);
+/**
+ * How an institute runs on Zinny (v2 README 3.1): "shared" is today's (Zinny's address, brand
+ * and accounts); "white_label" answers at its own web addresses (tenant_domains). Set when the
+ * institute is created and fixed after that (setUniversityModeTx).
+ */
+export const universityMode = pgEnum("university_mode", ["shared", "direct", "white_label", "marketplace_only"]);
+/** What a web address serves: the learner app and admin panel, the public website, or both. */
+export const tenantDomainPurpose = pgEnum("tenant_domain_purpose", ["app", "site", "both"]);
+/** "fallback": `<slug>.<SITE_FALLBACK_DOMAIN>`, made with the institute; "custom": its own domain. */
+export const tenantDomainKind = pgEnum("tenant_domain_kind", ["fallback", "custom"]);
+export const tenantDomainStatus = pgEnum("tenant_domain_status", ["pending", "verifying", "active", "redirect", "failed", "removed"]);
+/**
+ * Whether an institute sells on Zinny's marketplace (admin redesign, part 1): never applied or
+ * withdrew ("off"), waiting for Zinny ("applied"), selling ("approved"), paused by Zinny
+ * ("paused"), or not approved or ended by Zinny ("declined").
+ */
+export const sellerState = pgEnum("seller_state", ["off", "applied", "approved", "paused", "declined"]);
 
 /* ─────────────────────────── Platform ─────────────────────────── */
 
@@ -123,6 +140,8 @@ export const universities = pgTable("universities", {
   trialEndsAt: date("trial_ends_at"),
   /** The start of this institute's student IDs ("SCC" in SCC/26/0042). Null = use the invoice prefix. */
   studentNoPrefix: text("student_no_prefix"),
+  /** Shared, direct, white label or marketplace only (universityMode). Fixed once the institute exists. */
+  mode: universityMode("mode").notNull().default("shared"),
   createdAt: createdAt(),
 }, (t) => [
   check("invoice_prefix_len", sql`char_length(${t.invoicePrefix}) between 1 and 4`),
@@ -135,9 +154,22 @@ export const users = pgTable("users", {
   email: text("email").notNull(),
   name: text("name").notNull(),
   phone: text("phone"),
+  /**
+   * Set when somebody other than the person put this mobile number on their login: staff
+   * adding them, or the first visit in a session an institute's website opened. The number
+   * then signs them in only at that institute (and, when a website set it, with learner roles
+   * only), until they confirm a number themselves from a full session. Null: their own.
+   */
+  phoneBoundUniversityId: uuid("phone_bound_university_id").references(() => universities.id, { onDelete: "set null" }),
+  /** Who set a tied number: "staff" or "website". */
+  phoneBoundBy: text("phone_bound_by"),
   passwordHash: text("password_hash"),
   createdAt: createdAt(),
-}, (t) => [uniqueIndex("users_email_lower_uq").on(sql`lower(${t.email})`)]);
+}, (t) => [
+  uniqueIndex("users_email_lower_uq").on(sql`lower(${t.email})`),
+  check("users_phone_bound_by", sql`${t.phoneBoundBy} is null or ${t.phoneBoundBy} in ('staff', 'website')`),
+  check("users_phone_bound_both", sql`(${t.phoneBoundUniversityId} is null) = (${t.phoneBoundBy} is null)`),
+]);
 
 export const sessions = pgTable(
   "sessions",
@@ -304,6 +336,22 @@ export const batchSlots = pgTable("batch_slots", {
   index("batch_slots_batch_idx").on(t.batchId),
 ]);
 
+/**
+ * A day or days off for many batches at once (admin redesign, part 8: Live classes › Changes and
+ * holidays). The holiday itself only names the dates and the reason; each class it calls off is
+ * a cancel in `session_overrides` carrying its `holiday_id`, so one class can be taken back on
+ * its own, or the whole holiday at once.
+ */
+export const holidays = pgTable("holidays", {
+  id: id(),
+  universityId: universityId(),
+  startsOn: date("starts_on").notNull(),
+  endsOn: date("ends_on").notNull(),
+  note: text("note").notNull().default(""),
+  createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+  createdAt: createdAt(),
+}, (t) => [check("holiday_dates", sql`${t.endsOn} >= ${t.startsOn}`), index("holidays_uni_starts_idx").on(t.universityId, t.startsOn)]);
+
 /** One-off changes to a batch's calendar: a holiday, a moved class, an extra class. */
 export const sessionOverrides = pgTable("session_overrides", {
   id: id(),
@@ -317,9 +365,11 @@ export const sessionOverrides = pgTable("session_overrides", {
   startTime: time("start_time"),
   endTime: time("end_time"),
   note: text("note"),
+  /** The holiday that called this class off, when it came from one (a cancel). */
+  holidayId: uuid("holiday_id").references(() => holidays.id, { onDelete: "set null" }),
   createdBy: uuid("created_by").references(() => users.id),
   createdAt: createdAt(),
-}, (t) => [index("session_overrides_batch_date_idx").on(t.batchId, t.date)]);
+}, (t) => [index("session_overrides_batch_date_idx").on(t.batchId, t.date), index("session_overrides_holiday_idx").on(t.holidayId)]);
 
 /**
  * A part of a batch's syllabus ("Direct tax", "GST", "Revision") taught by one faculty member.
@@ -508,6 +558,8 @@ export const orders = pgTable("orders", {
   index("orders_uni_created_idx").on(t.universityId, t.createdAt),
   index("orders_enrolment_idx").on(t.enrolmentId),
   index("orders_batch_idx").on(t.batchId),
+  // Marketplace analytics and Finance's channel filter: one channel's paid orders over a period (admin redesign, part 7).
+  index("orders_uni_channel_paid_idx").on(t.universityId, t.channel, t.paidAt),
 ]);
 
 export const invoiceCounters = pgTable("invoice_counters", {
@@ -537,6 +589,117 @@ export const invoices = pgTable("invoices", {
 }, (t) => [
   uniqueIndex("invoices_number_uq").on(t.universityId, t.number),
   check("invoice_number_len", sql`char_length(${t.number}) <= 16`),
+]);
+
+/* ─────────────────────── Fee rules (v2 fees, part 1) ─────────────────────── */
+
+/**
+ * Zinny's own fee rules: one row, edited by the Super Admin in /platform/fees. Each group
+ * (reminders, late fees, limits) is a record checked by src/server/services/fee-rules.ts;
+ * `institutes_may` says which groups an institute may set for itself. No table here holds
+ * an institute's data, so only the system connection reads it: everyone else asks the core
+ * API (`feeRulesFor`). The first values come from src/db/backfill.sql, never from code.
+ */
+export const feeDefaults = pgTable(
+  "fee_defaults",
+  {
+    id: text("id").primaryKey().default("zinny"),
+    reminders: jsonb("reminders").notNull(),
+    lateFees: jsonb("late_fees").notNull(),
+    limits: jsonb("limits").notNull(),
+    institutesMay: jsonb("institutes_may").notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedBy: uuid("updated_by").references(() => users.id, { onDelete: "set null" }),
+  },
+  (t) => [check("fee_defaults_one_row", sql`${t.id} = 'zinny'`)],
+);
+
+/**
+ * An institute's own fee rules, group by group. An empty group means "Zinny's default".
+ * `set_by_zinny` names the groups the Super Admin set for this institute: those always count
+ * and the institute can't change them; groups the institute set count while Zinny allows it.
+ */
+export const feeInstituteRules = pgTable("fee_institute_rules", {
+  universityId: uuid("university_id")
+    .primaryKey()
+    .references(() => universities.id, { onDelete: "cascade" }),
+  reminders: jsonb("reminders"),
+  lateFees: jsonb("late_fees"),
+  limits: jsonb("limits"),
+  setByZinny: text("set_by_zinny").array().notNull().default(sql`'{}'::text[]`),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedBy: uuid("updated_by").references(() => users.id, { onDelete: "set null" }),
+});
+
+/**
+ * Ways to split a fee into instalments ("Three parts"): each part a share of the fee in
+ * basis points (the shares make 10,000) and the days after the student's seat it falls due.
+ * Zinny-wide; the Super Admin adds, changes, orders and archives them.
+ */
+export const feeTemplates = pgTable(
+  "fee_templates",
+  {
+    id: id(),
+    name: text("name").notNull(),
+    parts: jsonb("parts").notNull(),
+    position: integer("position").notNull().default(0),
+    archivedAt: timestamp("archived_at", { withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedBy: uuid("updated_by").references(() => users.id, { onDelete: "set null" }),
+  },
+  (t) => [uniqueIndex("fee_templates_live_name_uq").on(sql`lower(${t.name})`).where(sql`${t.archivedAt} is null`)],
+);
+
+/** Kinds of concession ("Sibling", "Merit scholarship"): a percent (basis points) or a fixed amount (paise), with a default and a most. Zinny-wide. */
+export const feeConcessionTypes = pgTable(
+  "fee_concession_types",
+  {
+    id: id(),
+    name: text("name").notNull(),
+    kind: text("kind").notNull(),
+    defaultValue: integer("default_value").notNull(),
+    maxValue: integer("max_value").notNull(),
+    position: integer("position").notNull().default(0),
+    archivedAt: timestamp("archived_at", { withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedBy: uuid("updated_by").references(() => users.id, { onDelete: "set null" }),
+  },
+  (t) => [
+    check("fee_concession_types_kind", sql`${t.kind} in ('percent', 'flat')`),
+    check("fee_concession_types_values", sql`${t.defaultValue} >= 0 and ${t.defaultValue} <= ${t.maxValue}`),
+    uniqueIndex("fee_concession_types_live_name_uq").on(sql`lower(${t.name})`).where(sql`${t.archivedAt} is null`),
+  ],
+);
+
+/* ─────────────────────── Selling on the marketplace (admin redesign, part 1) ─────────────────────── */
+
+/**
+ * Zinny's decision on whether an institute may sell on the marketplace. No row means "off"
+ * (never applied). The app role may only read its own institute's row (policies.sql): applying,
+ * withdrawing and Zinny's decisions go through the core API on the owner connection
+ * (src/server/services/marketplace-access.ts), and the history is in audit_log
+ * ("marketplace.access").
+ */
+export const sellerAccess = pgTable("seller_access", {
+  universityId: uuid("university_id")
+    .primaryKey()
+    .references(() => universities.id, { onDelete: "cascade" }),
+  state: sellerState("state").notNull().default("off"),
+  /** Zinny's reason or note, shown to the institute. */
+  note: text("note"),
+  /** Which new listings Zinny reviews before they go on sale: the first, every one, or none. */
+  review: text("review").notNull().default("first"),
+  /** May sell seats in live batches (recordings need no extra switch). */
+  liveAllowed: boolean("live_allowed").notNull().default(true),
+  /** After "Not approved": whether the institute may apply again. */
+  mayReapply: boolean("may_reapply").notNull().default(true),
+  changedAt: timestamp("changed_at", { withTimezone: true }),
+  changedBy: uuid("changed_by").references(() => users.id, { onDelete: "set null" }),
+}, (t) => [
+  check("seller_access_review", sql`${t.review} in ('first', 'every', 'none')`),
+  index("seller_access_state_idx").on(t.state),
 ]);
 
 /* ─────────────────────── Logs and notifications ─────────────────────── */
@@ -570,6 +733,23 @@ export const notifications = pgTable("notifications", {
   readAt: timestamp("read_at", { withTimezone: true }),
   createdAt: createdAt(),
 }, (t) => [index("notifications_user_idx").on(t.userId, t.createdAt)]);
+
+/**
+ * Announcements staff sent to batches (admin redesign 4.3, part 12a): Home › Announcements
+ * lists them. Written by `sendAnnouncement` (src/server/services/daily.ts) in the same
+ * transaction as the students' notifications. `batch_ids` is who it went to; `students` how
+ * many people it reached then.
+ */
+export const announcements = pgTable("announcements", {
+  id: id(),
+  universityId: universityId(),
+  sentBy: uuid("sent_by").references(() => users.id, { onDelete: "set null" }),
+  batchIds: uuid("batch_ids").array().notNull(),
+  title: text("title").notNull(),
+  body: text("body").notNull().default(""),
+  students: integer("students").notNull(),
+  createdAt: createdAt(),
+}, (t) => [index("announcements_uni_at_idx").on(t.universityId, t.createdAt)]);
 
 /**
  * One-time sign-in links the institute's website asks for, to send a student it already
@@ -629,6 +809,52 @@ export const apiIdempotency = pgTable("api_idempotency", {
   createdAt: createdAt(),
 }, (t) => [primaryKey({ columns: [t.apiKeyId, t.key] }), index("api_idempotency_uni_created_idx").on(t.universityId, t.createdAt)]);
 
+/* ─────────────────────── Web addresses (white label, stage 1C) ─────────────────────── */
+
+/**
+ * The web addresses an institute answers at (src/server/site/). The proxy looks a request's
+ * host up here: an active row serves the institute with short paths (/learn, /admin, its
+ * website at /), a redirect row sends the visitor to the address it points at, and anything
+ * else is not an institute's address. Changed only through the core API
+ * (src/server/services/site-addresses.ts).
+ */
+export const tenantDomains = pgTable("tenant_domains", {
+  id: id(),
+  universityId: universityId(),
+  /** Lowercase, punycode, no port and no trailing dot (normaliseHost). */
+  hostname: text("hostname").notNull(),
+  purpose: tenantDomainPurpose("purpose").notNull(),
+  kind: tenantDomainKind("kind").notNull(),
+  status: tenantDomainStatus("status").notNull().default("pending"),
+  /** The address links are built on, one per purpose ("both" counts for app and site). Only an active address can be primary. */
+  isPrimary: boolean("is_primary").notNull().default(false),
+  /** For a redirect row: the address it sends visitors to (www to the bare domain, an old address to the new one). */
+  redirectToId: uuid("redirect_to_id").references((): AnyPgColumn => tenantDomains.id),
+  /** The value the institute puts in its `_site-verify` TXT record to prove the domain is theirs (custom addresses). */
+  verifyToken: text("verify_token"),
+  /** Which provider serves the address (custom addresses: the domains module's DomainProvider). */
+  provider: text("provider"),
+  providerState: jsonb("provider_state").$type<Record<string, unknown>>().notNull().default({}),
+  lastCheckedAt: timestamp("last_checked_at", { withTimezone: true }),
+  lastError: text("last_error"),
+  verifiedAt: timestamp("verified_at", { withTimezone: true }),
+  activatedAt: timestamp("activated_at", { withTimezone: true }),
+  createdAt: createdAt(),
+  createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+}, (t) => [
+  index("tenant_domains_uni_idx").on(t.universityId),
+  // A hostname belongs to one institute once claimed. Unproved claims don't block anyone, so a
+  // domain can't be squatted by typing it in first.
+  uniqueIndex("tenant_domains_claimed_host_uq").on(t.hostname).where(sql`${t.status} in ('verifying', 'active', 'redirect')`),
+  uniqueIndex("tenant_domains_primary_app_uq").on(t.universityId).where(sql`${t.isPrimary} and ${t.purpose} in ('app', 'both')`),
+  uniqueIndex("tenant_domains_primary_site_uq").on(t.universityId).where(sql`${t.isPrimary} and ${t.purpose} in ('site', 'both')`),
+  // One fallback address per institute, kept for good: a slug rename never moves it.
+  uniqueIndex("tenant_domains_fallback_uq").on(t.universityId).where(sql`${t.kind} = 'fallback' and ${t.status} <> 'removed'`),
+  check("tenant_domains_hostname_shape", sql`${t.hostname} ~ '^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*$' and char_length(${t.hostname}) <= 253`),
+  check("tenant_domains_redirect_target", sql`(${t.status} = 'redirect') = (${t.redirectToId} is not null)`),
+  check("tenant_domains_primary_active", sql`not ${t.isPrimary} or ${t.status} = 'active'`),
+]);
+
 /* ─────────────────────── Events (contracts.md section 2) ─────────────────────── */
 
 /**
@@ -663,6 +889,9 @@ export const domainEventDeliveries = pgTable("domain_event_deliveries", {
 }, (t) => [uniqueIndex("domain_event_deliveries_uq").on(t.eventId, t.handlerId)]);
 
 export type RoleName = (typeof roleName.enumValues)[number];
+export type UniversityMode = (typeof universityMode.enumValues)[number];
+export type TenantDomainPurpose = (typeof tenantDomainPurpose.enumValues)[number];
 export type StudentSource = (typeof studentSource.enumValues)[number];
 export type StudentStatus = (typeof studentStatus.enumValues)[number];
 export type ScopeType = (typeof scopeType.enumValues)[number];
+export type SellerState = (typeof sellerState.enumValues)[number];

@@ -10,6 +10,7 @@ import { and, desc, eq, gt, inArray, isNotNull, lt } from "drizzle-orm";
 import type { Job } from "@/contracts/module";
 import { orders } from "@/db/schema";
 import { audit, confirmPayment, gateway, withTenant, type Actor } from "@/server/core";
+import { runFeeDuesDaily } from "./fee-jobs";
 import { GatewayError, isRazorpay } from "./razorpay";
 import { reconcileRefunds } from "./refunds";
 
@@ -66,6 +67,14 @@ export const jobs: Job[] = [
     async run(actor) {
       await reconcilePayments(actor);
       await reconcileRefunds(actor);
+    },
+  },
+  // v2 fees: reminders and late fees, by the rules in force at the institute that day.
+  {
+    id: "payments.fee-dues",
+    every: "day",
+    async run(actor) {
+      await runFeeDuesDaily(actor);
     },
   },
 ];

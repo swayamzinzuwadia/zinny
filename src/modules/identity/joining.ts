@@ -55,8 +55,12 @@ export function normaliseCode(raw: string | null | undefined) {
   return (raw ?? "").toUpperCase().replace(/[\s-]/g, "");
 }
 
-/** The institute a joining code belongs to, with its departments for the student to pick from. */
-export async function findInstituteByCode(raw: string | null | undefined) {
+/**
+ * The institute a joining code belongs to, with its departments for the student to pick from.
+ * `only`: on an institute's own address, a code of any other institute counts as no match, so
+ * the answer never names the other one.
+ */
+export async function findInstituteByCode(raw: string | null | undefined, only: string | null = null) {
   const code = normaliseCode(raw);
   if (!/^[A-Z0-9]{4,12}$/.test(code)) return null;
   const [row] = await systemDb()
@@ -64,7 +68,7 @@ export async function findInstituteByCode(raw: string | null | undefined) {
     .from(idnSettings)
     .innerJoin(universities, eq(universities.id, idnSettings.universityId))
     .where(eq(idnSettings.joinCode, code));
-  if (!row || row.status !== "active") return null;
+  if (!row || row.status !== "active" || (only !== null && row.id !== only)) return null;
   const depts = await systemDb()
     .select({ id: departments.id, name: departments.name })
     .from(departments)
@@ -79,7 +83,12 @@ export type JoinTarget = NonNullable<Awaited<ReturnType<typeof findInstituteByCo
  * findInstituteByCode for a code someone typed: codes that match nothing are counted per person
  * and per network (LIMITS.joinCodeGuesses), and too many pause joining by code for a while.
  */
-export async function findInstituteByTypedCode(raw: string | null | undefined, who: { userId?: string | null; ip?: string | null }, now = new Date()) {
+export async function findInstituteByTypedCode(
+  raw: string | null | undefined,
+  who: { userId?: string | null; ip?: string | null },
+  now = new Date(),
+  only: string | null = null,
+) {
   const keys = [who.userId ? throttleKey("join-code-user", who.userId) : null, who.ip ? throttleKey("join-code-ip", who.ip) : null].filter((k): k is string => !!k);
   for (const key of keys) {
     const until = await lockedUntil(key, now);
@@ -87,7 +96,7 @@ export async function findInstituteByTypedCode(raw: string | null | undefined, w
       throw new ValidationError(`Too many joining codes didn't match an institute. Try again in ${humanDuration(until.getTime() - now.getTime())}, and check the code with your institute.`, "code_locked");
     }
   }
-  const target = await findInstituteByCode(raw);
+  const target = await findInstituteByCode(raw, only);
   if (!target) for (const key of keys) await recordFailure(key, LIMITS.joinCodeGuesses, now);
   return target;
 }
@@ -166,9 +175,12 @@ export async function joinTx(
   return { status: "requested", institute: target.name, requestId: req.id };
 }
 
-/** A signed-in learner joins (or asks to join) with a code, from /join. */
-export async function joinWithCode(userId: string, input: { code: string; departmentId?: string | null; message?: string | null; ip?: string | null }) {
-  const target = await findInstituteByTypedCode(input.code, { userId, ip: input.ip });
+/** A signed-in learner joins (or asks to join) with a code, from /join. `only`: as findInstituteByCode. */
+export async function joinWithCode(
+  userId: string,
+  input: { code: string; departmentId?: string | null; message?: string | null; ip?: string | null; only?: string | null },
+) {
+  const target = await findInstituteByTypedCode(input.code, { userId, ip: input.ip }, new Date(), input.only ?? null);
   if (!target) throw new ValidationError("We can't find an institute with that code. Check it with your institute and try again.", "unknown_code");
   return systemDb().transaction(async (tx) => {
     const [person] = await tx.select({ id: users.id, name: users.name, email: users.email }).from(users).where(eq(users.id, userId));
@@ -179,8 +191,8 @@ export async function joinWithCode(userId: string, input: { code: string; depart
   });
 }
 
-/** The learner's requests, newest first, for /join. */
-export async function myJoinRequests(userId: string) {
+/** The learner's requests, newest first, for /join. `only`: just those to this institute (on its own address). */
+export async function myJoinRequests(userId: string, only: string | null = null) {
   return systemDb()
     .select({
       id: idnJoinRequests.id,
@@ -193,7 +205,7 @@ export async function myJoinRequests(userId: string) {
     })
     .from(idnJoinRequests)
     .innerJoin(universities, eq(universities.id, idnJoinRequests.universityId))
-    .where(eq(idnJoinRequests.userId, userId))
+    .where(and(eq(idnJoinRequests.userId, userId), only === null ? undefined : eq(idnJoinRequests.universityId, only)))
     .orderBy(desc(idnJoinRequests.createdAt))
     .limit(20);
 }

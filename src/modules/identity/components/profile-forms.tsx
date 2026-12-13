@@ -12,7 +12,7 @@ function Result({ state }: { state: ActionState }) {
     <p
       role={state.error ? "alert" : "status"}
       aria-live="polite"
-      className={cx("mt-3 rounded-xl px-3 py-2 text-[14px]", state.error ? "bg-danger-soft text-danger" : "bg-brand-soft text-brand-strong")}
+      className={cx("mt-3 rounded-xl px-3 py-2 text-body", state.error ? "bg-danger-soft text-danger" : "bg-brand-soft text-brand-strong")}
     >
       {state.error ?? state.ok}
     </p>
@@ -110,7 +110,7 @@ export function PhotoForm({ uni, upload, remove, hasPhoto }: { uni: string; uplo
           </form>
         )}
       </div>
-      <p className="mt-2 text-[12px] text-muted">A JPG or PNG of your face works best. We crop it to a square.</p>
+      <p className="mt-2 text-caption text-muted">A JPG or PNG of your face works best. We crop it to a square.</p>
       <Result state={latest} />
     </div>
   );
@@ -167,7 +167,7 @@ export function PhoneChange({
     const left = Math.max(0, Math.ceil((pending.expiresAt - now) / 1000));
     return (
       <div className="space-y-3">
-        <p className="text-[14px] text-muted">
+        <p className="text-body text-muted">
           Enter the 6-digit code we sent to <span className="font-medium text-ink">{pending.masked}</span>.{" "}
           <span className="tabular">{left > 0 ? `It expires in ${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}.` : "It has expired."}</span>
         </p>
@@ -183,12 +183,12 @@ export function PhoneChange({
             aria-label="Code"
             placeholder="6-digit code"
             autoFocus
-            className={cx(inputClass, "tabular w-40 text-center text-[16px] tracking-[0.25em]")}
+            className={cx(inputClass, "tabular w-40 text-center text-lead tracking-[0.25em]")}
           />
           <Submit pendingText="Checking…">Confirm number</Submit>
         </form>
         <Result state={[verified, resent].filter(Boolean).sort((a, b) => (b!.at ?? 0) - (a!.at ?? 0))[0] ?? null} />
-        <div className="flex flex-wrap items-center gap-4 text-[13px]">
+        <div className="flex flex-wrap items-center gap-4 text-meta">
           {wait > 0 ? (
             <span className="tabular text-muted">You can ask for a new code in {wait} s.</span>
           ) : (
@@ -211,7 +211,7 @@ export function PhoneChange({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <div className="tabular font-medium">{current}</div>
-          <div className="text-[13px] text-muted">Used for sign-in codes and class alerts.</div>
+          <div className="text-meta text-muted">Used for sign-in codes and class alerts.</div>
         </div>
         <div className="flex gap-2">
           <button type="button" onClick={() => setEditing(true)} className={buttonClass("secondary", "sm")}>
@@ -248,7 +248,7 @@ export function PhoneChange({
           </button>
         )}
       </form>
-      <p className="mt-2 text-[12px] text-muted">We text a code to the new number to check it&apos;s yours. It&apos;s saved once you enter the code.</p>
+      <p className="mt-2 text-caption text-muted">We text a code to the new number to check it&apos;s yours. It&apos;s saved once you enter the code.</p>
       <Result state={started?.error ? started : removed} />
     </div>
   );
@@ -288,7 +288,7 @@ export function ConfirmButton({
       <Submit pendingText={pendingText} variant={variant} size={size}>
         {children}
       </Submit>
-      {state?.error && <p className="mt-2 max-w-xs text-[13px] text-danger" role="alert">{state.error}</p>}
+      {state?.error && <p className="mt-2 max-w-xs text-meta text-danger" role="alert">{state.error}</p>}
     </form>
   );
 }

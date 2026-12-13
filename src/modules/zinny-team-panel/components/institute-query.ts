@@ -6,6 +6,9 @@ import type { UniversityListRow } from "../services/universities";
 
 export const STATUS_FILTERS = ["active", "trial", "frozen", "suspended"] as const;
 export type StatusFilter = (typeof STATUS_FILTERS)[number];
+/** Seller states on the marketplace (core seller_access), in the order the filter shows them. */
+export const SELLER_FILTERS = ["applied", "approved", "paused", "declined", "off"] as const;
+export type SellerFilter = (typeof SELLER_FILTERS)[number];
 export const SORTS = ["name", "created", "students", "licence", "status"] as const;
 export type SortKey = (typeof SORTS)[number];
 export const PAGE_SIZE = 25;
@@ -15,6 +18,7 @@ export type InstituteQuery = {
   status: StatusFilter | "";
   plan: string;
   ending: boolean;
+  seller: SellerFilter | "";
   sort: SortKey;
   dir: "asc" | "desc";
   page: number;
@@ -25,6 +29,7 @@ const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) 
 
 export function parseInstituteQuery(sp: Raw): InstituteQuery {
   const status = one(sp.status);
+  const seller = one(sp.seller);
   const sort = one(sp.sort);
   const sortKey = (SORTS as readonly string[]).includes(sort) ? (sort as SortKey) : "name";
   const dirRaw = one(sp.dir);
@@ -33,6 +38,7 @@ export function parseInstituteQuery(sp: Raw): InstituteQuery {
     status: (STATUS_FILTERS as readonly string[]).includes(status) ? (status as StatusFilter) : "",
     plan: one(sp.plan).slice(0, 40),
     ending: one(sp.ending) === "1",
+    seller: (SELLER_FILTERS as readonly string[]).includes(seller) ? (seller as SellerFilter) : "",
     sort: sortKey,
     dir: dirRaw === "asc" || dirRaw === "desc" ? dirRaw : sortKey === "name" || sortKey === "status" || sortKey === "licence" ? "asc" : "desc",
     page: Math.max(1, Math.floor(Number(one(sp.page))) || 1),
@@ -60,6 +66,7 @@ export function matchesQuery(u: UniversityListRow, f: InstituteQuery): boolean {
   if (f.status && effectiveStatus(u) !== f.status) return false;
   if (f.plan && (f.plan === "none" ? u.plan : u.plan !== f.plan)) return false;
   if (f.ending && !endingSoon(u)) return false;
+  if (f.seller && u.sellerState !== f.seller) return false;
   return true;
 }
 
@@ -95,6 +102,8 @@ export type InstitutePage = {
   page: number;
   pages: number;
   counts: Record<StatusFilter, number> & { ending: number };
+  /** Institutes in each seller state, following the search and the other filters. */
+  sellers: Record<SellerFilter, number>;
   plans: { key: string; name: string; count: number }[];
 };
 
@@ -102,6 +111,8 @@ export function queryInstitutes(all: UniversityListRow[], f: InstituteQuery): In
   // Counts on the status chips follow the search and the other filters, so they match what a click shows.
   const counts = { active: 0, trial: 0, frozen: 0, suspended: 0, ending: all.filter(endingSoon).length };
   for (const u of all.filter((x) => matchesQuery(x, { ...f, status: "" }))) counts[effectiveStatus(u)]++;
+  const sellers = { applied: 0, approved: 0, paused: 0, declined: 0, off: 0 } satisfies Record<SellerFilter, number>;
+  for (const u of all.filter((x) => matchesQuery(x, { ...f, seller: "" }))) sellers[u.sellerState]++;
   const matching = sortInstitutes(
     all.filter((u) => matchesQuery(u, f)),
     f.sort,
@@ -123,6 +134,7 @@ export function queryInstitutes(all: UniversityListRow[], f: InstituteQuery): In
     page,
     pages,
     counts,
+    sellers,
     plans: [...planMap.values()].sort((a, b) => a.name.localeCompare(b.name)),
   };
 }
@@ -134,6 +146,7 @@ export function instituteHref(f: Partial<InstituteQuery>): string {
   if (f.status) p.set("status", f.status);
   if (f.plan) p.set("plan", f.plan);
   if (f.ending) p.set("ending", "1");
+  if (f.seller) p.set("seller", f.seller);
   if (f.sort && f.sort !== "name") p.set("sort", f.sort);
   if (f.sort && f.sort !== "name" && f.dir) p.set("dir", f.dir);
   if (f.sort === "name" && f.dir === "desc") p.set("dir", "desc");

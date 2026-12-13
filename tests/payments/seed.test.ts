@@ -9,7 +9,7 @@ import marketplace from "@/modules/marketplace";
 import payments from "@/modules/payments";
 import { listCategories } from "@/modules/payments/categories";
 import { invoiceRegister } from "@/modules/payments/invoice-register";
-import { payInvoiceDocuments, payManualInvoices, payRefunds, paySettings } from "@/modules/payments/schema";
+import { payInvoiceDocuments, payManualInvoices, payRefunds, paySettings, payFeePlans, payFeeDues, payFeeConcessions } from "@/modules/payments/schema";
 import { invoiceDownload } from "@/modules/payments/invoices";
 import { eventsOfType } from "../helpers/events";
 
@@ -69,14 +69,22 @@ describe("payments seed", () => {
       ["Workshop", false],
     ]);
     const raised = await db.select().from(payManualInvoices).where(eq(payManualInvoices.universityId, uni));
-    expect(raised).toHaveLength(7);
-    expect(raised.map((r) => r.status).sort()).toEqual(["cancelled", "paid", "paid", "paid", "unpaid", "unpaid", "unpaid"]);
+    // Seven raised by hand, and the receipt for the fee instalment paid at the desk (v2 fees).
+    expect(raised).toHaveLength(8);
+    expect(raised.map((r) => r.status).sort()).toEqual(["cancelled", "paid", "paid", "paid", "paid", "unpaid", "unpaid", "unpaid"]);
     expect(raised.filter((r) => r.igstPaise > 0).map((r) => r.buyerName)).toEqual(["Sunrise Coaching Centre"]);
     const register = await invoiceRegister(arun);
     expect(register.totals).toMatchObject({ unpaid: 3, overdue: 1, cancelled: 1 });
     expect(register.totals.count).toBe(raised.length + (await db.select().from(invoices).where(eq(invoices.universityId, uni))).length);
     // Every number is unique across order invoices and raised ones.
     expect(new Set(register.rows.map((r) => r.number)).size).toBe(register.rows.length);
+    // Fees (v2): two plans, dues for the seated students, one of them overdue, a payment and a concession.
+    expect(await db.select().from(payFeePlans).where(eq(payFeePlans.universityId, uni))).toHaveLength(2);
+    const dues = await db.select().from(payFeeDues).where(eq(payFeeDues.universityId, uni));
+    expect(dues.length).toBeGreaterThan(10);
+    expect(new Set(dues.filter((d) => d.status === "open" && d.dueOn < ctx.today).map((d) => d.userId)).size).toBe(1);
+    expect(dues.filter((d) => d.status === "paid")).toHaveLength(1);
+    expect(await db.select().from(payFeeConcessions).where(eq(payFeeConcessions.universityId, uni))).toHaveLength(1);
     const riya = await ctx.actorFor("riya@demo.edu");
     expect((await invoiceRegister(arun, { q: riya.email })).rows.map((r) => [r.category, r.status, r.overdue])).toEqual([
       ["Exam fees", "unpaid", false],

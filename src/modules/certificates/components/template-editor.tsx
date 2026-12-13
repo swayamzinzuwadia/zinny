@@ -76,7 +76,7 @@ export function TemplateEditor({
 
   return (
     <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-[380px_minmax(0,1fr)]">
-      <form action={formAction} className="space-y-5 rounded-[22px] border border-line bg-surface p-6">
+      <form action={formAction} className="space-y-5 rounded-card border border-line bg-surface p-6">
         <input type="hidden" name="uni" value={uni} />
         <input type="hidden" name="templateId" value={templateId} />
         <fieldset disabled={!canManage} className="space-y-5">
@@ -85,20 +85,20 @@ export function TemplateEditor({
           </Field>
 
           <div>
-            <span className="mb-1.5 block text-[13px] font-medium">Design</span>
+            <span className="mb-1.5 block text-meta font-medium">Design</span>
             <div className="grid gap-2" role="radiogroup" aria-label="Design">
               {designs.map((d) => (
                 <label
                   key={d.key}
                   className={cx(
-                    "flex cursor-pointer gap-3 rounded-2xl border px-3 py-2.5 text-[14px] transition-colors",
+                    "flex cursor-pointer gap-3 rounded-2xl border px-3 py-2.5 text-body transition-colors",
                     draft.design === d.key ? "border-brand bg-brand-soft" : "border-line hover:border-brand/40",
                   )}
                 >
                   <input type="radio" name="design" value={d.key} checked={draft.design === d.key} onChange={() => set({ design: d.key })} className="mt-1 accent-brand" />
                   <span>
                     <span className="font-medium">{d.label}</span>
-                    <span className="block text-[12px] text-muted">{d.description}</span>
+                    <span className="block text-caption text-muted">{d.description}</span>
                   </span>
                 </label>
               ))}
@@ -116,11 +116,11 @@ export function TemplateEditor({
           </Field>
 
           <div>
-            <span className="mb-1.5 block text-[13px] font-medium">Signatories</span>
+            <span className="mb-1.5 block text-meta font-medium">Signatories</span>
             <div className="space-y-3">
               {draft.signatories.map((s, i) => (
                 <div key={i} className="rounded-2xl border border-line p-3">
-                  <div className="mb-2 flex items-center justify-between text-[12px] text-muted">
+                  <div className="mb-2 flex items-center justify-between text-caption text-muted">
                     <span>{i === 0 ? "First signatory" : "Second signatory (optional)"}</span>
                     {s.imageKey ? <span className="text-brand">Signature on file</span> : s.name ? <span>No signature yet</span> : null}
                   </div>
@@ -148,23 +148,23 @@ export function TemplateEditor({
                 </div>
               ))}
             </div>
-            <p className="mt-2 text-[12px] text-muted">Save, then upload each signature image below. Clear a name to remove that signatory.</p>
+            <p className="mt-2 text-caption text-muted">Save, then upload each signature image below. Clear a name to remove that signatory.</p>
           </div>
         </fieldset>
 
         {canManage && (
           <div className="border-t border-line pt-4">
             <SubmitButton>Save template</SubmitButton>
-            {state?.error && <p className="mt-3 rounded-xl bg-danger-soft px-3 py-2 text-sm text-danger">{state.error}</p>}
-            {state?.ok && <p className="mt-3 rounded-xl bg-brand-soft px-3 py-2 text-sm text-brand-strong">{state.ok}</p>}
+            {state?.error && <p className="mt-3 rounded-xl bg-danger-soft px-3 py-2 text-body text-danger">{state.error}</p>}
+            {state?.ok && <p className="mt-3 rounded-xl bg-brand-soft px-3 py-2 text-body text-brand-strong">{state.ok}</p>}
           </div>
         )}
       </form>
 
       <div className="space-y-3 xl:sticky xl:top-6">
         <div className="flex items-baseline justify-between gap-3">
-          <h2 className="text-[17px] font-medium">Preview</h2>
-          <span className="text-[13px] text-muted" aria-live="polite">
+          <h2 className="text-lead font-medium">Preview</h2>
+          <span className="text-meta text-muted" aria-live="polite">
             {drawing ? "Updating…" : "Sample data, A4 landscape"}
           </span>
         </div>
@@ -175,8 +175,8 @@ export function TemplateEditor({
           )}
           dangerouslySetInnerHTML={{ __html: svg }}
         />
-        {previewError && <p className="rounded-xl bg-danger-soft px-3 py-2 text-sm text-danger">{previewError}</p>}
-        <div className="grid gap-3 rounded-[22px] border border-dashed border-line p-4 sm:grid-cols-2">
+        {previewError && <p className="rounded-xl bg-danger-soft px-3 py-2 text-body text-danger">{previewError}</p>}
+        <div className="grid gap-3 rounded-card border border-dashed border-line p-4 sm:grid-cols-2">
           <Field label="Try a student name" hint="Not saved. Check long names fit.">
             <Input value={sample.name} onChange={(e) => setSample((x) => ({ ...x, name: e.target.value }))} placeholder="Aarav Sharma" maxLength={120} />
           </Field>

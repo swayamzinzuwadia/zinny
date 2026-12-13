@@ -18,14 +18,15 @@ import { contentCourseProgress } from "@/modules/content-progress/schema";
 import { recordedOutline, type RecordedOutline } from "@/modules/content-progress/recorded";
 import { spacesFor } from "@/server/auth/session";
 import { audit, cancelHold, ensureStudentRecordTx, gstFor, holdRecordedSeat, loadActor, systemActorFor, todayIn, withTenant } from "@/server/core";
-import { expandSessions, findClashes, holdMarketplaceSeat, type Clash, type ScheduledBatch, type Slot } from "@/server/core";
+import { expandSessions, findClashes, holdMarketplaceSeat, latestOverrides, type Clash, type ScheduledBatch, type Slot } from "@/server/core";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "@/server/errors";
 import { clashSentence } from "@/server/lib/clashes";
 import { daysBetween, minutesNowIn, toMinutes } from "@/server/lib/dates";
 import { joinWindowOpen } from "@/server/lib/links";
 import { describeSlots } from "@/server/services/schedule";
 import { normaliseCode } from "./listings";
-import { mktCodes, mktComboCourses, mktLearners, mktListings, mktRedemptions, mktSeatSales, type ListingKind, type RecordedKind } from "./schema";
+import { storage } from "@/server/core";
+import { mktCodes, mktComboCourses, mktLearners, mktListings, mktRedemptions, mktSeatSales, mktStorefronts, type ListingKind, type RecordedKind } from "./schema";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -131,6 +132,19 @@ const OFFERED = sql`(mkt_listings.kind <> 'batch' or exists (
   where b.id = mkt_listings.batch_id and b.status = 'open' and not b.recorded and not b.approval_required
     and bc.status <> 'archived' and b.end_date >= ${todayAt} and (mkt_listings.late_join or b.start_date > ${todayAt})))`;
 
+/**
+ * Only institutes Zinny lets sell are on the marketplace (admin redesign, part 1): their seller
+ * state is "approved", and a seat in a live batch also needs live seats allowed. This one
+ * condition in liveListings keeps every other seller off every shelf: home, recorded, live,
+ * storefronts, the listing page, buy now, code quotes, the cart, the landing page and the
+ * institute's own website. Checkouts already started still complete (core confirmPayment), and
+ * buyers keep what they bought (myLibrary, hasLiveSeat), so neither checks it.
+ */
+const SELLING = sql`exists (select 1 from seller_access sa where sa.university_id = mkt_listings.university_id
+  and sa.state = 'approved' and (mkt_listings.kind <> 'batch' or sa.live_allowed))`;
+/** The same for an institute's storefront and directory entry. */
+const SELLS = sql`exists (select 1 from seller_access sa where sa.university_id = ${universities.id} and sa.state = 'approved')`;
+
 /** Dates, timings, classes, faculty and free seats of these batches, by batch id. Reads only. */
 async function batchFacts(batchIds: string[]): Promise<Map<string, BatchFacts>> {
   const ids = [...new Set(batchIds)];
@@ -149,8 +163,8 @@ async function batchFacts(batchIds: string[]): Promise<Map<string, BatchFacts>> 
       .innerJoin(courses, eq(courses.id, batches.courseId))
       .innerJoin(universities, eq(universities.id, batches.universityId))
       .where(inArray(batches.id, ids)),
-    db.select().from(batchSlots).where(inArray(batchSlots.batchId, ids)),
-    db.select().from(sessionOverrides).where(inArray(sessionOverrides.batchId, ids)),
+    db.select().from(batchSlots).where(inArray(batchSlots.batchId, ids)).orderBy(asc(batchSlots.weekday), asc(batchSlots.startTime)),
+    db.select().from(sessionOverrides).where(inArray(sessionOverrides.batchId, ids)).then(latestOverrides),
     db
       .select({ batchId: roleAssignments.batchId, name: users.name, endsAt: roleAssignments.endsAt })
       .from(roleAssignments)
@@ -216,7 +230,7 @@ async function liveListings(filter?: SQL): Promise<CatalogItem[]> {
     .from(mktListings)
     .innerJoin(universities, eq(universities.id, mktListings.universityId))
     .innerJoin(courses, eq(courses.id, mktListings.courseId))
-    .where(and(eq(mktListings.status, "live"), eq(universities.status, "active"), OFFERED, filter))
+    .where(and(eq(mktListings.status, "live"), eq(universities.status, "active"), SELLING, OFFERED, filter))
     .orderBy(desc(mktListings.createdAt));
   const facts = await batchFacts(rows.filter((r) => r.listing.kind === "batch").map((r) => r.listing.batchId));
   const lateJoin = new Map(rows.map((r) => [r.listing.id, r.listing.lateJoin]));
@@ -287,6 +301,11 @@ export type CatalogFilter = {
   phase?: LivePhase;
   sort?: CatalogSort;
   limit?: number;
+  /**
+   * For the institute's own website (its shelf, with `institute`): nothing when the institute
+   * turned off "Show my recordings on my website" on its storefront (admin redesign, part 7).
+   */
+  onWebsite?: boolean;
 };
 
 /**
@@ -299,6 +318,7 @@ export async function browseMarketplace(filter: CatalogFilter = {}): Promise<Cat
   const q = filter.q?.trim().slice(0, 80);
   const like = q ? `%${q.replace(/[\\%_]/g, "\\$&")}%` : null;
   const format = filter.format ?? "recorded";
+  if (filter.onWebsite && filter.institute && !(await showsOnWebsite(filter.institute))) return [];
   const listed = await liveListings(
     and(
       filter.kind ? eq(mktListings.kind, filter.kind) : undefined,
@@ -317,6 +337,29 @@ export async function browseMarketplace(filter: CatalogFilter = {}): Promise<Cat
   if (filter.phase) items = items.filter((i) => i.live?.phase === filter.phase);
   if (filter.sort && filter.sort !== "new") items.sort(SORTS[filter.sort]);
   return filter.limit ? items.slice(0, filter.limit) : items;
+}
+
+/** Whether the institute's website shows its recordings from the marketplace: on unless its storefront turned it off. */
+export async function showsOnWebsite(slug: string): Promise<boolean> {
+  const [row] = await systemDb()
+    .select({ on: mktStorefronts.showRecordingsOnWebsite })
+    .from(mktStorefronts)
+    .innerJoin(universities, eq(universities.id, mktStorefronts.universityId))
+    .where(eq(universities.slug, slug));
+  return row?.on ?? true;
+}
+
+/** What buyers see of each institute's storefront: its name, about and logo, when it has one (admin redesign, part 7). */
+export type StorefrontFace = { name: string; about: string; logoUrl: string | null };
+
+export async function storefrontsFor(universityIds: string[]): Promise<Map<string, StorefrontFace>> {
+  const ids = [...new Set(universityIds)].filter((id) => UUID.test(id));
+  if (ids.length === 0) return new Map();
+  const rows = await systemDb().select().from(mktStorefronts).where(inArray(mktStorefronts.universityId, ids));
+  const faces = await Promise.all(
+    rows.map(async (r) => [r.universityId, { name: r.name, about: r.about, logoUrl: r.logoKey ? await storage().signedUrl(r.logoKey, 3600).catch(() => null) : null }] as const),
+  );
+  return new Map(faces);
 }
 
 /** Both halves of the catalogue for one search or one institute: recordings newest first, live batches soonest first. */
@@ -356,13 +399,16 @@ export type DirectoryInstitute = {
   live: number;
   /** Everything on sale: recorded plus live. */
   listings: number;
+  /** Its storefront, which buyer pages read before the website profile. */
+  storefront: StorefrontFace | null;
 };
 
 const brandColorOf = (branding: { primaryColor?: string } | null) => (branding?.primaryColor && /^#[0-9a-f]{6}$/i.test(branding.primaryColor) ? branding.primaryColor : null);
 
 /**
- * Every active institute on Zinny, the ones with something on sale first (most first), then by
- * name. `q` searches the name. Suspended institutes never appear.
+ * Every active institute Zinny lets sell, the ones with something on sale first (most first),
+ * then by name. `q` searches the name. Suspended institutes, and institutes that aren't
+ * Selling, never appear.
  */
 export async function marketplaceDirectory(filter: { q?: string } = {}): Promise<DirectoryInstitute[]> {
   const q = filter.q?.trim().slice(0, 80);
@@ -371,14 +417,16 @@ export async function marketplaceDirectory(filter: { q?: string } = {}): Promise
     systemDb()
       .select({ id: universities.id, name: universities.name, slug: universities.slug, branding: universities.branding })
       .from(universities)
-      .where(and(eq(universities.status, "active"), like ? ilike(universities.name, like) : undefined)),
+      .where(and(eq(universities.status, "active"), SELLS, like ? ilike(universities.name, like) : undefined)),
     liveListings(like ? ilike(universities.name, like) : undefined),
   ]);
+  const fronts = await storefrontsFor(unis.map((u) => u.id));
   return unis
     .map((u) => {
       const mine = items.filter((i) => i.universityId === u.id);
       const live = mine.filter((i) => i.live).length;
-      return { id: u.id, name: u.name, slug: u.slug, brandColor: brandColorOf(u.branding), recorded: mine.length - live, live, listings: mine.length };
+      const storefront = fronts.get(u.id) ?? null;
+      return { id: u.id, name: storefront?.name ?? u.name, slug: u.slug, brandColor: brandColorOf(u.branding), recorded: mine.length - live, live, listings: mine.length, storefront };
     })
     .sort((a, b) => Number(b.listings > 0) - Number(a.listings > 0) || b.listings - a.listings || a.name.localeCompare(b.name));
 }
@@ -399,16 +447,17 @@ export async function marketplaceInstitutes() {
   return (await marketplaceDirectory()).filter((i) => i.listings > 0);
 }
 
-/** An active institute, by slug. Null for one that is suspended or doesn't exist. */
+/** An active institute Zinny lets sell, by slug. Null for one that is suspended, isn't Selling or doesn't exist. */
 export async function marketplaceInstitute(slug: string) {
   if (!/^[a-z0-9-]{1,64}$/.test(slug)) return null;
   const [row] = await systemDb()
     .select({ id: universities.id, name: universities.name, slug: universities.slug, timezone: universities.timezone, branding: universities.branding })
     .from(universities)
-    .where(and(eq(universities.slug, slug), eq(universities.status, "active")));
+    .where(and(eq(universities.slug, slug), eq(universities.status, "active"), SELLS));
   if (!row) return null;
   const { branding, ...institute } = row;
-  return { ...institute, brandColor: brandColorOf(branding) };
+  const storefront = (await storefrontsFor([row.id])).get(row.id) ?? null;
+  return { ...institute, name: storefront?.name ?? institute.name, brandColor: brandColorOf(branding), storefront };
 }
 
 /**
@@ -697,8 +746,8 @@ async function schedulesAcross(batchIds: string[]): Promise<Map<string, ClashSou
       .innerJoin(courses, eq(courses.id, batches.courseId))
       .innerJoin(universities, eq(universities.id, batches.universityId))
       .where(and(inArray(batches.id, ids), eq(batches.recorded, false))),
-    db.select().from(batchSlots).where(inArray(batchSlots.batchId, ids)),
-    db.select().from(sessionOverrides).where(inArray(sessionOverrides.batchId, ids)),
+    db.select().from(batchSlots).where(inArray(batchSlots.batchId, ids)).orderBy(asc(batchSlots.weekday), asc(batchSlots.startTime)),
+    db.select().from(sessionOverrides).where(inArray(sessionOverrides.batchId, ids)).then(latestOverrides),
   ]);
   for (const { batch: b, courseTitle, timezone, institute } of rows) {
     out.set(b.id, {
@@ -740,7 +789,9 @@ export async function liveClashes(userId: string | null, batchIds: string[], opt
         eq(enrolments.userId, userId),
         or(eq(enrolments.status, "active"), and(eq(enrolments.status, "held"), sql`${enrolments.holdExpiresAt} > now()`)),
       ),
-    );
+    )
+    // Oldest seat first: a clash with two batches names them in the same order every time.
+    .orderBy(asc(enrolments.createdAt), asc(enrolments.id));
   const sched = await schedulesAcross([...batchIds, ...mine.map((m) => m.batchId)]);
   const named = (b: ClashSource, from: ClashSource): ScheduledBatch =>
     b.universityId === from.universityId ? b : { ...b, batchName: `${b.batchName}, ${b.institute}` };

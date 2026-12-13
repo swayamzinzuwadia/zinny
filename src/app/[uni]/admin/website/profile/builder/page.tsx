@@ -35,7 +35,7 @@ export default async function BuilderPage({ params }: { params: Promise<{ uni: s
         subtitle="Your home page, section by section. Changes are saved as a draft; visitors see them once you publish."
         actions={
           <>
-            <a href={`/site/${uni}/preview`} target="_blank" rel="noreferrer" className="inline-flex h-10 items-center rounded-full border border-line bg-surface px-5 text-[14px] font-medium hover:border-brand/40">
+            <a href={`/site/${uni}/preview`} target="_blank" rel="noreferrer" className="inline-flex h-10 items-center rounded-full border border-line bg-surface px-5 text-body font-medium hover:border-brand/40">
               Preview draft
             </a>
             {page.published && (
@@ -48,18 +48,18 @@ export default async function BuilderPage({ params }: { params: Promise<{ uni: s
       />
       <ProfileTabs uni={uni} actor={actor} active="builder" pendingProfiles={faculty.counts.pending} />
 
-      <Card className={cx("mb-8 flex flex-wrap items-center justify-between gap-4", page.hasChanges && "border-gold/60")}>
+      <Card className={cx("mb-8 flex flex-wrap items-center justify-between gap-4", page.hasChanges && "border-warn/40")}>
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
             {!page.published ? (
-              <Badge tone="gold">Not published yet</Badge>
+              <Badge tone="warn">Not published yet</Badge>
             ) : page.hasChanges ? (
-              <Badge tone="gold">Unpublished changes</Badge>
+              <Badge tone="warn">Unpublished changes</Badge>
             ) : (
               <Badge tone="brand">Up to date</Badge>
             )}
           </div>
-          <p className="mt-2 text-[14px] text-muted">
+          <p className="mt-2 text-body text-muted">
             {!page.published
               ? `Publish to put your website online at /site/${uni}.`
               : page.hasChanges
@@ -91,16 +91,16 @@ export default async function BuilderPage({ params }: { params: Promise<{ uni: s
           const live = publishedSections.get(s.type);
           const changed = !!page.published && (!live || JSON.stringify({ ...live, position: undefined }) !== JSON.stringify(s) || live.position !== i);
           return (
-            <li key={s.type} className={cx("rounded-[22px] border bg-surface", s.visible ? "border-line" : "border-dashed border-line bg-canvas/50")}>
+            <li key={s.type} className={cx("rounded-card border bg-surface", s.visible ? "border-line" : "border-dashed border-line bg-canvas/50")}>
               <div className="flex flex-wrap items-center gap-x-4 gap-y-3 px-5 py-4">
-                <span className="tabular w-6 shrink-0 text-[13px] text-faint">{i + 1}</span>
+                <span className="tabular w-6 shrink-0 text-meta text-muted">{i + 1}</span>
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                     <span className="font-medium">{SECTION_INFO[s.type].label}</span>
                     <VisibilityBadge visible={s.visible} />
-                    {changed && <span className="text-[12px] text-gold-strong">Changed in draft</span>}
+                    {changed && <span className="text-caption text-warn">Changed in draft</span>}
                   </div>
-                  <p className="mt-0.5 truncate text-[13px] text-muted">
+                  <p className="mt-0.5 truncate text-meta text-muted">
                     {s.heading ? <>“{s.heading}”. </> : null}
                     {SECTION_INFO[s.type].fills}
                   </p>
@@ -118,7 +118,7 @@ export default async function BuilderPage({ params }: { params: Promise<{ uni: s
                 </div>
               </div>
               <details className="group border-t border-line">
-                <summary className="flex cursor-pointer list-none items-center justify-between px-5 py-2.5 text-[13px] text-brand hover:bg-canvas/60">
+                <summary className="flex cursor-pointer list-none items-center justify-between px-5 py-2.5 text-meta text-brand hover:bg-canvas/60">
                   <span>Edit {SECTION_INFO[s.type].label.toLowerCase()}</span>
                   <span aria-hidden className="transition-transform group-open:rotate-180">
                     <Arrow />

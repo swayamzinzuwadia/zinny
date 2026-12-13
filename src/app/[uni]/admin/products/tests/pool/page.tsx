@@ -6,7 +6,7 @@ import { FilterLink, InlineAction, QuestionPreview } from "@/modules/assessments
 import { ImportQuestionsForm } from "@/modules/assessments/components/import-form";
 import { QuestionForm } from "@/modules/assessments/components/question-form";
 import { DIFFICULTIES, DIFFICULTY_LABEL, QUESTION_TYPES, TYPE_LABEL, plural } from "@/modules/assessments/lib/labels";
-import { CSV_SAMPLE, searchQuestions } from "@/modules/assessments/pool";
+import { CSV_SAMPLE, listPools, searchQuestions } from "@/modules/assessments/pool";
 
 export const metadata = { title: "Question pool" };
 
@@ -18,6 +18,14 @@ export default async function PoolPage({ params, searchParams }: { params: Promi
   const search = await searchParams;
   const { actor } = await spaceContext(uni);
   const f = { pool: one(search.pool) || "all", q: one(search.q), type: one(search.type), difficulty: one(search.difficulty), tag: one(search.tag), page: Number(one(search.page)) || 1 };
+  if ((await listPools(actor)).length === 0) {
+    return (
+      <>
+        <PageHeader title="Question pool" />
+        <Empty title="You don't have a question pool">Pools open to staff who teach a batch.</Empty>
+      </>
+    );
+  }
   const data = await searchQuestions(actor, f);
   const base = `/${uni}/admin/products/tests/pool`;
   const panel = one(search.panel);
@@ -101,7 +109,7 @@ export default async function PoolPage({ params, searchParams }: { params: Promi
                 </form>
                 <ImportQuestionsForm key={writePool} uni={uni} pool={writePool} sample={CSV_SAMPLE} action={importQuestionsAction} />
               </div>
-              <div className="text-[13px] text-muted">
+              <div className="text-meta text-muted">
                 <div className="mb-2 font-medium text-ink">Columns</div>
                 <ul className="space-y-1.5">
                   <li>
@@ -152,7 +160,7 @@ export default async function PoolPage({ params, searchParams }: { params: Promi
             </Select>
             <button className={buttonClass("secondary")}>Filter</button>
           </form>
-          <div className="flex items-center justify-between text-[13px] text-muted">
+          <div className="flex items-center justify-between text-meta text-muted">
             <span>
               {plural(data.total, "question")}
               {f.tag && (
@@ -191,13 +199,13 @@ export default async function PoolPage({ params, searchParams }: { params: Promi
                           <Link href={`${base}/${q.id}${back ? `?back=${encodeURIComponent(back)}` : ""}`} className={buttonClass("ghost", "sm")}>
                             Edit
                           </Link>
-                          <InlineAction action={archiveQuestionAction} fields={{ uni, questionId: q.id }} variant="danger" confirm="Remove this question from the pool? Tests stop using it; past attempts keep their copy.">
+                          <InlineAction action={archiveQuestionAction} fields={{ uni, questionId: q.id }} confirm="Remove this question from the pool? Tests stop using it; past attempts keep their copy.">
                             Remove
                           </InlineAction>
                         </div>
                       )}
                     </div>
-                    {q.explanation && !("guide" in q.answer && q.answer.guide === q.explanation) && <p className="mt-2 text-[13px] text-muted">{q.explanation}</p>}
+                    {q.explanation && !("guide" in q.answer && q.answer.guide === q.explanation) && <p className="mt-2 text-meta text-muted">{q.explanation}</p>}
                   </Card>
                 </li>
               ))}
@@ -207,7 +215,7 @@ export default async function PoolPage({ params, searchParams }: { params: Promi
         <Card className="h-fit p-5">
           <CardTitle>Tags</CardTitle>
           {data.tags.length === 0 ? (
-            <p className="text-[13px] text-muted">No tags yet.</p>
+            <p className="text-meta text-muted">No tags yet.</p>
           ) : (
             <div className="flex flex-wrap gap-1.5">
               {data.tags.map((t) => (
@@ -215,7 +223,7 @@ export default async function PoolPage({ params, searchParams }: { params: Promi
                   key={t.tag}
                   href={link({ tag: f.tag.toLowerCase() === t.tag.toLowerCase() ? "" : t.tag })}
                   className={cx(
-                    "rounded-full px-2.5 py-1 text-[12px]",
+                    "rounded-full px-2.5 py-1 text-caption",
                     f.tag.toLowerCase() === t.tag.toLowerCase() ? "bg-brand text-canvas" : "bg-canvas text-muted ring-1 ring-line hover:text-ink",
                   )}
                 >

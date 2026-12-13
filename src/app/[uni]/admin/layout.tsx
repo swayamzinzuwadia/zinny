@@ -1,58 +1,101 @@
 import { cookies } from "next/headers";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { AdminNav } from "@/components/admin-nav";
-import { CollapsibleAside, SidebarToggle } from "@/components/collapsible-sidebar";
-import { modeFromCookie } from "@/components/sidebar-mode";
-import { PageTrail, type TrailParent } from "@/components/page-trail";
-import { SidebarAccount, SidebarLink } from "@/components/sidebar-account";
-import { Logo, LogoMark } from "@/components/ui";
+import { AppBaseProvider } from "@/components/app-base";
+import { ShellBar } from "@/components/app-shell/bars";
+import { shellCommands } from "@/components/app-shell/commands";
+import { InstituteMark } from "@/components/app-shell/marks";
+import { AppShell } from "@/components/app-shell/shell";
+import { ActionIcon } from "@/components/action-icons";
+import { formatRelative } from "@/components/format";
 import { signOut } from "@/server/auth/session";
-import { ACCESS_LABEL, menuFor } from "@/server/authz/menu";
+import type { ShellAreaBadge } from "@/server/authz/area-map";
+import { createMenuFor } from "@/server/authz/create-menu";
+import { admissionsInReach, areaCtx, areasFor } from "@/server/authz/menu";
 import { can, isActive } from "@/server/authz/engine";
 import { ROLE_LABELS } from "@/server/authz/roles";
-import { spaceContext } from "@/server/context";
+import { requestedPath, spaceContext } from "@/server/context";
+import { hasLeftInstitute, marketplaceAccessOf } from "@/server/core";
+import { todayIn } from "@/server/lib/dates";
+import { myNotifications } from "@/server/services/notifications";
 import { exitSupportMode } from "@/server/services/support";
-import { countArrivals } from "@/modules/connect/arrivals";
+import { hrefs, siteContext } from "@/server/site/context";
+import { NoAccessHere } from "@/modules/identity/components/no-access";
 import { getPreferences } from "@/modules/notifications-delivery/service";
+import { trialInfo } from "@/modules/onboarding/services/trial";
 import { ImpersonationBanner } from "@/modules/zinny-team-panel/components/impersonation-banner";
-import { TrialBanner } from "@/modules/onboarding/components/trial-banner";
-import { LicenceBanner } from "@/modules/zinny-team-panel/components/licence-banner";
-import { formatDate, todayIST } from "@/modules/zinny-team-panel/lib/format";
+import { LookInsideBar } from "@/modules/zinny-team-panel/components/look-inside-bar";
+import { leaveInspectAction } from "@/modules/zinny-team-panel/actions";
 import { ownLicenceReminder } from "@/modules/zinny-team-panel/services/universities";
+import { signOutHereAction } from "../../login/actions";
+import { AdminBanners, adminRel } from "./banners";
+import { admissionsWaiting } from "./users/admissions/queues";
 
+/**
+ * The institute admin panel: every page in the shell (admin redesign, section 2), with the
+ * areas this person's actions open (src/server/authz/menu.ts). Banners come from the
+ * adminBanners slot (./banners.tsx), drawn once; the shell places each for the page on screen.
+ * The layout imports no banner itself.
+ */
 export default async function AdminLayout({ children, params }: { children: React.ReactNode; params: Promise<{ uni: string }> }) {
   const { uni } = await params;
-  const { actor, university, isAdminUser, isLearner } = await spaceContext(uni);
-  if (!isAdminUser) redirect(`/${uni}/learn`);
+  const { actor, university, isAdminUser, isLearner, inspecting } = await spaceContext(uni);
+  const here = await hrefs(uni);
+  if (!isAdminUser) {
+    // On the institute's own address someone with no role here is told so, rather than sent
+    // on to the learner app and from there to its website. A student the institute marked as
+    // left goes to the learner app, which tells them so (and never sends them back here).
+    if (!isLearner && (await siteContext()).kind === "institute" && !(await hasLeftInstitute(actor).catch(() => false))) {
+      return <NoAccessHere institute={university.name} email={actor.email} signOut={signOutHereAction} />;
+    }
+    redirect(here.app("/learn"));
+  }
 
-  const base = `/${uni}/admin`;
-  const menu = menuFor(actor, university.id);
-  // How many paid on the website and have no seat yet. A failed count must never block the panel.
-  const waiting = menu.some((s) => s.key === "arrivals") ? await countArrivals(actor).catch(() => 0) : 0;
-  const sections = menu.map((s) => ({ ...s, access: ACCESS_LABEL[s.access], count: s.key === "arrivals" ? waiting : undefined }));
-  // Every page below a menu item leads back to it; batches live inside courses.
-  const items = sections.flatMap((s) => s.items).filter((i) => i.href !== "");
-  const trail: TrailParent[] = items.map((i) => ({ prefix: i.href, href: i.href, label: i.label }));
-  if (items.some((i) => i.href === "/products/courses")) trail.push({ prefix: "/products/batches", href: "/products/courses", label: "Courses" });
+  const base = here.app("/admin");
+  const c = areaCtx(actor, university.id);
+  const manages = can(actor, "settings.manage", { universityId: university.id });
+  const today = todayIn(university.timezone);
+  // Badges and counts. A failed read must never block the panel.
+  const [waiting, reminder, trial, access, notes, notificationsLink] = await Promise.all([
+    // Everyone waiting in People › Admissions, the same queues and counts as that page.
+    admissionsInReach(c) ? admissionsWaiting({ uni, href: here.app, actor, university }).catch(() => 0) : 0,
+    manages ? ownLicenceReminder(actor, university.id, today).catch(() => null) : null,
+    manages && !actor.supportSessionId ? trialInfo(actor).catch(() => null) : null,
+    c.has("marketplace.view") || c.has("marketplace.manage") ? marketplaceAccessOf(university.id).catch(() => null) : null,
+    myNotifications(actor, 10).catch(() => []),
+    // Staff with no notifications to choose from don't get a link to an empty page.
+    manages
+      ? true
+      : getPreferences(actor, actor.userId).then(
+          (p) => p.rows.length > 0,
+          () => false,
+        ),
+  ]);
+  const badges: Partial<Record<"people" | "marketplace" | "settings", ShellAreaBadge>> = {};
+  if (waiting > 0) badges.people = { kind: "count", count: waiting, label: `${waiting} waiting in Admissions` };
+  if (access?.state === "paused") badges.marketplace = { kind: "danger", label: "Zinny has paused your selling" };
+  const trialEnding = !!trial?.inTrial && trial.daysLeft !== null && trial.daysLeft <= 7;
+  if (reminder || trialEnding) badges.settings = { kind: "warn", label: reminder ? "Your licence ends soon" : "Your free trial ends soon" };
+  const areas = areasFor(actor, university.id, { counts: { "people/admissions": waiting }, badges });
+  // Looking inside holds the Institute Admin's grants but makes nothing: no create menu.
+  const create = inspecting ? [] : createMenuFor(c).map((i) => ({ ...i, href: base + i.href }));
+
   const now = new Date();
-  const roles = [
-    ...new Set(actor.assignments.filter((a) => isActive(a, now) && a.universityId === university.id).map((a) => a.label ?? ROLE_LABELS[a.role])),
+  const active = actor.assignments.filter((a) => isActive(a, now));
+  const roles = [...new Set(active.filter((a) => a.universityId === university.id).map((a) => a.label ?? ROLE_LABELS[a.role]))];
+  const spaces = new Set(active.map((a) => a.universityId ?? "platform"));
+  const links = [
+    { label: "Your profile", href: here.app("/profile") },
+    ...(notificationsLink ? [{ label: "My notifications", href: `${base}/settings/notifications` }] : []),
+    // Teachers keep a public profile on the institute's website.
+    ...(c.has("batch.teach") ? [{ label: "My public profile", href: `${base}/website/profile/me` }] : []),
+    ...(isLearner ? [{ label: "Learner app", href: here.app("/learn") }] : []),
+    // Only on Zinny's own address: an institute's own address knows no other institute.
+    ...(spaces.size > 1 && here.base !== "" ? [{ label: "Switch institute", href: "/" }] : []),
   ];
-  // Staff with no notifications to choose from don't get a link to an empty page.
-  const notificationsLink =
-    can(actor, "settings.manage", { universityId: university.id }) ||
-    (await getPreferences(actor, actor.userId).then(
-      (p) => p.rows.length > 0,
-      () => false,
-    ));
-
-  // Owners and admins are reminded when the Zinny licence is about to end. A failed read must never block the panel.
-  const today = todayIST();
-  const reminder = can(actor, "settings.manage", { universityId: university.id })
-    ? await ownLicenceReminder(actor, university.id, today).catch(() => null)
-    : null;
-  const sidebarMode = modeFromCookie((await cookies()).get("zinny-sb-admin")?.value);
+  const columnHidden = (await cookies()).get("zinny-sb-admin")?.value === "1";
+  const bannersRel = adminRel(requestedPath(), uni) ?? "";
+  const banners = await AdminBanners({ uni, rel: bannersRel });
 
   async function logout() {
     "use server";
@@ -61,85 +104,72 @@ export default async function AdminLayout({ children, params }: { children: Reac
   }
   async function leaveSupport() {
     "use server";
-    if (actor.supportSessionId) await exitSupportMode(actor, actor.supportSessionId);
-    redirect("/platform");
+    const sessionId = actor.supportSessionId;
+    if (sessionId) await exitSupportMode(actor, sessionId);
+    // Back on the panel with "Changes made in this session", roles given first.
+    redirect(sessionId ? `/platform/support?left=${sessionId}` : "/platform");
   }
 
-  const sidebar = (
-    <div className="flex h-full flex-col">
-      <Link href={base} aria-label={`${university.name} dashboard`} className="zs-head mb-6 block px-3 pt-1">
-        <span className="zs-wide-only block">
-          <Logo height={28} tone="cream" />
-          <span className="mt-2 block truncate text-[13px] text-canvas/55">{university.name}</span>
-        </span>
-        <span className="zs-rail-only">
-          <LogoMark size={32} />
-        </span>
-      </Link>
-      <div className="sidebar-scroll -mr-2 flex-1 overflow-y-auto py-2 pr-1">
-        <AdminNav base={base} sections={sections} />
-      </div>
-      <SidebarToggle />
-      <SidebarAccount name={actor.name} roles={roles.join(", ")} logout={logout}>
-        <SidebarLink href={`/${uni}/profile`}>Your profile</SidebarLink>
-        {/* Staff reach their own "My notifications" here; admins also get the Settings item. */}
-        {notificationsLink && <SidebarLink href={`/${uni}/admin/settings/notifications`}>Notifications</SidebarLink>}
-        {isLearner && (
-          <SidebarLink href={`/${uni}/learn`} gold>
-            Learner app
-          </SidebarLink>
-        )}
-      </SidebarAccount>
-    </div>
+  const bars = (
+    <>
+      <ImpersonationBanner slug={uni} variant="bar" />
+      {inspecting && (
+        <LookInsideBar
+          institute={university.name}
+          universityId={university.id}
+          endsAt={inspecting.expiresAt.toISOString()}
+          minutes={Math.max(0, Math.ceil((inspecting.expiresAt.getTime() - now.getTime()) / 60_000))}
+          leave={leaveInspectAction}
+        />
+      )}
+      {actor.supportSessionId && (
+        <ShellBar
+          tone="gold"
+          label="Support mode"
+          actions={
+            <>
+              <Link href="/platform" className="shell-bar-button">
+                <ActionIcon name="back" />
+                Zinny team panel
+              </Link>
+              <form action={leaveSupport} className="inline-flex">
+                <button className="shell-bar-button">
+                  <ActionIcon name="close" />
+                  Leave support mode
+                </button>
+              </form>
+            </>
+          }
+        >
+          You are in support mode at <b>{university.name}</b>. Everything you do here is logged with your name.
+        </ShellBar>
+      )}
+    </>
   );
 
   return (
-    <div className="min-h-dvh">
-      <ImpersonationBanner slug={uni} />
-      {actor.supportSessionId && (
-        // Stays in view while scrolling, so nobody forgets they're inside someone else's institute.
-        <div role="status" className="sticky top-0 z-30 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 bg-gold px-4 py-2 text-[13px] text-brand-deep">
-          <span>
-            You are in support mode at <span className="font-semibold">{university.name}</span>. Everything you do here is logged with your name.
-          </span>
-          <Link href="/platform" className="font-semibold underline underline-offset-2">
-            Back to the Zinny team panel
-          </Link>
-          <form action={leaveSupport}>
-            <button className="font-semibold underline underline-offset-2">Leave support mode</button>
-          </form>
-        </div>
-      )}
-      <div className="flex">
-        {/* The aside is the full-height green column (flex stretch makes it as tall as the page); only its contents stick. */}
-        <CollapsibleAside cookie="zinny-sb-admin" initial={sidebarMode}>
-          {sidebar}
-        </CollapsibleAside>
-        <div className="min-w-0 flex-1">
-          <details className="group border-b border-line bg-brand-deep md:hidden">
-            <summary className="flex cursor-pointer list-none items-center justify-between px-4 py-3">
-              <Logo height={26} tone="cream" />
-              <span className="text-[13px] text-canvas/80">Menu</span>
-            </summary>
-            <div className="max-h-[75dvh] overflow-y-auto px-3 pb-4">{sidebar}</div>
-          </details>
-          {reminder && (
-            <LicenceBanner
-              endText={formatDate(reminder.endDate)}
-              daysLeft={reminder.daysLeft}
-              urgent={reminder.level.urgent}
-              // Renewals are agreed with the Zinny team; the settings page is where an admin starts.
-              renewHref={`${base}/settings`}
-              today={today}
-            />
-          )}
-          <TrialBanner uni={uni} actor={actor} />
-          <main className="mx-auto max-w-[1280px] px-5 py-8 lg:px-10 lg:py-10">
-            <PageTrail base={base} parents={trail} />
-            {children}
-          </main>
-        </div>
-      </div>
-    </div>
+    <AppBaseProvider base={here.base}>
+      <AppShell
+        panel="admin"
+        base={base}
+        areas={areas}
+        columnHidden={columnHidden}
+        columnCookie="zinny-sb-admin"
+        logo={<InstituteMark name={university.name} logoUrl={university.branding.logoUrl} />}
+        homeLabel={`${university.name} home`}
+        orgName={university.name}
+        bars={bars}
+        banners={banners}
+        create={create}
+        updates={notes.map((n) => ({ id: n.id, title: n.title, body: n.body, when: formatRelative(n.createdAt, { timeZone: university.timezone }), unread: !n.readAt }))}
+        help={{ lines: ["Find any page, student or course with Ctrl K, or press /.", "Something not working? Our support team answers within a working day."], email: "support@zinny.in" }}
+        account={{ name: actor.name, email: actor.email, roles: roles.join(", "), links, signOut: logout }}
+        commands={shellCommands(base, areas, create, "Create")}
+        searchUrl={`${base}/search`}
+        recentKey={`zinny.palette.admin.${university.id}`}
+      >
+        {children}
+      </AppShell>
+    </AppBaseProvider>
   );
 }

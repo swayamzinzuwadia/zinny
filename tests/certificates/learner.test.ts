@@ -1,6 +1,8 @@
 import { afterAll, describe, expect, it } from "vitest";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { closeDb, systemDb } from "@/db/client";
+import { auditLog } from "@/db/schema";
+import { storage } from "@/server/core";
 import { loadActor } from "@/server/actor";
 import { ConflictError, ForbiddenError, NotFoundError } from "@/server/errors";
 import { createBatch } from "@/server/services/batches";
@@ -12,6 +14,7 @@ import { verifyLocal } from "@/contracts/storage";
 import { certCertificates } from "@/modules/certificates/schema";
 import {
   certificateDownloadUrl,
+  certificatePdf,
   certificateSvg,
   courseCertificates,
   dashboardSummary,
@@ -69,6 +72,41 @@ describe("learners see and download their own certificates", () => {
     await expect(refused).rejects.toBeInstanceOf(ConflictError);
     await expect(certificateDownloadUrl(s.actor, cert.id)).rejects.toThrow(/revoked this certificate, so it can't be downloaded/);
     expect(signedOk(await certificateDownloadUrl(w.hod, cert.id))).toBe(true);
+  });
+
+  it("a certificate whose stored PDF went missing (another serverless instance) is drawn again and downloads", async () => {
+    const w = await certWorld("Lost File U");
+    const s = await w.enrolled("Lost File Lata");
+    await w.complete(s.enrolmentId);
+    const [cert] = (await myCertificates(s.actor)).rows;
+    const [row] = await systemDb().select().from(certCertificates).where(eq(certCertificates.id, cert.id));
+    const first = await certificatePdf(s.actor, cert.id);
+    expect(Buffer.from(first.bytes).subarray(0, 5).toString()).toBe("%PDF-");
+    expect(first.fileName).toBe("Certificate - Data Analytics - Lost File Lata.pdf");
+
+    // The instance that stored it is gone: the file isn't on this one's disk.
+    await storage().delete(row.pdfKey);
+    expect(await storage().get(row.pdfKey)).toBeNull();
+    const again = await certificatePdf(s.actor, cert.id);
+    expect(Buffer.from(again.bytes).subarray(0, 5).toString()).toBe("%PDF-");
+    expect(await storage().get(row.pdfKey)).not.toBeNull();
+    const [restored] = await systemDb()
+      .select()
+      .from(auditLog)
+      .where(and(eq(auditLog.entityId, cert.id), eq(auditLog.action, "certificate.pdf_restored")));
+    expect(restored).toBeTruthy();
+
+    // The signed link route works the same way.
+    await storage().delete(row.pdfKey);
+    expect(signedOk(await certificateDownloadUrl(s.actor, cert.id))).toBe(true);
+    expect(await storage().get(row.pdfKey)).not.toBeNull();
+
+    // Still only for those allowed to see it, and never a revoked one to its holder.
+    const other = await w.enrolled("Other Omar");
+    await expect(certificatePdf(other.actor, cert.id)).rejects.toBeInstanceOf(NotFoundError);
+    await revokeCertificate(w.hod, cert.id, "Issued to the wrong batch");
+    await expect(certificatePdf(s.actor, cert.id)).rejects.toBeInstanceOf(ConflictError);
+    expect((await certificatePdf(w.hod, cert.id)).bytes.length).toBeGreaterThan(0);
   });
 
   it("alumni keep full access after graduating, even when the course's enrolment ended", async () => {

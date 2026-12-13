@@ -5,7 +5,7 @@
  *  - "Put in <batch>": a student who pays for it is placed in that batch by rule.
  *  - "Ask me each time": every student who pays for it waits in Arrivals.
  *
- * A course nobody has chosen for yet behaves like "Ask me each time", and is shown in gold
+ * A course nobody has chosen for yet behaves like "Ask me each time", and is shown in warn
  * until someone chooses. Choosing changes what happens to orders from now on; students
  * already waiting stay in Arrivals, where the chosen batch is now their suggestion.
  */

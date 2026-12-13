@@ -106,16 +106,16 @@ async function SetupTab({ uni }: { uni: string }) {
               <li key={c} className="flex flex-wrap items-start justify-between gap-2 py-3 first:pt-0 last:pb-0">
                 <div>
                   <div className="font-medium">{CHANNEL_LABEL[c]}</div>
-                  {team && <div className="text-[13px] text-muted">{p.note}</div>}
+                  {team && <div className="text-meta text-muted">{p.note}</div>}
                 </div>
-                <span className={p.live ? "text-[13px] font-medium text-brand" : "text-[13px] text-muted"}>
+                <span className={p.live ? "text-meta font-medium text-brand" : "text-meta text-muted"}>
                   {team ? p.provider : p.live ? "Set up by Zinny" : "Not set up yet"}
                 </span>
               </li>
             );
           })}
         </ul>
-        <p className="mt-4 text-[12.5px] leading-relaxed text-muted">
+        <p className="mt-4 text-meta leading-relaxed text-muted">
           Zinny&apos;s team connects email, SMS and WhatsApp for the whole platform{team ? "" : ": ask them if a channel you need isn't set up yet"}. Emails come
           from Zinny&apos;s sending address with your institute&apos;s name, logo and colour. SMS in India needs a DLT-registered template for each
           notification: add its template id on that notification&apos;s page.
@@ -140,8 +140,8 @@ async function MineTab({ uni }: { uni: string }) {
   const prefs = await getPreferences(actor, actor.userId);
   return (
     <div className="max-w-3xl">
-      <h2 className="mb-1 text-[18px] font-medium">My notifications</h2>
-      <p className="mb-5 text-[14px] text-muted">How you hear about things that need you. This only changes what you get.</p>
+      <h2 className="mb-1 text-heading font-medium">My notifications</h2>
+      <p className="mb-5 text-body text-muted">How you hear about things that need you. This only changes what you get.</p>
       <PreferencesForm uni={uni} rows={prefs.rows} email={prefs.email} phone={prefs.phone} profileHref={`/${uni}/profile`} />
     </div>
   );

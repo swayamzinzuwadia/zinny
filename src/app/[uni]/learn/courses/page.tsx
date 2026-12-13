@@ -4,15 +4,15 @@ import { hasRole } from "@/server/authz/engine";
 import { spaceContext } from "@/server/context";
 import { browseCatalog, myLearning } from "@/server/services/enrolment";
 import { CourseCatalog, type CatalogCourse } from "./catalog";
-import { sendParentsHome } from "../view";
+import { buyerShop, sendParentsHome } from "../view";
 
 export const metadata = { title: "Courses" };
 
 export default async function Catalog({ params }: { params: Promise<{ uni: string }> }) {
   const { uni } = await params;
-  const { actor } = await spaceContext(uni);
-  sendParentsHome(actor, uni);
-  if (!hasRole(actor, ["student", "alumni"])) redirect("/marketplace");
+  const { actor, university } = await spaceContext(uni);
+  await sendParentsHome(actor, uni);
+  if (!hasRole(actor, ["student", "alumni"])) redirect((await buyerShop(university)).browse);
   const [courses, learning] = await Promise.all([browseCatalog(actor), myLearning(actor)]);
   const mine = new Map(learning.filter((l) => l.status === "active").map((l) => [l.course.id, l.enrolmentId]));
   const departments = new Set(courses.map((c) => c.departmentName)).size;
@@ -31,8 +31,8 @@ export default async function Catalog({ params }: { params: Promise<{ uni: strin
   return (
     <>
       <div className="mb-7">
-        <h1 className="text-[30px] leading-tight font-semibold tracking-tight sm:text-[36px]">Find your next course</h1>
-        <p className="mt-1.5 text-[15px] text-muted">
+        <h1 className="text-title leading-tight font-semibold tracking-tight sm:text-display">Find your next course</h1>
+        <p className="mt-1.5 text-body text-muted">
           {courses.length} course{courses.length === 1 ? "" : "s"} open across {departments} department{departments === 1 ? "" : "s"}. Pick one, then the
           batch that fits your week.
         </p>

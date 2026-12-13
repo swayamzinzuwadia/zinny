@@ -68,16 +68,17 @@ describe("enrolments, completion and revenue", () => {
     expect(data.stats.activeLearners).toBe(4); // Riya, Aditi, the =HYPERLINK student and Meera
   });
 
-  it("shows revenue before GST, per month and per course, without refunded orders", async () => {
+  it("shows revenue (6.11: Collected minus GST, before refunds), per month and per course", async () => {
     for (const a of [w.admin, w.board]) {
       const { revenue, stats } = await loadInsights(a, NOW);
       expect(revenue).not.toBeNull();
       expect(revenue!.byMonth).toHaveLength(12);
-      expect(revenue!.byMonth[11]).toMatchObject({ start: "2026-10-01", current: true, paise: 2 * 10_000_00 });
+      // October: s2, s3 (refunded later, but the money came in) and the "=HYPERLINK" order.
+      expect(revenue!.byMonth[11]).toMatchObject({ start: "2026-10-01", current: true, paise: 3 * 10_000_00 });
       expect(revenue!.byMonth[10]).toMatchObject({ start: "2026-09-01", current: false, paise: 10_000_00 });
       expect(revenue!.byMonth[0].start).toBe("2025-11-01");
-      expect(revenue!.byCourse).toEqual([{ courseId: w.course.id, title: "Data Analytics", paise: 3 * 10_000_00 }]);
-      expect(stats.revenueThisMonthPaise).toBe(2 * 10_000_00);
+      expect(revenue!.byCourse).toEqual([{ courseId: w.course.id, title: "Data Analytics", paise: 4 * 10_000_00 }]);
+      expect(stats.revenueThisMonthPaise).toBe(3 * 10_000_00);
     }
   });
 

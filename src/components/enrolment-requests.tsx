@@ -1,5 +1,5 @@
 import { ActionForm, SubmitButton, type FormAction } from "./forms";
-import { Avatar, buttonClass, inputClass } from "./ui";
+import { Avatar, ButtonLabel, buttonClass, cx, fieldClass } from "./ui";
 
 export type EnrolmentRequestItem = {
   enrolmentId: string;
@@ -37,14 +37,14 @@ export function EnrolmentRequests({
         <li key={r.enrolmentId} className="py-3 first:pt-0 last:pb-0">
           <div className="flex items-start gap-3">
             <Avatar name={r.student.name} size={32} />
-            <div className="min-w-0 flex-1 text-[14px]">
+            <div className="min-w-0 flex-1 text-body">
               <div className="font-medium">{r.student.name} wants a seat</div>
               <div className="text-muted">
                 {showCourse ? `${r.course.title} · ` : ""}
                 {r.batch.name} · {r.batch.seatsLeft === 0 ? "batch is full" : `${r.batch.seatsLeft} seat${r.batch.seatsLeft === 1 ? "" : "s"} left`}
               </div>
               {r.clashWarning && (
-                <div className="mt-1 text-[13px] text-warn">
+                <div className="mt-1 text-meta text-warn">
                   {r.clashWarning} {r.clashBlocks ? "A student can't be in two classes at once, so this request can't be accepted." : "Only single classes overlap, so you can still accept."}
                 </div>
               )}
@@ -55,12 +55,12 @@ export function EnrolmentRequests({
             <input type="hidden" name="enrolmentId" value={r.enrolmentId} />
             <input type="hidden" name="name" value={r.student.name} />
             <input type="hidden" name="back" value={back} />
-            <input name="note" maxLength={200} placeholder="Note for the student (optional)" className={`${inputClass} h-9 min-w-0 flex-1 text-[13px]`} />
+            <input name="note" maxLength={200} placeholder="Note for the student (optional)" className={cx(fieldClass("h-8 text-meta"), "h-8 min-w-0 flex-1 text-meta pointer-coarse:h-10")} />
             <button type="submit" name="choice" value="accept" className={buttonClass("primary", "sm")}>
-              Accept
+              <ButtonLabel>Accept</ButtonLabel>
             </button>
             <button type="submit" name="choice" value="decline" className={buttonClass("ghost", "sm")}>
-              Decline
+              <ButtonLabel>Decline</ButtonLabel>
             </button>
           </ActionForm>
         </li>
@@ -75,10 +75,10 @@ export function SeatLimitForm({ uni, batchId, seatLimit, taken, action }: { uni:
     <ActionForm action={action} resetOnSuccess={false} className="flex flex-wrap items-center gap-2">
       <input type="hidden" name="uni" value={uni} />
       <input type="hidden" name="batchId" value={batchId} />
-      <label className="text-[13px] text-muted" htmlFor={`seats-${batchId}`}>
+      <label className="text-meta text-muted" htmlFor={`seats-${batchId}`}>
         Seats
       </label>
-      <input id={`seats-${batchId}`} name="seatLimit" type="number" min={Math.max(1, taken)} defaultValue={seatLimit} className={`${inputClass} h-9 w-24 text-[14px]`} />
+      <input id={`seats-${batchId}`} name="seatLimit" type="number" min={Math.max(1, taken)} defaultValue={seatLimit} className={cx(fieldClass("h-8 w-24"), "h-8 w-24 tabular-nums pointer-coarse:h-10")} />
       <SubmitButton size="sm" variant="secondary" pendingText="Saving…">
         Change seats
       </SubmitButton>

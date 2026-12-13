@@ -3,16 +3,16 @@
  * plan), licences for the Demo University and Riverside College priced from them with the
  * invoice each one raised (one paid, one discounted and revised, one overdue), the seat pack
  * defaults and a staff pack the Demo University bought, partners, a content-review flag, Zinny team members for every
- * platform role, and one finished support session.
+ * platform role, the Marketplace Manager custom team role with a member who holds it, and one finished support session.
  *
  * Writes only plat_ tables, and goes through the core API for everything else
- * (createUniversity, grantPlatformRole, support mode). Safe to run again: the Demo
- * University is recreated by the core seed; Riverside, the team and partners are reused.
+ * (createUniversity, grantPlatformRole, saveRole, support mode). Safe to run again: the Demo
+ * University is recreated by the core seed; Riverside, the team, its custom role and partners are reused.
  */
 import { eq, inArray, sql } from "drizzle-orm";
 import type { SeedContext } from "@/contracts/module";
 import { users, universities } from "@/db/schema";
-import { enterSupportMode, exitSupportMode, grantPlatformRole, type Actor } from "@/server/core";
+import { customRoleChoices, enterSupportMode, exitSupportMode, grantPlatformRole, saveRole, type Actor } from "@/server/core";
 import { platBillingSettings, platInvoiceCounters, platInvoices, platPartners, platPlans } from "./schema";
 import { DEFAULT_SEAT_PACK_SETTINGS } from "./services/billing-settings";
 import { buySeatPacks, payZinnyInvoice, zinnyOnlinePayments } from "./services/seat-packs";
@@ -47,6 +47,41 @@ const TEAM: { email: string; name: string; role: PlatformRole }[] = [
   { email: "parth@zinny.demo", name: "Parth Partnerships", role: "partnerships" },
 ];
 
+/**
+ * The Marketplace Manager (admin redesign 7.2 and appendix B, decision 9): a custom team role,
+ * not a built-in one, so the role_name enum doesn't change. It decides who sells beside the
+ * Super Admin, reads analytics and looks inside institutes, and nothing else: no Team, Roles,
+ * Accounts, Data console or billing.
+ */
+export const MARKETPLACE_MANAGER = {
+  name: "Marketplace Manager",
+  description: "Decides who sells on the marketplace. Sees analytics, and looks inside institutes read only.",
+  /** "Decide who sells on the marketplace", "View analytics", "Look inside institutes". */
+  abilities: ["platform.marketplace", "platform.analytics", "platform.inspect"],
+} as const;
+
+/**
+ * The Marketplace Manager role and one member who holds it, made the way a Super Admin makes
+ * them on Roles and permissions and on Team (core saveRole and grantPlatformRole). Safe to run
+ * again: a role of that name is kept as it is, and the member's role is given once.
+ */
+export async function seedMarketplaceManager(superAdmin: Actor, member = { email: "manav@zinny.demo", name: "Manav Marketplace" }) {
+  const find = async () => (await customRoleChoices(superAdmin, null)).find((r) => r.name.toLowerCase() === MARKETPLACE_MANAGER.name.toLowerCase());
+  let role = await find();
+  if (!role) {
+    await saveRole(superAdmin, null, {
+      kind: "custom_platform",
+      name: MARKETPLACE_MANAGER.name,
+      description: MARKETPLACE_MANAGER.description,
+      abilities: [...MARKETPLACE_MANAGER.abilities],
+    });
+    role = await find();
+  }
+  if (!role) throw new Error("Seed: the Marketplace Manager role wasn't saved.");
+  const assignment = await grantPlatformRole(superAdmin, { ...member, role: "custom_platform", customRoleId: role.id });
+  return { roleId: role.id, userId: assignment.userId, assignmentId: assignment.id };
+}
+
 export async function seed(ctx: SeedContext) {
   const { today } = ctx;
   const zara = await teamActor("zara@zinny.demo", "super_admin");
@@ -54,6 +89,8 @@ export async function seed(ctx: SeedContext) {
 
   // The rest of the Zinny team, one per role (they get an invite to set a password).
   for (const m of TEAM) await grantPlatformRole(zara, m);
+  // And the Marketplace Manager, a custom team role: Manav decides on sellers beside Zara.
+  await seedMarketplaceManager(zara);
   const qasim = await teamActor("qasim@zinny.demo", "content_qa");
   const farida = await teamActor("farida@zinny.demo", "finance_admin");
   const parth = await teamActor("parth@zinny.demo", "partnerships");

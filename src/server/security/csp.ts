@@ -21,6 +21,7 @@
  *
  * Plain module: no Node or Next imports, so the proxy, the build check and tests can use it.
  */
+import { fallbackDomain, hostKind, type HostKind } from "../site/hosts";
 
 export type CspMode = "nonce" | "static" | "handler";
 
@@ -32,6 +33,8 @@ export const HANDLER_ROUTES: readonly RegExp[] = [
   /^\/api\//,
   // A one-time sign-in link from an institute's website: signs in and redirects.
   /^\/enter\/[^/]+\/?$/,
+  // The sample institute website's "Go to my classes": asks for that link and redirects.
+  /^\/sample-website\/classes\/?$/,
   // Files, downloads, exports and uploads.
   /\/(file|download|pdf|export|sample|upload|uploads|progress|start|search|unsubscribe)\/?$/,
   /\/uploads\/[^/]+\/?$/,
@@ -53,7 +56,8 @@ export const STATIC_ROUTES: readonly RegExp[] = [
   // Plain marketing and status pages with no per-request data.
   /^\/book-a-demo\/?$/,
   /^\/signup\/institute\/?$/,
-  /^\/suspended\/?$/,
+  // Zinny's /suspended, and the institute's own version its address is rewritten to.
+  /^\/suspended(\/institute)?\/?$/,
   // Next's own prerendered fallbacks (served for unmatched URLs and render errors).
   /^\/_not-found\/?$/,
   /^\/_global-error\/?$/,
@@ -187,12 +191,11 @@ export type Header = { key: string; value: string };
 
 /**
  * Headers for every response (pages, files, static assets), set in next.config.ts.
- * The CSP is set per request by the proxy, because it carries the nonce.
+ * The CSP is set per request by the proxy, because it carries the nonce. HSTS depends on what
+ * the address turned out to be, so the proxy sets it too (hstsForRequest).
  */
 export function staticSecurityHeaders(): Header[] {
   return [
-    // Two years, every subdomain, and eligible for the browsers' preload list.
-    { key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains; preload" },
     { key: "X-Content-Type-Options", value: "nosniff" },
     { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
     { key: "Permissions-Policy", value: PERMISSIONS_POLICY },
@@ -206,11 +209,55 @@ export function staticSecurityHeaders(): Header[] {
 }
 
 /**
+ * Strict-Transport-Security by kind of address (src/server/site/hosts.ts):
+ *  - Zinny's own addresses and the neutral fallback domain: two years, every subdomain, and
+ *    eligible for the browsers' preload list. Both domains are Zinny's.
+ *  - An institute's custom address: one year, that host only. Its other subdomains (mail, an
+ *    intranet) are the institute's, and a header from its apex must not force them onto HTTPS.
+ */
+export const HSTS = {
+  full: "max-age=63072000; includeSubDomains; preload",
+  custom: "max-age=31536000",
+} as const;
+
+export function hstsFor(kind: HostKind): string {
+  return kind === "custom" ? HSTS.custom : HSTS.full;
+}
+
+/**
+ * The Strict-Transport-Security value the proxy sends, from what the request's host turned
+ * out to be (`site` is the proxy's lookup, or "unknown" before or without one). It is chosen
+ * when the request is served, from the server's own settings, so it never depends on what the
+ * build happened to know. Null: send none, and the browser keeps what it already holds.
+ *
+ *  - No neutral domain (SITE_FALLBACK_DOMAIN unset in production): white label is off, no
+ *    institute has an address of its own, and every host is Zinny's: the full value, as before.
+ *  - Zinny's own addresses (settings) and anything under the neutral domain: the full value.
+ *  - An institute's custom address, live, being verified or redirecting: one year, that host only.
+ *  - Any other host (served as Zinny's site, or not looked up because the database failed):
+ *    none. It may be an alias of Zinny's domain nobody listed, or a domain an institute has
+ *    just left; neither should be told about subdomains or preload. List every alias of
+ *    Zinny's domain in APP_URL or PLATFORM_HOSTS (src/server/site/ENV.md) to give it the full value.
+ *
+ * Static build files (/_next/static, the icons) skip the proxy and carry none; a browser takes
+ * HSTS from the pages, which always pass through it.
+ */
+export function hstsForRequest(host: string | null, site: { kind: string }, env: Record<string, string | undefined> = process.env): string | null {
+  if (!fallbackDomain(env)) return HSTS.full;
+  const kind = hostKind(host, env);
+  if (kind !== "custom") return HSTS.full;
+  return site.kind === "institute" || site.kind === "redirect" || site.kind === "inactive" ? HSTS.custom : null;
+}
+
+/**
  * Files our own pages show inside an iframe (the PDF viewer's fallback frame): next.config.ts
- * `headers()` sources that get X-Frame-Options: SAMEORIGIN instead of DENY.
+ * `headers()` sources that get X-Frame-Options: SAMEORIGIN instead of DENY. Headers match the
+ * path the browser asked for, so an institute's own address needs the short paths too.
  */
 export const SAME_ORIGIN_FRAMEABLE_SOURCES = [
   "/api/storage/:path*",
   "/:uni/learn/lessons/:lessonId/file",
   "/:uni/admin/products/content/lessons/:lessonId/file",
+  "/learn/lessons/:lessonId/file",
+  "/admin/products/content/lessons/:lessonId/file",
 ];

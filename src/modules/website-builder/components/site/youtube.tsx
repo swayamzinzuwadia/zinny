@@ -10,7 +10,7 @@ import { youtubeEmbed, youtubeThumb } from "../../youtube";
 export function YouTubeLite({ id, title }: { id: string; title: string }) {
   const [playing, setPlaying] = useState(false);
   return (
-    <div className="relative aspect-video overflow-hidden rounded-[22px] bg-ink">
+    <div className="relative aspect-video overflow-hidden rounded-card bg-ink">
       {playing ? (
         <iframe
           src={youtubeEmbed(id)}

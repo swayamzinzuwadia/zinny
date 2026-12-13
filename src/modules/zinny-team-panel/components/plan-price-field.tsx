@@ -18,8 +18,8 @@ export function PlanPriceField({ initial, existing }: { initial: string; existin
         <Input name="price" inputMode="decimal" value={value} onChange={(e) => setValue(e.target.value)} placeholder="720000" required />
       </Field>
       {changed && (
-        <p className="order-last col-span-full flex gap-2 text-[13px] text-ink" role="status">
-          <span aria-hidden className="mt-[6px] h-2 w-2 shrink-0 rounded-full bg-gold" />
+        <p className="order-last col-span-full flex gap-2 text-meta text-ink" role="status">
+          <span aria-hidden className="mt-[6px] h-2 w-2 shrink-0 rounded-full bg-info" />
           Existing licences keep their price until they renew; renewals use the new price.
         </p>
       )}

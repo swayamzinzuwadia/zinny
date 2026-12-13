@@ -7,6 +7,7 @@ import { batches, enrolments, notifications, orders, roleAssignments, universiti
 import { can, reach, type Actor } from "../authz/engine";
 import { addDays, formatDate, minutesNowIn, todayIn, toMinutes } from "../lib/dates";
 import { withTenant } from "../tenant";
+import { moneyThisMonth } from "./money";
 import { scheduledBatches } from "./batches";
 import { listCourses } from "./courses";
 import { expandSessions, type Session } from "./schedule";
@@ -41,6 +42,8 @@ export async function dashboard(actor: Actor) {
   const switchReach = reach(actor, "batch.switch.decide", uni);
   const canDecideSwitches = switchReach.all || switchReach.departmentIds.size > 0;
   const canSeeFinance = can(actor, "finance.view", { universityId: uni });
+  // Collected this month: the one definition Insights and Finance › Overview show too (6.11).
+  const thisMonth = canSeeFinance ? await moneyThisMonth(actor) : null;
 
   return withTenant(actor, async (tx) => {
     const [u] = await tx.select({ tz: universities.timezone, name: universities.name }).from(universities).where(eq(universities.id, uni));
@@ -147,8 +150,11 @@ export async function dashboard(actor: Actor) {
       : [{ students: 0, thisWeek: 0 }];
 
     let money: {
+      /** Collected this month (6.11): paid orders on every channel and fees recorded at the desk, including GST, before refunds. */
       monthPaise: number;
+      /** Orders paid this month, and their total. */
       monthOrders: number;
+      monthOrdersPaise: number;
       refundsDue: number;
       pending: number;
       days: { date: string; paise: number }[];
@@ -159,8 +165,6 @@ export async function dashboard(actor: Actor) {
       const [m] = await tx
         .select({
           pending: sql<number>`count(*) filter (where ${orders.status} = 'pending')::int`,
-          monthPaise: sql<number>`coalesce(sum(${orders.totalPaise}) filter (where ${orders.status} = 'paid' and ${orders.paidAt} >= date_trunc('month', now() at time zone ${tz}) at time zone ${tz}), 0)::int`,
-          monthOrders: sql<number>`count(*) filter (where ${orders.status} = 'paid' and ${orders.paidAt} >= date_trunc('month', now() at time zone ${tz}) at time zone ${tz})::int`,
           refundsDue: sql<number>`count(*) filter (where ${orders.status} = 'refund_due')::int`,
         })
         .from(orders);
@@ -182,7 +186,7 @@ export async function dashboard(actor: Actor) {
         })
         .from(orders)
         .where(eq(orders.status, "refund_due"));
-      money = { ...m, days, refundReasons: due.map((d) => (d.paidTwice ? "paid_twice" : "batch_full")) };
+      money = { ...m, monthPaise: thisMonth?.collectedPaise ?? 0, monthOrders: thisMonth?.orders ?? 0, monthOrdersPaise: thisMonth?.ordersPaise ?? 0, days, refundReasons: due.map((d) => (d.paidTwice ? "paid_twice" : "batch_full")) };
     }
 
     const updates = await tx

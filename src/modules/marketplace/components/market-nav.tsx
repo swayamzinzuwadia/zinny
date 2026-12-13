@@ -4,8 +4,8 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cx } from "@/components/ui";
 
-const SECTIONS = [
-  { href: "/marketplace", label: "Marketplace" },
+const SECTIONS: { href: string; label: string; short?: string }[] = [
+  { href: "/marketplace", label: "Marketplace", short: "Home" },
   { href: "/marketplace/recorded", label: "Recorded" },
   { href: "/marketplace/live", label: "Live" },
   { href: "/marketplace/institutes", label: "Institutes" },
@@ -17,7 +17,7 @@ const SECTIONS = [
  */
 export function MarketNav({ signedIn, className }: { signedIn: boolean; className?: string }) {
   const path = usePathname();
-  const items = signedIn ? [...SECTIONS, { href: "/marketplace/library", label: "My library" }] : SECTIONS;
+  const items = signedIn ? [...SECTIONS, { href: "/marketplace/library", label: "My library", short: "Library" }] : SECTIONS;
   return (
     <nav aria-label="Marketplace" className={cx("min-w-0", className)}>
       <ul className="flex gap-0.5 overflow-x-auto text-[14px] [scrollbar-width:none]">
@@ -33,7 +33,15 @@ export function MarketNav({ signedIn, className }: { signedIn: boolean; classNam
                   on ? "bg-canvas/12 font-medium text-canvas" : "text-canvas/75 hover:bg-canvas/10 hover:text-canvas",
                 )}
               >
-                {i.label}
+                {i.short ? (
+                  <>
+                    {/* Shorter on phones, so the whole row fits at 390 px without scrolling. */}
+                    <span className="sm:hidden">{i.short}</span>
+                    <span className="hidden sm:inline">{i.label}</span>
+                  </>
+                ) : (
+                  i.label
+                )}
               </Link>
             </li>
           );

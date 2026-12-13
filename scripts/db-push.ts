@@ -16,7 +16,7 @@ import { join } from "node:path";
 import postgres from "postgres";
 
 export async function applyPolicies(url: string, cwd = process.cwd()) {
-  const sql = postgres(url, { max: 1, onnotice: () => {} });
+  const sql = postgres(url, { max: 1, connect_timeout: 20, onnotice: () => {} });
   try {
     await sql.unsafe(readFileSync(join(cwd, "src/db/policies.sql"), "utf8"));
   } finally {
@@ -26,7 +26,7 @@ export async function applyPolicies(url: string, cwd = process.cwd()) {
 
 /** Fills in what rows made by older code are missing (src/db/backfill.sql). Safe to run again. */
 export async function applyBackfill(url: string, cwd = process.cwd()) {
-  const sql = postgres(url, { max: 1, onnotice: () => {} });
+  const sql = postgres(url, { max: 1, connect_timeout: 20, onnotice: () => {} });
   try {
     await sql.unsafe(readFileSync(join(cwd, "src/db/backfill.sql"), "utf8"));
   } finally {
@@ -35,7 +35,7 @@ export async function applyBackfill(url: string, cwd = process.cwd()) {
 }
 
 export async function dropEverything(url: string) {
-  const sql = postgres(url, { max: 1, onnotice: () => {} });
+  const sql = postgres(url, { max: 1, connect_timeout: 20, onnotice: () => {} });
   try {
     await sql.unsafe(`drop schema if exists public cascade; drop schema if exists drizzle cascade; create schema public;`);
   } finally {
@@ -51,8 +51,18 @@ export function drizzlePush(url: string, cwd = process.cwd()) {
     env: { ...process.env, DATABASE_URL_OWNER: url },
     encoding: "utf8",
     stdio: ["ignore", "pipe", "pipe"],
+    // Never hang a deploy: a push that hasn't finished in 10 minutes is waiting on something
+    // (a lock, or a database it can't reach). Fail, so the previous deployment keeps serving.
+    timeout: 10 * 60_000,
   });
   const out = `${res.stdout ?? ""}${res.stderr ?? ""}`;
+  if (res.error || res.signal) {
+    throw new Error(
+      `drizzle-kit push did not finish in 10 minutes (${res.error?.message ?? res.signal}). ` +
+        "It is usually waiting for a lock held by another connection, or for a database it can't reach.\n" +
+        out.slice(-2000),
+    );
+  }
   // drizzle-kit can print an error and still exit 0, so check the output too.
   if (res.status !== 0 || /^\s*Error\b|error:/im.test(out)) {
     const needsPrompt = /Interactive prompts require a TTY/.test(out);
@@ -71,7 +81,7 @@ export function drizzlePush(url: string, cwd = process.cwd()) {
  * owner connection by mistake would otherwise let every institute see every other one.
  */
 export async function verifyAppRole(url: string) {
-  const sql = postgres(url, { max: 1, onnotice: () => {} });
+  const sql = postgres(url, { max: 1, connect_timeout: 20, onnotice: () => {} });
   try {
     const [r] = await sql<{ name: string; super: boolean; bypass: boolean; owns: boolean }[]>`
       select current_user as name, r.rolsuper as super, r.rolbypassrls as bypass,

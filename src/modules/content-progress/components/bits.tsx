@@ -80,14 +80,14 @@ export function StateDot({ state, kind }: { state: "done" | "open" | "locked"; k
  * Readable line length and size on phones; links in brand green.
  */
 export const PROSE = cx(
-  "max-w-none text-[16px] leading-[1.75] text-ink",
-  "[&_p]:my-4 [&_h2]:mb-3 [&_h2]:mt-8 [&_h2]:text-[22px] [&_h2]:font-semibold [&_h2]:leading-snug",
-  "[&_h3]:mb-2 [&_h3]:mt-6 [&_h3]:text-[18px] [&_h3]:font-semibold [&_h4]:mt-5 [&_h4]:font-semibold",
+  "max-w-none text-lead leading-[1.75] text-ink",
+  "[&_p]:my-4 [&_h2]:mb-3 [&_h2]:mt-8 [&_h2]:text-title [&_h2]:font-semibold [&_h2]:leading-snug",
+  "[&_h3]:mb-2 [&_h3]:mt-6 [&_h3]:text-heading [&_h3]:font-semibold [&_h4]:mt-5 [&_h4]:font-semibold",
   "[&_ul]:my-4 [&_ul]:list-disc [&_ul]:pl-6 [&_ol]:my-4 [&_ol]:list-decimal [&_ol]:pl-6 [&_li]:my-1.5",
   "[&_a]:text-brand [&_a]:underline [&_a]:underline-offset-4",
   "[&_blockquote]:my-5 [&_blockquote]:border-l-4 [&_blockquote]:border-brand/30 [&_blockquote]:pl-4 [&_blockquote]:text-muted",
-  "[&_code]:rounded-md [&_code]:bg-canvas [&_code]:px-1.5 [&_code]:py-0.5 [&_code]:text-[14px]",
-  "[&_pre]:my-5 [&_pre]:overflow-x-auto [&_pre]:rounded-2xl [&_pre]:bg-brand-deep [&_pre]:p-4 [&_pre]:text-[13.5px] [&_pre]:leading-relaxed [&_pre]:text-canvas",
+  "[&_code]:rounded-md [&_code]:bg-canvas [&_code]:px-1.5 [&_code]:py-0.5 [&_code]:text-body",
+  "[&_pre]:my-5 [&_pre]:overflow-x-auto [&_pre]:rounded-2xl [&_pre]:bg-brand-deep [&_pre]:p-4 [&_pre]:text-meta [&_pre]:leading-relaxed [&_pre]:text-canvas",
   "[&_pre_code]:bg-transparent [&_pre_code]:p-0 [&_pre_code]:text-canvas",
   "[&_hr]:my-8 [&_hr]:border-line [&_strong]:font-semibold [&>*:first-child]:mt-0",
 );

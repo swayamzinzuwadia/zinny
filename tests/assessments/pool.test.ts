@@ -56,6 +56,14 @@ describe("assessments: who can write in the question pool", () => {
     await expect(createQuestion(w.riya, w.dept.id, single("Sneaky"))).rejects.toThrow(/can't use this question pool/);
     await expect(searchQuestions(w.riya)).rejects.toThrow();
   });
+
+  it("a Board / Owner has no pool: listPools is empty (the Tests page hides the button) and searching is refused", async () => {
+    const w = await world("Pool Board U");
+    const board = await (await person("Board Bharat", "board_owner", { universityId: w.uni.id })).actor();
+    expect(await listPools(board)).toEqual([]);
+    await expect(searchQuestions(board)).rejects.toThrow(/don't have a question pool/);
+    expect((await listPools(w.admin)).length).toBeGreaterThan(0);
+  });
 });
 
 describe("assessments: searching the pool", () => {

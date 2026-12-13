@@ -44,7 +44,7 @@ export function ShareJoinCode({ code, link, message, whatsApp }: { code: string;
         Share on WhatsApp
       </a>
       {done === "failed" && (
-        <span className="text-[12px] text-danger" role="status">
+        <span className="text-caption text-danger" role="status">
           Couldn&apos;t copy. Select the link and copy it instead.
         </span>
       )}

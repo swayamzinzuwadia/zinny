@@ -8,7 +8,7 @@ type Batch = { id: string; label: string; timings: string };
 
 /**
  * The one choice for a website course: a batch, or "Ask me each time". Choosing saves at
- * once; there is nothing else to press. A course nobody has chosen for yet is gold.
+ * once; there is nothing else to press. A course nobody has chosen for yet is in warn.
  */
 export function CourseChoice({ uni, courseId, name, value, batches, action }: { uni: string; courseId: string; name: string; value: string; batches: Batch[]; action: FormAction }) {
   const [state, formAction, pending] = useActionState(action, null);
@@ -18,13 +18,16 @@ export function CourseChoice({ uni, courseId, name, value, batches, action }: { 
     <form ref={form} action={formAction} className="min-w-0">
       <input type="hidden" name="uni" value={uni} />
       <input type="hidden" name="courseId" value={courseId} />
+      {/* Keyed by the saved choice: React resets a form after its action, which would put the
+          dropdown back on the choice it was first drawn with, not the one just saved. */}
       <Select
+        key={value}
         name="choice"
         defaultValue={value}
         aria-label={`Where students of ${name} go`}
         disabled={pending}
         onChange={() => form.current?.requestSubmit()}
-        className={cx("h-12 rounded-xl", isNew && "border-gold/60 bg-gold-soft text-gold-strong")}
+        className={cx("h-12 rounded-xl", isNew && "border-warn/40 bg-warn-soft text-warn")}
       >
         {isNew && (
           <option value="" disabled>
@@ -40,7 +43,7 @@ export function CourseChoice({ uni, courseId, name, value, batches, action }: { 
           ))}
         </optgroup>
       </Select>
-      <p aria-live="polite" className={cx("mt-1.5 min-h-[18px] text-[12.5px]", state?.error ? "text-danger" : "text-muted")}>
+      <p aria-live="polite" className={cx("mt-1.5 min-h-[18px] text-meta", state?.error ? "text-danger" : "text-muted")}>
         {pending ? "Saving…" : (state?.error ?? state?.ok ?? "")}
       </p>
     </form>

@@ -14,6 +14,7 @@ export const viewport: Viewport = { width: "device-width", initialScale: 1, them
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="en">
+      {/* Public pages keep their own 15 px base (section 6.2); the panels set the body token on their shells. */}
       <body className="min-h-dvh font-sans text-[15px] leading-relaxed">
         <Suspense fallback={null}>
           <NavigationProgress />

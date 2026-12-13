@@ -9,7 +9,7 @@ import { ForbiddenError, ValidationError } from "@/server/errors";
 import { createCourseQuickly, type QuickCourseInput } from "@/server/services/quick-course";
 import { setupChecklist } from "@/server/services/setup";
 import { mktListings } from "@/modules/marketplace/schema";
-import { makeDepartment, makeUniversity, person, slots, uniqueCode } from "../fixtures";
+import { approveSeller, makeDepartment, makeUniversity, person, slots, uniqueCode } from "../fixtures";
 
 const BATCH = { name: "Batch 1", startDate: "2031-01-06", endDate: "2031-03-30", seatLimit: 30, slots: slots([1, 3, 5], "10:00", "11:00") };
 const base = (over: Partial<QuickCourseInput> = {}): QuickCourseInput => ({ title: "Spoken English", pricePaise: 0, ...over });
@@ -35,6 +35,8 @@ describe("selling a seat in the first batch", () => {
     uniId = u.id;
     slug = u.slug;
     admin = await (await person("Market Admin", "institute_admin", { universityId: uniId })).actor();
+    // Selling needs Zinny's approval first (admin redesign, part 1).
+    await approveSeller(uniId);
   });
 
   it("lists the batch on the marketplace in the same step, and the checklist counts it", async () => {
@@ -84,6 +86,7 @@ describe("marketplace listing permissions", () => {
     uniId = (await makeUniversity("Market Perm U")).id;
     deptId = (await makeDepartment(uniId, uniqueCode("M"), "Management")).id;
     hod = await (await person("Hod Market", "hod", { universityId: uniId, departmentId: deptId })).actor();
+    await approveSeller(uniId);
   });
 
   it("a HOD lists a batch of their own department (allow)", async () => {
@@ -91,9 +94,9 @@ describe("marketplace listing permissions", () => {
     expect(r.listingId).not.toBeNull();
   });
 
-  it("someone who can create courses but not change them can't list (deny), and nothing is saved", async () => {
-    // A HOD whose institute took "change courses" away from the role.
-    const limited: Actor = { ...hod, assignments: hod.assignments.map((a) => ({ ...a, grants: ROLE_GRANTS.hod.filter((g) => g !== "course.update") })) };
+  it("someone who can create courses but not sell on the marketplace can't list (deny), and nothing is saved", async () => {
+    // A HOD whose institute took "Sell on the marketplace" away from the role: selling is its own ability (admin redesign, part 1).
+    const limited: Actor = { ...hod, assignments: hod.assignments.map((a) => ({ ...a, grants: ROLE_GRANTS.hod.filter((g) => g !== "marketplace.manage") })) };
     const title = `No list ${uniqueCode()}`;
     await expect(createCourseQuickly(limited, base({ title, departmentId: deptId, batch: BATCH, teachMyself: true, marketplace: { pricePaise: 99_900 } }))).rejects.toBeInstanceOf(
       ForbiddenError,

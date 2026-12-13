@@ -21,7 +21,7 @@ export function RankedList({ rows, max }: { rows: RankedRow[]; max?: number }) {
         const pct = top > 0 ? Math.min(100, Math.max(0, (r.amount / top) * 100)) : 0;
         return (
           <li key={i} title={r.note ? `${r.label}: ${r.note}` : r.label}>
-            <div className="flex items-baseline justify-between gap-3 text-[14px]">
+            <div className="flex items-baseline justify-between gap-3 text-body">
               <span className="min-w-0 truncate">{r.label}</span>
               <span className="tabular shrink-0 text-ink">{r.value}</span>
             </div>

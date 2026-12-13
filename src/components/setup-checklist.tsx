@@ -31,8 +31,8 @@ export function SetupChecklistCard({ uni, checklist, dismiss }: { uni: string; c
     <Card>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
-          <h2 className="text-[16px] font-medium">Get set up</h2>
-          <p className="mt-0.5 text-[13px] text-muted">
+          <h2 className="text-lead font-medium">Get set up</h2>
+          <p className="mt-0.5 text-meta text-muted">
             {checklist.done} of {checklist.total} done. Each step ticks itself off as you go.
           </p>
         </div>
@@ -53,14 +53,14 @@ export function SetupChecklistCard({ uni, checklist, dismiss }: { uni: string; c
             <li key={item.key} className={cx("flex items-start gap-3 rounded-xl px-3.5 py-3", next ? "bg-gold-soft" : "bg-canvas/60")}>
               <Tick done={item.done} />
               <div className="min-w-0 flex-1">
-                <div className={cx("text-[14px] font-medium", item.done && "text-muted line-through decoration-line")}>{item.label}</div>
-                {!item.done && <div className="text-[13px] text-muted">{item.hint}</div>}
+                <div className={cx("text-body font-medium", item.done && "text-muted line-through decoration-line")}>{item.label}</div>
+                {!item.done && <div className="text-meta text-muted">{item.hint}</div>}
               </div>
               {!item.done && (
                 <Link
                   href={item.href}
                   className={cx(
-                    "shrink-0 rounded-full px-3 py-1.5 text-[13px] font-medium whitespace-nowrap",
+                    "shrink-0 rounded-full px-3 py-1.5 text-meta font-medium whitespace-nowrap",
                     next ? "bg-brand text-canvas hover:bg-brand-strong" : "text-brand hover:bg-brand-soft",
                   )}
                 >

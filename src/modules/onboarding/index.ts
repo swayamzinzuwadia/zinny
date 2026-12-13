@@ -1,5 +1,6 @@
 import type { ModuleId, ZinnyModule } from "@/contracts/module";
 import { KycHomeCard } from "./components/kyc-card";
+import { TrialBannerSlot } from "./components/trial-banner";
 import { seed } from "./seed";
 import { freezeIfTrialOver } from "./services/trial";
 
@@ -13,6 +14,8 @@ import { freezeIfTrialOver } from "./services/trial";
 const onboarding: ZinnyModule = {
   id: "onboarding" as ModuleId,
   learnerHomeCards: [{ key: "kyc", order: 50, action: "self.profile", component: KycHomeCard }],
+  // The trial countdown: on Home and Plan and usage, and in its last 7 days a bar on every page.
+  adminBanners: [{ key: "trial", order: 200, action: "settings.manage", where: "everywhere", component: TrialBannerSlot }],
   jobs: [
     {
       // A self-signed institute whose free trial has ended without a paid plan is frozen:

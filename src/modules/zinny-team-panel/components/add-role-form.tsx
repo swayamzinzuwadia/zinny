@@ -18,7 +18,7 @@ export function AddRoleForm({ userId, name, choices }: { userId: string; name: s
       confirm={role === "super_admin" ? `Make ${name} a Super Admin? They will be able to do everything, including managing the Zinny team.` : undefined}
     >
       <input type="hidden" name="userId" value={userId} />
-      <Select name="role" value={role} onChange={(e) => setRole(e.target.value)} required aria-label={`Role to give ${name}`} className="h-8 w-44 text-[13px]">
+      <Select name="role" value={role} onChange={(e) => setRole(e.target.value)} required aria-label={`Role to give ${name}`} className="h-8 w-44 text-meta">
         <option value="" disabled>
           Pick a role
         </option>

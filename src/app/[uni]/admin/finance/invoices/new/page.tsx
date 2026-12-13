@@ -16,7 +16,7 @@ export default async function NewInvoicePage({ params }: { params: Promise<{ uni
       <>
         <PageHeader title="Create invoice" />
         <Empty title="You can't create invoices">
-          Only Accounts &amp; Fees and Institute Admins raise invoices.{" "}
+          Only Accounts and fees and Institute Admins raise invoices.{" "}
           <Link href={`/${uni}/admin/finance/invoices`} className="font-medium text-brand hover:underline">
             Back to invoices
           </Link>

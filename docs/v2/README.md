@@ -22,7 +22,7 @@ This document maps every feature, says whether it is kept, changed or new, and p
 
 | Question | Decision |
 |---|---|
-| Direct institutes: who runs sign-up, login and payment? | The institute's own site. Zinny receives the data through an API, webhooks and a ready plugin. No Zinny widgets on their site, and Zinny does not build their site. |
+| Direct institutes: who runs sign-up, login and payment? | The institute's own site. Zinny receives the data through an API and webhooks. No Zinny widgets on their site, and Zinny does not build their site. |
 | Direct institutes: where do students learn? | In Zinny's own portal and app, showing the institute's name and logo inside a Zinny shell. |
 | White label: how separate? | Two price tiers. Standard runs on the shared platform. Premium is a dedicated installation with its own database. |
 | Marketplace: who collects the money? | Zinny collects, keeps a commission and pays the institute. |
@@ -204,7 +204,7 @@ The repository's existing method stays: one agent prepares the base alone, modul
 
 | Agent | Work | Stage |
 |---|---|---|
-| WordPress plugin (own folder outside `src/`), then the gateway listener | Connectors | 1B |
+| Payment gateway listener, for sites with no developer | Connectors | 1B |
 | marketplace and payments | Seller sign-up, split payments, ledger, payouts, refunds with reversal, reviews, categories | 1D |
 | classroom (new, `room_`) and content-progress | Built-in classroom, recordings, video pipeline | 1E |
 | website-builder | Extra pages, SEO, tags, root sitemap at the institute's address | 1C |
@@ -221,7 +221,7 @@ The repository's existing method stays: one agent prepares the base alone, modul
 
 **Then phase 2**: stages 2A to 2D from section 7.
 
-**First customer milestone**: one real direct institute live on the website connection at the end of wave 1 plus the plugin, before white label and the marketplace changes finish.
+**First customer milestone**: one real direct institute live on the website connection at the end of wave 1, before white label and the marketplace changes finish.
 
 ## 11. Risks
 
@@ -241,7 +241,7 @@ The repository's existing method stays: one agent prepares the base alone, modul
 
 - **Every stage**: `npm run typecheck`, `npm run lint`, `npm test`, `npm run check:ownership`; an isolation test for every new table; an allow and a deny test for every permission; screenshots in `docs/handoff/`.
 - **1A**: all existing tests still pass; a test brand on a second local address shows no Zinny name on sign-in; two accounts with the same email in different account sets sign in separately; a call with an API key reads a course list.
-- **1B**: a sample WordPress site in a container sends a sign-up and a paid order; the student appears in Arrivals with an ID; the handoff link signs them in to that institute only; replaying the same order changes nothing; a webhook reaches a test receiver and verifies.
+- **1B**: a sample website calling the API sends a sign-up and a paid order; the student appears in Arrivals with an ID; the handoff link signs them in to that institute only; replaying the same order changes nothing; a webhook reaches a test receiver and verifies.
 - **1C**: a Playwright sweep of every surface under a test brand and address, failing on the word "Zinny"; a paid checkout through a test gateway account that belongs to the institute.
 - **1D**: a seller-only institute signs up, lists a course, a buyer pays in gateway test mode, the ledger shows the split, a refund reverses it, and the daily match against the gateway's settlement balances.
 - **1E**: two browsers join a class, attendance is recorded from presence, the recording appears as a lesson.

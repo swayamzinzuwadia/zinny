@@ -7,7 +7,7 @@ import { buttonClass, Card, CardTitle, cx, Empty, Notice, ActionAnchor, ActionLi
 import { joinNext, learnerLive } from "../join";
 import { joinHref, learnerTabHref } from "../links";
 import { clockIn, formatTime, relativeDay, startsIn } from "../time";
-import { KindNote, Pct, PctBar, StatusBadge, when } from "./bits";
+import { KindNote, Pct, PctBar, StatusBadge, classStatus, when } from "./bits";
 import { WindowRail } from "./window-rail";
 
 export async function LearnerLiveTab({ uni, actor, enrolment }: LearnerCourseTabProps) {
@@ -19,12 +19,12 @@ export async function LearnerLiveTab({ uni, actor, enrolment }: LearnerCourseTab
       <Card className="p-5">
         <div className="flex items-end justify-between gap-4">
           <div>
-            <div className="text-[13px] text-muted">Your attendance</div>
-            <div className="mt-0.5 text-[30px] font-semibold leading-none">
+            <div className="text-meta text-muted">Your attendance</div>
+            <div className="mt-0.5 text-display font-semibold leading-none">
               <Pct value={data.percent} threshold={data.threshold} />
             </div>
           </div>
-          <div className="text-right text-[13px] text-muted">
+          <div className="text-right text-meta text-muted">
             {data.held ? `${data.attended} of ${data.held} classes` : "Counted once your classes start"}
             <div>Minimum {data.threshold}%</div>
           </div>
@@ -34,7 +34,7 @@ export async function LearnerLiveTab({ uni, actor, enrolment }: LearnerCourseTab
         </div>
         {below && (
           <div className="mt-4">
-            <Notice tone="gold">
+            <Notice tone="warn">
               You&apos;re below the {data.threshold}% minimum. Join the next classes on time to bring it up, or talk to your faculty if something is stopping you.
             </Notice>
           </div>
@@ -43,7 +43,7 @@ export async function LearnerLiveTab({ uni, actor, enrolment }: LearnerCourseTab
 
       {data.active && (
         <section>
-          <h2 className="mb-3 text-[17px] font-medium">Upcoming classes</h2>
+          <h2 className="mb-3 text-lead font-medium">Upcoming classes</h2>
           {data.upcoming.length === 0 ? (
             <Empty title="No classes in the next two weeks">They&apos;ll show up here as soon as they&apos;re on the timetable.</Empty>
           ) : (
@@ -52,15 +52,15 @@ export async function LearnerLiveTab({ uni, actor, enrolment }: LearnerCourseTab
                 <li
                   key={`${s.date}${s.startTime}`}
                   className={cx(
-                    "rounded-[18px] border bg-surface px-4 py-3.5",
+                    "rounded-card border bg-surface px-4 py-3.5",
                     s.joinable ? "border-gold ring-2 ring-gold-soft" : "border-line",
                   )}
                 >
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div className="min-w-0">
                       <div className="font-medium">{when(s, data.today)}</div>
-                      <div className="text-[13px] text-muted">
-                        {s.state === "live" ? `On now, until ${formatTime(s.endTime)}` : s.joinable ? "Join is open" : `Join opens at ${clockIn(s.window.opensAt, data.tz)}`}
+                      <div className="text-meta text-muted">
+                        {s.state === "live" ? `${classStatus("live").word}, until ${formatTime(s.endTime)}` : s.joinable ? "Join is open" : `Join opens at ${clockIn(s.window.opensAt, data.tz)}`}
                       </div>
                       <KindNote s={s} />
                     </div>
@@ -69,7 +69,7 @@ export async function LearnerLiveTab({ uni, actor, enrolment }: LearnerCourseTab
                         Join class
                       </a>
                     ) : !s.hasLink ? (
-                      <span className="text-[13px] text-muted">Link not added yet</span>
+                      <span className="text-meta text-muted">Link not added yet</span>
                     ) : null}
                   </div>
                 </li>
@@ -80,19 +80,19 @@ export async function LearnerLiveTab({ uni, actor, enrolment }: LearnerCourseTab
       )}
 
       <section>
-        <h2 className="mb-3 text-[17px] font-medium">Past classes</h2>
+        <h2 className="mb-3 text-lead font-medium">Past classes</h2>
         {data.past.length === 0 ? (
-          <p className="text-[14px] text-muted">Classes you&apos;ve had will appear here with your attendance and the recording.</p>
+          <p className="text-body text-muted">Classes you&apos;ve had will appear here with your attendance and the recording.</p>
         ) : (
-          <ul className="divide-y divide-line rounded-[22px] border border-line bg-surface">
+          <ul className="divide-y divide-line rounded-card border border-line bg-surface">
             {data.past.map((p) => (
               <li key={`${p.batchId}${p.date}${p.startTime}`} className="flex items-start justify-between gap-3 px-4 py-3">
                 <div className="min-w-0">
-                  <div className="text-[14px] font-medium">
+                  <div className="text-body font-medium">
                     {relativeDay(p.date, data.today)}, {formatTime(p.startTime)}
                     {p.batchId !== enrolment.batchId && <span className="font-normal text-muted"> ({p.batchName})</span>}
                   </div>
-                  <div className="text-[13px] text-muted">
+                  <div className="text-meta text-muted">
                     {p.joinedAt ? `Joined at ${clockIn(p.joinedAt, data.tz)}` : p.status === "absent" ? "You didn't join" : p.status ? "Marked by your faculty" : "Not recorded"}
                     {p.note && <span>. Note: {p.note}</span>}
                   </div>
@@ -121,13 +121,13 @@ export async function JoinNextCard({ uni, actor }: HomeCardProps) {
   const s = next.session;
   const live = s.state === "live";
   const headline = live
-    ? `On now, until ${formatTime(s.endTime)}`
+    ? `${classStatus("live").word}, until ${formatTime(s.endTime)}`
     : `${relativeDay(s.date, next.today)} at ${formatTime(s.startTime)}, ${startsIn(s.window.startsAt.getTime() - now.getTime())}`;
   return (
     <Card className={cx("p-5", next.joinable && "border-gold ring-2 ring-gold-soft")}>
       <CardTitle hint={s.batchName}>{live ? "Your class is on" : "Next live class"}</CardTitle>
-      <div className="text-[20px] font-semibold leading-tight">{next.courseTitle}</div>
-      <div className="mt-1 text-[14px] text-muted">{headline}</div>
+      <div className="text-heading font-semibold leading-tight">{next.courseTitle}</div>
+      <div className="mt-1 text-body text-muted">{headline}</div>
       <div className="mt-4">
         <WindowRail window={s.window} tz={next.tz} now={now} />
       </div>
@@ -137,11 +137,11 @@ export async function JoinNextCard({ uni, actor }: HomeCardProps) {
             {next.joinedAt ? "Rejoin class" : "Join class"}
           </a>
         ) : (
-          <span className="text-[14px] text-muted">
+          <span className="text-body text-muted">
             {!next.hasLink ? "Your faculty hasn't added the class link yet." : `Join opens at ${clockIn(s.window.opensAt, next.tz)}.`}
           </span>
         )}
-        {next.joinedAt && <span className="text-[13px] text-muted">You joined at {clockIn(next.joinedAt, next.tz)}</span>}
+        {next.joinedAt && <span className="text-meta text-muted">You joined at {clockIn(next.joinedAt, next.tz)}</span>}
         <ActionLink href={learnerTabHref(uni, next.enrolmentId)} icon="view">
           Your attendance
         </ActionLink>

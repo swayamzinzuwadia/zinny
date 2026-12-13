@@ -2,11 +2,11 @@
  * Results for staff (the Results tab, brief item 4) and the test-scores report (item 9).
  * Faculty only ever see attempts from their own batches, even on a course-wide test.
  */
-import { and, asc, desc, eq, gte, inArray, lte, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, lte, or, sql, type SQL } from "drizzle-orm";
 import { batches, courses, departments } from "@/db/schema";
 import type { ReportParams, ReportResult } from "@/contracts/module";
 import { audit, peopleLite, reach, universityLite, withTenant, type Actor } from "@/server/core";
-import { NotFoundError } from "@/server/errors";
+import { ForbiddenError, NotFoundError } from "@/server/errors";
 import { attemptsInReach, canOnAttempt, hasReach, loadTest, testFor, uni } from "./access";
 import { canGrade, reviewItem } from "./attempts";
 import { zonedDate, zonedToUtc } from "./lib/time";
@@ -234,4 +234,40 @@ export async function testScoresReport(actor: Actor, params: ReportParams): Prom
 /** The university's time zone, for pages that format times. */
 export async function timezoneOf(actor: Actor): Promise<string> {
   return withTenant(actor, async (tx) => (await universityLite(tx)).timezone);
+}
+
+export type StudentResultRow = {
+  id: string;
+  title: string;
+  course: string;
+  submittedAt: Date | null;
+  percent: number | null;
+  passed: boolean | null;
+};
+
+/**
+ * One student's submitted tests for the admin student page's Results tab (admin redesign 4.5),
+ * newest first (at most 100): only attempts in the batches and departments the viewer's
+ * `assess.view_results` reaches, filtered in SQL. Refused to someone who reaches none.
+ */
+export async function studentResults(actor: Actor, studentUserId: string): Promise<StudentResultRow[]> {
+  const r = reach(actor, "assess.view_results", uni(actor));
+  if (!r.all && r.departmentIds.size === 0 && r.batchIds.size === 0) throw new ForbiddenError();
+  const scope: SQL | undefined = r.all
+    ? undefined
+    : or(
+        r.departmentIds.size ? inArray(batches.departmentId, [...r.departmentIds]) : undefined,
+        r.batchIds.size ? inArray(assessAttempts.batchId, [...r.batchIds]) : undefined,
+      );
+  return withTenant(actor, (tx) =>
+    tx
+      .select({ id: assessAttempts.id, title: assessTests.title, course: courses.title, submittedAt: assessAttempts.submittedAt, percent: assessAttempts.scorePercent, passed: assessAttempts.passed })
+      .from(assessAttempts)
+      .innerJoin(assessTests, eq(assessTests.id, assessAttempts.testId))
+      .innerJoin(courses, eq(courses.id, assessAttempts.courseId))
+      .innerJoin(batches, eq(batches.id, assessAttempts.batchId))
+      .where(and(eq(assessAttempts.userId, studentUserId), inArray(assessAttempts.status, ["awaiting_grading", "graded"]), scope))
+      .orderBy(desc(assessAttempts.submittedAt))
+      .limit(100),
+  );
 }

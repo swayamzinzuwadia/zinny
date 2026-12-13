@@ -23,7 +23,7 @@ export default async function SiteHome({ params }: { params: Promise<{ uni: stri
   const { uni } = await params;
   const site = await getSite(uni);
   if (!site) notFound();
-  const [data, recorded] = await Promise.all([getHome(uni, site.universityId), browseMarketplace({ institute: uni, limit: 6 })]);
+  const [data, recorded] = await Promise.all([getHome(uni, site.universityId), browseMarketplace({ institute: uni, limit: 6, onWebsite: true })]);
   if (!data) return <ComingSoon site={site} />;
   return (
     <>

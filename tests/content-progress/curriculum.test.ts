@@ -22,7 +22,7 @@ import {
   updateLesson,
 } from "@/modules/content-progress/service";
 import { expectTenantIsolated } from "../helpers/isolation";
-import { makeDepartment, person, setupCourse, uniqueCode } from "../fixtures";
+import { makeDepartment, person, setupCourse, uniqueCode, slotHref } from "../fixtures";
 import { otherFaculty, setupLearning, tempStorage } from "./helpers";
 
 let restore: () => void;
@@ -228,7 +228,7 @@ describe("curriculum: who edits (content.manage)", () => {
         createElement(SlotOutlet<Parameters<typeof tab.component>[0]>, {
           slot: "adminCourseTabs",
           entry: tab,
-          props: { uni: ctx.uni.slug, actor, university, course, target, searchParams: {} },
+          props: { uni: ctx.uni.slug, href: slotHref(ctx.uni.slug), actor, university, course, target, searchParams: {} },
         }),
       );
       let html = "";

@@ -36,7 +36,7 @@ export function SignupChoice() {
             <Morph name={c.morph}>
               <Link
                 href={c.href}
-                className="group flex h-full flex-col rounded-[22px] bg-surface p-6 ring-1 ring-line transition-[box-shadow,transform] duration-200 hover:-translate-y-0.5 hover:shadow-[0_24px_50px_-28px_rgb(6_58_47/0.45)] hover:ring-brand/40 focus-visible:ring-4 focus-visible:ring-gold-soft motion-reduce:transition-none motion-reduce:hover:translate-y-0"
+                className="group flex h-full flex-col rounded-card bg-surface p-6 ring-1 ring-line transition-[box-shadow,transform] duration-200 hover:-translate-y-0.5 hover:shadow-[0_24px_50px_-28px_rgb(6_58_47/0.45)] hover:ring-brand/40 focus-visible:ring-4 focus-visible:ring-brand/15 motion-reduce:transition-none motion-reduce:hover:translate-y-0"
               >
                 <h2 className="text-[24px] leading-tight font-semibold">{c.title}</h2>
                 <p className="mt-2 text-[14px] text-muted">{c.body}</p>

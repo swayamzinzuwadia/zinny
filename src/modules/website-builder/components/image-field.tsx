@@ -67,7 +67,7 @@ export function ImageField({
 
   return (
     <div>
-      <span className="mb-1.5 block text-[13px] font-medium" id={`${id}-label`}>
+      <span className="mb-1.5 block text-meta font-medium" id={`${id}-label`}>
         {label}
       </span>
       <input ref={hidden} type="hidden" name={name} value={image?.id ?? ""} />
@@ -77,9 +77,9 @@ export function ImageField({
             // eslint-disable-next-line @next/next/no-img-element
             <img src={image.src} alt="" className={cx("h-full w-full", shape === "logo" ? "object-contain p-2" : "object-cover")} />
           ) : (
-            <span className="absolute inset-0 flex items-center justify-center px-3 text-center text-[12px] text-faint">No image yet</span>
+            <span className="absolute inset-0 flex items-center justify-center px-3 text-center text-caption text-muted">No image yet</span>
           )}
-          {busy && <span className="absolute inset-0 flex items-center justify-center bg-surface/80 text-[12px] text-muted">Uploading…</span>}
+          {busy && <span className="absolute inset-0 flex items-center justify-center bg-surface/80 text-caption text-muted">Uploading…</span>}
         </div>
         <div className="flex flex-wrap gap-2">
           <label className={cx(buttonClass("secondary", "sm"), "cursor-pointer", busy && "pointer-events-none opacity-50")}>
@@ -101,9 +101,9 @@ export function ImageField({
           )}
         </div>
       </div>
-      {hint && !error && <span className="mt-1.5 block text-[12px] text-muted">{hint}</span>}
+      {hint && !error && <span className="mt-1.5 block text-caption text-muted">{hint}</span>}
       {error && (
-        <span role="alert" className="mt-1.5 block text-[12px] text-danger">
+        <span role="alert" className="mt-1.5 block text-caption text-danger">
           {error}
         </span>
       )}

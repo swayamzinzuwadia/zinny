@@ -44,11 +44,11 @@ export default async function TeamPage() {
                     <Avatar name={m.name} />
                     <div>
                       <div className="font-medium">
-                        {m.name} {m.userId === actor.userId && <span className="text-[13px] text-muted">(you)</span>}
+                        {m.name} {m.userId === actor.userId && <span className="text-meta text-muted">(you)</span>}
                       </div>
-                      <div className="text-[13px] text-muted">{m.email}</div>
+                      <div className="text-meta text-muted">{m.email}</div>
                     </div>
-                    {m.invited && <Badge tone="gold">Invite not accepted yet</Badge>}
+                    {m.invited && <Badge tone="info">Invite not accepted yet</Badge>}
                   </div>
                   {choices.length > 0 && (
                     // Keyed by what's left to give, so it starts on "Pick a role" again after adding one.
@@ -59,11 +59,11 @@ export default async function TeamPage() {
                   {m.roles.map((r) => {
                     const own = m.userId === actor.userId && r.role === "super_admin";
                     return (
-                      <li key={r.assignmentId} className="flex items-center gap-2 rounded-full bg-canvas py-1 pl-3 pr-1 text-[13px] ring-1 ring-line" title={PLATFORM_ROLE_HINTS[r.role]}>
+                      <li key={r.assignmentId} className="flex items-center gap-2 rounded-full bg-canvas py-1 pl-3 pr-1 text-meta ring-1 ring-line" title={PLATFORM_ROLE_HINTS[r.role]}>
                         {r.label}
-                        <span className="text-faint">since {formatDate(r.since.toISOString().slice(0, 10), { year: false })}</span>
+                        <span className="text-muted">since {formatDate(r.since.toISOString().slice(0, 10), { year: false })}</span>
                         {own ? (
-                          <span className="px-2 text-faint">yours</span>
+                          <span className="px-2 text-muted">yours</span>
                         ) : (
                           <ActionForm action={removeRoleAction} confirm={`Remove ${r.label} from ${m.name}?`}>
                             <input type="hidden" name="assignmentId" value={r.assignmentId} />
@@ -109,7 +109,7 @@ export default async function TeamPage() {
           </Card>
           <Card className="h-fit">
             <CardTitle>What each role opens</CardTitle>
-            <dl className="space-y-2 text-[13px]">
+            <dl className="space-y-2 text-meta">
               {ASSIGNABLE_PLATFORM_ROLES.map((r) => (
                 <div key={r}>
                   <dt className="font-medium">{PLATFORM_ROLE_LABELS[r]}</dt>

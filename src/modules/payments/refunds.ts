@@ -11,10 +11,10 @@
  *  - Razorpay may answer "pending"; the refund.processed webhook (or the hourly reconcile
  *    job) finishes it later.
  */
-import { and, asc, eq, inArray, isNull, lt, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, lt, sql } from "drizzle-orm";
 import type { Tx } from "@/db/client";
-import { orders } from "@/db/schema";
-import { assertCan, audit, emit, gateway, markOrderRefunded, notify, withTenant, type Actor } from "@/server/core";
+import { courses, orders, users } from "@/db/schema";
+import { assertCan, audit, can, emit, gateway, markOrderRefunded, notify, withTenant, type Actor } from "@/server/core";
 import { ConflictError, ValidationError } from "@/server/errors";
 import { courseTitle, financeUserIds, loadOrder, lockOrder, refundTotals, uni, type OrderRow, type RefundRow } from "./internal";
 import { inr } from "./money";
@@ -297,4 +297,98 @@ export async function reconcileRefunds(actor: Actor, now = new Date()) {
   });
   for (const orderId of pendingWork) await settleOrder(actor, orderId);
   return { checked: open.length, changed };
+}
+
+/* ─────────────── Finance › Refunds (admin redesign 4.7, part 12b) ─────────────── */
+
+export type RefundQueueOrder = {
+  orderId: string;
+  student: string;
+  email: string;
+  course: string;
+  channel: string;
+  totalPaise: number;
+  /** What can still be sent back now (nothing on its way counts twice). */
+  leftPaise: number;
+  paidAt: Date | null;
+};
+
+export type RefundQueueRow = {
+  refundId: string;
+  orderId: string;
+  student: string;
+  course: string;
+  amountPaise: number;
+  reason: string;
+  status: RefundRow["status"];
+  failureReason: string | null;
+  requestedBy: string | null;
+  at: Date;
+  /** Something is still left to refund on its order (a failed one can be sent again). */
+  retryable: boolean;
+};
+
+export type RefundQueue = {
+  /** Orders owed a full refund: paid for a seat they can't use, not yet sent back. */
+  due: RefundQueueOrder[];
+  /** Refunds that failed in the last 30 days, newest first. */
+  failed: RefundQueueRow[];
+  /** Refunds asked of the gateway and not confirmed yet. */
+  waiting: RefundQueueRow[];
+  /** The latest refunds sent, any outcome. */
+  recent: RefundQueueRow[];
+  /** Holds finance.refund: may send a refund from the order sheet. */
+  canRefund: boolean;
+};
+
+/**
+ * The Refunds queue: refunds due, failed and recent, read only. Needs `finance.view` across the
+ * institute. Sending (or sending again) is the order sheet's refund form, which calls
+ * `refundOrder` with its own `finance.refund` check: nothing here refunds anything.
+ */
+export async function refundQueue(actor: Actor): Promise<RefundQueue> {
+  assertCan(actor, "finance.view", { universityId: uni(actor) });
+  return withTenant(actor, async (tx) => {
+    const reserved = sql<number>`coalesce((select sum(r.amount_paise) from pay_refunds r where r.order_id = ${orders.id} and r.status in ('processed', 'requested', 'pending')), 0)::int`;
+    const due = await tx
+      .select({ orderId: orders.id, student: users.name, email: users.email, course: courses.title, channel: orders.channel, totalPaise: orders.totalPaise, reserved, paidAt: orders.paidAt })
+      .from(orders)
+      .innerJoin(users, eq(users.id, orders.userId))
+      .innerJoin(courses, eq(courses.id, orders.courseId))
+      .where(and(eq(orders.status, "refund_due"), sql`${reserved} < ${orders.totalPaise}`))
+      .orderBy(asc(orders.paidAt))
+      .limit(200);
+    const requester = sql<string | null>`(select u.name from users u where u.id = ${payRefunds.requestedBy})`;
+    const left = sql<boolean>`${orders.status} in ('paid', 'refund_due') and ${reserved} < ${orders.totalPaise}`;
+    const rows = await tx
+      .select({ r: payRefunds, student: users.name, course: courses.title, requestedBy: requester, retryable: left })
+      .from(payRefunds)
+      .innerJoin(orders, eq(orders.id, payRefunds.orderId))
+      .innerJoin(users, eq(users.id, orders.userId))
+      .innerJoin(courses, eq(courses.id, orders.courseId))
+      .where(sql`${payRefunds.createdAt} > now() - interval '90 days'`)
+      .orderBy(desc(payRefunds.createdAt))
+      .limit(300);
+    const toRow = (x: (typeof rows)[number]): RefundQueueRow => ({
+      refundId: x.r.id,
+      orderId: x.r.orderId,
+      student: x.student,
+      course: x.course,
+      amountPaise: x.r.amountPaise,
+      reason: x.r.reason,
+      status: x.r.status,
+      failureReason: x.r.failureReason,
+      requestedBy: x.requestedBy,
+      at: x.r.createdAt,
+      retryable: x.retryable,
+    });
+    const monthAgo = Date.now() - 30 * 86_400_000;
+    return {
+      due: due.map((d) => ({ orderId: d.orderId, student: d.student, email: d.email, course: d.course, channel: d.channel, totalPaise: d.totalPaise, leftPaise: d.totalPaise - d.reserved, paidAt: d.paidAt })),
+      failed: rows.filter((x) => x.r.status === "failed" && x.r.createdAt.getTime() > monthAgo).map(toRow),
+      waiting: rows.filter((x) => x.r.status === "requested" || x.r.status === "pending").map(toRow),
+      recent: rows.slice(0, 25).map(toRow),
+      canRefund: can(actor, "finance.refund", { universityId: uni(actor) }),
+    };
+  });
 }

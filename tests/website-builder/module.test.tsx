@@ -18,6 +18,7 @@ import { siteEnquiries, siteMedia, siteSubmissions } from "@/modules/website-bui
 import { submitReview } from "@/modules/website-builder/reviews";
 import { systemActorFor } from "@/server/core";
 import { freshIp, png, siteFixture } from "./helpers";
+import { slotHref } from "../fixtures";
 
 afterEach(() => setTestModules([]));
 afterAll(closeDb);
@@ -34,7 +35,7 @@ describe("website-builder: dashboard cards", () => {
     const { uni, admin, faculty, hod, board } = await siteFixture("Cards U");
     setTestModules([websiteBuilder], { only: true });
     const university = await withTenant(admin, (tx) => universityLite(tx));
-    const props = (actor: typeof admin) => ({ uni: uni.slug, actor, university, today: "2030-01-01" });
+    const props = (actor: typeof admin) => ({ uni: uni.slug, href: slotHref(uni.slug), actor, university, today: "2030-01-01" });
 
     expect(slotsInReach("dashboardCards", admin, uni.id).map((c) => c.key)).toEqual(["website", "my-profile-page"]);
     expect(slotsInReach("dashboardCards", faculty, uni.id).map((c) => c.key)).toEqual(["my-profile-page"]);

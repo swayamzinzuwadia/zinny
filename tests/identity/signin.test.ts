@@ -1,3 +1,4 @@
+import { readdirSync } from "node:fs";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
 import { closeDb, systemDb } from "@/db/client";
@@ -447,6 +448,17 @@ describe("demo accounts and redirects", () => {
     expect(slugFromNext("/demo/learn")).toBe("demo");
     expect(slugFromNext("/platform")).toBeNull();
     expect(slugFromNext("//evil.test")).toBeNull();
+  });
+
+  it("never reads one of Zinny's own top-level pages as an institute, but still finds an institute whose name was reserved later", () => {
+    const pages = readdirSync(new URL("../../src/app/", import.meta.url), { withFileTypes: true })
+      .filter((d) => d.isDirectory() && !d.name.startsWith("[") && !d.name.startsWith("(") && !d.name.startsWith("_"))
+      .map((d) => d.name);
+    expect(pages.length).toBeGreaterThan(5);
+    for (const name of pages) expect(slugFromNext(`/${name}/x`), name).toBeNull();
+    // Names new institutes can't take (white label's short paths, the team's words) that an
+    // older institute may already have: its sign-in page must still find it.
+    for (const name of ["media", "courses", "profile", "help", "about", "status"]) expect(slugFromNext(`/${name}/learn`), name).toBe(name);
   });
 });
 

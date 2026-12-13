@@ -31,10 +31,10 @@ export function ReportResults({ run, query, basePath }: { run: ReportRun; query:
     <section aria-labelledby="report-title" className="mt-8">
       <div className="mb-4 flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h2 id="report-title" className="text-[20px] font-semibold">
+          <h2 id="report-title" className="text-heading font-semibold">
             {run.report.label}
           </h2>
-          <p className="mt-1 text-[14px] text-muted">
+          <p className="mt-1 text-body text-muted">
             {run.range ? `${formatRange(run.range.from, run.range.to)} · ` : ""}
             {total === 1 ? "1 row" : `${formatNumber(total)} rows`}
           </p>
@@ -53,19 +53,19 @@ export function ReportResults({ run, query, basePath }: { run: ReportRun; query:
       </div>
 
       {total === 0 ? (
-        <div className="rounded-[22px] border border-dashed border-line px-6 py-10 text-center">
+        <div className="rounded-card border border-dashed border-line px-6 py-10 text-center">
           <p className="font-medium">Nothing in this range</p>
-          <p className="mt-1 text-[14px] text-muted">Try a longer date range or fewer filters.</p>
+          <p className="mt-1 text-body text-muted">Try a longer date range or fewer filters.</p>
         </div>
       ) : (
         <>
-          {run.columns.length > 7 && <p className="mb-2 text-[13px] text-muted">{run.columns.length} columns: scroll the table sideways to see them all.</p>}
-          <div className="overflow-x-auto rounded-[22px] border border-line bg-surface">
-            <table className="w-full min-w-[640px] text-left text-[14px]">
+          {run.columns.length > 7 && <p className="mb-2 text-meta text-muted">{run.columns.length} columns: scroll the table sideways to see them all.</p>}
+          <div className="overflow-x-auto rounded-card border border-line bg-surface">
+            <table className="w-full min-w-[640px] text-left text-body">
               <caption className="sr-only">
                 {run.report.label}, rows {start + 1} to {start + rows.length} of {total}
               </caption>
-              <thead className="border-b border-line text-[13px] text-muted">
+              <thead className="border-b border-line text-meta text-muted">
                 <tr>
                   {run.columns.map((c) => (
                     <th key={c.key} scope="col" className={cx("px-4 py-3 align-bottom font-normal", isNumericType(c.type) ? "min-w-[6rem] text-right" : "min-w-[8rem]")}>
@@ -108,7 +108,7 @@ export function ReportResults({ run, query, basePath }: { run: ReportRun; query:
           </div>
 
           {pages > 1 && (
-            <nav aria-label="Report pages" className="mt-4 flex flex-wrap items-center justify-between gap-3 text-[14px]">
+            <nav aria-label="Report pages" className="mt-4 flex flex-wrap items-center justify-between gap-3 text-body">
               <span className="text-muted">
                 Showing {formatNumber(start + 1)} to {formatNumber(start + rows.length)} of {formatNumber(total)}
               </span>

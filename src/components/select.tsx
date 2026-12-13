@@ -17,7 +17,7 @@ import {
   type ReactNode,
 } from "react";
 import { Popup, useFormValue, useSyncField } from "./popup";
-import { cx, inputClass } from "./ui";
+import { cx, fieldClass } from "./ui";
 
 type Option = { value: string; label: string; disabled: boolean; group?: string };
 
@@ -44,18 +44,6 @@ function readOptions(children: ReactNode, group?: string): Option[] {
     if (child.type === Fragment) return readOptions(props.children, group);
     return [];
   });
-}
-
-const SIZING = ["w-", "h-", "rounded-", "text-["];
-
-/** The field look, minus whatever size or shape the page sets itself: both can't win. */
-function fieldClass(own = "") {
-  const mine = own.split(/\s+/);
-  const set = (c: string) => SIZING.find((g) => c.startsWith(g) && mine.some((m) => m.startsWith(g)));
-  return inputClass
-    .split(" ")
-    .filter((c) => !set(c))
-    .join(" ");
 }
 
 /**
@@ -186,9 +174,11 @@ export function Select({
         }}
         className={cx(
           !plain && fieldClass(className),
-          "flex items-center justify-between gap-2 text-left disabled:cursor-not-allowed disabled:opacity-60",
-          !plain && open && "border-brand ring-4 ring-gold-soft",
-          prompt && "text-faint",
+          // A disabled field is sunken with muted words, like every other field; a plain one fades.
+          "flex items-center justify-between gap-2 text-left disabled:cursor-not-allowed",
+          plain && "disabled:opacity-60",
+          !plain && open && "border-brand ring-3 ring-brand/15",
+          prompt && "text-muted",
           className,
         )}
       >
@@ -196,14 +186,14 @@ export function Select({
         <svg
           aria-hidden
           viewBox="0 0 16 16"
-          className={cx("size-3.5 shrink-0 text-muted [transition-property:transform] duration-150", open && "rotate-180")}
+          className={cx("size-4 shrink-0 text-faint [transition-property:transform] duration-150", open && "rotate-180")}
           fill="none"
           stroke="currentColor"
           strokeWidth="1.8"
           strokeLinecap="round"
           strokeLinejoin="round"
         >
-          <path d="M3.5 6 8 10.5 12.5 6" />
+          <path d="M4 6.2 8 10l4-3.8" />
         </svg>
       </button>
       <select
@@ -241,7 +231,7 @@ export function Select({
                   aria-label="Search this list"
                   aria-controls={listId}
                   aria-activedescendant={shown[active] ? `${listId}-${active}` : undefined}
-                  className="h-9 w-full rounded-xl bg-canvas px-3 text-[14px] outline-none placeholder:text-faint"
+                  className="h-9 w-full rounded-chip bg-canvas px-3 text-body outline-none placeholder:text-muted"
                 />
               </div>
             )}
@@ -252,13 +242,13 @@ export function Select({
               tabIndex={-1}
               aria-label={ariaLabel}
               aria-activedescendant={shown[active] ? `${listId}-${active}` : undefined}
-              className="pick-scroll max-h-72 min-h-0 flex-1 overflow-y-auto overscroll-contain p-1.5 outline-none"
+              className="pick-scroll max-h-72 min-h-0 flex-1 overflow-y-auto overscroll-contain p-1 outline-none"
             >
-              {shown.length === 0 && <li className="px-3 py-2 text-[14px] text-muted">Nothing matches</li>}
+              {shown.length === 0 && <li className="px-3 py-2 text-body text-muted">Nothing matches</li>}
               {shown.map((o, i) => (
                 <Fragment key={`${o.group ?? ""}:${o.value}`}>
                   {o.group && o.group !== shown[i - 1]?.group && (
-                    <li role="presentation" className="px-3 pt-2 pb-1 text-[12px] text-muted">
+                    <li role="presentation" className="px-3 pt-2 pb-1 text-caption font-medium text-muted">
                       {o.group}
                     </li>
                   )}
@@ -271,15 +261,15 @@ export function Select({
                     onPointerMove={() => !o.disabled && setActive(i)}
                     onClick={() => pick(o)}
                     className={cx(
-                      "flex items-center justify-between gap-3 rounded-xl px-3 py-2 text-[14px] leading-snug",
+                      "flex min-h-9 items-center justify-between gap-3 rounded-chip px-3 py-2 text-body",
                       o.disabled ? "cursor-not-allowed text-faint" : "cursor-pointer",
-                      i === active && !o.disabled && (plain ? "bg-canvas" : "bg-brand-soft"),
+                      i === active && !o.disabled && (plain ? "bg-canvas" : "bg-sunken"),
                       o.value === current && (plain ? "font-medium" : "font-medium text-brand-strong"),
                     )}
                   >
                     <span className="min-w-0">{o.label}</span>
                     {o.value === current && (
-                      <svg aria-hidden viewBox="0 0 16 16" className="size-3.5 shrink-0" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                      <svg aria-hidden viewBox="0 0 16 16" className="size-4 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
                         <path d="M3.5 8.5 6.5 11.5 12.5 4.5" />
                       </svg>
                     )}

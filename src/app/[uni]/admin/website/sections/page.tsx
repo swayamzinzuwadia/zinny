@@ -54,20 +54,20 @@ export default async function SectionsOverviewPage({ params }: { params: Promise
             key={t.key}
             href={`${base}/${t.key}`}
             className={cx(
-              "group rounded-[22px] border bg-surface px-5 py-4 transition-colors hover:border-brand/40",
+              "group rounded-card border bg-surface px-5 py-4 transition-colors hover:border-brand/40",
               t.attention ? "border-gold/60" : "border-line",
             )}
           >
             <div className="flex items-center justify-between gap-3">
-              <span className="text-[17px] font-medium group-hover:text-brand">{t.title}</span>
-              {t.attention && <span className="rounded-full bg-gold-soft px-2.5 py-0.5 text-[12px] font-medium text-gold-strong">{t.attention}</span>}
+              <span className="text-lead font-medium group-hover:text-brand">{t.title}</span>
+              {t.attention && <span className="rounded-full bg-gold-soft px-2.5 py-0.5 text-caption font-medium text-gold-strong">{t.attention}</span>}
             </div>
-            <div className="mt-1 text-[14px] text-muted">{t.line}</div>
+            <div className="mt-1 text-body text-muted">{t.line}</div>
           </Link>
         ))}
       </div>
       {!o.page.live && (
-        <p className="mt-8 text-[14px] text-muted">
+        <p className="mt-8 text-body text-muted">
           Your website isn&apos;t published yet.{" "}
           <Link href={`/${uni}/admin/website/profile/builder`} className="text-brand underline underline-offset-2">
             Open the website builder

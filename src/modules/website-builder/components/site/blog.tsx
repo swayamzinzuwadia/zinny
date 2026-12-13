@@ -85,7 +85,7 @@ export function PostView({ uni, post }: { uni: string; post: PublicPost }) {
           </p>
         </div>
         {post.cover && (
-          <div className="mx-auto mt-10 max-w-5xl overflow-hidden rounded-[28px] bg-[var(--site-soft)]">
+          <div className="mx-auto mt-10 max-w-5xl overflow-hidden rounded-card bg-[var(--site-soft)]">
             <SiteImage image={post.cover} alt="" priority sizes="(min-width: 1024px) 1024px, 100vw" className="h-auto w-full" />
           </div>
         )}

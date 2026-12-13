@@ -1,6 +1,9 @@
 import Link from "next/link";
 import { ActionForm, SubmitButton } from "@/components/forms";
-import { Badge, Card, CardTitle, Empty, Field, Input, Notice, PageHeader, Select, buttonClass } from "@/components/ui";
+import { Sheet, SheetForm } from "@/components/sheet";
+import { ActionLink, Badge, ButtonLink, Card, Empty, Field, Input, Notice, PageHeader, Select } from "@/components/ui";
+import { hrefs } from "@/server/site/context";
+import { InvoiceTabs } from "@/modules/payments/components/invoice-tabs";
 import { spaceContext } from "@/server/context";
 import { can } from "@/server/core";
 import { DESCRIPTION_MAX, NAME_MAX, listCategories, type Category } from "@/modules/payments/categories";
@@ -8,6 +11,11 @@ import { archiveCategoryAction, createCategoryAction, restoreCategoryAction, upd
 
 export const metadata = { title: "Invoice categories" };
 export const dynamic = "force-dynamic";
+
+/*
+ * Finance › Invoices › Categories (admin redesign 4.7): a tab of Invoices. Adding a category and
+ * changing one are sheets (`?sheet=new-category`, `?sheet=edit-category&category=…`).
+ */
 
 const RATES = [0, 5, 12, 18, 28];
 
@@ -38,10 +46,12 @@ function Fields({ c, gstEnabled }: { c?: Category; gstEnabled: boolean }) {
   );
 }
 
-export default async function CategoriesPage({ params }: { params: Promise<{ uni: string }> }) {
+export default async function CategoriesPage({ params, searchParams }: { params: Promise<{ uni: string }>; searchParams: Promise<{ sheet?: string; category?: string }> }) {
   const { uni } = await params;
+  const sp = await searchParams;
   const { actor, university } = await spaceContext(uni);
-  const base = `/${uni}/admin/finance/invoices`;
+  const admin = (await hrefs(uni)).app("/admin");
+  const base = `${admin}/finance/invoices`;
   if (!can(actor, "finance.view", { universityId: university.id })) {
     return (
       <>
@@ -55,6 +65,7 @@ export default async function CategoriesPage({ params }: { params: Promise<{ uni
   const live = all.filter((c) => !c.archived);
   const archived = all.filter((c) => c.archived);
   const gstEnabled = university.gstEnabled;
+  const editing = canManage && sp.sheet === "edit-category" ? live.find((c) => c.id === sp.category && !c.builtIn) : undefined;
 
   return (
     <>
@@ -62,24 +73,27 @@ export default async function CategoriesPage({ params }: { params: Promise<{ uni
         title="Invoice categories"
         subtitle="Your own headings for what you bill. Each one sets the GST rate and SAC code its invoices start with, and gets its own line in the totals."
         actions={
-          <Link href={base} className={buttonClass("secondary", "sm")}>
-            All invoices
-          </Link>
+          canManage ? (
+            <ButtonLink href={`${base}/categories?sheet=new-category`} icon="add">
+              Add a category
+            </ButtonLink>
+          ) : undefined
         }
+        tabs={<InvoiceTabs base={base} active="categories" />}
       />
 
       {!gstEnabled && (
         <div className="mb-6">
           <Notice tone="neutral">
             GST is turned off for this institute, so invoices carry no tax whatever the rate here says. The rates are kept for when GST is turned back on.{" "}
-            <Link href={`/${uni}/admin/finance/sales/settings`} className="font-medium text-brand hover:underline">
-              Invoice settings
+            <Link href={`${admin}/settings/invoices`} className="font-medium text-brand hover:underline">
+              Settings › Invoices and GST
             </Link>
           </Notice>
         </div>
       )}
 
-      <div className="grid items-start gap-6 grid-cols-1 xl:grid-cols-[minmax(0,1fr)_380px]">
+      <div className="max-w-standard">
         <div className="space-y-6">
           <Card className="p-0">
             <ul className="divide-y divide-line">
@@ -88,11 +102,11 @@ export default async function CategoriesPage({ params }: { params: Promise<{ uni
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-[15px] font-medium">{c.name}</span>
+                        <span className="text-body font-medium">{c.name}</span>
                         {c.builtIn && <Badge tone="brand">Built in</Badge>}
                       </div>
-                      {c.description && <div className="mt-0.5 text-[13px] text-muted">{c.description}</div>}
-                      <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[12.5px] text-muted">
+                      {c.description && <div className="mt-0.5 text-meta text-muted">{c.description}</div>}
+                      <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-meta text-muted">
                         {c.builtIn ? (
                           <span>GST follows each course&apos;s own rate</span>
                         ) : (
@@ -109,32 +123,19 @@ export default async function CategoriesPage({ params }: { params: Promise<{ uni
                       </div>
                     </div>
                     {canManage && !c.builtIn && (
-                      <ActionForm action={archiveCategoryAction} confirm={`Archive ${c.name}? It stays on its invoices but can't be picked for new ones.`}>
-                        <input type="hidden" name="uni" value={uni} />
-                        <input type="hidden" name="categoryId" value={c.id} />
-                        <SubmitButton variant="ghost" size="sm" pendingText="Archiving…">
-                          Archive
-                        </SubmitButton>
-                      </ActionForm>
+                      <div className="flex flex-wrap gap-1">
+                        <ActionLink href={`${base}/categories?sheet=edit-category&category=${c.id}`}>Change category</ActionLink>
+                        <ActionForm action={archiveCategoryAction} confirm={`Archive ${c.name}? It stays on its invoices but can't be picked for new ones.`}>
+                          <input type="hidden" name="uni" value={uni} />
+                          <input type="hidden" name="categoryId" value={c.id} />
+                          <SubmitButton variant="quiet" size="sm" icon="archive" pendingText="Archiving…">
+                            Archive
+                          </SubmitButton>
+                        </ActionForm>
+                      </div>
                     )}
                   </div>
-                  {canManage && !c.builtIn && (
-                    <details className="group mt-2">
-                      <summary className="cursor-pointer list-none text-[13px] font-medium text-brand hover:underline [&::-webkit-details-marker]:hidden">
-                        <span className="group-open:hidden">Rename or change defaults</span>
-                        <span className="hidden group-open:inline">Close</span>
-                      </summary>
-                      <ActionForm action={updateCategoryAction} className="mt-3 space-y-3 rounded-2xl bg-canvas p-4 ring-1 ring-line" resetOnSuccess={false}>
-                        <input type="hidden" name="uni" value={uni} />
-                        <input type="hidden" name="categoryId" value={c.id} />
-                        <Fields c={c} gstEnabled={gstEnabled} />
-                        <SubmitButton size="sm" pendingText="Saving…">
-                          Save category
-                        </SubmitButton>
-                      </ActionForm>
-                    </details>
-                  )}
-                  {c.builtIn && <p className="mt-2 text-[12.5px] text-muted">Course fees can&apos;t be renamed or archived: every order invoice needs it.</p>}
+                  {c.builtIn && <p className="mt-2 text-meta text-muted">Course fees can&apos;t be renamed or archived: every order invoice needs it.</p>}
                 </li>
               ))}
             </ul>
@@ -143,15 +144,15 @@ export default async function CategoriesPage({ params }: { params: Promise<{ uni
           {archived.length > 0 && (
             <Card className="p-0">
               <div className="border-b border-line px-6 py-4">
-                <h2 className="text-[17px] font-medium">Archived</h2>
-                <p className="mt-0.5 text-[13px] text-muted">Still shown on the invoices that used them. Restore one to pick it again.</p>
+                <h2 className="text-lead font-medium">Archived</h2>
+                <p className="mt-0.5 text-meta text-muted">Still shown on the invoices that used them. Restore one to pick it again.</p>
               </div>
               <ul className="divide-y divide-line">
                 {archived.map((c) => (
                   <li key={c.id} className="flex flex-wrap items-center justify-between gap-3 px-6 py-3.5">
                     <div className="min-w-0">
-                      <span className="text-[15px] text-muted">{c.name}</span>
-                      <span className="ml-3 text-[12.5px] text-muted">
+                      <span className="text-body text-muted">{c.name}</span>
+                      <span className="ml-3 text-meta text-muted">
                         {c.invoices} {c.invoices === 1 ? "invoice" : "invoices"}
                       </span>
                     </div>
@@ -171,22 +172,25 @@ export default async function CategoriesPage({ params }: { params: Promise<{ uni
           )}
         </div>
 
-        {canManage ? (
-          <Card>
-            <CardTitle>Add a category</CardTitle>
-            <ActionForm action={createCategoryAction} className="space-y-4">
-              <input type="hidden" name="uni" value={uni} />
-              <Fields gstEnabled={gstEnabled} />
-              <SubmitButton pendingText="Adding…">Add category</SubmitButton>
-            </ActionForm>
-          </Card>
-        ) : (
-          <Card>
-            <CardTitle>Categories</CardTitle>
-            <p className="text-[14px] text-muted">Only Accounts &amp; Fees and Institute Admins can add or change categories.</p>
-          </Card>
-        )}
+        {!canManage && <p className="mt-4 text-meta text-muted">Only Accounts and fees and Institute Admins can add or change categories.</p>}
       </div>
+      {canManage && (
+        <Sheet id="new-category" title="Add a category" size="simple" description="A heading for what you bill, like Exam fees or Hostel, with the GST rate and SAC code its invoices start with.">
+          <SheetForm action={createCategoryAction} submitLabel="Add category" pendingText="Adding…">
+            <input type="hidden" name="uni" value={uni} />
+            <Fields gstEnabled={gstEnabled} />
+          </SheetForm>
+        </Sheet>
+      )}
+      {editing && (
+        <Sheet id="edit-category" params={["category"]} title={`Change ${editing.name}`} size="simple" description="Invoices already issued keep what they were issued with.">
+          <SheetForm action={updateCategoryAction} submitLabel="Save category">
+            <input type="hidden" name="uni" value={uni} />
+            <input type="hidden" name="categoryId" value={editing.id} />
+            <Fields c={editing} gstEnabled={gstEnabled} />
+          </SheetForm>
+        </Sheet>
+      )}
     </>
   );
 }

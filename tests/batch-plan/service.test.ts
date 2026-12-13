@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { and, eq } from "drizzle-orm";
+import { and, asc, eq } from "drizzle-orm";
 import { closeDb, systemDb } from "@/db/client";
 import { auditLog, batchPlanDays, batchSections, batches, notifications, roleAssignments } from "@/db/schema";
 import type { Actor } from "@/server/authz/engine";
@@ -48,7 +48,7 @@ let editorOnly: Actor;
 const range = (a: number, b: number) => Array.from({ length: b - a + 1 }, (_, i) => ({ dayNumber: a + i }));
 const db = systemDb();
 const notes = (userId: string, kind: string) => db.select().from(notifications).where(and(eq(notifications.userId, userId), eq(notifications.kind, kind)));
-const audits = (entityId: string, action: string) => db.select().from(auditLog).where(and(eq(auditLog.entityId, entityId), eq(auditLog.action, action)));
+const audits = (entityId: string, action: string) => db.select().from(auditLog).where(and(eq(auditLog.entityId, entityId), eq(auditLog.action, action))).orderBy(asc(auditLog.at), asc(auditLog.id));
 
 async function freshBatch(name: string, over: Partial<Parameters<typeof createBatch>[1]> = {}) {
   return createBatch(hod, {

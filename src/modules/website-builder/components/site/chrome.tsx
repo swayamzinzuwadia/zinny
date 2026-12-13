@@ -43,7 +43,7 @@ export function SiteHeader({ site }: { site: SiteInfo }) {
               <path d="M2.5 4.5L6 8l3.5-3.5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
             </svg>
           </summary>
-          <div className="absolute right-0 mt-2 w-[min(18rem,calc(100vw-2rem))] rounded-[22px] border border-[var(--site-line)] bg-surface p-2 shadow-[0_12px_40px_-12px_rgb(20_38_31/0.25)]">
+          <div className="absolute right-0 mt-2 w-[min(18rem,calc(100vw-2rem))] rounded-card border border-[var(--site-line)] bg-surface p-2 shadow-[0_12px_40px_-12px_rgb(20_38_31/0.25)]">
             {site.nav.map((n) => (
               <Link key={n.href} href={n.href} className="block rounded-2xl px-4 py-3 text-[15px] hover:bg-[var(--site-soft)]">
                 {n.label}

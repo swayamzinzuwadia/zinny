@@ -20,7 +20,8 @@
       "paths": [
         "src/modules/live-classes/",
         "src/app/[uni]/learn/join/",
-        "src/app/[uni]/admin/products/batches/[id]/attendance/"
+        "src/app/[uni]/admin/products/batches/[id]/attendance/",
+        "src/app/[uni]/admin/live/"
       ]
     },
     "assignments-polls": {
@@ -29,6 +30,7 @@
       "paths": [
         "src/modules/assignments-polls/",
         "src/app/[uni]/admin/products/assignments/",
+        "src/app/[uni]/admin/products/polls/",
         "src/app/[uni]/learn/assignments/",
         "src/app/[uni]/learn/polls/"
       ]
@@ -60,6 +62,8 @@
         "src/app/[uni]/learn/checkout/",
         "src/app/[uni]/learn/invoices/",
         "src/app/[uni]/admin/finance/sales/",
+        "src/app/[uni]/admin/finance/refunds/",
+        "src/app/[uni]/admin/finance/page.tsx",
         "src/app/api/payments/"
       ]
     },
@@ -126,7 +130,9 @@
       "paths": [
         "src/modules/marketplace/",
         "src/app/marketplace/",
-        "src/app/[uni]/admin/products/marketplace/"
+        "src/app/[uni]/admin/products/marketplace/",
+        "src/app/[uni]/admin/marketplace/",
+        "src/app/platform/marketplace/"
       ]
     },
     "onboarding": {
@@ -155,15 +161,7 @@
         "src/app/signup/",
         "src/app/[uni]/learn/kyc/actions.ts",
         "src/modules/onboarding/components/institute-signup.tsx",
-        "src/server/authz/menu.ts",
-        "src/server/authz/roles.ts",
-        "src/server/authz/abilities.ts",
-        "src/modules/zinny-team-panel/lib/access.ts",
-        "src/contracts/module.ts",
-        "docs/plan/ownership.json",
-        "tests/authz.test.ts",
-        "docs/compliance/dpdp.md",
-        "tests/zinny-team-panel/permissions.test.ts"
+        "docs/compliance/dpdp.md"
       ]
     },
     "v2-connect": {

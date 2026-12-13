@@ -24,6 +24,7 @@ import { myMinorState, startGuardianConsent } from "@/modules/privacy/services/c
 import { myConsents, recordFirstVisitConsents } from "@/modules/privacy/services/consents";
 import { dpdpConsents } from "@/modules/privacy/schema";
 import { apiKeyActor, resolveApiKey } from "@/server/api/auth";
+import { maskPhone } from "@/server/auth/phone";
 import { codeIn, inlineDefer, resetOutbox, useIdentityOnly } from "../identity/helpers";
 import { makeUser, setupCourse } from "../fixtures";
 
@@ -104,7 +105,9 @@ describe("the first visit", () => {
 
     expect(await confirmMobile(a.actor, a.mobile!)).toEqual({ phone: a.mobile });
     expect((await loginOf(a.student.userId)).phone).toBe(a.mobile);
-    expect((await getProfile(a.actor, a.student.userId)).phone).toBe(a.mobile);
+    // The website's session sees the login's number masked (release security review, finding 4); it is tied to this institute.
+    expect((await getProfile(a.actor, a.student.userId)).phone).toBe(maskPhone(a.mobile!));
+    expect(await loginOf(a.student.userId)).toMatchObject({ phoneBoundUniversityId: s.uni.id, phoneBoundBy: "website" });
 
     await recordFirstVisitConsents(a.actor, { ip: client.ip });
     await recordFirstVisitConsents(a.actor, { ip: client.ip });
@@ -144,7 +147,8 @@ describe("the first visit", () => {
     await confirmMobile(a.actor, a.mobile!);
     const sent = await startGuardianConsent(a.actor, { birthDate: null, guardianName: "Meena Shah", guardianEmail: "meena@example.test", guardianPhone: null }, { ip: client.ip, linkBase: "http://localhost" });
     expect(sent.sentTo).toContain("@example.test");
-    expect(await myMinorState(a.actor)).toMatchObject({ minor: true, verified: false, guardianName: "Meena Shah" });
+    // The website's session is told the guardian by first name only (release security review, finding 4).
+    expect(await myMinorState(a.actor)).toMatchObject({ minor: true, verified: false, guardianName: "Meena" });
     await recordFirstVisitConsents(a.actor, { ip: client.ip });
     await completeFirstVisit(a.actor);
     // Afterwards a website session can't state anything about the person's age, as before.

@@ -53,11 +53,10 @@ export async function sendSignInLinkAction(_: ActionState, data: FormData): Prom
 export async function signOutAction(_: ActionState, data: FormData): Promise<ActionState> {
   const { uni, actor, studentId } = await ctx(data);
   return attempt(async () => {
-    const { everywhere } = await signOutStudent(actor, studentId);
+    // One message whatever else the person holds on Zinny: staff learn nothing about other institutes.
+    await signOutStudent(actor, studentId);
     refresh(uni);
-    return everywhere
-      ? "Signed out everywhere. They sign in again on each phone and browser."
-      : "Signed out of this institute. They also use Zinny in another role, so their own Zinny sign-in is theirs to end: if a phone is lost, ask them to change their password.";
+    return "Signed out. They sign in again on each phone and browser they use here. If a phone is lost, also ask them to change their password.";
   });
 }
 

@@ -155,3 +155,12 @@ export function parseRupees(v: string): number {
 export function plural(n: number, one: string, many = `${one}s`) {
   return `${formatCount(n)} ${n === 1 ? one : many}`;
 }
+
+/**
+ * Facts for a page header's facts line, which is one line that truncates (section 6.7): at
+ * most three. Past that, the first two and how many more the page lists below, so nothing is
+ * cut off mid-word with no way to read it.
+ */
+export function headerFacts(facts: string[], max = 3): string[] {
+  return facts.length <= max ? facts : [...facts.slice(0, max - 1), `${formatCount(facts.length - max + 1)} more below`];
+}

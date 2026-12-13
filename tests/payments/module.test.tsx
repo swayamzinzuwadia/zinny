@@ -13,6 +13,7 @@ import { InvoicesHubSection } from "@/modules/payments/components/invoices-hub-s
 import { reconcilePayments } from "@/modules/payments/jobs";
 import { abandonCheckout } from "@/modules/payments/checkout";
 import { fakeRazorpay, orderRow, paidCourse, paidTwice, startCheckout, useRazorpay, type FakeRazorpay } from "./helpers";
+import { slotHref } from "../fixtures";
 
 afterAll(closeDb);
 
@@ -25,8 +26,20 @@ async function html(node: ReactNode) {
 
 describe("what payments registers", () => {
   it("an invoices hub section for learners, a refunds card for Accounts, its handler and its job", async () => {
-    expect(payments.learnerHubSections?.map((s) => [s.key, s.action])).toEqual([["invoices", "self.view_invoices"]]);
-    expect(payments.dashboardCards?.map((s) => [s.key, s.action])).toEqual([["refunds-due", "finance.refund"]]);
+    expect(payments.learnerHubSections?.map((s) => [s.key, s.action])).toEqual([
+      ["fees", "self.view_invoices"],
+      ["invoices", "self.view_invoices"],
+    ]);
+    // v2 fees: the learner's instalments on home and on My learning, and dues made on a seat.
+    expect(payments.learnerHomeCards?.map((s) => [s.key, s.action])).toEqual([["fees-due", "self.view_invoices"]]);
+    expect(payments.adminCourseTabs?.map((s) => [s.key, s.action])).toEqual([["fees", "finance.view"]]);
+    expect(eventHandlers().map((h) => h.id)).toEqual(expect.arrayContaining(["payments.fee-dues", "payments.fee-dues-end"]));
+    expect(jobs("day").map((j) => j.id)).toContain("payments.fee-dues");
+    expect(payments.reports?.map((r) => [r.id, r.action])).toEqual([["payments.fee-collection", "finance.view"]]);
+    expect(payments.dashboardCards?.map((s) => [s.key, s.action])).toEqual([
+      ["refunds-due", "finance.refund"],
+      ["fees-overdue", "finance.view"],
+    ]);
     expect(eventHandlers().map((h) => h.id)).toContain("payments.invoice-ready");
     expect(jobs("hour").map((j) => j.id)).toContain("payments.reconcile");
     const c = await paidCourse("Slots U");
@@ -40,10 +53,10 @@ describe("what payments registers", () => {
     const c = await paidCourse("Hub U");
     const s = await c.student("Hub Student");
     const university = await withTenant(s, (tx) => universityLite(tx));
-    expect(await InvoicesHubSection({ uni: university.slug, actor: s, university, enrolments: [] })).toBeNull();
+    expect(await InvoicesHubSection({ uni: university.slug, href: slotHref(university.slug), actor: s, university, enrolments: [] })).toBeNull();
     const { orderId } = await startCheckout(s, c.batch.id);
     await payInTestMode(s, orderId);
-    const out = await html(await InvoicesHubSection({ uni: university.slug, actor: s, university, enrolments: [] }));
+    const out = await html(await InvoicesHubSection({ uni: university.slug, href: slotHref(university.slug), actor: s, university, enrolments: [] }));
     expect(out).toContain("Invoices");
     expect(out).toContain("Data Analytics");
     expect(out).toContain("₹11,800");
@@ -53,7 +66,7 @@ describe("what payments registers", () => {
   it("the dashboard card shows only refunds that failed; refunds still to send are in Needs you", async () => {
     const c = await paidCourse("Card U");
     const university = await withTenant(c.accounts, (tx) => universityLite(tx));
-    const props = { uni: university.slug, actor: c.accounts, university, today: "2030-01-01" };
+    const props = { uni: university.slug, href: slotHref(university.slug), actor: c.accounts, university, today: "2030-01-01" };
     expect(await RefundsDueCard(props)).toBeNull();
     const s = await c.student("Two Checkouts");
     const { first, second } = await paidTwice(s, c.batch.id);
@@ -66,8 +79,9 @@ describe("what payments registers", () => {
       .values({ universityId: university.id, orderId: first.orderId, amountPaise: 1000, reason: "Paid twice", status: "failed", gateway: "mock" });
     const out = await html(await RefundsDueCard(props));
     expect(out).toContain("Refunds that failed");
-    expect(out).toContain("Open sales");
-    expect(out).toContain("border-gold");
+    expect(out).toContain("Open refunds");
+    // Failed refunds are wrong or blocked: danger, never gold (section 6.3).
+    expect(out).toContain("border-danger");
     // The HOD gets nothing even if the card were rendered for them.
     expect(await RefundsDueCard({ ...props, actor: c.hod })).toBeNull();
   });

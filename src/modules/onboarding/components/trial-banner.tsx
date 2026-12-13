@@ -1,6 +1,10 @@
+import { PlacedBanner } from "@/components/app-shell/banners";
+import { barHidden } from "@/components/app-shell/bar-hidden";
+import { BarLink, DismissibleBar } from "@/components/app-shell/bars";
+import { PLAN_PAGES } from "@/components/app-shell/placement";
+import { Banner } from "@/components/banner";
+import type { AdminBannerProps } from "@/contracts/module";
 import { ButtonLink } from "@/components/ui";
-import type { Actor } from "@/server/core";
-import { can } from "@/server/core";
 import { formatDate } from "@/server/lib/dates";
 import { trialInfo } from "../services/trial";
 
@@ -11,23 +15,40 @@ export function trialLine(daysLeft: number, trialEndsAt: string) {
 }
 
 /**
- * The trial countdown for people who run a self-signed institute in its free trial. Renders
- * nothing for anyone else, after a plan is paid, and for institutes the Zinny team set up.
- * Meant for the top of the admin layout: `<TrialBanner uni={uni} actor={actor} />`.
+ * The trial countdown (adminBanners slot, key `trial`), for people who run a self-signed
+ * institute in its free trial. A full banner on Home and Plan and usage only; in the trial's
+ * last 7 days a slim bar above the top bar on every other page, which can be hidden for 24
+ * hours. Nothing for anyone else, after a plan is paid, in support mode, or for institutes the
+ * Zinny team set up.
  */
-export async function TrialBanner({ uni, actor }: { uni: string; actor: Actor }) {
-  if (!actor.universityId || actor.supportSessionId || !can(actor, "settings.manage", { universityId: actor.universityId })) return null;
-  const t = await trialInfo(actor).catch(() => null);
+export async function TrialBannerSlot({ actor, href, university }: AdminBannerProps) {
+  if (actor.supportSessionId) return null;
+  const t = await trialInfo(actor);
   if (!t?.inTrial || t.daysLeft === null || !t.trialEndsAt) return null;
-  return (
-    <div role="status" className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 bg-gold-soft px-4 py-2 text-[13px] text-gold-strong">
-      <span className="flex items-center gap-2">
-        <span className="now-dot h-2 w-2 shrink-0 rounded-full bg-gold" aria-hidden />
-        {trialLine(t.daysLeft, t.trialEndsAt)}
-      </span>
-      <ButtonLink href={`/${uni}/admin/choose-plan`} size="sm" icon="forward">
-        Choose a plan
-      </ButtonLink>
+  const line = trialLine(t.daysLeft, t.trialEndsAt);
+  const choose = href("/admin/choose-plan");
+  const key = `zinny-trial-bar-${university.id}`;
+  const full = (
+    <div className="shell-banner">
+      <Banner
+        tone="info"
+        title={line}
+        actions={
+          <ButtonLink href={choose} size="sm" variant="secondary" icon="forward">
+            Choose a plan
+          </ButtonLink>
+        }
+      >
+        Choose a plan before then so nothing stops.
+      </Banner>
     </div>
   );
+  const bar =
+    t.daysLeft > 7 || (await barHidden(key)) ? null : (
+      <DismissibleBar storageKey={key} tone="warn" actions={<BarLink href={choose} icon="forward">Choose a plan</BarLink>}>
+        {line}
+      </DismissibleBar>
+    );
+  // Both forms come down once; the shell shows the one for the page on screen.
+  return <PlacedBanner fullOn={PLAN_PAGES} full={full} bar={bar} />;
 }

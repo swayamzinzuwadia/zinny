@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { eq } from "drizzle-orm";
 import { closeDb, systemDb } from "@/db/client";
 import { auditLog, users } from "@/db/schema";
@@ -223,7 +223,25 @@ describe("invitations page: resend and revoke", () => {
     await expect(acceptInvite({ token: first, password: PW, confirm: PW })).rejects.toThrow(/newer invitation/);
   });
 
-  it("won't resend twice within a minute (a double click sends one email)", async () => {
+  it("puts the new link in the answer only on a demo site (ZINNY_DEMO=1)", async () => {
+    const { admin } = await setupCourse({ name: "Demo Link U" });
+    const to = email("demolink");
+    const userId = await addPerson(admin, { name: "Demo Dhruv", email: to, role: "student" });
+    await drainEvents();
+    vi.stubEnv("ZINNY_DEMO", "");
+    const plain = await resendInvite(admin, userId, { now: new Date(Date.now() + 2 * 60_000) });
+    expect(plain.demoLink).toBeUndefined();
+    vi.stubEnv("ZINNY_DEMO", "1");
+    try {
+      const demo = await resendInvite(admin, userId, { now: new Date(Date.now() + 4 * 60_000) });
+      expect(demo.demoLink).toMatch(/\/invite\/[A-Za-z0-9_.-]+$/);
+      expect(demo.demoLink!.split("/invite/")[1]).toBe(linkIn(to, "invite"));
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+    it("won't resend twice within a minute (a double click sends one email)", async () => {
     const { admin } = await setupCourse({ name: "Double U" });
     const to = email("double");
     const userId = await addPerson(admin, { name: "Double Click", email: to, role: "student" });

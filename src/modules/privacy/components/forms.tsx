@@ -2,7 +2,7 @@
 
 import { useActionState, useId, useState } from "react";
 import { useFormStatus } from "react-dom";
-import { ButtonLabel, Input, Textarea, buttonClass, cx, inputClass, type ActionIconName, type ButtonVariant } from "@/components/ui";
+import { ButtonLabel, DateField, Input, Textarea, buttonClass, cx, inputClass, type ActionIconName, type ButtonVariant } from "@/components/ui";
 import type { ActionState, FormAction } from "@/components/forms";
 import { Grow } from "./motion";
 import "./privacy.css";
@@ -168,7 +168,7 @@ export function AgeFields({ required = false, formId }: { required?: boolean; fo
         </div>
       </fieldset>
       <Grow open={age === "minor"}>
-        <div className="space-y-3 rounded-2xl border border-gold/50 bg-gold-soft/40 p-3.5">
+        <div className="space-y-3 rounded-2xl border border-info/30 bg-info-soft/60 p-3.5">
           <p className="text-[13px] text-ink">
             Indian law needs a parent or guardian&apos;s consent for learners under 18. We&apos;ll send them a link to confirm. Until they do, nothing that tracks how you learn is switched on.
           </p>
@@ -176,7 +176,7 @@ export function AgeFields({ required = false, formId }: { required?: boolean; fo
             Date of birth <span className="font-normal text-muted">(optional)</span>
           </label>
           <div className="-mt-2">
-            <Input id={`${id}-dob`} type="date" name="birthDate" form={formId} />
+            <DateField id={`${id}-dob`} name="birthDate" form={formId} />
           </div>
           <label className="block text-[14px] font-medium" htmlFor={`${id}-gname`}>
             Parent or guardian&apos;s full name

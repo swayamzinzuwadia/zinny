@@ -33,8 +33,8 @@ export default async function ProgressOverviewPage({ params }: { params: Promise
             return (
               <section key={courseId}>
                 <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
-                  <h2 className="text-[19px] font-semibold">{title}</h2>
-                  <Link href={curriculumPath(uni, courseId)} className="text-[13px] text-brand hover:underline">
+                  <h2 className="text-heading font-semibold">{title}</h2>
+                  <Link href={curriculumPath(uni, courseId)} className="text-meta text-brand hover:underline">
                     Curriculum · {batches[0].requiredLessons} required lesson{batches[0].requiredLessons === 1 ? "" : "s"}
                   </Link>
                 </div>
@@ -45,7 +45,7 @@ export default async function ProgressOverviewPage({ params }: { params: Promise
                         <Link href={batchProgressPath(uni, b.batchId)} className="font-medium hover:text-brand">
                           {isRecordedSpan(b.startDate, b.endDate) ? RECORDED_BATCH_LABEL : b.batchName}
                         </Link>
-                        <div className="text-[12.5px] text-muted">
+                        <div className="text-meta text-muted">
                           {/* Marketplace buyers' recorded batch has placeholder dates and no status worth showing. */}
                           {isRecordedSpan(b.startDate, b.endDate) ? (
                             "Marketplace buyers, at their own pace"
@@ -71,7 +71,7 @@ export default async function ProgressOverviewPage({ params }: { params: Promise
                       <Td className="w-56">
                         <div className="flex items-center gap-3">
                           <ProgressBar percent={b.averagePercent} className="flex-1" label={`${b.batchName}: ${b.averagePercent}% average`} />
-                          <span className="tabular w-10 text-right text-[13px]">{b.averagePercent}%</span>
+                          <span className="tabular w-10 text-right text-meta">{b.averagePercent}%</span>
                         </div>
                       </Td>
                     </tr>

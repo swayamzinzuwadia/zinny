@@ -10,6 +10,8 @@ import { canSeeContentFlags } from "@/modules/zinny-team-panel/lib/access";
 import { FLAG_CATEGORIES, FLAG_LABEL } from "@/modules/zinny-team-panel/lib/constants";
 import { formatDate, formatDateTime, formatINR } from "@/modules/zinny-team-panel/lib/format";
 import { coursePreview } from "@/modules/zinny-team-panel/services/content";
+import { OpenInstitute } from "@/modules/zinny-team-panel/components/open-institute";
+import { activeSessions } from "@/modules/zinny-team-panel/services/support";
 
 export const metadata = { title: "Course preview" };
 
@@ -25,6 +27,9 @@ export default async function CoursePreviewPage({ params }: { params: Promise<{ 
     throw e;
   });
   const canReview = canPlatform(actor, "platform.content_review");
+  // "Open in institute": support mode, landing on this course's own page in its admin panel.
+  const canSupport = canPlatform(actor, "platform.support_mode");
+  const inside = canSupport && (await activeSessions(actor)).some((s) => s.staffUserId === actor.userId && s.universityId === p.course.universityId);
   const open = p.flags.filter((f) => f.status === "open");
   const c = p.course;
 
@@ -41,14 +46,17 @@ export default async function CoursePreviewPage({ params }: { params: Promise<{ 
             </span>
           </span>
         }
+        actions={
+          canSupport ? <OpenInstitute universityId={c.universityId} slug={p.universitySlug} inside={inside} to={`/products/courses/${c.id}`} /> : undefined
+        }
       />
-      <p className="-mt-4 mb-6 text-[13px] text-muted">Read-only preview. The Zinny team never edits an institute&apos;s content.</p>
+      <p className="-mt-4 mb-6 text-meta text-muted">Read-only preview. The Zinny team never edits an institute&apos;s content.</p>
 
       <div className="grid gap-6 grid-cols-1 xl:grid-cols-[1.4fr_1fr]">
         <div className="min-w-0 space-y-6">
           <Card>
             <CardTitle>About the course</CardTitle>
-            <p className="whitespace-pre-line text-[14px]">{c.description || <span className="text-faint">No description.</span>}</p>
+            <p className="whitespace-pre-line text-body">{c.description || <span className="text-muted">No description.</span>}</p>
             <dl className="mt-5 grid grid-cols-2 gap-4 border-t border-line pt-4 sm:grid-cols-4">
               <Fact label="Price">{c.pricePaise ? formatINR(c.pricePaise) : "Free"}</Fact>
               <Fact label="GST">{c.gstRateBp / 100}%</Fact>
@@ -62,9 +70,9 @@ export default async function CoursePreviewPage({ params }: { params: Promise<{ 
           <Card>
             <CardTitle hint={`${p.batches.length} batch${p.batches.length === 1 ? "" : "es"}`}>Batches</CardTitle>
             {p.batches.length === 0 ? (
-              <p className="text-[14px] text-muted">No batches yet.</p>
+              <p className="text-body text-muted">No batches yet.</p>
             ) : (
-              <ul className="divide-y divide-line text-[14px]">
+              <ul className="divide-y divide-line text-body">
                 {p.batches.map((b) => (
                   <li key={b.id} className="py-3 first:pt-0 last:pb-0">
                     <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -73,7 +81,7 @@ export default async function CoursePreviewPage({ params }: { params: Promise<{ 
                         {b.taken} of {b.seatLimit} seats
                       </span>
                     </div>
-                    <div className="text-[13px] text-muted">
+                    <div className="text-meta text-muted">
                       {formatDate(b.startDate)} to {formatDate(b.endDate)} ·{" "}
                       {b.slots.map((s) => `${DAY[s.weekday]} ${hm(s.startTime)}–${hm(s.endTime)}`).join(", ") || "No timings"}
                       {b.faculty.length ? ` · ${b.faculty.join(", ")}` : ""}
@@ -89,20 +97,20 @@ export default async function CoursePreviewPage({ params }: { params: Promise<{ 
           <Card>
             <CardTitle>Flags</CardTitle>
             {p.flags.length === 0 ? (
-              <p className="text-[14px] text-muted">No flags on this course.</p>
+              <p className="text-body text-muted">No flags on this course.</p>
             ) : (
               <ul className="space-y-3">
                 {p.flags.map((f) => (
-                  <li key={f.id} className={f.status === "open" ? "rounded-2xl bg-gold-soft p-4 text-[14px]" : "rounded-2xl bg-canvas p-4 text-[14px]"}>
+                  <li key={f.id} className={f.status === "open" ? "rounded-2xl bg-gold-soft p-4 text-body" : "rounded-2xl bg-canvas p-4 text-body"}>
                     <div className="flex flex-wrap items-baseline justify-between gap-2">
                       <span className="font-medium">{FLAG_LABEL[f.category] ?? f.category}</span>
-                      <span className="text-[12.5px] text-muted">
+                      <span className="text-meta text-muted">
                         {f.authorName ?? "Zinny team"} · {formatDateTime(f.createdAt)}
                       </span>
                     </div>
                     <p className="mt-1 whitespace-pre-line">{f.note}</p>
                     {f.status === "resolved" ? (
-                      <p className="mt-2 text-[13px] text-brand-strong">
+                      <p className="mt-2 text-meta text-brand-strong">
                         Resolved by {f.resolverName ?? "Zinny team"}: {f.resolutionNote}
                       </p>
                     ) : (
@@ -151,7 +159,7 @@ export default async function CoursePreviewPage({ params }: { params: Promise<{ 
             <Card>
               <CardTitle>{p.review ? "Reviewed" : "No issues?"}</CardTitle>
               {p.review && (
-                <p className="mb-3 text-[14px] text-muted">
+                <p className="mb-3 text-body text-muted">
                   Reviewed by {p.review.reviewerName ?? "Zinny team"} on {formatDateTime(p.review.reviewedAt)}
                   {p.review.note ? `: ${p.review.note}` : "."}
                 </p>

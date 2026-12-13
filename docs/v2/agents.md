@@ -52,7 +52,7 @@ The repository already builds this way: briefs in `.claude/agents/*.md` (with `m
 
 | Agent | Owns | Must deliver |
 |---|---|---|
-| connect-wordpress | `integrations/wordpress/` (outside `src/`) | Plugin: sign-ups, WooCommerce orders, "Go to my classes" button, catalogue block; then the gateway listener in `connect` |
+| connect (second run) | `src/modules/connect/` | The payment gateway listener, for sites with no developer |
 | marketplace | its module, brief added | Seller-only sign-up, seller console, categories, reviews, refund requests, storefront |
 | payments (second run) | its module | Split payments, ledger, payouts, refund reversal, daily match with settlements |
 | classroom | new, `room_` | Built-in classroom behind one provider interface, presence attendance, recording to lesson, minutes counter |

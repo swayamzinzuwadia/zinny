@@ -95,7 +95,13 @@ async function uploading(actor: Actor, documentId: string) {
   return doc;
 }
 
-export async function putDocumentPart(actor: Actor, documentId: string, index: number, body: Uint8Array) {
+/**
+ * Stores one part. The last part also joins the file, in the same request: on a serverless host
+ * each request may run on another instance with its own disk, so a separate "finish" request
+ * could find no parts at all. A one-part file (most documents) therefore never depends on two
+ * requests meeting on one disk. The finish step that follows returns the finished document.
+ */
+export async function putDocumentPart(actor: Actor, documentId: string, index: number, body: Uint8Array): Promise<DocumentRow | null> {
   assertManage(actor);
   const doc = await uploading(actor, documentId);
   const parts = partsFor(doc.sizeBytes);
@@ -103,10 +109,16 @@ export async function putDocumentPart(actor: Actor, documentId: string, index: n
   const expected = index < parts - 1 ? PART_BYTES : doc.sizeBytes - PART_BYTES * (parts - 1);
   if (body.byteLength !== expected) throw new ValidationError("Part of the file went missing on the way. Try uploading it again.");
   await storage().put({ key: partKey(doc.universityId, doc.id, index), body, contentType: "application/octet-stream" });
+  return index === parts - 1 ? finishDocumentUpload(actor, documentId) : null;
 }
 
+/** Joins the parts and sends the document to the Zinny team. Finishing an upload this person already finished returns it. */
 export async function finishDocumentUpload(actor: Actor, documentId: string): Promise<DocumentRow> {
   assertManage(actor);
+  if (isUuid(documentId)) {
+    const [done] = await withTenant(actor, (tx) => tx.select().from(onbDocuments).where(eq(onbDocuments.id, documentId)));
+    if (done && done.status !== "uploading" && done.uploadedBy === actor.userId) return done;
+  }
   const doc = await uploading(actor, documentId);
   const parts = partsFor(doc.sizeBytes);
   const chunks: Buffer[] = [];

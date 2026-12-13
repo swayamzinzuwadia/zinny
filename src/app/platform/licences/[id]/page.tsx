@@ -72,7 +72,7 @@ export default async function LicencePage({ params }: { params: Promise<{ id: st
         }
         actions={
           canPlatform(actor, "platform.manage_universities") ? (
-            <Link href={`/platform/institutes/${u.id}`} className="inline-flex h-10 items-center whitespace-nowrap rounded-full border border-line bg-surface px-5 text-[14px] font-medium hover:border-brand/40">
+            <Link href={`/platform/institutes/${u.id}`} className="inline-flex h-10 items-center whitespace-nowrap rounded-full border border-line bg-surface px-5 text-body font-medium hover:border-brand/40">
               Institute details
             </Link>
           ) : undefined
@@ -119,7 +119,7 @@ export default async function LicencePage({ params }: { params: Promise<{ id: st
                   {l.discountPaise > 0 ? (
                     <>
                       {formatINR(l.discountPaise)}
-                      {l.discountNote && <div className="text-[12.5px] text-muted">{l.discountNote}</div>}
+                      {l.discountNote && <div className="text-meta text-muted">{l.discountNote}</div>}
                     </>
                   ) : (
                     "None"
@@ -128,7 +128,7 @@ export default async function LicencePage({ params }: { params: Promise<{ id: st
                 <Fact label="Net before GST">{formatINR(l.pricePaise - l.discountPaise)}</Fact>
                 <Fact label="Renews">{l.autoRenew ? `Automatically, ${settings.renewalLeadDays} days before it ends` : "By hand"}</Fact>
               </dl>
-              <p className="mt-4 text-[12.5px] text-muted">The price was copied from the plan when this licence was priced. A change to the plan&apos;s price applies from its next renewal.</p>
+              <p className="mt-4 text-meta text-muted">The price was copied from the plan when this licence was priced. A change to the plan&apos;s price applies from its next renewal.</p>
             </Card>
           )}
 
@@ -151,7 +151,7 @@ export default async function LicencePage({ params }: { params: Promise<{ id: st
               <UsageMeter label="Students" used={usage.students} cap={l?.studentCap ?? null} />
               <UsageMeter label="Staff" used={usage.staff} cap={l?.staffCap ?? null} />
             </div>
-            <p className="mt-4 text-[12.5px] text-muted">
+            <p className="mt-4 text-meta text-muted">
               Students hold the student role. Staff hold an administration or teaching role. A person with several roles counts once.
             </p>
           </Card>
@@ -159,29 +159,29 @@ export default async function LicencePage({ params }: { params: Promise<{ id: st
           <Card>
             <CardTitle hint={invoices.length ? `${invoices.length} raised` : undefined}>Invoices for this licence</CardTitle>
             {invoices.length === 0 ? (
-              <p className="text-[14px] text-muted">No invoice has been raised for this licence yet. One is created when you set it up, renew it or change its plan.</p>
+              <p className="text-body text-muted">No invoice has been raised for this licence yet. One is created when you set it up, renew it or change its plan.</p>
             ) : (
-              <ul className="divide-y divide-line text-[14px]">
+              <ul className="divide-y divide-line text-body">
                 {invoices.map((i) => (
                   <li key={i.id} className="py-3 first:pt-0 last:pb-0">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       {canFinance ? (
-                        <Link href={`/platform/billing/${i.id}`} className="tabular whitespace-nowrap text-[13px] font-medium text-ink hover:text-brand">
+                        <Link href={`/platform/billing/${i.id}`} className="tabular whitespace-nowrap text-meta font-medium text-ink hover:text-brand">
                           {i.number}
                         </Link>
                       ) : (
-                        <span className="tabular whitespace-nowrap text-[13px] font-medium">{i.number}</span>
+                        <span className="tabular whitespace-nowrap text-meta font-medium">{i.number}</span>
                       )}
                       <span className="tabular font-medium">{formatINR(i.totalPaise)}</span>
                       {i.status === "paid" ? (
                         <Badge tone="brand">Paid {formatDate(i.paidOn, { year: false })}</Badge>
                       ) : i.overdue ? (
-                        <span className="text-[13px] font-medium text-danger">Overdue since {formatDate(i.dueDate, { year: false })}</span>
+                        <span className="text-meta font-medium text-danger">Overdue since {formatDate(i.dueDate, { year: false })}</span>
                       ) : (
                         <Badge>Due {formatDate(i.dueDate, { year: false })}</Badge>
                       )}
                     </div>
-                    <div className="mt-1 text-[12.5px] text-muted">
+                    <div className="mt-1 text-meta text-muted">
                       Issued {formatDate(i.issueDate)} · {formatDate(i.periodStart, { year: false })} to {formatDate(i.periodEnd)}
                       {i.discountPaise > 0 && ` · ${formatINR(i.discountPaise)} discount`}
                       {i.revisedAt && " · revised"}
@@ -195,19 +195,19 @@ export default async function LicencePage({ params }: { params: Promise<{ id: st
           <Card>
             <CardTitle>Warnings</CardTitle>
             {alerts.length === 0 ? (
-              <p className="text-[14px] text-muted">
+              <p className="text-body text-muted">
                 No warnings. One appears at {Math.round(CAP_WARNING_RATIO * 100)}% of a cap and {END_WARNING_DAYS} days before the licence ends.
               </p>
             ) : (
               <ul className="divide-y divide-line">
                 {alerts.map((a) => (
                   <li key={a.id} className="py-3 first:pt-0 last:pb-0">
-                    <div className="flex flex-wrap items-start justify-between gap-2 text-[14px]">
+                    <div className="flex flex-wrap items-start justify-between gap-2 text-body">
                       <div className="flex min-w-0 items-start gap-3">
-                        <span aria-hidden className={`mt-[7px] h-2 w-2 shrink-0 rounded-full ${a.level === "critical" ? "bg-danger" : "bg-gold"}`} />
+                        <span aria-hidden className={`mt-[7px] h-2 w-2 shrink-0 rounded-full ${a.level === "critical" ? "bg-danger" : "bg-warn"}`} />
                         <div>
                           <div className="font-medium text-ink">{a.title}</div>
-                          <div className="text-[13px] text-muted">{a.body}</div>
+                          <div className="text-meta text-muted">{a.body}</div>
                         </div>
                       </div>
                       {a.acknowledgedAt ? (

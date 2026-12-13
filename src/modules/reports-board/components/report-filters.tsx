@@ -11,7 +11,7 @@
  */
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { Field, Input, Select, buttonClass } from "@/components/ui";
+import { DateField, Field, Select, buttonClass } from "@/components/ui";
 import type { FilterOptions, ReportSummary } from "../service";
 import { RANGE_PRESETS, isRangePreset, toSearchParams, type RangePreset, type ReportQuery } from "../lib/query";
 
@@ -136,7 +136,7 @@ export function ReportFilters({
   }
 
   return (
-    <form method="get" onSubmit={submit} className="rounded-[22px] border border-line bg-surface p-5">
+    <form method="get" onSubmit={submit} className="rounded-card border border-line bg-surface p-5">
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
         <Field label="Report">
           <Select
@@ -181,10 +181,10 @@ export function ReportFilters({
         {(!report || uses("dateRange")) && range === "custom" && (
           <div className="grid grid-cols-2 gap-3 md:col-span-2 xl:col-span-2">
             <Field label="From">
-              <Input type="date" name="from" value={from} max={to || undefined} required onChange={(e) => setFrom(e.target.value)} />
+              <DateField name="from" value={from} max={to || undefined} required onChange={(e) => setFrom(e.target.value)} />
             </Field>
             <Field label="To">
-              <Input type="date" name="to" value={to} min={from || undefined} required onChange={(e) => setTo(e.target.value)} />
+              <DateField name="to" value={to} min={from || undefined} required onChange={(e) => setTo(e.target.value)} />
             </Field>
           </div>
         )}
@@ -247,7 +247,7 @@ export function ReportFilters({
       </div>
 
       <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
-        <p className="text-[13px] text-muted">{report ? report.description : "Pick a report to see its filters."}</p>
+        <p className="text-meta text-muted">{report ? report.description : "Pick a report to see its filters."}</p>
         <button type="submit" className={buttonClass("primary")} disabled={!report}>
           Run report
         </button>

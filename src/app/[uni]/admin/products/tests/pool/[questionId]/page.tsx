@@ -37,7 +37,7 @@ export default async function EditQuestionPage({ params, searchParams }: { param
   const poolHref = `/${uni}/admin/products/tests/pool${back ? `?${back}` : ""}`;
   return (
     <>
-      <div className="mb-2 text-sm text-muted">
+      <div className="mb-2 text-body text-muted">
         <Link href={poolHref} className="hover:text-ink">
           Question pool
         </Link>

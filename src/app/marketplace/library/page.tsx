@@ -43,7 +43,7 @@ export default async function Library({ searchParams }: { searchParams: Promise<
             </p>
             {sp.bought && items.length > 0 && (
               <p className="mt-5 inline-flex rounded-full bg-gold px-4 py-1.5 text-[14px] font-medium text-brand-deep">
-                Payment confirmed. {items[0].live ? `Your seat in ${items[0].title} is booked.` : `${items[0].title} is ready to watch.`}
+                Payment confirmed. {boughtLine(items)}
               </p>
             )}
           </div>
@@ -106,4 +106,12 @@ export default async function Library({ searchParams }: { searchParams: Promise<
       </div>
     </>
   );
+}
+
+/** What the payment just bought: everything paid within a minute of the newest purchase (one checkout). */
+function boughtLine(items: { title: string; live?: unknown; boughtAt: Date }[]) {
+  const newest = items[0].boughtAt.getTime();
+  const batch = items.filter((i) => newest - i.boughtAt.getTime() < 60_000);
+  if (batch.length === 1) return batch[0].live ? `Your seat in ${batch[0].title} is booked.` : `${batch[0].title} is ready to watch.`;
+  return `All ${batch.length} items are in your library.`;
 }

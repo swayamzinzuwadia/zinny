@@ -79,7 +79,7 @@ export default async function IssuedCertificatePage({ params }: { params: Promis
 
           <Card>
             <CardTitle>Details</CardTitle>
-            <dl className="divide-y divide-line text-[14px]">
+            <dl className="divide-y divide-line text-body">
               <Row label="Code">
                 <span className="tabular font-mono">{c.displayCode}</span>
               </Row>
@@ -100,7 +100,7 @@ export default async function IssuedCertificatePage({ params }: { params: Promis
               <Row label="PDF">
                 <span className="text-muted">
                   {Math.max(1, Math.round(d.pdfBytes / 1024))} KB, fingerprint{" "}
-                  <span className="font-mono text-[12px]" title={`SHA-256 ${d.pdfSha256}`}>
+                  <span className="font-mono text-caption" title={`SHA-256 ${d.pdfSha256}`}>
                     {d.pdfSha256.slice(0, 12)}
                   </span>
                 </span>
@@ -111,7 +111,7 @@ export default async function IssuedCertificatePage({ params }: { params: Promis
           {d.chain.length > 1 && (
             <Card>
               <CardTitle>History for this enrolment</CardTitle>
-              <ol className="space-y-2 text-[14px]">
+              <ol className="space-y-2 text-body">
                 {d.chain.map((x) => (
                   <li key={x.id} className="flex flex-wrap items-center justify-between gap-2">
                     {x.id === c.id ? (
@@ -145,7 +145,7 @@ export default async function IssuedCertificatePage({ params }: { params: Promis
             </Card>
           )}
           {d.canIssue && (c.status === "revoked" || c.status === "expired") && !c.replacedById && (
-            <p className="px-1 text-[13px] text-muted">
+            <p className="px-1 text-meta text-muted">
               To give {c.studentName} a new certificate, use Issue by hand on the{" "}
               <Link href={courseTab} className="text-brand underline underline-offset-2">
                 course&apos;s Certificates tab

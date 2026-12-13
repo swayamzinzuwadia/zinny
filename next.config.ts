@@ -12,6 +12,9 @@ const nextConfig: NextConfig = {
     "/**": [
       "./node_modules/@expo-google-fonts/lexend/{300Light,400Regular,600SemiBold}/*.ttf",
       "./node_modules/@expo-google-fonts/libre-baskerville/{400Regular,400Regular_Italic,700Bold}/*.ttf",
+      // The demo deployment's seeded files (see src/contracts/storage.ts, demoFilesDir). Absent
+      // in a real deployment; read only when ZINNY_DEMO=1.
+      "./demo-files/**/*",
     ],
   },
   // Going back to a tab opened in the last 30 seconds shows it at once, without the server.
@@ -20,7 +23,8 @@ const nextConfig: NextConfig = {
     return [{ source: "/platform/universities/:path*", destination: "/platform/institutes/:path*", permanent: true }];
   },
   // Security headers for every response, static files included. The Content-Security-Policy
-  // carries a per-request nonce, so src/proxy.ts sets it (src/server/security/csp.ts).
+  // carries a per-request nonce, and HSTS depends on what the address turned out to be, so
+  // src/proxy.ts sets both when the request is served (src/server/security/csp.ts).
   async headers() {
     return [
       { source: "/:path*", headers: staticSecurityHeaders() },

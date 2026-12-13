@@ -55,10 +55,10 @@ export function GalleryUploader({ uni, add }: { uni: string; add: (uni: string, 
           onChange={(e) => pick(e.target.files)}
         />
       </label>
-      <p className="mt-2 text-[12px] text-muted">JPG, PNG or WebP, up to 30 at a time. Large photos are resized for the web.</p>
-      {message && <p className="mt-3 rounded-xl bg-brand-soft px-3 py-2 text-sm text-brand-strong">{message}</p>}
+      <p className="mt-2 text-caption text-muted">JPG, PNG or WebP, up to 30 at a time. Large photos are resized for the web.</p>
+      {message && <p className="mt-3 rounded-xl bg-brand-soft px-3 py-2 text-body text-brand-strong">{message}</p>}
       {errors.length > 0 && (
-        <ul role="alert" className="mt-3 space-y-1 rounded-xl bg-danger-soft px-3 py-2 text-sm text-danger">
+        <ul role="alert" className="mt-3 space-y-1 rounded-xl bg-danger-soft px-3 py-2 text-body text-danger">
           {errors.map((e) => (
             <li key={e}>{e}</li>
           ))}

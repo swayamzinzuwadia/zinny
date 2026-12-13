@@ -48,7 +48,8 @@ import {
   startsSoon,
 } from "@/modules/marketplace/service";
 import { payRefunds } from "@/modules/payments/schema";
-import { WEEKDAYS, makeDepartment, person, setupCourse, slots, uniqueCode } from "../fixtures";
+// Every institute here sells on the marketplace: Zinny approved it (admin redesign, part 1).
+import { WEEKDAYS, makeDepartment, person, setupSellingCourse as setupCourse, slots, uniqueCode } from "../fixtures";
 import { expectTenantIsolated } from "../helpers/isolation";
 
 afterAll(() => closeDb());

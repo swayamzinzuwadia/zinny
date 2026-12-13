@@ -178,7 +178,7 @@ export function InstituteSignup({
         ))}
       </ol>
 
-      <section className="rounded-[22px] bg-surface p-5 shadow-[0_24px_50px_-28px_rgb(6_58_47/0.45)] ring-1 ring-line sm:p-8">
+      <section className="rounded-card bg-surface p-5 shadow-[0_24px_50px_-28px_rgb(6_58_47/0.45)] ring-1 ring-line sm:p-8">
         <div key={s.key} className={dir === "forward" ? "onb-step-forward" : "onb-step-back"}>
           <h2 className="text-[26px] leading-tight font-semibold sm:text-[30px]">{s.title}</h2>
           <p className="mt-1.5 text-[15px] text-muted">{s.lead}</p>
@@ -240,7 +240,7 @@ export function InstituteSignup({
                   <Label htmlFor={`${id}-slug`} hint="Letters, digits and hyphens">
                     Web address
                   </Label>
-                  <div className={cx(field, "flex items-center gap-0 px-0 focus-within:border-brand focus-within:ring-4 focus-within:ring-gold-soft")}>
+                  <div className={cx(field, "flex items-center gap-0 px-0 focus-within:border-brand focus-within:ring-4 focus-within:ring-brand/15")}>
                     <span className="pl-3 text-muted select-none">zinny.app/</span>
                     <input
                       id={`${id}-slug`}

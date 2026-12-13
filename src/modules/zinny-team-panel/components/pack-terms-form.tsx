@@ -49,7 +49,7 @@ export function PackTermsForm({
       {canEdit ? (
         <SubmitButton pendingText="Saving…">{submitLabel}</SubmitButton>
       ) : (
-        <p className="text-[13px] text-muted">Changing pack sizes and prices needs the Edit seat packs and user caps permission.</p>
+        <p className="text-meta text-muted">Changing pack sizes and prices needs the Edit seat packs and user caps permission.</p>
       )}
     </ActionForm>
   );

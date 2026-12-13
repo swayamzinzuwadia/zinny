@@ -12,7 +12,7 @@ export const dynamic = "force-dynamic";
 export default async function AttemptPage({ params }: { params: Promise<{ uni: string; attemptId: string }> }) {
   const { uni, attemptId } = await params;
   const { actor } = await spaceContext(uni);
-  sendParentsHome(actor, uni);
+  await sendParentsHome(actor, uni);
   const res = await paperFor(actor, attemptId).catch((e) => {
     if (e instanceof NotFoundError) notFound();
     throw e;

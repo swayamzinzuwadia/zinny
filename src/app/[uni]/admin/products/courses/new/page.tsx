@@ -1,7 +1,9 @@
 import Link from "next/link";
 import { Empty, PageHeader } from "@/components/ui";
+import { reach } from "@/server/core";
 import { spaceContext } from "@/server/context";
-import { marketplaceInstalled, quickCourseOptions } from "@/server/services/quick-course";
+import { hrefs } from "@/server/site/context";
+import { marketplaceFor, quickCourseOptions } from "@/server/services/quick-course";
 import { NewCourseForm } from "./new-course-form";
 
 export const metadata = { title: "New course" };
@@ -9,7 +11,12 @@ export const metadata = { title: "New course" };
 export default async function NewCoursePage({ params }: { params: Promise<{ uni: string }> }) {
   const { uni } = await params;
   const { actor, university } = await spaceContext(uni);
-  const options = await quickCourseOptions(actor, university.timezone);
+  // Selling a seat from here needs "Sell on the marketplace" somewhere, and the institute Selling.
+  const sells = reach(actor, "marketplace.manage", university.id);
+  const [options, marketplace] = await Promise.all([
+    quickCourseOptions(actor, university.timezone),
+    sells.all || sells.departmentIds.size > 0 ? marketplaceFor(university.id) : ("none" as const),
+  ]);
   const back = `/${uni}/admin/products/courses`;
 
   if (options.departments.length === 0 && !options.canCreateDepartment) {
@@ -37,7 +44,8 @@ export default async function NewCoursePage({ params }: { params: Promise<{ uni:
         me={actor.userId}
         options={options}
         showGst={university.gstEnabled}
-        marketplace={marketplaceInstalled()}
+        marketplace={marketplace}
+        sellerHref={(await hrefs(uni)).app("/admin/marketplace/seller")}
         cancelHref={back}
       />
     </>

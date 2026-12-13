@@ -44,14 +44,14 @@ export default async function PlanPage({ params }: { params: Promise<{ id: strin
       <div className="grid gap-6 grid-cols-1 xl:grid-cols-[1.6fr_1fr]">
         <Card>
           <CardTitle hint="Existing licences keep their price until they renew">Edit plan</CardTitle>
-          {canEdit ? <PlanForm plan={p} /> : <p className="text-[14px] text-muted">Only a Super Admin can change plans.</p>}
+          {canEdit ? <PlanForm plan={p} /> : <p className="text-body text-muted">Only a Super Admin can change plans.</p>}
         </Card>
         <div className="min-w-0 space-y-6">
           <Card>
             <CardTitle>About this plan</CardTitle>
             <dl className="grid grid-cols-2 gap-4">
               <Fact label="Key">
-                <span className="font-mono text-[13px]">{p.key}</span>
+                <span className="font-mono text-meta">{p.key}</span>
               </Fact>
               <Fact label="Institutes on it">{plural(p.institutes, "institute")}</Fact>
               <Fact label="Created">{formatDateTime(p.createdAt)}</Fact>
@@ -60,7 +60,7 @@ export default async function PlanPage({ params }: { params: Promise<{ id: strin
           </Card>
           <Card>
             <CardTitle hint={<Link href="/platform/billing/settings#seat-packs" className="hover:text-brand">Defaults</Link>}>Seat packs on this plan</CardTitle>
-            <p className="mb-4 text-[13px] text-muted">Leave a field empty to use the default from billing settings. Changes apply to packs bought or renewed from now on.</p>
+            <p className="mb-4 text-meta text-muted">Leave a field empty to use the default from billing settings. Changes apply to packs bought or renewed from now on.</p>
             <PackTermsForm
               action={savePlanPacksAction}
               values={{ studentPackSize: p.studentPackSize, studentPackPricePaise: p.studentPackPricePaise, staffPackSize: p.staffPackSize, staffPackPricePaise: p.staffPackPricePaise }}
@@ -76,13 +76,13 @@ export default async function PlanPage({ params }: { params: Promise<{ id: strin
               {p.archivedAt ? (
                 <ActionForm action={restorePlanAction} className="space-y-3">
                   <input type="hidden" name="planId" value={p.id} />
-                  <p className="text-[14px] text-muted">Archived on {formatDateTime(p.archivedAt)}. Restoring lets it be chosen for new licences again.</p>
+                  <p className="text-body text-muted">Archived on {formatDateTime(p.archivedAt)}. Restoring lets it be chosen for new licences again.</p>
                   <SubmitButton variant="secondary">Restore plan</SubmitButton>
                 </ActionForm>
               ) : (
                 <ActionForm action={archivePlanAction} className="space-y-3" confirm={`Archive ${p.name}?`}>
                   <input type="hidden" name="planId" value={p.id} />
-                  <p className="text-[14px] text-muted">
+                  <p className="text-body text-muted">
                     An archived plan can&apos;t be chosen for a new licence. Institutes already on it keep it and their invoices don&apos;t change, but their licences don&apos;t renew automatically: each one gets a warning to pick a plan. You can restore it at any time.
                   </p>
                   <SubmitButton variant="danger">Archive plan</SubmitButton>
@@ -95,7 +95,7 @@ export default async function PlanPage({ params }: { params: Promise<{ id: strin
               <CardTitle>Delete</CardTitle>
               <ActionForm action={deletePlanAction} className="space-y-3" confirm={`Delete ${p.name}? This can't be undone.`}>
                 <input type="hidden" name="planId" value={p.id} />
-                <p className="text-[14px] text-muted">No institute has a licence on this plan, so it can be deleted for good. Plans with licences can only be archived.</p>
+                <p className="text-body text-muted">No institute has a licence on this plan, so it can be deleted for good. Plans with licences can only be archived.</p>
                 <SubmitButton variant="danger" pendingText="Deleting…">
                   Delete plan
                 </SubmitButton>

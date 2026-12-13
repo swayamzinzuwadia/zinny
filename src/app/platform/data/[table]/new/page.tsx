@@ -1,4 +1,4 @@
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { Card, CardTitle, PageHeader } from "@/components/ui";
 import { ActionForm, SubmitButton } from "@/components/forms";
 import { platformContext } from "@/server/context";
@@ -31,6 +31,8 @@ export default async function DataNewRowPage({
     if (e instanceof NotFoundError) notFound();
     throw e;
   });
+  // Read only and guarded tables have no new rows here: back to the table, which says why.
+  if (t.readOnly || t.guard) redirect(dataTableHref(t.name));
   const required = t.columns.filter(
     (c) =>
       !c.secret && !c.generated && !c.identity && !c.nullable && !c.defaultExpr,
@@ -40,7 +42,7 @@ export default async function DataNewRowPage({
     <DataPage>
       <BackTo href={dataTableHref(t.name)}>{t.label}</BackTo>
       <Morph name={addRowMorphName(t.name)}>
-        <div className="rounded-[22px] border border-line bg-canvas/50 p-5 sm:p-6">
+        <div className="rounded-card border border-line bg-canvas/50 p-5 sm:p-6">
           <PageHeader
             title={`Add a row to ${t.label.toLowerCase()}`}
             subtitle={
@@ -51,7 +53,7 @@ export default async function DataNewRowPage({
                   <>
                     {" "}
                     Required:{" "}
-                    <span className="font-mono text-[13px]">
+                    <span className="font-mono text-meta">
                       {required.map((c) => c.name).join(", ")}
                     </span>
                     .
@@ -86,7 +88,7 @@ export default async function DataNewRowPage({
                 </div>
               </ActionForm>
             </Card>
-            <Card className="h-fit p-5 text-[13px] text-muted">
+            <Card className="h-fit p-5 text-meta text-muted">
               <CardTitle>Before you add</CardTitle>
               <ul className="list-disc space-y-2 pl-4">
                 <li>

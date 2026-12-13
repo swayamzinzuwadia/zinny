@@ -59,7 +59,7 @@ export function Learners({ shelf, count }: { shelf: ReactNode; count: number }) 
             <p className="mb-6 text-[14px] text-canvas/60">
               {count >= COUNT_FROM ? `On the shelf right now: ${count} recordings. ` : "On the shelf right now. "}Where an institute charges GST, it is added at checkout.
             </p>
-            <div data-drop className="rounded-[20px] bg-canvas p-5 text-ink sm:p-8">
+            <div data-drop className="rounded-card bg-canvas p-5 text-ink sm:p-8">
               {shelf}
             </div>
           </div>

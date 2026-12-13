@@ -20,12 +20,12 @@ export async function LessonsTab({ uni, actor, enrolment }: LearnerCourseTabProp
     <div className="space-y-5">
       <Card className="p-5">
         <div className="flex items-baseline justify-between gap-3">
-          <span className="text-[15px] font-medium">{completed ? "Course completed" : "Your progress"}</span>
-          <span className="tabular text-[22px] font-semibold">{outline.percent}%</span>
+          <span className="text-body font-medium">{completed ? "Course completed" : "Your progress"}</span>
+          <span className="tabular text-title font-semibold">{outline.percent}%</span>
         </div>
         <ProgressBar percent={completed ? Math.max(outline.percent, 100) : outline.percent} className="mt-2" />
         <div className="mt-2 flex flex-wrap items-center justify-between gap-3">
-          <span className="text-[13px] text-muted">
+          <span className="text-meta text-muted">
             {outline.done} of {outline.total} required lessons
             {outline.totalMinutes > 0 && ` · ${formatMinutes(outline.totalMinutes)} in total`}
           </span>
@@ -36,7 +36,7 @@ export async function LessonsTab({ uni, actor, enrolment }: LearnerCourseTabProp
           )}
         </div>
         {!resume && !completed && outline.nextUnlock && (
-          <p className="mt-3 text-[13px] text-muted">
+          <p className="mt-3 text-meta text-muted">
             You&apos;re up to date. The next lesson opens on {formatDate(outline.nextUnlock.unlockOn!, { weekday: true })}.
           </p>
         )}
@@ -47,14 +47,14 @@ export async function LessonsTab({ uni, actor, enrolment }: LearnerCourseTabProp
         return (
           <section key={s.id}>
             <div className="mb-2 flex items-baseline justify-between gap-3 px-1">
-              <h2 className="text-[16px] font-medium">
+              <h2 className="text-lead font-medium">
                 <span className="text-muted">{i + 1}.</span> {s.title}
               </h2>
-              <span className="tabular shrink-0 text-[12.5px] text-muted">
+              <span className="tabular shrink-0 text-meta text-muted">
                 {done}/{s.lessons.length}
               </span>
             </div>
-            <ul className="divide-y divide-line overflow-hidden rounded-[22px] border border-line bg-surface">
+            <ul className="divide-y divide-line overflow-hidden rounded-card border border-line bg-surface">
               {s.lessons.map((l) => {
                 const isNext = resume?.id === l.id && !completed;
                 return (
@@ -62,15 +62,15 @@ export async function LessonsTab({ uni, actor, enrolment }: LearnerCourseTabProp
                     <Link href={lessonPath(uni, l.id)} className={cx("flex items-center gap-3 px-4 py-3.5 hover:bg-canvas/70 sm:px-5", isNext && "bg-gold-soft/40")}>
                       <StateDot state={l.state} kind={l.kind} />
                       <span className="min-w-0 flex-1">
-                        <span className={cx("block truncate text-[15px]", l.state === "locked" ? "text-muted" : "font-medium")}>{l.title}</span>
-                        <span className="block text-[12.5px] text-muted">
+                        <span className={cx("block truncate text-body", l.state === "locked" ? "text-muted" : "font-medium")}>{l.title}</span>
+                        <span className="block text-meta text-muted">
                           {l.state === "locked" ? `Opens ${formatDate(l.unlockOn!, { weekday: true })}` : KIND_LABEL[l.kind]}
                           {l.durationMinutes > 0 && ` · ${formatMinutes(l.durationMinutes)}`}
                           {!l.required && " · Optional"}
                           {l.state === "open" && l.kind === "video" && l.percent > 0 && ` · ${l.percent}% watched`}
                         </span>
                       </span>
-                      {isNext && <span className="shrink-0 text-[12.5px] font-medium text-gold-strong">Up next</span>}
+                      {isNext && <span className="shrink-0 text-meta font-medium text-gold-strong">Up next</span>}
                     </Link>
                   </li>
                 );

@@ -21,7 +21,7 @@ export function ViewAsButton({ universityId, userId, label }: { universityId: st
       <SubmitButton size="sm" variant="secondary" pendingText="Opening…">
         {label}
       </SubmitButton>
-      {state?.error && <p className="mt-1 text-[12.5px] text-danger">{state.error}</p>}
+      {state?.error && <p className="mt-1 text-meta text-danger">{state.error}</p>}
     </form>
   );
 }

@@ -18,14 +18,14 @@ function Shell({ eyebrow, title, children, tone = "plain" }: { eyebrow: string; 
   return (
     <section
       className={cx(
-        "relative overflow-hidden rounded-[var(--radius-board)] p-6 sm:p-9",
+        "relative overflow-hidden rounded-board p-6 sm:p-9",
         board ? "bg-brand-deep text-canvas" : "border border-line bg-surface",
       )}
     >
       <div className="relative max-w-xl">
-        <div className={cx("text-[14px]", board ? "text-canvas/65" : "text-muted")}>{eyebrow}</div>
-        <h1 className="mt-1 text-[28px] font-semibold leading-tight sm:text-[34px]">{title}</h1>
-        <div className={cx("mt-4 space-y-5 text-[15px]", board ? "text-canvas/85" : "text-ink")}>{children}</div>
+        <div className={cx("text-body", board ? "text-canvas/65" : "text-muted")}>{eyebrow}</div>
+        <h1 className="mt-1 text-title font-semibold leading-tight sm:text-display">{title}</h1>
+        <div className={cx("mt-4 space-y-5 text-body", board ? "text-canvas/85" : "text-ink")}>{children}</div>
       </div>
     </section>
   );
@@ -34,7 +34,7 @@ function Shell({ eyebrow, title, children, tone = "plain" }: { eyebrow: string; 
 export function JoinStatePage({ uni, out, batchId, now }: { uni: string; out: Exclude<JoinOutcome, { kind: "go" }>; batchId: string; now: Date }) {
   const timetable = `/${uni}/learn/timetable`;
   const back = (
-    <Link href={timetable} className="text-[14px] underline-offset-4 hover:underline">
+    <Link href={timetable} className="text-body underline-offset-4 hover:underline">
       Back to your timetable
     </Link>
   );
@@ -61,12 +61,12 @@ export function JoinStatePage({ uni, out, batchId, now }: { uni: string; out: Ex
           {s.date !== out.ctx.today ? ` on ${formatDay(s.date)}` : ""}. Join by {clockIn(new Date(s.window.startsAt.getTime() + 10 * 60_000), out.ctx.tz)} to be
           marked present; after that you&apos;re marked late.
         </p>
-        <div className="rounded-[22px] bg-canvas/[0.07] px-4 pb-2 pt-3">
+        <div className="rounded-card bg-canvas/[0.07] px-4 pb-2 pt-3">
           <WindowRail window={s.window} tz={out.ctx.tz} now={now} tone="dark" />
         </div>
         <div className="flex flex-wrap items-center gap-4">
           <JoinWhenOpen href={joinHref(uni, batchId, s.date, s.startTime)} opensAt={s.window.opensAt.toISOString()} label={`Join opens at ${clockIn(s.window.opensAt, out.ctx.tz)}`} />
-          <Link href={timetable} className="text-[14px] text-canvas/80 underline-offset-4 hover:underline">
+          <Link href={timetable} className="text-body text-canvas/80 underline-offset-4 hover:underline">
             Back to your timetable
           </Link>
         </div>
@@ -162,8 +162,8 @@ export function JoinStatePage({ uni, out, batchId, now }: { uni: string; out: Ex
 export function NotAStudentPage({ uni }: { uni: string }) {
   return (
     <Card>
-      <h1 className="text-[22px] font-semibold">Only current students can join live classes</h1>
-      <p className="mt-2 text-[14px] text-muted">Join links work for students enrolled in the batch. Graduates and parents can see the timetable but not join.</p>
+      <h1 className="text-title font-semibold">Only current students can join live classes</h1>
+      <p className="mt-2 text-body text-muted">Join links work for students enrolled in the batch. Graduates and parents can see the timetable but not join.</p>
       <Link href={`/${uni}/learn`} className={cx(buttonClass("secondary"), "mt-4")}>
         Back to home
       </Link>

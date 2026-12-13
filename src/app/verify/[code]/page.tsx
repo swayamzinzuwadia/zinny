@@ -55,7 +55,7 @@ export default async function VerifyCode({ params }: { params: Promise<{ code: s
   if (outcome.kind === "limited") {
     const minutes = Math.max(1, Math.ceil(outcome.retryAfterSeconds / 60));
     return (
-      <div role="alert" className="rounded-[22px] border border-line bg-surface p-6">
+      <div role="alert" className="rounded-card border border-line bg-surface p-6">
         <h1 className="text-[22px] font-semibold">Too many checks from your network</h1>
         <p className="mt-2 text-[15px] text-muted">
           To protect students&apos; records, checks are limited. Try again in {minutes === 1 ? "a minute" : `${minutes} minutes`}.
@@ -66,7 +66,7 @@ export default async function VerifyCode({ params }: { params: Promise<{ code: s
 
   if (outcome.kind === "not_found") {
     return (
-      <div className="rounded-[22px] border border-line bg-surface p-6">
+      <div className="rounded-card border border-line bg-surface p-6">
         <h1 className="text-[22px] font-semibold">No certificate has this code</h1>
         <p className="mt-2 text-[15px] text-muted">
           Check the code against the certificate and try again. Codes have 12 letters and numbers, like 7K3P-9QXA-M2D4. If it still isn&apos;t found, the certificate
@@ -82,7 +82,7 @@ export default async function VerifyCode({ params }: { params: Promise<{ code: s
   const c = outcome.certificate;
   const s = STATUS[c.status];
   return (
-    <article aria-labelledby="result" className="overflow-hidden rounded-[22px] border border-line bg-surface">
+    <article aria-labelledby="result" className="overflow-hidden rounded-card border border-line bg-surface">
       <div className={cx("flex items-start gap-3 px-6 py-5", s.tone)}>
         <svg viewBox="0 0 24 24" width="28" height="28" aria-hidden className="mt-0.5 shrink-0">
           {s.icon}

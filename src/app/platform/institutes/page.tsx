@@ -1,13 +1,15 @@
 import Link from "next/link";
 import { Suspense, type ReactNode } from "react";
+import { statusTone } from "@/components/status";
 import { Badge, ButtonLink, Empty, PageHeader, cx, ActionLink } from "@/components/ui";
 import { canPlatform } from "@/server/core";
 import { platformContext } from "@/server/context";
-import { NoAccess, PlanBadge, RenewalText, UsageMeter } from "@/modules/zinny-team-panel/components/bits";
+import { NoAccess, PlanBadge, RenewalText, SELLER_LABEL, SellerStateBadge, UsageMeter } from "@/modules/zinny-team-panel/components/bits";
 import { DataPage, IntentLink, Morph, Swap } from "@/modules/zinny-team-panel/components/data-motion";
 import { instituteMorphName } from "@/modules/zinny-team-panel/components/institute-names";
 import {
   PAGE_SIZE,
+  SELLER_FILTERS,
   effectiveStatus,
   instituteHref,
   parseInstituteQuery,
@@ -26,10 +28,16 @@ export const metadata = { title: "Institutes" };
 
 const STATUS_LABEL: Record<StatusFilter, string> = { active: "Active", trial: "Trial", frozen: "Frozen", suspended: "Suspended" };
 
-/** One grid for the header and every row, so the columns line up. Staff and plan appear from 1280 px. */
+
+/**
+ * One grid for the header and every row, so the columns line up. The seller state appears from
+ * 1024 px, plan from 1280 px and staff from 1536 px, so the institute's name keeps its room.
+ */
 const GRID =
-  "grid items-center gap-x-4 px-5 grid-cols-[minmax(0,1fr)_92px_150px_150px_104px] xl:grid-cols-[minmax(0,2.2fr)_96px_150px_130px_120px_150px_112px]";
+  "grid items-center gap-x-4 px-5 grid-cols-[minmax(0,1fr)_92px_150px_150px_104px] lg:grid-cols-[minmax(0,1fr)_92px_124px_150px_150px_104px] xl:grid-cols-[minmax(0,2.2fr)_96px_124px_150px_120px_150px_112px] 2xl:grid-cols-[minmax(0,2.2fr)_96px_124px_150px_130px_120px_150px_112px]";
 const WIDE = "hidden xl:block";
+const SELLER_COL = "hidden lg:block";
+const STAFF_COL = "hidden 2xl:block";
 
 export default async function InstitutesPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const actor = await platformContext();
@@ -40,7 +48,7 @@ export default async function InstitutesPage({ searchParams }: { searchParams: P
   const canLicence = canPlatform(actor, "platform.licences");
   const canSupport = canPlatform(actor, "platform.support_mode");
   const inside = new Set(canSupport ? (await activeSessions(actor)).filter((s) => s.staffUserId === actor.userId).map((s) => s.universityId) : []);
-  const filtered = !!(f.q || f.status || f.plan || f.ending);
+  const filtered = !!(f.q || f.status || f.plan || f.ending || f.seller);
   const first = view.matching ? (view.page - 1) * PAGE_SIZE + 1 : 0;
   const last = Math.min(view.page * PAGE_SIZE, view.matching);
   const key = JSON.stringify([f, view.page]);
@@ -69,7 +77,7 @@ export default async function InstitutesPage({ searchParams }: { searchParams: P
         </nav>
       </div>
 
-      <div className="mb-5 flex flex-wrap items-center gap-x-5 gap-y-2 text-[13.5px]">
+      <div className="mb-5 flex flex-wrap items-center gap-x-5 gap-y-2 text-meta">
         <nav className="flex flex-wrap items-center gap-1" aria-label="Filter by plan">
           <span className="mr-1 text-muted">Plan</span>
           <Chip small href={instituteHref({ ...f, plan: "", page: 1 })} on={!f.plan}>
@@ -85,13 +93,24 @@ export default async function InstitutesPage({ searchParams }: { searchParams: P
           </Chip>
         </nav>
         <nav aria-label="Filter by licence end">
-          <Chip small gold href={instituteHref({ ...f, ending: !f.ending, page: 1 })} on={f.ending} count={view.counts.ending}>
+          <Chip small href={instituteHref({ ...f, ending: !f.ending, page: 1 })} on={f.ending} count={view.counts.ending}>
             Licence ends in 30 days
           </Chip>
         </nav>
+        <nav className="flex flex-wrap items-center gap-1" aria-label="Filter by seller state">
+          <span className="mr-1 text-muted">Seller</span>
+          <Chip small href={instituteHref({ ...f, seller: "", page: 1 })} on={!f.seller}>
+            Any
+          </Chip>
+          {SELLER_FILTERS.map((k) => (
+            <Chip small key={k} href={instituteHref({ ...f, seller: f.seller === k ? "" : k, page: 1 })} on={f.seller === k} count={view.sellers[k]}>
+              {SELLER_LABEL[k]}
+            </Chip>
+          ))}
+        </nav>
       </div>
 
-      <div className="mb-2 flex items-center justify-between gap-3 text-[13px] text-muted" aria-live="polite">
+      <div className="mb-2 flex items-center justify-between gap-3 text-meta text-muted" aria-live="polite">
         <span className="tabular">
           {view.matching === 0
             ? "No institutes"
@@ -123,19 +142,23 @@ export default async function InstitutesPage({ searchParams }: { searchParams: P
             )}
           </Empty>
         ) : (
-          <div role="table" aria-label="Institutes" aria-rowcount={view.matching} className="rounded-2xl border border-line bg-surface">
+          // On a phone the columns are wider than the screen: the table scrolls inside its card, never the page.
+          <div role="table" aria-label="Institutes" aria-rowcount={view.matching} className="overflow-x-auto rounded-2xl border border-line bg-surface max-sm:[&>*]:min-w-[560px]">
             <div role="rowgroup" className="sticky top-14 z-10 rounded-t-2xl border-b border-line bg-surface/95 backdrop-blur">
-              <div role="row" className={cx(GRID, "py-3 text-[13px] text-muted")}>
+              <div role="row" className={cx(GRID, "py-3 text-meta text-muted")}>
                 <Head f={f} k="name">
                   Institute
                 </Head>
                 <Head f={f} k="status">
                   Status
                 </Head>
+                <div role="columnheader" className={SELLER_COL}>
+                  Seller
+                </div>
                 <Head f={f} k="students">
                   Students
                 </Head>
-                <div role="columnheader" className={WIDE}>
+                <div role="columnheader" className={STAFF_COL}>
                   Staff
                 </div>
                 <div role="columnheader" className={WIDE}>
@@ -154,20 +177,23 @@ export default async function InstitutesPage({ searchParams }: { searchParams: P
                 const status = effectiveStatus(u);
                 return (
                   <Morph key={u.id} name={instituteMorphName(u.id)}>
-                    <div role="row" className={cx(GRID, "group relative py-3.5 [transition-property:background-color] duration-150 hover:bg-canvas/70 last:rounded-b-2xl focus-within:bg-canvas/70")}>
+                    <div role="row" className={cx(GRID, "group relative py-3.5 [transition-property:background-color] duration-150 hover:bg-canvas/70 last:rounded-b-2xl focus-within:bg-canvas/70 has-[:focus-visible]:outline-2 has-[:focus-visible]:-outline-offset-2 has-[:focus-visible]:outline-brand")}>
                       <div role="cell" className="min-w-0">
-                        <IntentLink href={`/platform/institutes/${u.id}`} className="block truncate text-[14.5px] font-medium text-ink after:absolute after:inset-0 after:content-[''] hover:text-brand focus-visible:outline-none">
+                        <IntentLink href={`/platform/institutes/${u.id}`} className="block truncate text-body font-medium text-ink after:absolute after:inset-0 after:content-[''] hover:text-brand focus-visible:outline-none">
                           {u.name}
                         </IntentLink>
-                        <div className="truncate text-[12.5px] text-muted">zinny.app/{u.slug}</div>
+                        <div className="truncate text-meta text-muted">zinny.app/{u.slug}</div>
                       </div>
                       <div role="cell">
                         <StatusPill status={status} />
                       </div>
+                      <div role="cell" className={SELLER_COL}>
+                        <SellerStateBadge state={u.sellerState} />
+                      </div>
                       <div role="cell">
                         <UsageMeter used={u.students} cap={u.studentCap} compact />
                       </div>
-                      <div role="cell" className={WIDE}>
+                      <div role="cell" className={STAFF_COL}>
                         <UsageMeter used={u.staff} cap={u.staffCap} compact />
                       </div>
                       <div role="cell" className={WIDE}>
@@ -176,17 +202,17 @@ export default async function InstitutesPage({ searchParams }: { searchParams: P
                       <div role="cell" className="whitespace-nowrap">
                         {u.endDate ? (
                           <>
-                            <div className="tabular text-[14px]">{formatDate(u.endDate)}</div>
-                            <div className="text-[12.5px]">
+                            <div className="tabular text-body">{formatDate(u.endDate)}</div>
+                            <div className="text-meta">
                               <RenewalText daysLeft={u.daysLeft} />
                             </div>
                           </>
                         ) : (
-                          <span className="text-faint">Not set</span>
+                          <span className="text-muted">Not set</span>
                         )}
                         {u.openAlerts > 0 && (
                           <div className="mt-1">
-                            <Badge tone="gold">
+                            <Badge tone="warn">
                               {formatCount(u.openAlerts)} warning{u.openAlerts === 1 ? "" : "s"}
                             </Badge>
                           </div>
@@ -213,7 +239,7 @@ export default async function InstitutesPage({ searchParams }: { searchParams: P
         )}
 
         {view.pages > 1 && (
-          <nav className="mt-4 flex items-center justify-between gap-3 text-[13.5px]" aria-label="Pages">
+          <nav className="mt-4 flex items-center justify-between gap-3 text-meta" aria-label="Pages">
             <span className="tabular text-muted">
               {first} to {last} of {formatCount(view.matching)}
             </span>
@@ -260,18 +286,12 @@ function Head({ f, k, children }: { f: InstituteQuery; k: SortKey; children: Rea
 }
 
 function StatusPill({ status }: { status: StatusFilter }) {
-  return status === "active" ? (
-    <Badge tone="brand">Active</Badge>
-  ) : status === "suspended" ? (
-    <Badge tone="danger">Suspended</Badge>
-  ) : status === "trial" ? (
-    <Badge tone="gold">Trial</Badge>
-  ) : (
-    <Badge>Frozen</Badge>
-  );
+  const s = statusTone("institute", status);
+  return <Badge tone={s.tone}>{s.label}</Badge>;
 }
 
-function Chip({ href, on, count, small, gold, children }: { href: string; on: boolean; count?: number; small?: boolean; gold?: boolean; children: ReactNode }) {
+/** A filter chip. Never gold (section 6.3): a chosen chip is brand, whatever it filters. */
+function Chip({ href, on, count, small, children }: { href: string; on: boolean; count?: number; small?: boolean; children: ReactNode }) {
   return (
     <Link
       href={href}
@@ -279,12 +299,12 @@ function Chip({ href, on, count, small, gold, children }: { href: string; on: bo
       aria-current={on ? "true" : undefined}
       className={cx(
         "inline-flex items-center gap-1.5 rounded-full whitespace-nowrap [transition-property:background-color,color,border-color] duration-150",
-        small ? "px-3 py-1 text-[13px]" : "px-3.5 py-1.5 text-[13.5px]",
-        on ? (gold ? "bg-gold-soft font-medium text-gold-strong ring-1 ring-gold" : "bg-brand font-medium text-canvas") : "border border-line bg-surface text-muted hover:border-faint hover:text-ink",
+        small ? "px-3 py-1 text-meta" : "px-3.5 py-1.5 text-meta",
+        on ? "bg-brand font-medium text-canvas" : "border border-line bg-surface text-muted hover:border-faint hover:text-ink",
       )}
     >
       {children}
-      {count !== undefined && <span className={cx("tabular", on ? (gold ? "text-gold-strong" : "text-gold") : "text-faint")}>{formatCount(count)}</span>}
+      {count !== undefined && <span className={cx("tabular", on ? "text-canvas/75" : "text-muted")}>{formatCount(count)}</span>}
     </Link>
   );
 }

@@ -17,7 +17,7 @@ import { can, reach } from "@/server/authz/engine";
 import { spaceContext } from "@/server/context";
 import {
   STUDENT_VIEWS,
-  listParents,
+
   listStudentRows,
   type StudentView,
 } from "@/server/core";
@@ -26,7 +26,7 @@ import { listDepartments } from "@/server/services/departments";
 import { waitingStudentIds } from "@/modules/connect/arrivals";
 import { recentClasses } from "@/modules/live-classes/students";
 import { studentFeeStates } from "@/modules/payments/fees";
-import { addPersonAction, revokeRoleAction } from "../../actions";
+import { addPersonAction } from "../../actions";
 import { addToBatchAction } from "../../daily-actions";
 import { ClassDots, FeePill, Pill, SOURCE_LABEL } from "./parts";
 import { ListRow, StudentMorph, Unfold } from "./student-motion";
@@ -87,15 +87,15 @@ export default async function StudentsPage({
     recentClasses(actor, userIds, 8),
   ]);
 
-  // What the page could already do: add a student, import a list, put several in a batch, and see parents.
+  // What the page could already do: add a student, import a list, put several in a batch.
   const admits = reach(actor, "user.admit", university.id);
   const isAdmin = can(actor, "user.manage_roles", {
     universityId: university.id,
   });
-  const [depts, placeBatches, parents] = await Promise.all([
+  // Parents have their own page now (People › Parents, admin redesign 4.5).
+  const [depts, placeBatches] = await Promise.all([
     listDepartments(actor),
     quickChoices(actor).then((c) => c.place),
-    listParents(actor),
   ]);
   const admitDepts = depts.filter(
     (d) => admits.all || admits.departmentIds.has(d.id),
@@ -127,7 +127,7 @@ export default async function StudentsPage({
     <>
       {/* The buttons sit beside the title; the form "Add a student" opens takes the full row under them. */}
       <div className="mb-6 flex flex-wrap items-center gap-x-2 gap-y-3">
-        <h1 className="mr-auto text-[28px] font-semibold leading-tight">
+        <h1 className="mr-auto text-title font-semibold leading-tight">
           Students
         </h1>
         {can(actor, "user.import", { universityId: university.id }) && (
@@ -161,7 +161,7 @@ export default async function StudentsPage({
                 </Field>
                 {admitDepts.length > 0 && (
                   <fieldset className="sm:col-span-3">
-                    <legend className="mb-1.5 text-[13px] font-medium">
+                    <legend className="mb-1.5 text-meta font-medium">
                       Departments
                     </legend>
                     <div className="flex flex-wrap gap-2">
@@ -173,13 +173,13 @@ export default async function StudentsPage({
                             value={d.id}
                             className="peer sr-only"
                           />
-                          <span className="inline-flex h-9 items-center rounded-full border border-line px-3.5 text-[13px] peer-checked:border-brand peer-checked:bg-brand-soft peer-checked:font-medium peer-checked:text-brand-strong peer-focus-visible:ring-2 peer-focus-visible:ring-gold">
+                          <span className="inline-flex h-9 items-center rounded-full border border-line px-3.5 text-meta peer-checked:border-brand peer-checked:bg-brand-soft peer-checked:font-medium peer-checked:text-brand-strong peer-focus-visible:ring-2 peer-focus-visible:ring-brand">
                             {d.name}
                           </span>
                         </label>
                       ))}
                     </div>
-                    <p className="mt-1.5 text-[13px] text-muted">
+                    <p className="mt-1.5 text-meta text-muted">
                       The student sees only these departments&apos; courses.
                     </p>
                   </fieldset>
@@ -215,7 +215,7 @@ export default async function StudentsPage({
           defaultValue={q}
           placeholder="Search by name, mobile or student ID"
           aria-label="Search by name, mobile or student ID"
-          className="h-12 rounded-2xl pl-11 text-[15px]"
+          className="h-12 rounded-2xl pl-11 text-body"
         />
       </form>
 
@@ -233,23 +233,23 @@ export default async function StudentsPage({
               href={href({ view: v })}
               aria-current={active ? "page" : undefined}
               className={cx(
-                "inline-flex h-10 items-center gap-2 rounded-full px-4 text-[14px] font-medium transition-colors",
+                "inline-flex h-10 items-center gap-2 rounded-full px-4 text-body font-medium transition-colors",
                 v === "waiting" && "lg:ml-auto",
                 active
                   ? "bg-brand text-canvas"
                   : needs && v === "waiting"
-                    ? "border border-gold/50 bg-gold-soft text-gold-strong hover:border-gold"
+                    ? "border border-warn/40 bg-warn-soft text-warn hover:border-warn"
                     : "border border-line bg-surface text-ink hover:border-brand/40",
               )}
             >
               {VIEW_LABEL[v]}
               <span
                 className={cx(
-                  "tabular text-[13px] font-normal",
+                  "tabular text-meta font-normal",
                   active
                     ? "text-canvas/75"
                     : needs && v === "waiting"
-                      ? "text-gold-strong"
+                      ? "text-warn"
                       : "text-muted",
                 )}
               >
@@ -299,7 +299,7 @@ export default async function StudentsPage({
           <div
             className={cx(
               cols,
-              "hidden border-b border-line px-5 py-3 text-[13px] text-muted lg:grid",
+              "hidden border-b border-line px-5 py-3 text-meta text-muted lg:grid",
               bulk && "pl-12",
             )}
           >
@@ -335,15 +335,15 @@ export default async function StudentsPage({
                       <span className="flex min-w-0 items-center gap-3.5">
                         <Avatar name={s.displayName} size={42} />
                         <span className="min-w-0">
-                          <span className="block truncate text-[15px] font-medium">
+                          <span className="block truncate text-body font-medium">
                             {s.displayName}
                           </span>
-                          <span className="tabular block text-[13px] text-muted">
+                          <span className="tabular block text-meta text-muted">
                             {s.studentNo}
                           </span>
                         </span>
                       </span>
-                      <span className="min-w-0 pl-[56px] text-[14.5px] lg:pl-0">
+                      <span className="min-w-0 pl-[56px] text-body lg:pl-0">
                         {s.status === "left" ? (
                           <Pill tone="muted">Has left</Pill>
                         ) : seats.length > 0 || waiting ? (
@@ -355,7 +355,7 @@ export default async function StudentsPage({
                                   .join(" · ")}
                               </span>
                             )}
-                            {waiting && <Pill tone="gold">Waiting for a seat</Pill>}
+                            {waiting && <Pill tone="warn">Waiting for a seat</Pill>}
                           </span>
                         ) : (
                           <span className="text-muted">
@@ -387,7 +387,7 @@ export default async function StudentsPage({
         </Card>
       )}
 
-      <div className="mt-4 flex flex-wrap items-center justify-between gap-3 text-[13px] text-muted">
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-3 text-meta text-muted">
         <span>
           {list.total === 0
             ? ""
@@ -426,48 +426,6 @@ export default async function StudentsPage({
         </span>
       </div>
 
-      {parents.length > 0 && (
-        <Card className="mt-8">
-          <h2 className="mb-1 text-[16px] font-medium">Parents</h2>
-          <p className="mb-3 text-[13px] text-muted">
-            People who follow a student&apos;s progress. Link a parent from the
-            student&apos;s page.
-          </p>
-          <ul className="divide-y divide-line">
-            {parents.map((p) => (
-              <li
-                key={p.assignmentId}
-                className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-2.5 text-[14px]"
-              >
-                <span className="min-w-0">
-                  <span className="font-medium">{p.name}</span>{" "}
-                  <span className="text-muted">{p.email}</span>
-                </span>
-                {isAdmin && (
-                  <ActionForm
-                    action={revokeRoleAction}
-                    confirm={`Remove ${p.name} as a parent?`}
-                  >
-                    <input type="hidden" name="uni" value={uni} />
-                    <input
-                      type="hidden"
-                      name="assignmentId"
-                      value={p.assignmentId}
-                    />
-                    <SubmitButton
-                      variant="quiet"
-                      size="sm"
-                      pendingText="Removing…"
-                    >
-                      Remove parent
-                    </SubmitButton>
-                  </ActionForm>
-                )}
-              </li>
-            ))}
-          </ul>
-        </Card>
-      )}
     </>
   );
 }

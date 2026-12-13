@@ -1,12 +1,14 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ActionForm, SubmitButton } from "@/components/forms";
-import { Badge, Card, CardTitle, Field, Input, Notice, PageHeader, Select, Textarea, buttonClass, cx } from "@/components/ui";
-import { canPlatform } from "@/server/core";
+import { statusTone } from "@/components/status";
+import { ActionLink, Badge, Card, CardTitle, Field, Input, Notice, PageHeader, Select, Textarea, buttonClass, cx } from "@/components/ui";
+import { canPlatform, getInstituteFeeRules } from "@/server/core";
+import { describeLateFees, describeLimits, describeReminders } from "@/components/fees/describe";
 import { platformContext } from "@/server/context";
 import { NotFoundError } from "@/server/errors";
 import { setStatusAction, updateBasicsAction } from "@/modules/zinny-team-panel/actions";
-import { Fact, NoAccess, PlanBadge, RenewalText, StatusBadge, UsageMeter } from "@/modules/zinny-team-panel/components/bits";
+import { Fact, NoAccess, PlanBadge, RenewalText, SellerStateBadge, StatusBadge, UsageMeter } from "@/modules/zinny-team-panel/components/bits";
 import { DataPage, Morph } from "@/modules/zinny-team-panel/components/data-motion";
 import { instituteMorphName } from "@/modules/zinny-team-panel/components/institute-names";
 import { OpenInstitute } from "@/modules/zinny-team-panel/components/open-institute";
@@ -14,11 +16,12 @@ import { PersonActions } from "@/modules/zinny-team-panel/components/person-acti
 import { canSeeContentFlags, isSuperAdmin } from "@/modules/zinny-team-panel/lib/access";
 import { dataRowHref } from "@/modules/zinny-team-panel/lib/data-links";
 import { COMMON_TIMEZONES, FLAG_LABEL, GST_STATES, MODULE_LABEL, STATE_NAME } from "@/modules/zinny-team-panel/lib/constants";
-import { formatCount, formatDate, formatINR, timeAgo } from "@/modules/zinny-team-panel/lib/format";
+import { formatCount, formatDate, formatINR, timeAgo, todayIST } from "@/modules/zinny-team-panel/lib/format";
 import { invoicesForUniversity } from "@/modules/zinny-team-panel/services/billing";
 import { activeSessions } from "@/modules/zinny-team-panel/services/support";
+import { LookInsideButton } from "@/modules/zinny-team-panel/components/look-inside-button";
 import { institutePeople } from "@/modules/zinny-team-panel/services/people";
-import { getUniversity } from "@/modules/zinny-team-panel/services/universities";
+import { getUniversity, sellerStateOf } from "@/modules/zinny-team-panel/services/universities";
 import { ROLE_LABELS } from "@/server/authz/roles";
 
 export const metadata = { title: "Institute" };
@@ -37,14 +40,18 @@ export default async function UniversityPage({ params, searchParams }: { params:
     licences: canPlatform(actor, "platform.licences"),
     finance: canPlatform(actor, "platform.finance"),
     support: canPlatform(actor, "platform.support_mode"),
+    inspect: canPlatform(actor, "platform.inspect"),
     flags: canSeeContentFlags(actor),
+    marketplace: canPlatform(actor, "platform.marketplace"),
   };
   const suspended = u.status === "suspended";
   const superAdmin = isSuperAdmin(actor);
-  const [invoices, people, supportSessions] = await Promise.all([
+  const [invoices, people, supportSessions, fees, seller] = await Promise.all([
     can.finance ? invoicesForUniversity(actor, u.id) : Promise.resolve([]),
     superAdmin ? institutePeople(actor, u.id) : Promise.resolve(null),
     can.support ? activeSessions(actor) : Promise.resolve([]),
+    can.finance ? getInstituteFeeRules(actor, u.id) : Promise.resolve(null),
+    sellerStateOf(actor, u.id),
   ]);
   const inside = can.support && supportSessions.some((s) => s.staffUserId === actor.userId && s.universityId === u.id);
 
@@ -59,12 +66,13 @@ export default async function UniversityPage({ params, searchParams }: { params:
             <StatusBadge status={u.status} />
             <PlanBadge name={data.planName} />
             <span>zinny.app/{u.slug}</span>
-            <span className="text-faint">· on Zinny since {formatDate(u.createdAt.toISOString().slice(0, 10))}</span>
+            <span className="text-muted">· on Zinny since {formatDate(u.createdAt.toISOString().slice(0, 10))}</span>
           </span>
         }
         actions={
           <>
             {can.support && <OpenInstitute universityId={u.id} slug={u.slug} inside={inside} />}
+            {can.inspect && <LookInsideButton universityId={u.id} />}
             {superAdmin && (
               <Link href={`/platform/people?university=${u.id}`} className={cx(buttonClass("secondary"), "whitespace-nowrap")}>
                 Users
@@ -159,12 +167,12 @@ export default async function UniversityPage({ params, searchParams }: { params:
               <CardTitle hint={<Link href={`/platform/content?tab=flagged&university=${u.id}`} className="hover:text-brand">Review queue</Link>}>Open content flags</CardTitle>
               <ul className="space-y-3">
                 {flags.map((f) => (
-                  <li key={f.id} className="rounded-2xl bg-gold-soft p-4 text-[14px]">
+                  <li key={f.id} className="rounded-2xl bg-gold-soft p-4 text-body">
                     <div className="flex flex-wrap items-baseline justify-between gap-2">
                       <Link href={`/platform/content/${f.courseId}`} className="font-medium text-ink hover:text-brand">
                         {f.courseTitle}
                       </Link>
-                      <span className="text-[12.5px] text-gold-strong">
+                      <span className="text-meta text-gold-strong">
                         {FLAG_LABEL[f.category] ?? f.category} · {timeAgo(f.createdAt)}
                       </span>
                     </div>
@@ -187,16 +195,16 @@ export default async function UniversityPage({ params, searchParams }: { params:
                 Users
               </CardTitle>
               {people.rows.length === 0 ? (
-                <p className="text-[14px] text-muted">Nobody has a role here yet.</p>
+                <p className="text-body text-muted">Nobody has a role here yet.</p>
               ) : (
                 <ul className="divide-y divide-line">
                   {people.rows.map((p) => (
                     <li key={p.userId} className="flex flex-wrap items-start justify-between gap-3 py-3 first:pt-0 last:pb-0">
                       <div className="min-w-0">
-                        <Link href={`/platform/people/${p.userId}`} className="block truncate text-[14px] font-medium hover:text-brand">
+                        <Link href={`/platform/people/${p.userId}`} className="block truncate text-body font-medium hover:text-brand">
                           {p.name}
                         </Link>
-                        <div className="truncate text-[12.5px] text-muted">
+                        <div className="truncate text-meta text-muted">
                           {p.roles.map((r) => ROLE_LABELS[r]).join(", ")} · {p.email}
                           {!p.canSignIn && " · no password yet"}
                         </div>
@@ -206,7 +214,7 @@ export default async function UniversityPage({ params, searchParams }: { params:
                   ))}
                 </ul>
               )}
-              <p className="mt-4 text-[12.5px] text-muted">Admins and staff first. Setting a password and signing in as someone are logged here and in this institute&apos;s own log.</p>
+              <p className="mt-4 text-meta text-muted">Admins and staff first. Setting a password and signing in as someone are logged here and in this institute&apos;s own log.</p>
             </Card>
           )}
 
@@ -214,20 +222,50 @@ export default async function UniversityPage({ params, searchParams }: { params:
             <Card>
               <CardTitle hint={<Link href={`/platform/billing/new?university=${u.id}`} className="hover:text-brand">New invoice</Link>}>Zinny invoices</CardTitle>
               {invoices.length === 0 ? (
-                <p className="text-[14px] text-muted">No invoices yet.</p>
+                <p className="text-body text-muted">No invoices yet.</p>
               ) : (
-                <ul className="divide-y divide-line text-[14px]">
+                <ul className="divide-y divide-line text-body">
                   {invoices.slice(0, 6).map((i) => (
                     <li key={i.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5 first:pt-0 last:pb-0">
-                      <Link href={`/platform/billing/${i.id}`} className="tabular whitespace-nowrap text-[13px] text-ink hover:text-brand">
+                      <Link href={`/platform/billing/${i.id}`} className="tabular whitespace-nowrap text-meta text-ink hover:text-brand">
                         {i.number}
                       </Link>
                       <span className="tabular">{formatINR(i.totalPaise)}</span>
-                      {i.status === "paid" ? <Badge tone="brand">Paid</Badge> : i.overdue ? <Badge tone="danger">Overdue</Badge> : <Badge tone="gold">Due {formatDate(i.dueDate, { year: false })}</Badge>}
+                      {i.status === "paid" ? (
+                        <Badge tone={statusTone("fee", "paid").tone}>{statusTone("fee", "paid").label}</Badge>
+                      ) : i.overdue ? (
+                        <Badge tone={statusTone("fee", "overdue").tone}>{statusTone("fee", "overdue").label}</Badge>
+                      ) : (
+                        <Badge tone={statusTone("fee", "unpaid").tone}>Due {formatDate(i.dueDate, { year: false })}</Badge>
+                      )}
                     </li>
                   ))}
                 </ul>
               )}
+            </Card>
+          )}
+          {fees && (
+            <Card>
+              <CardTitle hint={<ActionLink href={`/platform/fees/institutes/${u.id}`}>Edit fee rules</ActionLink>}>Fees</CardTitle>
+              <ul className="space-y-2 text-body">
+                {(
+                  [
+                    ["Reminders", "reminders", describeReminders(fees.inForce.reminders)],
+                    ["Late fees", "lateFees", describeLateFees(fees.inForce.lateFees)],
+                    ["Limits", "limits", describeLimits(fees.inForce.limits)],
+                  ] as const
+                ).map(([label, g, text]) => (
+                  <li key={g}>
+                    <span className="flex flex-wrap items-center gap-2">
+                      <span className="font-medium">{label}</span>
+                      <Badge tone={fees.inForce.source[g] === "institute" ? "brand" : "neutral"}>
+                        {fees.inForce.source[g] === "institute" ? (fees.own.setByZinny.includes(g) ? "Set by Zinny" : "Its own") : "Zinny's default"}
+                      </Badge>
+                    </span>
+                    <span className="block text-meta text-muted">{text}</span>
+                  </li>
+                ))}
+              </ul>
             </Card>
           )}
         </div>
@@ -249,8 +287,8 @@ export default async function UniversityPage({ params, searchParams }: { params:
                 {admin ? (
                   <>
                     {admin.name}
-                    <div className="truncate text-[12.5px] text-muted">{admin.email}</div>
-                    {admin.invited && <Badge tone="gold">Invite not accepted yet</Badge>}
+                    <div className="truncate text-meta text-muted">{admin.email}</div>
+                    {admin.invited && <Badge tone={statusTone("account", "invited").tone}>Invite not accepted yet</Badge>}
                   </>
                 ) : null}
               </Fact>
@@ -267,11 +305,11 @@ export default async function UniversityPage({ params, searchParams }: { params:
                   </Fact>
                   <Fact label="Price before GST">
                     {licence.pricePaise === 0 ? "Free" : formatINR(licence.pricePaise - licence.discountPaise)}
-                    {licence.discountPaise > 0 && <div className="text-[12.5px] text-muted">after {formatINR(licence.discountPaise)} discount</div>}
+                    {licence.discountPaise > 0 && <div className="text-meta text-muted">after {formatINR(licence.discountPaise)} discount</div>}
                   </Fact>
                   <Fact label="Term">
                     {formatDate(licence.startDate)} to {formatDate(licence.endDate)}
-                    <div className="text-[12.5px]">
+                    <div className="text-meta">
                       <RenewalText daysLeft={data.daysLeft} />
                     </div>
                   </Fact>
@@ -280,13 +318,13 @@ export default async function UniversityPage({ params, searchParams }: { params:
                   {licence.modules.length ? (
                     licence.modules.map((m) => <Badge key={m}>{MODULE_LABEL[m] ?? m}</Badge>)
                   ) : (
-                    <span className="text-[13px] text-muted">No modules switched on.</span>
+                    <span className="text-meta text-muted">No modules switched on.</span>
                   )}
                 </div>
                 {alerts.length > 0 && (
                   <ul className="mt-4 space-y-2">
                     {alerts.map((a) => (
-                      <li key={a.id} className={a.level === "critical" ? "rounded-xl bg-danger-soft px-3 py-2 text-[13px] text-danger" : "rounded-xl bg-gold-soft px-3 py-2 text-[13px] text-gold-strong"}>
+                      <li key={a.id} className={a.level === "critical" ? "rounded-xl bg-danger-soft px-3 py-2 text-meta text-danger" : "rounded-xl bg-warn-soft px-3 py-2 text-meta text-warn"}>
                         {a.title}
                       </li>
                     ))}
@@ -294,7 +332,38 @@ export default async function UniversityPage({ params, searchParams }: { params:
                 )}
               </>
             ) : (
-              <p className="text-[14px] text-muted">No licence yet, so usage and renewals aren&apos;t tracked.</p>
+              <p className="text-body text-muted">No licence yet, so usage and renewals aren&apos;t tracked.</p>
+            )}
+          </Card>
+
+          {/* Who sells on the marketplace (admin redesign, part 1): decided on the seller's page. */}
+          <Card>
+            <CardTitle
+              hint={
+                can.marketplace ? (
+                  <ActionLink href={`/platform/marketplace/sellers/${u.id}`} icon="forward">
+                    {seller.state === "applied" ? "Review application" : "Open seller"}
+                  </ActionLink>
+                ) : undefined
+              }
+            >
+              Marketplace
+            </CardTitle>
+            <div className="flex flex-wrap items-center gap-2">
+              <SellerStateBadge state={seller.state} />
+              {seller.changedAt && (
+                <span className="text-meta text-muted">
+                  since {formatDate(todayIST(seller.changedAt))}
+                  {seller.changedBy && `, by ${seller.changedBy}`}
+                </span>
+              )}
+            </div>
+            {seller.note && <p className="mt-3 text-meta text-muted">{seller.note}</p>}
+            {(seller.state === "approved" || seller.state === "paused") && (
+              <dl className="mt-4 grid grid-cols-2 gap-4 border-t border-line pt-4">
+                <Fact label="New listings">{seller.review === "every" ? "Zinny reviews every one" : seller.review === "none" ? "No review" : "Zinny reviews the first"}</Fact>
+                <Fact label="Live seats">{seller.liveAllowed ? "Allowed" : "Not allowed"}</Fact>
+              </dl>
             )}
           </Card>
 
@@ -304,7 +373,7 @@ export default async function UniversityPage({ params, searchParams }: { params:
               <ActionForm action={setStatusAction} className="space-y-3" confirm={`Reactivate ${u.name}?`}>
                 <input type="hidden" name="universityId" value={u.id} />
                 <input type="hidden" name="status" value="active" />
-                <p className="text-[14px] text-muted">Reactivating lets its people sign in again and turns its licence warnings back on. The change is logged with your name.</p>
+                <p className="text-body text-muted">Reactivating lets its people sign in again and turns its licence warnings back on. The change is logged with your name.</p>
                 <Field label="Note" hint="Optional">
                   <Input name="reason" placeholder="Renewal signed on 28 Oct" maxLength={300} />
                 </Field>
@@ -314,7 +383,7 @@ export default async function UniversityPage({ params, searchParams }: { params:
               <ActionForm action={setStatusAction} className="space-y-3" confirm={`Suspend ${u.name}?`}>
                 <input type="hidden" name="universityId" value={u.id} />
                 <input type="hidden" name="status" value="suspended" />
-                <p className="text-[14px] text-muted">
+                <p className="text-body text-muted">
                   Closes the institute&apos;s space, for example when a licence lapses unpaid. Its people can&apos;t sign in until you reactivate it, and
                   their work is kept. The Zinny team can still get in through support mode. Its licence warnings pause, and the reason goes into its
                   audit log with your name.

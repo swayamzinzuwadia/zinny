@@ -4,19 +4,21 @@ import { Badge, Card, Empty, ActionLink } from "@/components/ui";
 import { SlotList } from "@/components/slots";
 import { hasRole } from "@/server/authz/engine";
 import { spaceContext } from "@/server/context";
+import { hrefs } from "@/server/site/context";
 import { formatDate, todayIn } from "@/server/lib/dates";
 import { visibleSlots } from "@/server/registry";
 import { batchOptions, myLearning } from "@/server/services/enrolment";
 import { SwitchBatch } from "./switch-batch";
-import { sendParentsHome } from "../view";
+import { buyerShop, sendParentsHome } from "../view";
 
 export const metadata = { title: "My learning" };
 
 export default async function MyLearning({ params }: { params: Promise<{ uni: string }> }) {
   const { uni } = await params;
   const { actor, university } = await spaceContext(uni);
-  sendParentsHome(actor, uni);
-  if (!hasRole(actor, ["student", "alumni"])) redirect("/marketplace/library");
+  const here = await hrefs(uni);
+  await sendParentsHome(actor, uni);
+  if (!hasRole(actor, ["student", "alumni"])) redirect((await buyerShop(university)).library);
   const all = await myLearning(actor);
   const learning = all.filter((l) => l.status === "active");
   const completed = all.filter((l) => l.status === "completed");
@@ -26,14 +28,14 @@ export default async function MyLearning({ params }: { params: Promise<{ uni: st
 
   return (
     <>
-      <h1 className="mb-5 text-[26px] font-semibold tracking-tight">My learning</h1>
+      <h1 className="mb-5 text-title font-semibold tracking-tight">My learning</h1>
       {learning.length === 0 && completed.length === 0 && <Empty title="You haven't enrolled in anything yet" />}
       <div className="space-y-4">
         {learning.map((l, i) => (
           <Card key={l.enrolmentId}>
             <div className="flex flex-wrap items-start justify-between gap-2">
               <Link href={`/${uni}/learn/my/${l.enrolmentId}`} className="group min-w-0">
-                <div className="text-[16px] font-medium group-hover:text-brand">{l.course.title}</div>
+                <div className="text-lead font-medium group-hover:text-brand">{l.course.title}</div>
                 <div className="text-sm text-muted">
                   {l.batch.name} · {l.batch.timings}
                 </div>
@@ -64,7 +66,7 @@ export default async function MyLearning({ params }: { params: Promise<{ uni: st
             <Card className="hover:border-brand/40">
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div>
-                  <div className="text-[16px] font-medium">{l.course.title}</div>
+                  <div className="text-lead font-medium">{l.course.title}</div>
                   <div className="text-sm text-muted">{l.batch.name}</div>
                 </div>
                 <Badge tone="brand">Completed</Badge>
@@ -80,6 +82,7 @@ export default async function MyLearning({ params }: { params: Promise<{ uni: st
         entries={visibleSlots("learnerHubSections", actor, own)}
         props={{
           uni,
+          href: here.app,
           actor,
           university,
           enrolments: all

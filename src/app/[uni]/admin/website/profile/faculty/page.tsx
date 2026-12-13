@@ -45,6 +45,8 @@ export default async function FacultyProfilesPage({ params, searchParams }: { pa
       />
       <ProfileTabs uni={uni} actor={actor} active="faculty" pendingProfiles={counts.pending} />
       <Tabs
+        variant="pills"
+        label="Filter profiles by status"
         active={filter}
         tabs={FILTERS.map((f) => ({
           key: f.key,
@@ -66,16 +68,16 @@ export default async function FacultyProfilesPage({ params, searchParams }: { pa
                 <Thumb src={p.draft.photoMediaId ? mediaPath(uni, p.draft.photoMediaId) : null} name={p.name} size={72} round />
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
-                    <h2 className="text-[17px] font-medium">{p.name}</h2>
+                    <h2 className="text-lead font-medium">{p.name}</h2>
                     <Badge tone={TONE[p.status]}>{PROFILE_STATUS_LABEL[p.status]}</Badge>
                     {p.published && !p.visible && <Badge tone="neutral">Hidden from website</Badge>}
                   </div>
-                  <div className="text-[13px] text-muted">
+                  <div className="text-meta text-muted">
                     {p.email}
                     {p.submittedAt && <>. Sent {formatMoment(p.submittedAt, university.timezone)}</>}
                   </div>
                   {p.draft.headline && <p className="mt-3 font-medium">{p.draft.headline}</p>}
-                  {p.draft.bio && <p className="mt-1 max-w-3xl whitespace-pre-line text-[14px] text-ink/85">{p.draft.bio}</p>}
+                  {p.draft.bio && <p className="mt-1 max-w-3xl whitespace-pre-line text-body text-ink/85">{p.draft.bio}</p>}
                   {p.draft.subjects.length > 0 && (
                     <div className="mt-3 flex flex-wrap gap-1.5">
                       {p.draft.subjects.map((s) => (
@@ -83,14 +85,14 @@ export default async function FacultyProfilesPage({ params, searchParams }: { pa
                       ))}
                     </div>
                   )}
-                  <p className="mt-3 text-[13px] text-muted">
+                  <p className="mt-3 text-meta text-muted">
                     {p.courses.length ? <>Teaches {p.courses.map((c) => c.title).join(", ")}.</> : "Not teaching a published course right now."}
                   </p>
                   {p.status === "pending" && p.published && p.hasChanges && (
-                    <p className="mt-2 text-[13px] text-gold-strong">These are changes to a live profile. The current version stays on the website until you approve.</p>
+                    <p className="mt-2 text-meta text-info">These are changes to a live profile. The current version stays on the website until you approve.</p>
                   )}
                   {p.status === "changes_requested" && p.reviewNote && (
-                    <p className="mt-2 rounded-xl bg-warn-soft px-3 py-2 text-[13px] text-warn">Your note: {p.reviewNote}</p>
+                    <p className="mt-2 rounded-xl bg-warn-soft px-3 py-2 text-meta text-warn">Your note: {p.reviewNote}</p>
                   )}
                 </div>
                 <div className="flex flex-col items-end gap-2">
@@ -134,7 +136,7 @@ export default async function FacultyProfilesPage({ params, searchParams }: { pa
       )}
 
       {withoutProfile.length > 0 && (
-        <p className="mt-8 text-[14px] text-muted">
+        <p className="mt-8 text-body text-muted">
           No profile yet: {withoutProfile.map((p) => p.name).join(", ")}. They can write one from the “Your public profile” card on their dashboard.
         </p>
       )}

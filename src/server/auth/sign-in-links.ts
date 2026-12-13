@@ -121,8 +121,13 @@ type Claim = { status: "claimed"; linkId: string; userId: string; universityId: 
  *  - A browser already signed in as the same person with a full session keeps that session:
  *    the link still counts as used, and they are simply sent home.
  *  - Opening a used link again from the browser it signed in (Back, reload) goes home too.
+ *  - On an institute's own address (`only`, its id), another institute's link is "no such
+ *    link": it is not used up, and nothing says whose it is.
  */
-export async function redeemSignInLink(token: string, opts: { jar?: CookieJar; client?: ClientInfo; now?: Date } = {}): Promise<RedeemResult> {
+export async function redeemSignInLink(
+  token: string,
+  opts: { jar?: CookieJar; client?: ClientInfo; now?: Date; only?: string | null } = {},
+): Promise<RedeemResult> {
   if (typeof token !== "string" || !TOKEN_RE.test(token)) return { status: "invalid" };
   const now = opts.now ?? new Date();
   const db = systemDb();
@@ -133,7 +138,7 @@ export async function redeemSignInLink(token: string, opts: { jar?: CookieJar; c
 
   const claimed = await db.transaction(async (tx): Promise<RedeemResult | Claim> => {
     const [link] = await tx.select().from(signInLinks).where(eq(signInLinks.tokenHash, sha256(token))).for("update");
-    if (!link) return { status: "invalid" };
+    if (!link || (opts.only != null && link.universityId !== opts.only)) return { status: "invalid" };
     const sameAccount = !!existing && existing.userId === link.userId && !existing.impersonatorUserId && !parked;
     const [uni] = await tx.select({ slug: universities.slug, status: universities.status }).from(universities).where(eq(universities.id, link.universityId));
     const base = { linkId: link.id, userId: link.userId, universityId: link.universityId, universitySlug: uni?.slug ?? "", studentId: link.studentId, vouched: true };
@@ -200,14 +205,19 @@ export async function redeemSignInLink(token: string, opts: { jar?: CookieJar; c
  * link from an email takes a press of a button on Zinny's own page, because mail programs
  * fetch the addresses in a message, and a fetch must not use the link up.
  */
-export async function emailedSignInLink(token: string, now = new Date()): Promise<{ institute: string; state: "ready" | "used" | "expired" } | null> {
+export async function emailedSignInLink(
+  token: string,
+  now = new Date(),
+  only: string | null = null,
+): Promise<{ institute: string; state: "ready" | "used" | "expired" } | null> {
   if (typeof token !== "string" || !TOKEN_RE.test(token)) return null;
   const [link] = await systemDb()
-    .select({ emailed: signInLinks.emailed, usedAt: signInLinks.usedAt, expiresAt: signInLinks.expiresAt, institute: universities.name })
+    .select({ emailed: signInLinks.emailed, usedAt: signInLinks.usedAt, expiresAt: signInLinks.expiresAt, institute: universities.name, universityId: signInLinks.universityId })
     .from(signInLinks)
     .innerJoin(universities, eq(universities.id, signInLinks.universityId))
     .where(eq(signInLinks.tokenHash, sha256(token)));
-  if (!link?.emailed) return null;
+  // On an institute's own address (`only`), another institute's link is no link at all.
+  if (!link?.emailed || (only !== null && link.universityId !== only)) return null;
   return { institute: link.institute, state: link.usedAt ? "used" : link.expiresAt <= now ? "expired" : "ready" };
 }
 

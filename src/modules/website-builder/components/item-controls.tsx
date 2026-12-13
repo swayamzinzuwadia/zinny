@@ -36,7 +36,7 @@ export function ItemControls({
       <ActionButton action={itemVisibilityAction} fields={{ ...f, visible: String(!visible) }}>
         {visible ? "Hide" : "Show"}
       </ActionButton>
-      <ActionButton action={deleteItemAction} fields={f} variant="danger" confirm={`Delete ${name}? This can't be undone.`}>
+      <ActionButton action={deleteItemAction} fields={f} variant="quietDanger" confirm={`Delete ${name}? This can't be undone.`}>
         Delete
       </ActionButton>
     </div>

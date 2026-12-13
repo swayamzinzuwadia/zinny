@@ -89,13 +89,13 @@ export function startLine(b: { startDate: string; started: boolean }) {
   return b.started ? "Running now, join any week" : `Starts ${formatDate(b.startDate, { weekday: true, year: false })}`;
 }
 
-/** Seats left, with gold only when few are left (it needs attention now). */
+/** Seats left, in warn only when few are left (it needs attention soon). */
 export function SeatsLeft({ n, limit }: { n: number; limit?: number }) {
   if (n <= 0) return <span className="text-muted">Full</span>;
   const few = n <= 5 && (!limit || n / limit <= 0.5);
   return (
-    <span className={cx("inline-flex items-center gap-1.5", few ? "font-medium text-gold-strong" : "text-ink")}>
-      {few && <span className="h-1.5 w-1.5 rounded-full bg-gold" aria-hidden />}
+    <span className={cx("inline-flex items-center gap-1.5", few ? "font-medium text-warn" : "text-ink")}>
+      {few && <span className="h-1.5 w-1.5 rounded-full bg-warn" aria-hidden />}
       {n === 1 ? "1 seat left" : `${n} seats left`}
     </span>
   );
@@ -147,7 +147,7 @@ export function CourseRow({ uni, c }: { uni: string; c: PublicCourseCard }) {
 export function FacultyCard({ uni, f }: { uni: string; f: PublicFacultyCard }) {
   return (
     <Link href={`/site/${uni}/faculty/${f.id}`} className="group block">
-      <div className="relative aspect-[4/5] overflow-hidden rounded-[22px] bg-[var(--site-soft)]">
+      <div className="relative aspect-[4/5] overflow-hidden rounded-card bg-[var(--site-soft)]">
         {f.photo ? (
           <SiteImage image={f.photo} alt={`Photo of ${f.name}`} sizes="(min-width: 1024px) 270px, (min-width: 640px) 33vw, 50vw" className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.03]" />
         ) : (
@@ -163,7 +163,7 @@ export function FacultyCard({ uni, f }: { uni: string; f: PublicFacultyCard }) {
 export function PostCard({ uni, p, large }: { uni: string; p: PublicPostCard; large?: boolean }) {
   return (
     <Link href={`/site/${uni}/blog/${p.slug}`} className={cx("group block", large && "md:grid md:grid-cols-[1.25fr_1fr] md:items-center md:gap-10")}>
-      <div className="relative aspect-[16/10] overflow-hidden rounded-[22px] bg-[var(--site-soft)]">
+      <div className="relative aspect-[16/10] overflow-hidden rounded-card bg-[var(--site-soft)]">
         {p.cover && (
           <SiteImage
             image={p.cover}

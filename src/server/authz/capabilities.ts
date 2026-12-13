@@ -103,9 +103,8 @@ function summarise(
   // Abilities for parts of the panel that aren't built yet stay out of the grid.
   const list = (platform ? PLATFORM_ABILITIES : INSTITUTE_ABILITIES).filter((a) => !a.hidden);
   const derived = custom || base.edited || base.zinnyDefault ? sectionAccess(grants, SCOPE[reachKey]) : null;
-  // Marketplace has no abilities of its own: it opens with "Create and edit courses" (menuFor), so it isn't listed here.
-  // Nor has Arrivals: it opens for whoever may admit students.
-  const titles: { key: string; label: string }[] = platform ? [...PLATFORM_SECTIONS] : MENU.filter((m) => m.key !== "dashboard" && m.key !== "marketplace" && m.key !== "arrivals");
+  // Arrivals has no abilities of its own: it opens for whoever may admit students.
+  const titles: { key: string; label: string }[] = platform ? [...PLATFORM_SECTIONS] : MENU.filter((m) => m.key !== "dashboard" && m.key !== "arrivals");
 
   const sections = titles.map((t): SectionSummary => {
     const abilities = list.filter((a) => a.section === t.key && (platform || kind === "institute_admin" || worksAt(a, reachKey) || (a.locked && hasAll(has, a))));

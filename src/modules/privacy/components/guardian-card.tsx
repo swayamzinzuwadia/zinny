@@ -7,12 +7,12 @@ export async function GuardianHomeCard({ uni, actor }: HomeCardProps) {
   const s = await minorState(actor.userId);
   if (!s.minor || s.verified) return null;
   return (
-    <Card className="border-gold/50 p-5">
+    <Card className="border-info/30 p-5">
       <div className="flex items-start gap-3">
-        <span aria-hidden className="mt-1.5 size-2 shrink-0 rounded-full bg-gold" />
+        <span aria-hidden className="mt-1.5 size-2 shrink-0 rounded-full bg-info" />
         <div className="min-w-0 flex-1">
           <p className="font-medium">Waiting for your parent or guardian</p>
-          <p className="mt-1 text-[14px] text-muted">
+          <p className="mt-1 text-body text-muted">
             We sent {s.guardianName} a link at {s.contact}. Until they confirm, news, analytics and anything that tracks how you learn stay off.
           </p>
           <div className="mt-3">

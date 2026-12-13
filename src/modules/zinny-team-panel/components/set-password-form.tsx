@@ -14,8 +14,8 @@ export function SetPasswordForm({ userId, name, compact }: { userId: string; nam
         className={
           compact
             ? // In a list row it is the second action, so a quiet link next to the row's one button.
-              "inline-flex h-8 cursor-pointer list-none items-center whitespace-nowrap text-[13px] text-brand hover:underline"
-            : "inline-flex h-10 cursor-pointer list-none items-center rounded-full border border-line bg-surface px-5 text-[14px] font-medium hover:border-brand/40"
+              "inline-flex h-8 cursor-pointer list-none items-center whitespace-nowrap text-meta text-brand hover:underline"
+            : "inline-flex h-10 cursor-pointer list-none items-center rounded-full border border-line bg-surface px-5 text-body font-medium hover:border-brand/40"
         }
       >
         Set password
@@ -28,14 +28,14 @@ export function SetPasswordForm({ userId, name, compact }: { userId: string; nam
         <Field label="Type it again">
           <Input name="confirm" type="password" autoComplete="new-password" required minLength={PASSWORD_MIN} />
         </Field>
-        <label className="flex items-start gap-2.5 text-[14px]">
-          <input type="checkbox" name="signOutEverywhere" defaultChecked className="mt-1 h-4 w-4 accent-[#0b5e4c]" />
+        <label className="flex items-start gap-2.5 text-body">
+          <input type="checkbox" name="signOutEverywhere" defaultChecked className="mt-1 h-4 w-4 accent-brand" />
           <span>
             <span className="font-medium">Sign them out everywhere</span>
-            <span className="block text-[13px] text-muted">Ends every session they have open, so only the new password gets in.</span>
+            <span className="block text-meta text-muted">Ends every session they have open, so only the new password gets in.</span>
           </span>
         </label>
-        <p className="text-[12.5px] text-muted">Logged in the platform log and the institute&apos;s log with your name. The password itself is never stored in the log or shown again.</p>
+        <p className="text-meta text-muted">Logged in the platform log and the institute&apos;s log with your name. The password itself is never stored in the log or shown again.</p>
         <SubmitButton pendingText="Setting…">Set password</SubmitButton>
       </ActionForm>
     </details>

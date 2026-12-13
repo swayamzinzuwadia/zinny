@@ -29,8 +29,8 @@ export async function ContinueLearningCard({ uni, actor }: HomeCardProps) {
               <Icon name={first.next.kind} size={17} />
             </span>
             <span className="min-w-0">
-              <span className="block text-[16px] font-medium leading-snug group-hover:text-brand">{first.next.title}</span>
-              <span className="block text-[13px] text-muted">
+              <span className="block text-lead font-medium leading-snug group-hover:text-brand">{first.next.title}</span>
+              <span className="block text-meta text-muted">
                 {[first.courseTitle, KIND_LABEL[first.next.kind], formatMinutes(first.next.durationMinutes), first.next.kind === "video" && first.next.percent > 0 ? `${first.next.percent}% watched` : ""]
                   .filter(Boolean)
                   .join(" · ")}
@@ -40,15 +40,15 @@ export async function ContinueLearningCard({ uni, actor }: HomeCardProps) {
         </Link>
       ) : (
         <Link href={courseHubPath(uni, first.enrolmentId)} className="-mx-2 block rounded-xl px-2 py-1.5 hover:bg-canvas">
-          <div className="text-[13px] text-muted">{first.courseTitle}</div>
-          <div className="text-[15px]">
+          <div className="text-meta text-muted">{first.courseTitle}</div>
+          <div className="text-body">
             {first.nextUnlock ? `You're up to date. The next lesson opens on ${formatDate(first.nextUnlock.unlockOn!, { weekday: true })}.` : "You've finished every lesson that's open."}
           </div>
         </Link>
       )}
       <div className="mt-2 flex items-center gap-3">
         <ProgressBar percent={first.percent} className="flex-1" label={`${first.courseTitle}: ${first.percent}%`} />
-        <span className="tabular text-[13px] text-muted">{first.percent}%</span>
+        <span className="tabular text-meta text-muted">{first.percent}%</span>
       </div>
 
       {rest.length > 0 && (
@@ -60,8 +60,8 @@ export async function ContinueLearningCard({ uni, actor }: HomeCardProps) {
                 title={c.next ? `Next: ${c.next.title}` : undefined}
                 className="group flex items-baseline justify-between gap-3 py-3"
               >
-                <span className="min-w-0 truncate text-[14px] group-hover:text-brand">{c.courseTitle}</span>
-                <span className="tabular shrink-0 text-[13px] text-muted">{c.percent}%</span>
+                <span className="min-w-0 truncate text-body group-hover:text-brand">{c.courseTitle}</span>
+                <span className="tabular shrink-0 text-meta text-muted">{c.percent}%</span>
               </Link>
             </li>
           ))}

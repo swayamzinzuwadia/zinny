@@ -44,15 +44,15 @@ export async function WebsiteCard({ uni, actor }: DashboardCardProps) {
         Website
       </CardTitle>
       {items.length === 0 ? (
-        <p className="text-[14px] text-muted">
+        <p className="text-body text-muted">
           Nothing needs you right now. {plural(o.enquiries.contacted, "enquiry", "enquiries")} in progress.
         </p>
       ) : (
         <ul className="divide-y divide-line">
           {items.map((i) => (
             <li key={i.href}>
-              <Link href={i.href} className="flex items-center gap-3 py-2.5 text-[14px] hover:text-brand">
-                <span className={cx("h-2 w-2 shrink-0 rounded-full bg-gold")} aria-hidden />
+              <Link href={i.href} className="flex items-center gap-3 py-2.5 text-body hover:text-brand">
+                <span className={cx("h-2 w-2 shrink-0 rounded-full bg-warn")} aria-hidden />
                 {i.text}
               </Link>
             </li>
@@ -81,9 +81,9 @@ export async function MyProfileCard({ uni, actor }: DashboardCardProps) {
           ? "Waiting for an admin to approve it."
           : "Your draft isn't sent yet.";
   return (
-    <Card className={cx(p?.status === "changes_requested" && "border-gold/60")}>
+    <Card className={cx(p?.status === "changes_requested" && "border-warn/40")}>
       <CardTitle hint={p ? PROFILE_STATUS_LABEL[p.status] : "Not started"}>Your public profile</CardTitle>
-      <p className="mb-4 text-[14px] text-muted">{line}</p>
+      <p className="mb-4 text-body text-muted">{line}</p>
       <ButtonLink href={`/${uni}/admin/website/profile/me`} variant={p ? "secondary" : "primary"} size="sm">
         {p ? "Edit my profile page" : "Write my profile page"}
       </ButtonLink>

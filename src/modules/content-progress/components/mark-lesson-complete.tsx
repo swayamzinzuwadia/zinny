@@ -20,10 +20,10 @@ export function MarkLessonComplete({ uni, lessonId, completed, nextHref }: { uni
   const [state, action] = useActionState(markLessonCompleteAction, null);
   const done = completed || !!state?.ok;
   return (
-    <div className="rounded-[22px] border border-line bg-surface p-4 sm:p-5">
+    <div className="rounded-card border border-line bg-surface p-4 sm:p-5">
       {done ? (
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <span className="inline-flex items-center gap-2 text-[15px] font-medium text-brand-strong">
+          <span className="inline-flex items-center gap-2 text-body font-medium text-brand-strong">
             <svg viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
               <path d="m5.5 10.5 3 3 6-6.5" />
             </svg>
@@ -39,7 +39,7 @@ export function MarkLessonComplete({ uni, lessonId, completed, nextHref }: { uni
         <form action={action} className="flex flex-wrap items-center justify-between gap-3">
           <input type="hidden" name="uni" value={uni} />
           <input type="hidden" name="lessonId" value={lessonId} />
-          <span className="text-[14px] text-muted">Done with this lesson? Mark it complete to count it toward your progress.</span>
+          <span className="text-body text-muted">Done with this lesson? Mark it complete to count it toward your progress.</span>
           <Submit />
         </form>
       )}

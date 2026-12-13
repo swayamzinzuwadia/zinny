@@ -217,8 +217,8 @@ export function TestPlayer({ uni, paper }: { uni: string; paper: PaperView }) {
         <div className="sticky top-0 z-20 -mx-4 mb-4 border-b border-line bg-canvas/95 px-4 py-3 backdrop-blur sm:-mx-6 sm:px-6">
           <div className="flex items-center justify-between gap-3">
             <div className="min-w-0">
-              <div className="truncate text-[15px] font-medium">{paper.title}</div>
-              <div className="text-[12px] text-muted">
+              <div className="truncate text-body font-medium">{paper.title}</div>
+              <div className="text-caption text-muted">
                 {answered} of {items.length} answered ·{" "}
                 <span className={cx(anyError && "text-danger")} aria-live="polite">
                   {anyError ? "Not saved, retrying" : unsaved ? "Saving…" : "All answers saved"}
@@ -228,8 +228,8 @@ export function TestPlayer({ uni, paper }: { uni: string; paper: PaperView }) {
             {remaining !== null && (
               <div
                 className={cx(
-                  "tabular shrink-0 rounded-full px-3.5 py-1.5 text-[16px] font-semibold",
-                  low ? "bg-gold text-brand-deep" : "bg-brand-deep text-canvas",
+                  "tabular shrink-0 rounded-full px-3.5 py-1.5 text-lead font-semibold",
+                  low ? "bg-warn text-canvas" : "bg-brand-deep text-canvas",
                 )}
                 role="timer"
                 aria-label={`Time left ${clock(remaining)}`}
@@ -256,7 +256,7 @@ export function TestPlayer({ uni, paper }: { uni: string; paper: PaperView }) {
                   className={cx(
                     "h-1 w-full rounded-full",
                     isAnswered(responses[i.id]) ? "bg-brand" : "bg-line",
-                    paper.onePerPage && k === page && "ring-2 ring-gold",
+                    paper.onePerPage && k === page && "ring-2 ring-brand",
                   )}
                 />
               </button>
@@ -265,20 +265,20 @@ export function TestPlayer({ uni, paper }: { uni: string; paper: PaperView }) {
         </div>
 
         {notice && (
-          <div className="mb-4 flex items-start justify-between gap-3 rounded-2xl bg-gold-soft px-4 py-3 text-[14px] text-ink" role="status">
+          <div className="mb-4 flex items-start justify-between gap-3 rounded-2xl bg-warn-soft px-4 py-3 text-body text-ink" role="status">
             <span>{notice}</span>
-            <button type="button" onClick={() => setNotice(null)} className="text-[13px] text-gold-strong">
+            <button type="button" onClick={() => setNotice(null)} className="text-meta font-medium text-warn">
               Dismiss
             </button>
           </div>
         )}
 
         {paper.fullscreenRequired && !isFull && !done.current && (
-          <div className="mb-4 rounded-2xl border border-gold bg-surface p-4 text-[14px]">
+          <div className="mb-4 rounded-2xl border border-warn/40 bg-surface p-4 text-body">
             <p className="mb-3">This test runs in full screen. Leaving full screen is recorded.</p>
             <button
               type="button"
-              className={buttonClass("gold", "sm")}
+              className={buttonClass("primary", "sm")}
               onClick={() => document.documentElement.requestFullscreen().catch(() => setIsFull(true))}
             >
               Go back to full screen
@@ -287,7 +287,7 @@ export function TestPlayer({ uni, paper }: { uni: string; paper: PaperView }) {
         )}
 
         {paper.tabSwitchLimit !== null && tabSwitches > 0 && (
-          <p className="mb-4 text-[13px] text-muted">
+          <p className="mb-4 text-meta text-muted">
             You&apos;ve left the test {tabSwitches} time{tabSwitches === 1 ? "" : "s"}. Limit: {paper.tabSwitchLimit}.
           </p>
         )}
@@ -321,13 +321,13 @@ export function TestPlayer({ uni, paper }: { uni: string; paper: PaperView }) {
                 )}
               </div>
             ) : (
-              <span className="text-[13px] text-muted">
+              <span className="text-meta text-muted">
                 {answered} of {items.length} answered
               </span>
             )}
             {confirming ? (
               <div className="flex items-center gap-2">
-                <span className="hidden text-[13px] text-muted sm:inline">
+                <span className="hidden text-meta text-muted sm:inline">
                   {items.length - answered ? `${items.length - answered} unanswered. ` : ""}Submit now?
                 </span>
                 <button type="button" className={buttonClass("secondary")} onClick={() => setConfirming(false)} disabled={submitting}>
@@ -348,7 +348,7 @@ export function TestPlayer({ uni, paper }: { uni: string; paper: PaperView }) {
             )}
           </div>
           {confirming && items.length - answered > 0 && (
-            <p className="mx-auto mt-1 max-w-3xl text-[12px] text-muted sm:hidden">
+            <p className="mx-auto mt-1 max-w-3xl text-caption text-muted sm:hidden">
               {items.length - answered} unanswered. You can&apos;t change answers after submitting.
             </p>
           )}
@@ -377,8 +377,8 @@ function QuestionCard({
   const picked = value && "option" in value ? value.option : null;
   const many = value && "options" in value ? value.options : [];
   return (
-    <li className="rounded-[22px] border border-line bg-surface p-4 sm:p-6">
-      <div className="mb-2 flex items-center justify-between text-[12px] text-muted">
+    <li className="rounded-card border border-line bg-surface p-4 sm:p-6">
+      <div className="mb-2 flex items-center justify-between text-caption text-muted">
         <span>
           Question {index + 1} of {total}
         </span>
@@ -387,7 +387,7 @@ function QuestionCard({
           {item.negativeMarks > 0 && `, −${item.negativeMarks} if wrong`}
         </span>
       </div>
-      <p id={`${name}-label`} className="mb-4 whitespace-pre-wrap text-[16px] font-medium leading-relaxed">
+      <p id={`${name}-label`} className="mb-4 whitespace-pre-wrap text-lead font-medium leading-relaxed">
         {item.prompt}
       </p>
 
@@ -397,7 +397,7 @@ function QuestionCard({
             <label
               key={o.id}
               className={cx(
-                "flex min-h-12 cursor-pointer items-center gap-3 rounded-2xl border px-4 py-3 text-[15px] transition-colors",
+                "flex min-h-12 cursor-pointer items-center gap-3 rounded-2xl border px-4 py-3 text-body transition-colors",
                 picked === o.id ? "border-brand bg-brand-soft" : "border-line hover:border-brand/40",
               )}
             >
@@ -409,12 +409,12 @@ function QuestionCard({
                 onChange={() => onChange({ option: o.id })}
                 className="h-4 w-4 accent-brand"
               />
-              {item.type === "single" && <span className="text-[13px] text-muted">{String.fromCharCode(65 + k)}</span>}
+              {item.type === "single" && <span className="text-meta text-muted">{String.fromCharCode(65 + k)}</span>}
               <span className="flex-1">{o.text}</span>
             </label>
           ))}
           {picked && (
-            <button type="button" onClick={() => onChange(null)} className="justify-self-start text-[13px] text-muted underline-offset-4 hover:underline">
+            <button type="button" onClick={() => onChange(null)} className="justify-self-start text-meta text-muted underline-offset-4 hover:underline">
               Clear my answer
             </button>
           )}
@@ -423,14 +423,14 @@ function QuestionCard({
 
       {item.type === "multiple" && (
         <div role="group" aria-labelledby={`${name}-label`} className="grid gap-2">
-          <p className="text-[13px] text-muted">Pick every right answer.</p>
+          <p className="text-meta text-muted">Pick every right answer.</p>
           {item.options.map((o, k) => {
             const on = many.includes(o.id);
             return (
               <label
                 key={o.id}
                 className={cx(
-                  "flex min-h-12 cursor-pointer items-center gap-3 rounded-2xl border px-4 py-3 text-[15px]",
+                  "flex min-h-12 cursor-pointer items-center gap-3 rounded-2xl border px-4 py-3 text-body",
                   on ? "border-brand bg-brand-soft" : "border-line hover:border-brand/40",
                 )}
               >
@@ -443,7 +443,7 @@ function QuestionCard({
                   }}
                   className="h-4 w-4 accent-brand"
                 />
-                <span className="text-[13px] text-muted">{String.fromCharCode(65 + k)}</span>
+                <span className="text-meta text-muted">{String.fromCharCode(65 + k)}</span>
                 <span className="flex-1">{o.text}</span>
               </label>
             );
@@ -461,11 +461,11 @@ function QuestionCard({
           rows={5}
           maxLength={5000}
           placeholder="Type your answer"
-          className="w-full rounded-2xl border border-line bg-surface px-4 py-3 text-[15px] leading-relaxed outline-none focus:border-brand focus:ring-4 focus:ring-gold-soft"
+          className="w-full rounded-2xl border border-line bg-surface px-4 py-3 text-body leading-relaxed outline-none focus:border-brand focus:ring-4 focus:ring-brand/15"
         />
       )}
 
-      <div className="mt-2 h-4 text-right text-[12px]" aria-live="polite">
+      <div className="mt-2 h-4 text-right text-caption" aria-live="polite">
         {state === "saving" && <span className="text-muted">Saving…</span>}
         {state === "error" && <span className="text-danger">Not saved yet. Retrying.</span>}
       </div>
@@ -503,9 +503,9 @@ function NumericInput({
           } else setBad(true);
         }}
         placeholder="Your answer"
-        className="h-12 w-full max-w-xs rounded-2xl border border-line bg-surface px-4 text-[16px] outline-none focus:border-brand focus:ring-4 focus:ring-gold-soft"
+        className="h-12 w-full max-w-xs rounded-2xl border border-line bg-surface px-4 text-lead outline-none focus:border-brand focus:ring-4 focus:ring-brand/15"
       />
-      {bad && <p className="mt-1 text-[13px] text-danger">Type a number, like 42 or 3.5.</p>}
+      {bad && <p className="mt-1 text-meta text-danger">Type a number, like 42 or 3.5.</p>}
     </div>
   );
 }
