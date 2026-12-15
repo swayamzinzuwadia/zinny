@@ -19,22 +19,12 @@ const pools: Pools = (g.__zinny ??= { raw: [] });
  *   DATABASE_PREPARE=0 turns prepared statements off. Needed behind a transaction-mode
  *                      pooler (Supabase port 6543, PgBouncer), which hands each transaction
  *                      a different server connection.
- *
- * With prepared statements off, queries are also sent one at a time on each connection
- * (`max_pipeline: 0`). Left alone, the library writes the next query onto a connection before
- * the last one is answered. A transaction-mode pooler lets go of the server connection as soon
- * as a query outside a transaction is done, so the second query's reply is lost: that
- * connection waits for ever, and the server connection is handed on half-used, failing someone
- * else's query with a statement timeout. A few of those and every page on that instance hangs.
- * tests/core/db-pipeline.test.ts reads the wire to hold this.
  */
-export function poolOptions(env: NodeJS.ProcessEnv = process.env): { max: number; prepare: boolean; max_pipeline?: number } {
+export function poolOptions(env: NodeJS.ProcessEnv = process.env): { max: number; prepare: boolean } {
   const max = Number(env.DATABASE_POOL_MAX);
-  const prepare = env.DATABASE_PREPARE !== "0";
   return {
     max: Number.isInteger(max) && max >= 1 && max <= 100 ? max : 10,
-    prepare,
-    ...(prepare ? {} : { max_pipeline: 0 }),
+    prepare: env.DATABASE_PREPARE !== "0",
   };
 }
 
