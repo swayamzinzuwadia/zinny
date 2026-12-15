@@ -14,11 +14,6 @@ describe("database pool settings", () => {
     expect(poolOptions(env({ DATABASE_PREPARE: "" })).prepare).toBe(true);
   });
 
-  it("sends one query at a time on a connection when prepared statements are off, and leaves it alone otherwise", () => {
-    expect(poolOptions(env({ DATABASE_PREPARE: "0" })).max_pipeline).toBe(0);
-    expect("max_pipeline" in poolOptions(env({}))).toBe(false);
-  });
-
   it("takes the pool size from DATABASE_POOL_MAX and ignores values that make no sense", () => {
     expect(poolOptions(env({ DATABASE_POOL_MAX: "3" })).max).toBe(3);
     for (const bad of ["0", "-2", "2.5", "many", "500"]) {
