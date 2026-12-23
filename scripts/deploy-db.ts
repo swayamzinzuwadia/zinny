@@ -58,8 +58,8 @@ export function sessionPoolerUrl(url: string, poolerHost = POOLER_HOST): string 
   return out.toString();
 }
 
-/** The owner address to push through: the given one if it answers, else the session pooler. */
-async function reachableOwnerUrl(url: string): Promise<string> {
+/** The owner address to use from a build: the given one if it answers, else the session pooler. */
+export async function reachableOwnerUrl(url: string): Promise<string> {
   // The transaction pooler can't take schema changes; go straight to the session pooler.
   if ((new URL(url).port || "5432") !== "6543" && (await answers(url))) return url;
   const pooler = sessionPoolerUrl(url);

@@ -12,6 +12,7 @@
  */
 import postgres from "postgres";
 import { storageFromEnv } from "../src/contracts/storage";
+import { reachableOwnerUrl } from "./deploy-db";
 
 const PROBE_UNI = "00000000-0000-0000-0000-000000000000";
 
@@ -29,9 +30,11 @@ async function main() {
   await store.delete(probe);
   console.log(`deploy-storage: the bucket takes uploads, downloads and deletes (links ${store.servedByApp ? "go through /api/storage" : "are presigned"}).`);
 
-  const url = process.env.DATABASE_URL_OWNER;
-  if (!url) return;
-  const sql = postgres(url, { max: 1, prepare: false, onnotice: () => {} });
+  const given = process.env.DATABASE_URL_OWNER;
+  if (!given) return;
+  // The same way in as the schema push: Supabase's direct address doesn't answer a Vercel build.
+  const url = await reachableOwnerUrl(given);
+  const sql = postgres(url, { max: 1, prepare: false, connect_timeout: 20, onnotice: () => {} });
   try {
     const [{ staged }] = await sql<{ staged: boolean }[]>`select to_regclass('zinny_restore.files') is not null as staged`;
     if (!staged) return;
