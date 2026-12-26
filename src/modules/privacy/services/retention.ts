@@ -8,6 +8,7 @@ import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { Tx } from "@/db/client";
 import { auditLog, domainEvents, roleAssignments, users } from "@/db/schema";
 import { audit, notify, sendEmail, withTenant, type Actor } from "@/server/core";
+import { revokeAllSessions } from "@/server/auth/session";
 import { NotFoundError, ValidationError } from "@/server/errors";
 import { dpdpRetentionFlags, dpdpSettings } from "../schema";
 import { DEFAULT_INACTIVE_DAYS, ERASURE_NOTICE_HOURS, isInactive, noticeServed } from "../lib/rules";
@@ -92,10 +93,21 @@ export async function retentionSweep(actor: Actor, now = new Date()): Promise<Sw
     const activity = await lastActive(tx);
     const open = await tx.select().from(dpdpRetentionFlags).where(isNull(dpdpRetentionFlags.resolvedAt));
     const openBy = new Map(open.map((f) => [f.userId, f]));
+    // A decision to keep an account (an admin's, or the job's when the learner came back) starts
+    // the period again from that day. Without it the next run would flag the same account again
+    // and, when the institute anonymises, erase it 48 hours after the admin chose to keep it.
+    const kept = await tx
+      .select({ userId: dpdpRetentionFlags.userId, at: sql<string>`max(${dpdpRetentionFlags.resolvedAt})` })
+      .from(dpdpRetentionFlags)
+      .where(eq(dpdpRetentionFlags.outcome, "kept"))
+      .groupBy(dpdpRetentionFlags.userId);
+    const keptAt = new Map(kept.map((k) => [k.userId, new Date(k.at)]));
     const fresh: string[] = [];
     for (const a of activity) {
       const flag = openBy.get(a.userId);
-      if (isInactive(a.lastActiveAt, s.inactiveDays, now)) {
+      const keptOn = keptAt.get(a.userId);
+      const since = keptOn && keptOn > a.lastActiveAt ? keptOn : a.lastActiveAt;
+      if (isInactive(since, s.inactiveDays, now)) {
         if (!flag) {
           await tx.insert(dpdpRetentionFlags).values({ universityId, userId: a.userId, lastActiveAt: a.lastActiveAt, flaggedAt: now });
           fresh.push(a.userId);
@@ -143,19 +155,28 @@ export async function listRetentionFlags(actor: Actor): Promise<FlagRow[]> {
   );
 }
 
-/** An admin decides about one flagged account: keep it, or anonymise it now (after the notice period). */
-export async function resolveRetentionFlag(actor: Actor, flagId: string, outcome: "kept" | "anonymised", now = new Date()) {
+/**
+ * An admin decides about one flagged account: keep it, or anonymise it now (after the notice
+ * period). An anonymised person is signed out everywhere once the change is saved, as when the
+ * daily job or an approved erasure request does it: the login's password and email are gone,
+ * so its sessions go too.
+ */
+export async function resolveRetentionFlag(actor: Actor, flagId: string, outcome: "kept" | "anonymised", now = new Date()): Promise<{ userId: string; anonymised: boolean }> {
   assertHandler(actor);
   if (!/^[0-9a-f-]{36}$/i.test(flagId)) throw new NotFoundError("Flag");
-  return withTenant(actor, async (tx) => {
+  const done = await withTenant(actor, async (tx) => {
     const [flag] = await tx.select().from(dpdpRetentionFlags).where(and(eq(dpdpRetentionFlags.id, flagId), isNull(dpdpRetentionFlags.resolvedAt)));
     if (!flag) throw new NotFoundError("Flag");
+    let anonymised = false;
     if (outcome === "anonymised") {
       if (!noticeServed(flag.flaggedAt, now)) throw new ValidationError(`The learner was told ${ERASURE_NOTICE_HOURS} hours before erasure; wait until that has passed.`);
-      await eraseInInstitute(tx, actor, flag.userId, now);
+      anonymised = (await eraseInInstitute(tx, actor, flag.userId, now)).anonymised;
     }
     await tx.update(dpdpRetentionFlags).set({ resolvedAt: now, outcome }).where(eq(dpdpRetentionFlags.id, flag.id));
     await audit(tx, actor, `privacy.retention.${outcome}`, "dpdp_retention_flags", flag.id, { userId: flag.userId });
+    return { userId: flag.userId, anonymised };
   });
+  // After the commit, and never for a look-inside or dry run, where nothing was saved.
+  if (done.anonymised && !actor.dryRun) await revokeAllSessions(done.userId);
+  return done;
 }
-

@@ -14,6 +14,7 @@ import { and, count, desc, eq, gt, inArray, isNull, ne, or } from "drizzle-orm";
 import type { Tx } from "@/db/client";
 import { courses, enrolments, invoices, orders, roleAssignments, universities, users } from "@/db/schema";
 import { eraseStudentRecordTx, withTenant, type Actor } from "@/server/core";
+import { maskEmail, maskPhone, normalizePhone } from "@/server/auth/phone";
 import { onbStudentKyc } from "@/modules/onboarding/schema";
 import { dpdpConsents, dpdpRequests } from "../schema";
 import { INVOICE_RETENTION_YEARS, NOTICE_VERSION } from "../lib/rules";
@@ -111,7 +112,14 @@ export type DataExport = Awaited<ReturnType<typeof exportMyData>>;
 export async function exportMyData(actor: Actor, now = new Date()) {
   const me = selfOf(actor);
   const collect = async (tx: Tx) => {
-    const [profile] = await tx.select({ name: users.name, email: users.email, phone: users.phone, createdAt: users.createdAt }).from(users).where(eq(users.id, me.userId));
+    const [login] = await tx.select({ name: users.name, email: users.email, phone: users.phone, createdAt: users.createdAt }).from(users).where(eq(users.id, me.userId));
+    // The login's email and mobile belong to the whole account. A session one institute opened
+    // (a website link, a code sent to a number its staff typed in) gets them masked here as on
+    // the profile page: enough to recognise, never to copy.
+    const profile =
+      login && actor.limitedSession
+        ? { ...login, email: maskEmail(login.email), phone: login.phone ? maskPhone(normalizePhone(login.phone) ?? login.phone) : login.phone }
+        : login;
     const roles = await tx
       .select({ role: roleAssignments.role, scope: roleAssignments.scopeType, institute: universities.name, startsAt: roleAssignments.startsAt, endsAt: roleAssignments.endsAt, revokedAt: roleAssignments.revokedAt })
       .from(roleAssignments)

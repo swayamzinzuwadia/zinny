@@ -430,7 +430,13 @@ export async function storeContent(
     await resyncIf(tx, actor, l.courseId, later, countsTowardProgress(l) !== countsTowardProgress(after));
     return after;
   };
-  if (input.tx && input.later) return run(input.tx, input.later);
+  if (input.tx && input.later) {
+    // The caller commits and runs the after-commit work itself (a finished upload). The same
+    // guard as `change`: a file another lesson still plays is not deleted.
+    const r = await run(input.tx, input.later);
+    input.later.deleteKeys = await unusedKeys(input.tx, input.later.deleteKeys);
+    return r;
+  }
   return change(actor, run);
 }
 

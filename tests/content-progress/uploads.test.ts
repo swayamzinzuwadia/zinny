@@ -68,6 +68,31 @@ describe("lesson file uploads", () => {
     expect(await storage().get(second)).toBeNull();
   });
 
+  it("replacing a file keeps the old one while another lesson still plays it (a lecture sold on the marketplace)", async () => {
+    const ctx = await setupLearning({ name: "Replace Shared U", lessons: [{ title: "Notes", kind: "pdf" }] });
+    const send = async (title: string) => {
+      const body = makePdf(title, [{ text: title }]);
+      const u = await startUpload(ctx.hod, { lessonId: ctx.lessons[0].id, fileName: `${title}.pdf`, size: body.length });
+      await uploadPart(ctx.hod, u.uploadId, 0, body);
+      return (await finishUpload(ctx.hod, u.uploadId)).key;
+    };
+    const first = await send("First");
+    // What selling the lesson does: a second lesson row that shares the same stored file.
+    const [original] = await systemDb().select().from(contentLessons).where(eq(contentLessons.id, ctx.lessons[0].id));
+    const [copy] = await systemDb()
+      .insert(contentLessons)
+      .values({ ...original, id: crypto.randomUUID(), title: "Notes (sold copy)", position: original.position + 1 })
+      .returning();
+    const second = await send("Second");
+    // The buyer's copy still points at the first file, so it must still be there.
+    expect(await storage().get(first)).not.toBeNull();
+    expect(await storage().get(second)).not.toBeNull();
+    // Once the copy is gone too, replacing again removes the file nobody uses.
+    await systemDb().delete(contentLessons).where(eq(contentLessons.id, copy.id));
+    await send("Third");
+    expect(await storage().get(second)).toBeNull();
+  });
+
   it("checks the real file type, the size and each part's length", async () => {
     const ctx = await setupLearning({ name: "Upload Checks U", lessons: [{ title: "Notes", kind: "pdf" }, { title: "Read", kind: "text" }] });
     const fake = Buffer.from("<html><script>alert(1)</script></html>");

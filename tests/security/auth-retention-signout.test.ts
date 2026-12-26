@@ -7,7 +7,7 @@ import { closeDb } from "@/db/client";
 import { systemActorFor } from "@/server/actor";
 import { createSession, listSessions } from "@/server/auth/session";
 import privacy from "@/modules/privacy";
-import { retentionSweep, saveRetentionSettings } from "@/modules/privacy/services/retention";
+import { listRetentionFlags, resolveRetentionFlag, retentionSweep, saveRetentionSettings } from "@/modules/privacy/services/retention";
 import { instituteWithStudent } from "../privacy/helpers";
 
 afterAll(closeDb);
@@ -36,6 +36,18 @@ describe("retention anonymising", () => {
     } finally {
       vi.useRealTimers();
     }
+    expect(await listSessions(studentUser.id, new Date(now))).toEqual([]);
+  });
+
+  it("an admin anonymising a flagged account by hand signs the person out as well", async () => {
+    const { admin, uni, studentUser } = await instituteWithStudent("Retention Hand Signout");
+    await saveRetentionSettings(admin, { inactiveDays: 365, retentionAction: "flag", grievanceName: "", grievanceEmail: "" });
+    await createSession(studentUser.id, "password", client);
+    const now = Date.now();
+    expect((await retentionSweep(systemActorFor(uni.id), new Date(now + 400 * DAY))).flagged).toBe(1);
+    const [flag] = await listRetentionFlags(admin);
+    const out = await resolveRetentionFlag(admin, flag.id, "anonymised", new Date(now + 403 * DAY));
+    expect(out).toMatchObject({ userId: studentUser.id, anonymised: true });
     expect(await listSessions(studentUser.id, new Date(now))).toEqual([]);
   });
 });

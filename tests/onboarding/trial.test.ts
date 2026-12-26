@@ -15,6 +15,7 @@ import { trialLine } from "@/modules/onboarding/components/trial-banner";
 import { grant, makeUser } from "../fixtures";
 import { loadActor } from "@/server/actor";
 import { trialInstitute, upload } from "./helpers";
+import { licence, team } from "../zinny-team-panel/helpers";
 
 afterAll(closeDb);
 
@@ -75,6 +76,46 @@ describe("the freeze job", () => {
     await payPlanTestMode(t.admin, "standard");
     expect(await freezeIfTrialOver(systemActorFor(t.universityId), at(addDays(t.trialEndsAt, 1)))).toBe("unchanged");
     expect((await statusOf(t.universityId)).status).toBe("active");
+  });
+
+  it("doesn't freeze a paying institute when its licence is renewed before the term ends", async () => {
+    const t = await trialInstitute();
+    await upload(t.admin, "pan");
+    await payPlanTestMode(t.admin, "standard");
+    const [paid] = await systemDb().select().from(platLicences).where(eq(platLicences.universityId, t.universityId));
+    // Auto-renew runs some days before the end: the licence row then holds the next term, which starts in the future.
+    const { runBillingFor } = await import("@/modules/zinny-team-panel/services/automation");
+    const sys = systemActorFor(t.universityId);
+    expect((await runBillingFor(sys, addDays(paid.endDate, -10))).renewed).toBe(1);
+    const [renewed] = await systemDb().select().from(platLicences).where(eq(platLicences.universityId, t.universityId));
+    expect(renewed.startDate > addDays(paid.endDate, -9)).toBe(true);
+    // The days left of the term they already paid for are still covered.
+    expect(await freezeIfTrialOver(sys, at(addDays(paid.endDate, -9)))).toBe("unchanged");
+    expect((await statusOf(t.universityId)).status).toBe("active");
+    // Once the renewed term has run out too, with nothing after it, the freeze applies.
+    expect(await freezeIfTrialOver(sys, at(addDays(renewed.endDate, 1)))).toBe("frozen");
+  });
+
+  it("unfreezes an institute once the Zinny team has set up its licence", async () => {
+    const t = await trialInstitute();
+    const sys = systemActorFor(t.universityId);
+    expect(await freezeIfTrialOver(sys, at(t.trialEndsAt))).toBe("frozen");
+    // Paid by bank transfer: a Zinny team member saves the licence on the licences page.
+    const { saveLicence } = await import("@/modules/zinny-team-panel/services/licences");
+    const day = addDays(t.trialEndsAt, 1);
+    await saveLicence(await team("Finance Farid", "super_admin"), t.universityId, licence({ startDate: day, endDate: addDays(day, 364) }));
+    expect(await freezeIfTrialOver(sys, at(day))).toBe("unfrozen");
+    expect((await statusOf(t.universityId)).status).toBe("active");
+    expect(await freezeIfTrialOver(sys, at(day))).toBe("unchanged");
+  });
+
+  it("leaves an institute the Zinny team suspended alone, licence or not", async () => {
+    const t = await trialInstitute();
+    await upload(t.admin, "pan");
+    await payPlanTestMode(t.admin, "standard");
+    await systemDb().update(universities).set({ status: "suspended" }).where(eq(universities.id, t.universityId));
+    expect(await freezeIfTrialOver(systemActorFor(t.universityId), at(addDays(t.trialEndsAt, 1)))).toBe("unchanged");
+    expect((await statusOf(t.universityId)).status).toBe("suspended");
   });
 });
 
