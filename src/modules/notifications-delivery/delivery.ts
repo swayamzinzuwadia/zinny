@@ -357,13 +357,56 @@ export async function sendDueDeliveries(actor: Actor, opts: RunOptions = {}): Pr
         .returning({ id: notifDeliveries.id });
       result.deferred = moved.length;
     }
-    const due = await tx
-      .select({ id: notifDeliveries.id, kind: notifDeliveries.kind, channel: notifDeliveries.channel })
+    const waiting = await tx
+      .select({
+        id: notifDeliveries.id,
+        kind: notifDeliveries.kind,
+        channel: notifDeliveries.channel,
+        userId: notifDeliveries.userId,
+        recipient: notifDeliveries.recipient,
+        security: notifDeliveries.security,
+        source: notifDeliveries.source,
+      })
       .from(notifDeliveries)
       .where(and(eq(notifDeliveries.status, "queued"), lte(notifDeliveries.nextAttemptAt, now)))
       .orderBy(asc(notifDeliveries.nextAttemptAt), asc(notifDeliveries.createdAt))
       .limit(SEND_LIMIT);
-    const configs = await kindConfigs(tx, due.map((d) => d.kind));
+    const configs = await kindConfigs(tx, waiting.map((d) => d.kind));
+
+    // A message can wait for hours (the night hold, a retry, "Send again"). The choice that
+    // counts is the one in force when it goes out, so a person who turned it off in the
+    // meantime, or an admin who turned the channel off, isn't sent it. Security messages go
+    // regardless, as they do when they are planned.
+    const optional = waiting.filter((d) => d.source === "notification" && !d.security && d.userId);
+    const prefs = await preferenceMap(tx, optional.map((d) => d.userId!), optional.map((d) => d.kind));
+    const emailKinds = [...new Set(optional.filter((d) => d.channel === "email").map((d) => d.kind))];
+    const suppressed = new Set(
+      emailKinds.length
+        ? (
+            await tx
+              .select({ address: notifSuppressions.address, kind: notifSuppressions.kind })
+              .from(notifSuppressions)
+              .where(inArray(notifSuppressions.kind, emailKinds))
+          ).map((s) => `${s.address}|${s.kind}`)
+        : [],
+    );
+    const off = new Map<string, string>();
+    for (const d of optional) {
+      const state = configs.get(d.kind)?.channels[d.channel];
+      if (!state) continue;
+      if (state === "off") off.set(d.id, "This channel was turned off for this message before it was sent.");
+      else if (!channelAllowed(state, prefs.get(prefKey(d.userId!, d.kind, d.channel))) || (d.channel === "email" && suppressed.has(`${d.recipient}|${d.kind}`))) {
+        off.set(d.id, "They turned this message off before it was sent.");
+      }
+    }
+    for (const reason of new Set(off.values())) {
+      const ids = [...off].filter(([, r]) => r === reason).map(([id]) => id);
+      await tx
+        .update(notifDeliveries)
+        .set({ status: "skipped", lastError: reason, nextAttemptAt: null, lockedUntil: null, updatedAt: now })
+        .where(and(inArray(notifDeliveries.id, ids), eq(notifDeliveries.status, "queued")));
+    }
+    const due = waiting.filter((d) => !off.has(d.id)).map((d) => ({ id: d.id, kind: d.kind, channel: d.channel }));
     return { university, timezone, configs, due };
   });
 

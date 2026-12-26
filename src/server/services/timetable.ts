@@ -8,7 +8,7 @@ import type { Tx } from "@/db/client";
 import { batches, enrolments, parentLinks, roleAssignments, sessionOverrides, universities, users } from "@/db/schema";
 import { assertCan, can, isActive, reach, type Actor } from "../authz/engine";
 import { NotFoundError } from "../errors";
-import { addDays, todayIn, weekStart } from "../lib/dates";
+import { addDays, minutesNowIn, toMinutes, todayIn, weekStart } from "../lib/dates";
 import { withTenant } from "../tenant";
 import { annotateWithPlansTx } from "./batch-plan";
 import { scheduledBatches } from "./batches";
@@ -34,7 +34,8 @@ export async function studentTimetable(actor: Actor, range?: { from: string; to:
         .where(and(eq(parentLinks.parentUserId, actor.userId), eq(parentLinks.studentUserId, ownerUserId)));
       if (!link) throw new NotFoundError("Student");
     }
-    const today = todayIn(await tzOf(tx, actor.universityId!));
+    const tz = await tzOf(tx, actor.universityId!);
+    const today = todayIn(tz);
     const from = range?.from ?? weekStart(today);
     const to = range?.to ?? addDays(from, 6);
     const rows = await tx
@@ -43,8 +44,13 @@ export async function studentTimetable(actor: Actor, range?: { from: string; to:
       .where(and(eq(enrolments.userId, ownerUserId), eq(enrolments.status, "active")));
     const sched = await scheduledBatches(tx, rows.map((r) => r.batchId));
     // Classes of two batches at the same time are marked: a class moved or added on one date, or batches joined before clashes became a firm rule.
-    return { today, from, to, sessions: markClashes(await annotateWithPlansTx(tx, actor.universityId!, sched, expandSessions(sched, from, to))) };
+    return { today, nowMinutes: minutesNowIn(tz), from, to, sessions: markClashes(await annotateWithPlansTx(tx, actor.universityId!, sched, expandSessions(sched, from, to))) };
   });
+}
+
+/** The classes still to come: later days, and today's classes that haven't ended yet (institute time). */
+export function stillToCome<S extends Pick<Session, "date" | "endTime">>(sessions: S[], today: string, nowMinutes: number): S[] {
+  return sessions.filter((s) => s.date > today || (s.date === today && toMinutes(s.endTime) > nowMinutes));
 }
 
 /** Faculty see the classes of the batches they teach, each with its section; `taughtByMe` marks their own sections. */

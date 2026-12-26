@@ -68,6 +68,12 @@ describe("sample website: configuration", () => {
   it("calls the API on APP_URL when set, else on the request's own origin, and knows a test key", () => {
     expect(sampleConfig("http://localhost:3100", { SAMPLE_WEBSITE_API_KEY: "zk_live_abc" })).toEqual({ key: "zk_live_abc", base: "http://localhost:3100/api/v1", mode: "live" });
     expect(sampleConfig("http://localhost:3100", { SAMPLE_WEBSITE_API_KEY: "zk_test_abc", APP_URL: "https://zinny.example/" })).toEqual({ key: "zk_test_abc", base: "https://zinny.example/api/v1", mode: "test" });
+    // The key only ever goes to Zinny's own address. A request can claim any Host, so without
+    // a configured address the request's own origin is used only on this machine.
+    expect(sampleConfig("https://attacker.example", { SAMPLE_WEBSITE_API_KEY: "zk_live_abc" })).toBeNull();
+    expect(sampleConfig("http://localhost.attacker.example", { SAMPLE_WEBSITE_API_KEY: "zk_live_abc" })).toBeNull();
+    expect(sampleConfig("http://127.0.0.1:3100", { SAMPLE_WEBSITE_API_KEY: "zk_live_abc" })?.base).toBe("http://127.0.0.1:3100/api/v1");
+    expect(sampleConfig("https://attacker.example", { SAMPLE_WEBSITE_API_KEY: "zk_live_abc", VERCEL_PROJECT_PRODUCTION_URL: "zinny.vercel.app" })?.base).toBe("https://zinny.vercel.app/api/v1");
   });
   it("charges the fee plus its tax, so the fee always matches", () => {
     expect(priceOf({ fee_paise: 800_000, tax_percent: 18 })).toEqual({ fee: 800_000, tax: 144_000, total: 944_000 });

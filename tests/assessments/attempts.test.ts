@@ -351,6 +351,37 @@ describe("assessments: resuming and shuffling", () => {
     expect(reloaded.paper.items[1].response).toEqual({ option: pick });
   });
 
+  it("a changed time limit or close time reaches students already taking the test", async () => {
+    const w = await world("Moved Deadline U");
+    const { test } = await quiz(w, [single("Still writing?")], { proctoring: { timeLimitMinutes: 30 } });
+    const { attemptId } = await startAttempt(w.riya, test.id);
+    const row = async () => (await systemDb().select().from(assessAttempts).where(eq(assessAttempts.id, attemptId)))[0];
+    const started = (await row()).startedAt.getTime();
+    expect((await row()).endsAt!.getTime()).toBe(started + 30 * 60_000);
+
+    // The teacher gives everyone more time: the student in the room gets it too.
+    await updateProctoring(w.hod, test.id, { ...PROCTOR, timeLimitMinutes: 60 });
+    expect((await row()).endsAt!.getTime()).toBe(started + 60 * 60_000);
+
+    // A close time earlier than their own limit brings them in at the close time.
+    const soon = new Date(Date.now() + 10 * 60_000);
+    const local = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Kolkata", dateStyle: "short", timeStyle: "short" }).format(soon).replace(" ", "T");
+    await updateProctoring(w.hod, test.id, { ...PROCTOR, timeLimitMinutes: 60, closesAt: local });
+    const closesAt = (await systemDb().select().from(assessTests).where(eq(assessTests.id, test.id)))[0].closesAt!;
+    expect((await row()).endsAt!.getTime()).toBe(closesAt.getTime());
+
+    // No limit and no close time: nothing ends the attempt but the student.
+    await updateProctoring(w.hod, test.id, PROCTOR);
+    expect((await row()).endsAt).toBeNull();
+
+    // A finished attempt is history and keeps the end time it had.
+    await updateProctoring(w.hod, test.id, { ...PROCTOR, timeLimitMinutes: 45 });
+    await submitAttempt(w.riya, attemptId);
+    const done = (await row()).endsAt!.getTime();
+    await updateProctoring(w.hod, test.id, { ...PROCTOR, timeLimitMinutes: 90 });
+    expect((await row()).endsAt!.getTime()).toBe(done);
+  });
+
   it("draw rules give each attempt its own random questions", async () => {
     const w = await world("Draw U");
     const { createQuestion } = await import("@/modules/assessments/pool");

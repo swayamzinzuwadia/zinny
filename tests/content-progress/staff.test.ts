@@ -170,6 +170,49 @@ describe("report dates and the recorded batch", () => {
   });
 });
 
+describe("progress of the recorded batch", () => {
+  it("leaves live classes out, as the buyer's own progress does", async () => {
+    const ctx = await setupLearning({
+      name: "Recorded Progress U",
+      lessons: [
+        { title: "Lesson A", kind: "text" },
+        { title: "Lesson B", kind: "text" },
+        { title: "Doubt class", kind: "live" },
+      ],
+    });
+    const sys = systemActorFor(ctx.uni.id);
+    const recorded = await withTenant(sys, (tx) => ensureRecordedBatch(tx, sys, ctx.course));
+    const buyer = await ctx.student("Bina Buyer");
+    await systemDb().insert(enrolments).values({ universityId: ctx.uni.id, userId: buyer.userId, courseId: ctx.course.id, batchId: recorded.id, status: "active", enrolledAt: new Date() });
+    const inClass = await ctx.enrolled("Chetan Classroom");
+    await markLessonComplete(buyer, ctx.lessons[0].id);
+    await markLessonComplete(inClass.actor, ctx.lessons[0].id);
+
+    // What the buyer is shown: one of two lessons, half way.
+    const [own] = await systemDb().select().from(contentCourseProgress).where(eq(contentCourseProgress.userId, buyer.userId));
+    expect(own).toMatchObject({ percent: 50, completedRequired: 1, totalRequired: 2 });
+
+    // Staff see the same figures for them, and the live class still counts in a real batch.
+    const rec = await batchProgress(ctx.admin, recorded.id);
+    expect(rec.totalRequired).toBe(2);
+    expect(rec.students[0]).toMatchObject({ name: "Bina Buyer", percent: 50, done: 1, total: 2 });
+    const room = await batchProgress(ctx.admin, ctx.batch.id);
+    expect(room.totalRequired).toBe(3);
+    expect(room.students[0]).toMatchObject({ percent: 33, done: 1, total: 3 });
+
+    const overview = await progressOverview(ctx.admin, { courseId: ctx.course.id });
+    expect(overview.map((b) => [b.recorded, b.requiredLessons, b.averagePercent])).toEqual([
+      [false, 3, 33],
+      [true, 2, 50],
+    ]);
+
+    // Finishing the second lesson finishes the course for the buyer: not "completed offline".
+    await markLessonComplete(buyer, ctx.lessons[1].id);
+    const after = await batchProgress(ctx.admin, recorded.id);
+    expect(after.students[0]).toMatchObject({ status: "completed", percent: 100, completedOffline: false });
+  });
+});
+
 describe("progress tables are isolated per university", () => {
   async function lessonFor(uniId: string) {
     const dept = await makeDepartment(uniId, uniqueCode(), "Computer Science");

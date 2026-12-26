@@ -264,7 +264,17 @@ export async function updateProctoring(actor: Actor, testId: string, input: Proc
         updatedAt: new Date(),
       })
       .where(eq(assessTests.id, testId));
+    // Students already taking the test follow the new times too: more time reaches them, and
+    // an earlier close brings them in. A finished attempt keeps the end time it had.
+    const moved = await tx
+      .update(assessAttempts)
+      .set({
+        endsAt: sql`least(${assessAttempts.startedAt} + make_interval(mins => ${timeLimit}::int), ${closesAt ? closesAt.toISOString() : null}::timestamptz)`,
+      })
+      .where(and(eq(assessAttempts.testId, testId), eq(assessAttempts.status, "in_progress")))
+      .returning({ id: assessAttempts.id });
     await audit(tx, actor, "assess.test.proctoring", "assess_test", testId, {
+      attemptsInProgress: moved.length,
       timeLimit,
       tabLimit,
       attemptLimit,

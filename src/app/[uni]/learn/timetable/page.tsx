@@ -6,7 +6,7 @@ import { spaceContext } from "@/server/context";
 import { joinPath } from "@/server/lib/links";
 import { addDays, formatDate, formatTime, weekStart } from "@/server/lib/dates";
 import type { Session } from "@/server/services/schedule";
-import { studentTimetable } from "@/server/services/timetable";
+import { stillToCome, studentTimetable } from "@/server/services/timetable";
 import { sendParentsHome } from "../view";
 
 export const metadata = { title: "Timetable" };
@@ -39,7 +39,7 @@ export default async function Timetable({ params, searchParams }: { params: Prom
   const shown = grid ? t.sessions.filter((s) => s.date.slice(0, 7) === month) : t.sessions;
   const clashes = clashLinesFor(shown);
   // Every class gets Join (a per-class link counts too); the join route explains a missing link or a closed window.
-  const upcoming = shown.filter((s) => s.date >= t.today).slice(0, 3);
+  const upcoming = stillToCome(shown, t.today, t.nowMinutes).slice(0, 3);
   const thisMonth = t.today.slice(0, 7);
 
   return (

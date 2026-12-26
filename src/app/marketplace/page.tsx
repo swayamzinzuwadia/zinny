@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { cx } from "@/components/ui";
 import { currentUserId } from "@/server/auth/session";
 import { BookGrid, EmptyShelf, SearchBar, SectionHead, instituteFaces, query, shell } from "@/modules/marketplace/components/browse";
+import { oneValue } from "@/modules/marketplace/kinds";
 import { ShopShelf } from "@/modules/marketplace/components/jacket";
 import { InstituteCard, LiveGrid } from "@/modules/marketplace/components/live";
 import { browseMarketplace, marketplaceAccess, marketplaceDirectory, splitCatalog } from "@/modules/marketplace/service";
@@ -13,7 +14,7 @@ export const dynamic = "force-dynamic";
 type Search = { q?: string; kind?: string; institute?: string; offer?: string; sort?: string };
 
 export async function generateMetadata({ searchParams }: { searchParams: Promise<Search> }): Promise<Metadata> {
-  const q = ((await searchParams).q ?? "").trim();
+  const q = oneValue((await searchParams).q);
   return {
     title: q ? `"${q}" on the marketplace` : "Marketplace",
     description: "Recorded lectures to watch any time and seats in live batches, sold directly by the institutes that teach them.",
@@ -44,7 +45,7 @@ export default async function Marketplace({ searchParams }: { searchParams: Prom
   const sp = await searchParams;
   // Links from before the marketplace had two halves: an institute's shelf, and the recorded filters.
   if (sp.institute && /^[a-z0-9-]{1,64}$/.test(sp.institute)) redirect(`/marketplace/institutes/${sp.institute}`);
-  const q = (sp.q ?? "").trim();
+  const q = oneValue(sp.q);
   if (!q && (sp.kind || sp.offer || sp.sort)) redirect(query("/marketplace/recorded", { kind: sp.kind, offer: sp.offer, sort: sp.sort }));
 
   const userId = await currentUserId();

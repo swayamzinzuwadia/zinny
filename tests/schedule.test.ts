@@ -154,3 +154,20 @@ describe("slot validation and wording", () => {
     expect(describeSlots([6, 7].map((weekday) => ({ weekday, startTime: "10:00", endTime: "13:00" })))).toBe("Sat and Sun, 10 am to 1 pm");
   });
 });
+
+describe("the learner's Coming up list", () => {
+  it("drops today's classes once they have ended, and keeps the one in progress", async () => {
+    const { stillToCome } = await import("@/server/services/timetable");
+    const classes = [
+      { date: "2026-12-07", startTime: "09:00", endTime: "10:00" },
+      { date: "2026-12-07", startTime: "11:00", endTime: "12:00" },
+      { date: "2026-12-07", startTime: "18:00", endTime: "19:00" },
+      { date: "2026-12-08", startTime: "09:00", endTime: "10:00" },
+      { date: "2026-12-06", startTime: "18:00", endTime: "19:00" },
+    ];
+    // 11:30 am: the 9 am class is over, the 11 am class is still on.
+    expect(stillToCome(classes, "2026-12-07", 11 * 60 + 30).map((c) => `${c.date} ${c.startTime}`)).toEqual(["2026-12-07 11:00", "2026-12-07 18:00", "2026-12-08 09:00"]);
+    // At the minute a class ends it is over.
+    expect(stillToCome(classes, "2026-12-07", 12 * 60).map((c) => c.startTime)).toEqual(["18:00", "09:00"]);
+  });
+});

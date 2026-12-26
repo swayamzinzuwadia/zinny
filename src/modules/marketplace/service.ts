@@ -555,7 +555,7 @@ export async function startPurchase(
   if (!access.canShop) throw new ForbiddenError("Buying is open to learners: students, alumni and people with a free Zinny account.");
   const item = await liveListing(listingId);
   const deal = code?.trim()
-    ? await applyCode(item, code).catch((e) => {
+    ? await applyCode(item, code, userId).catch((e) => {
         if (opts.skipCodeThatDoesNotFit && e instanceof ValidationError) return null;
         throw e;
       })
@@ -590,14 +590,31 @@ export async function startPurchase(
     });
   }
   if (deal) {
-    await withTenant(systemActorFor(item.universityId), async (tx) => {
+    // Buyers checking out at the same moment each saw the code as free above. The code's row is
+    // locked here so they are counted one at a time, and whoever comes after the last use loses
+    // the seat that was held at the code's price.
+    const taken = await withTenant(systemActorFor(item.universityId), async (tx) => {
+      const [code] = await tx.select({ maxUses: mktCodes.maxUses }).from(mktCodes).where(eq(mktCodes.id, deal.codeId)).for("update");
+      if (code && code.maxUses !== null) {
+        const [{ used }] = await tx
+          .select({ used: sql<number>`count(*)::int` })
+          .from(mktRedemptions)
+          .innerJoin(orders, eq(orders.id, mktRedemptions.orderId))
+          .where(and(eq(mktRedemptions.codeId, deal.codeId), ne(mktRedemptions.orderId, held.orderId), inArray(orders.status, ["pending", "paid"])));
+        if (used >= code.maxUses) return false;
+      }
       const [saved] = await tx
         .insert(mktRedemptions)
         .values({ universityId: item.universityId, codeId: deal.codeId, orderId: held.orderId, discountPaise: deal.discountPaise })
         .onConflictDoNothing()
         .returning({ id: mktRedemptions.id });
       if (saved) await audit(tx, actor, "marketplace.code_use", "mkt_code", deal.codeId, { orderId: held.orderId, discountPaise: deal.discountPaise });
+      return true;
     });
+    if (!taken) {
+      await cancelHold(actor, held.enrolmentId);
+      throw new ValidationError("That code has just been used up by another buyer. Take it off to buy at the full price.");
+    }
   }
   return { slug: item.instituteSlug, orderId: held.orderId, codeApplied: !!deal, live: !!item.live };
 }
@@ -610,7 +627,7 @@ async function liveListing(listingId: string) {
 }
 
 /** What a code takes off this listing's price before GST, or why it doesn't apply. The price never drops below ₹1. */
-async function applyCode(item: CatalogItem, typed: string) {
+async function applyCode(item: CatalogItem, typed: string, buyerId?: string) {
   const db = systemDb();
   const [code] = await db
     .select()
@@ -627,7 +644,15 @@ async function applyCode(item: CatalogItem, typed: string) {
       .select({ used: sql<number>`count(*)::int` })
       .from(mktRedemptions)
       .innerJoin(orders, eq(orders.id, mktRedemptions.orderId))
-      .where(and(eq(mktRedemptions.codeId, code.id), inArray(orders.status, ["pending", "paid"])));
+      .where(
+        and(
+          eq(mktRedemptions.codeId, code.id),
+          inArray(orders.status, ["pending", "paid"]),
+          // The buyer's own unpaid checkout of this course doesn't count against them: pressing
+          // Buy again keeps the use they already hold.
+          buyerId ? sql`not (${orders.status} = 'pending' and ${orders.userId} = ${buyerId} and ${orders.batchId} = ${item.batchId})` : undefined,
+        ),
+      );
     if (used >= code.maxUses) throw new ValidationError("That code has been used up.");
   }
   const off = code.kind === "percent" ? Math.floor((item.pricePaise * code.value) / 100) : code.value;

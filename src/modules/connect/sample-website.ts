@@ -13,13 +13,21 @@ import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypt
 
 export const SAMPLE_COOKIE = "zinny_sample_site";
 
+/** http://localhost (or a name under it) or http://127.0.0.1, with an optional port: this machine, nowhere else. */
+const LOCAL_ORIGIN = /^http:\/\/(([a-z0-9-]+\.)*localhost|127\.0\.0\.1)(:\d+)?$/;
+
 export type SampleConfig = { key: string; base: string; mode: "live" | "test" };
 
 /** The key and the API's address, or null when the sample site isn't connected. */
 export function sampleConfig(origin: string, env: Record<string, string | undefined> = process.env): SampleConfig | null {
   const key = env.SAMPLE_WEBSITE_API_KEY?.trim();
   if (!key || !/^zk_(live|test)_/.test(key)) return null;
-  const root = (env.APP_URL?.trim() || origin).replace(/\/+$/, "");
+  // The key goes only to Zinny's own address, taken from settings. The request's origin comes
+  // from its Host header, which a caller can set to anything, so it is used only on this machine.
+  const vercel = env.VERCEL_PROJECT_PRODUCTION_URL?.trim();
+  const own = env.APP_URL?.trim() || (vercel ? `https://${vercel}` : LOCAL_ORIGIN.test(origin) ? origin : "");
+  if (!own) return null;
+  const root = own.replace(/\/+$/, "");
   return { key, base: `${root}/api/v1`, mode: key.startsWith("zk_test_") ? "test" : "live" };
 }
 

@@ -135,6 +135,54 @@ describe("notifications-delivery: quiet hours", () => {
     expect(sent.map((s) => s.channel).sort()).toEqual(["email", "sms", "whatsapp"]);
   });
 
+  it("a message someone turned off while it waited isn't sent in the morning", async () => {
+    const t = await setupUni({ timezone: zoneWithLocalHour(23) });
+    await saveKindSettings(t.admin, "timetable.changed", {
+      channels: { email: "on", sms: "on", whatsapp: "optional" },
+      emailSubject: "{{title}}",
+      emailBody: "{{body}}",
+      smsText: "{{university}}: {{title}}",
+    });
+    await savePreferences(t.kabir, t.kabir.userId, [{ kind: "timetable.changed", channel: "whatsapp", enabled: true }]);
+    await notifyUsers(t.uni.id, [t.kabir.userId, t.riya.userId], { kind: "timetable.changed", title: "Class moved to 10 am" });
+    const { providers, sent } = recordingProviders();
+    const now = new Date();
+    await runDeliveryJob(t.system, { providers, now });
+    const held = (await deliveriesOf(t.uni.id)).filter((d) => d.channel !== "email");
+    expect(held.map((d) => d.status)).toEqual(["queued", "queued", "queued"]);
+
+    // During the night Kabir turns both texts off, and the admin leaves SMS on for everyone else.
+    await savePreferences(t.kabir, t.kabir.userId, [
+      { kind: "timetable.changed", channel: "whatsapp", enabled: false },
+      { kind: "timetable.changed", channel: "sms", enabled: false },
+    ]);
+    await runDeliveryJob(t.system, { providers, now: held[0].nextAttemptAt! });
+    const texts = sent.filter((s) => s.channel !== "email");
+    expect(texts.map((s) => s.channel)).toEqual(["sms"]); // only Riya's
+    const kabirs = (await deliveriesOf(t.uni.id)).filter((d) => d.userId === t.kabir.userId && d.channel !== "email");
+    expect(kabirs.map((d) => d.status)).toEqual(["skipped", "skipped"]);
+    expect(kabirs[0].lastError).toMatch(/turned .* off/);
+  });
+
+  it("a channel the admin turned off while a message waited isn't sent either", async () => {
+    const t = await setupUni({ timezone: zoneWithLocalHour(23) });
+    await notifyUsers(t.uni.id, [t.riya.userId], { kind: "timetable.changed", title: "Class moved" });
+    const { providers, sent } = recordingProviders({ fail: (s) => (s.channel === "email" && sent.length === 0 ? retryable() : null) });
+    const now = new Date();
+    await quiet(() => runDeliveryJob(t.system, { providers, now }));
+    const [waiting] = (await deliveriesOf(t.uni.id)).filter((d) => d.channel === "email");
+    expect(waiting).toMatchObject({ status: "queued", attempts: 1 });
+    await saveKindSettings(t.admin, "timetable.changed", {
+      channels: { email: "off", sms: "off", whatsapp: "off" },
+      emailSubject: "{{title}}",
+      emailBody: "{{body}}",
+      smsText: "{{university}}: {{title}}",
+    });
+    await runDeliveryJob(t.system, { providers, now: later(now, minutes(24 * 60)) });
+    expect(sent).toHaveLength(0);
+    expect((await deliveriesOf(t.uni.id)).filter((d) => d.channel === "email")[0]).toMatchObject({ status: "skipped" });
+  });
+
   it("lets security messages through at night", async () => {
     const t = await setupUni({ timezone: zoneWithLocalHour(2) });
     await notifyUsers(t.uni.id, [t.riya.userId], { kind: "security.otp", title: "Your sign-in code", body: "Your code is 482913." });
