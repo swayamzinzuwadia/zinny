@@ -381,6 +381,8 @@ export const AREAS: readonly AreaDef[] = [
       { key: "pool", label: "Question pool", href: "/products/tests/pool", group: "Assessments", icon: "list", keywords: ["Questions", "Question bank"], action: "assess.manage" },
       { key: "grading", label: "Grading", href: "/products/tests/grading", group: "Assessments", icon: "check", keywords: ["To grade", "Marking"], action: "assess.grade" },
       { key: "assignments", label: "Assignments", href: "/products/assignments", group: "Assessments", icon: "file", keywords: ["Homework", "Submissions"], action: "assignment.view" },
+      // Admin redesign, part 12d (4.6): polls across courses, for the people who run them.
+      { key: "polls", label: "Polls", href: "/products/polls", group: "Assessments", icon: "chart", keywords: ["Votes", "Questions for students"], action: "poll.manage" },
       // Faculty see certificates on each course's Certificates tab; this page is for people who issue them or set up templates.
       { key: "certificates", label: "Certificates", href: "/products/certificates", group: "Recognition", icon: "award", keywords: ["Templates", "Issued"], action: "cert.view", needs: (c) => c.has("cert.view", "dept") || c.has("cert.issue") || c.has("cert.manage") },
       { key: "leaderboard", label: "Leaderboard", href: "/leaderboards", group: "Recognition", icon: "trophy", keywords: ["Ranking", "XP"], action: "leaderboard.view" },

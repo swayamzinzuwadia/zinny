@@ -12,6 +12,7 @@ import { Section } from "@/components/section";
 import { Sheet, SheetBody, SheetClose, SheetFooter, SheetForm } from "@/components/sheet";
 import { StatStrip } from "@/components/stat-strip";
 import { statusTone } from "@/components/status";
+import { iconFor } from "@/components/action-icons";
 import { ActionLink, Badge, ButtonLink, Card, CardTitle, Empty, Field, Input, Notice, PageHeader, Select, Tabs, actionClass, ButtonLabel } from "@/components/ui";
 import { SlotOutlet } from "@/components/slots";
 import type { CourseSummaryLine, CourseSummaryProps } from "@/contracts/module";
@@ -255,7 +256,11 @@ export default async function CoursePage({ params, searchParams }: { params: Pro
                         <span className="block text-body font-medium text-ink">{l.value}</span>
                         {l.hint && <span className="block text-meta text-muted">{l.hint}</span>}
                       </span>
-                      {l.href && l.link && <ActionLink href={l.href}>{l.link}</ActionLink>}
+                      {l.href && l.link && (
+                        <ActionLink href={l.href} icon={iconFor(l.link) ?? "forward"}>
+                          {l.link}
+                        </ActionLink>
+                      )}
                     </li>
                   ))}
                 </ul>

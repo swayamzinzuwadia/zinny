@@ -1,5 +1,6 @@
 /** adminCourseTabs.polls: the course's polls with results, and the add-a-poll form. */
 import { ActionForm, SubmitButton } from "@/components/forms";
+import { statusTone } from "@/components/status";
 import { Badge, Card, CardTitle, Empty } from "@/components/ui";
 import type { CourseTabProps } from "@/contracts/module";
 import { closePollAction, createPollAction, deletePollAction } from "../actions";
@@ -9,9 +10,8 @@ import { ResultBars } from "./bits";
 import { PollForm } from "./poll-form";
 
 function StateBadge({ p }: { p: PollResult }) {
-  if (p.state === "open") return <Badge tone="brand">Open</Badge>;
-  if (p.state === "upcoming") return <Badge>Opens later</Badge>;
-  return <Badge tone="brand">Closed</Badge>;
+  const s = statusTone("poll", p.state);
+  return <Badge tone={s.tone}>{s.word}</Badge>;
 }
 
 export async function CoursePollsTab({ uni, actor, course, university }: CourseTabProps) {

@@ -157,6 +157,12 @@ export const STATUS = {
     expired: { word: "Expired", tone: "neutral" },
     revoked: { word: "Revoked", tone: "danger" },
   },
+  /** A course poll (part 12d, Courses › Polls). "Voting open", since a bare "Open" is support mode's word, in gold. */
+  poll: {
+    upcoming: { word: "Opens later", tone: "info" },
+    open: { word: "Voting open", tone: "brand" },
+    closed: { word: "Closed", tone: "neutral" },
+  },
   /** Zinny's support mode inside an institute. */
   support: {
     /** "Open, 1 h 20 min left". */

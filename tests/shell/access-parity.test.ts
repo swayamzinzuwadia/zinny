@@ -171,6 +171,7 @@ const GUARDS: Record<string, (who: Actor) => boolean> = {
   "/products/tests/pool": any("assess.manage"), // poolsFor
   "/products/tests/grading": any("assess.grade"), // gradingQueue
   "/products/assignments": any("assignment.view"), // listStaffAssignments
+  "/products/polls": any("poll.manage"), // listStaffPolls
   "/products/certificates": either(any("cert.view"), any("cert.manage")), // canSeeTemplates
   "/leaderboards": any("leaderboard.view"), // the gamification services' holdsAnywhere
   "/leaderboards/xp-rules": any("leaderboard.view"),
@@ -272,6 +273,8 @@ const NEW_PAGES: { href: string; action: Action; level: "all" | "dept" | "any" }
   { href: "/settings/joining", action: "settings.manage", level: "all" },
   { href: "/settings/students", action: "settings.manage", level: "all" },
   { href: "/settings/invoices", action: "finance.view", level: "all" },
+  // Part 12d.
+  { href: "/products/polls", action: "poll.manage", level: "any" },
 ];
 
 describe("pages the shell adds", () => {
