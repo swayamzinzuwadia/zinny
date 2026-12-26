@@ -508,6 +508,22 @@ export type BatchDeleteBlocker = {
   reason: (tx: Tx, batch: { id: string; courseId: string }) => Promise<string | null>;
 };
 
+/**
+ * A module's records that copy a course's department so department-scoped checks need no join
+ * (a test, an assignment, a poll, a challenge of the course). Core's `changeCourseDepartment`
+ * asks every module before it moves a course: any reason refuses the move, so no record is left
+ * under a department the course has left, where the old Head could still change it and the new
+ * one could not see it. `reason` runs inside the move's transaction, under the course's
+ * institute's row-level security, after the course is locked. Read only your own tables; never
+ * write. (Admin redesign, part 12d.)
+ */
+export type CourseMoveBlocker = {
+  /** Unique within the module. */
+  key: string;
+  /** Why the course can't move, as a clause after "This course can't change department: " ("2 tests are kept under its department"); null when nothing of yours is on it. */
+  reason: (tx: Tx, course: { id: string; departmentId: string }) => Promise<string | null>;
+};
+
 /* ───────────────────────────── The module (section 1) ───────────────────────────── */
 
 export type ZinnyModule = {
@@ -528,6 +544,8 @@ export type ZinnyModule = {
   platformAttention?: PlatformAttention[];
   /** Records of this module that keep a batch from being deleted (admin redesign, part 8). */
   batchDeleteBlockers?: BatchDeleteBlocker[];
+  /** Records of this module that keep a course from changing department (admin redesign, part 12d). */
+  courseMoveBlockers?: CourseMoveBlocker[];
   /** Results for the admin panel's search, from this module's own records. Runs under the actor's row-level security. */
   adminSearch?: (actor: Actor, q: string) => Promise<SearchHit[]>;
   /** zinny-team-panel only: what an institute's licence and Zinny's switches allow it. */
