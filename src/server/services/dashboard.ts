@@ -171,7 +171,8 @@ export async function dashboard(actor: Actor) {
       const daily = await tx
         .select({
           date: sql<string>`to_char(${orders.paidAt} at time zone ${tz}, 'YYYY-MM-DD')`,
-          paise: sql<number>`sum(${orders.totalPaise})::int`,
+          // 64-bit: a large institute's paid orders in one day can pass what 32 bits hold (₹2.14 crore in paise).
+          paise: sql<number>`sum(${orders.totalPaise})::bigint`.mapWith(Number),
         })
         .from(orders)
         .where(and(eq(orders.status, "paid"), gt(orders.paidAt, sql`now() - interval '14 days'`)))

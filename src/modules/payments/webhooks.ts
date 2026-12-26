@@ -195,7 +195,9 @@ async function onBundleCaptured(payment: RazorpayPayment & { order_id?: string |
   if (!bundle) return { status: "ignored", outcome: "unknown_order" };
   if (payment.amount !== bundle.totalPaise || payment.currency !== "INR") return { status: "rejected", outcome: "bundle_amount_mismatch" };
   if (bundle.status === "paid" && bundle.gatewayPaymentId && bundle.gatewayPaymentId !== payment.id) return { status: "processed", outcome: "bundle_duplicate_payment" };
-  const { orders } = await settleBundle(bundle.id, payment.id);
+  const { orders, duplicates } = await settleBundle(bundle.id, payment.id);
+  // Every order was already paid by another payment (a newer checkout, then the older one, or the reverse).
+  if (duplicates === orders) return { status: "processed", outcome: "bundle_duplicate_payment" };
   return { status: "processed", outcome: `bundle_paid_${orders}` };
 }
 

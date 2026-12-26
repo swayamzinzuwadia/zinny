@@ -100,7 +100,8 @@ export async function overdueFees(actor: Actor): Promise<OverdueSummary> {
     const [r] = await tx
       .select({
         count: sql<number>`count(*)::int`,
-        totalPaise: sql<number>`coalesce(sum(${payManualInvoices.totalPaise}), 0)::int`,
+        // Summed as 64-bit: an institute's overdue fees pass what 32 bits hold (₹2.14 crore in paise).
+        totalPaise: sql<number>`coalesce(sum(${payManualInvoices.totalPaise}), 0)::bigint`.mapWith(Number),
         reachable: sql<number>`count(*) filter (where ${payManualInvoices.userId} is not null)::int`,
       })
       .from(payManualInvoices)
@@ -140,7 +141,7 @@ export async function studentFeeStates(actor: Actor, userIds?: readonly string[]
       .select({
         userId: payManualInvoices.userId,
         status: payManualInvoices.status,
-        totalPaise: sql<number>`coalesce(sum(${payManualInvoices.totalPaise}), 0)::int`,
+        totalPaise: sql<number>`coalesce(sum(${payManualInvoices.totalPaise}), 0)::bigint`.mapWith(Number),
         dueDate: sql<string | null>`min(${payManualInvoices.dueDate})`,
       })
       .from(payManualInvoices)
@@ -172,7 +173,7 @@ export async function studentFeeStates(actor: Actor, userIds?: readonly string[]
     }
     if (!userIds) return;
     const paid = await tx
-      .select({ userId: orders.userId, totalPaise: sql<number>`coalesce(sum(${orders.totalPaise}), 0)::int` })
+      .select({ userId: orders.userId, totalPaise: sql<number>`coalesce(sum(${orders.totalPaise}), 0)::bigint`.mapWith(Number) })
       .from(orders)
       .where(and(eq(orders.universityId, uni(actor)), eq(orders.status, "paid"), inArray(orders.userId, [...userIds])))
       .groupBy(orders.userId);

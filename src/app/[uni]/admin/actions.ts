@@ -356,6 +356,7 @@ export async function decideSwitchAction(_: ActionState, data: FormData): Promis
     const who = req?.student ?? "The student";
     if (r.status === "approved") return req ? `${who} moved to ${req.toBatchName}. Their timetable is updated.` : "Approved. The student's timetable is updated.";
     if (r.reason === "batch_full") return `Couldn't approve: ${req?.toBatchName ?? "that batch"} has no free seat. ${who} was told.`;
+    if (r.reason === "batch_closed") return `Couldn't approve: ${req?.toBatchName ?? "that batch"} is no longer open. ${who} was told and keeps their place.`;
     // The student joined another batch at that time after asking: nobody can be in two classes at once.
     if (r.reason === "clash") return `Couldn't approve: ${req?.toBatchName ?? "that batch"} now clashes with another batch they are in, and a student can't be in two classes at once. ${who} was told.`;
     return `Declined. ${who} has been told.`;

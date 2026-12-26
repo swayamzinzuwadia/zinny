@@ -9,6 +9,7 @@ import { closeDb, systemDb } from "@/db/client";
 import { roleAssignments, supportSessions } from "@/db/schema";
 import { loadActor } from "@/server/actor";
 import { ForbiddenError } from "@/server/errors";
+import { setHod } from "@/server/services/departments";
 import { addPerson, assignRole, importPeople, teachMyselfTx } from "@/server/services/users";
 import { withTenant } from "@/server/tenant";
 import { grant, makeDepartment, makeUniversity, makeUser, person, uniqueCode } from "../fixtures";
@@ -37,6 +38,16 @@ describe("AUTH-05: support mode can't be made permanent", () => {
     await expect(importPeople(actor, `name,email,role\nSam Support,${agent.email},board_owner`, { commit: true })).rejects.toBeInstanceOf(ForbiddenError);
     await expect(withTenant(actor, (tx) => teachMyselfTx(tx, actor, dept.id))).rejects.toBeInstanceOf(ForbiddenError);
     expect(await heldHere(agent.id, uni.id)).toHaveLength(0);
+  });
+
+  it("refuses making yourself Head of Department, and still lets support set someone else", async () => {
+    const { uni, agent, actor } = await supportScene();
+    const dept = await makeDepartment(uni.id, uniqueCode(), "Commerce");
+    await expect(setHod(actor, dept.id, agent.id)).rejects.toBeInstanceOf(ForbiddenError);
+    expect(await heldHere(agent.id, uni.id)).toHaveLength(0);
+    const teacher = await person("Head Hema", "permanent_faculty", { universityId: uni.id, departmentId: dept.id });
+    await setHod(actor, dept.id, teacher.user.id);
+    expect((await heldHere(teacher.user.id, uni.id)).map((r) => r.role).sort()).toEqual(["hod", "permanent_faculty"]);
   });
 
   it("still lets support add and fix other people's roles", async () => {

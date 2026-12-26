@@ -210,7 +210,8 @@ function oneOffSessions(b: ScheduledBatch): Session[] {
  * MAX_ONE_OFF_CLASHES are reported per pair.
  *
  * Pass `from` (today in the institute's time zone) to ignore weekly overlap that lies wholly
- * in the past: every seat rule does, so a batch that has finished never blocks a new one.
+ * in the past, and one-off classes before that day: every seat rule does, so a batch that has
+ * finished never blocks a new one and nobody is warned about a class already held.
  */
 export function findClashes(candidate: ScheduledBatch, existing: ScheduledBatch[], opts: { from?: string } = {}): Clash[] {
   const clashes: Clash[] = [];
@@ -251,6 +252,9 @@ export function findClashes(candidate: ScheduledBatch, existing: ScheduledBatch[
     }
     const dated = new Set<string>();
     for (const { date, mine, theirs } of pairs.sort((x, y) => (x.date + x.theirs.startTime).localeCompare(y.date + y.theirs.startTime))) {
+      // With `from` (today), a single class that has already been held is no clash any more,
+      // and must not use up the places kept for the ones still to come.
+      if (opts.from && date < opts.from) continue;
       if (dated.size >= MAX_ONE_OFF_CLASHES) break;
       const key = `${date} ${theirs.startTime}`;
       if (dated.has(key) || !timesOverlap(mine.startTime, mine.endTime, theirs.startTime, theirs.endTime)) continue;

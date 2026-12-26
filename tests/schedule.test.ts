@@ -115,6 +115,25 @@ describe("clash check", () => {
     const candidate = batch({ batchId: "x", startDate: "2026-10-01", endDate: "2026-11-03", slots: [{ weekday: 5, startTime: "09:00", endTime: "10:00" }] });
     expect(findClashes(candidate, [batch({})])).toHaveLength(0);
   });
+
+  it("with a start day, leaves out one-off classes that are already over", () => {
+    // The afternoon batch held an extra class on Sat 7 Nov that landed on the weekend batch's class,
+    // and has another on Sat 21 Nov. On 10 Nov only the one still to come is a clash.
+    const extra = (date: string) => ({ date, kind: "extra" as const, newDate: null, startTime: "10:00:00", endTime: "12:00:00", note: null });
+    const candidate = batch({ batchId: "x", slots: [{ weekday: 2, startTime: "14:00", endTime: "16:00" }], overrides: [extra("2026-11-07"), extra("2026-11-21")] });
+    const weekend = batch({ batchId: "w", batchName: "Weekend", slots: [{ weekday: 6, startTime: "10:00:00", endTime: "13:00:00" }] });
+    expect(findClashes(candidate, [weekend]).map((c) => c.date)).toEqual(["2026-11-07", "2026-11-21"]);
+    expect(findClashes(candidate, [weekend], { from: "2026-11-10" }).map((c) => c.date)).toEqual(["2026-11-21"]);
+  });
+
+  it("past one-off classes don't use up the places kept for upcoming ones", () => {
+    // Seven extra Saturday classes already held, then one still to come: it must be reported.
+    const extra = (date: string) => ({ date, kind: "extra" as const, newDate: null, startTime: "10:00:00", endTime: "12:00:00", note: null });
+    const past = ["2026-11-07", "2026-11-14", "2026-11-21", "2026-11-28", "2026-12-05", "2026-12-12", "2026-12-19"];
+    const candidate = batch({ batchId: "x", slots: [{ weekday: 2, startTime: "14:00", endTime: "16:00" }], overrides: [...past, "2027-01-09"].map(extra) });
+    const weekend = batch({ batchId: "w", batchName: "Weekend", slots: [{ weekday: 6, startTime: "10:00:00", endTime: "13:00:00" }] });
+    expect(findClashes(candidate, [weekend], { from: "2027-01-04" }).map((c) => c.date)).toEqual(["2027-01-09"]);
+  });
 });
 
 describe("slot validation and wording", () => {

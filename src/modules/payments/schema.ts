@@ -164,7 +164,11 @@ export const payBundles = pgTable(
   ],
 );
 
-/** The orders a bundle pays for. An order belongs to one bundle at most. */
+/**
+ * The orders a bundle pays for. An order can be in more than one: checking out again starts a
+ * new bundle and the earlier one expires, but its gateway order can still be paid (an open
+ * widget, a UPI request approved late), so it keeps its orders and a late payment still finds them.
+ */
 export const payBundleOrders = pgTable(
   "pay_bundle_orders",
   {
@@ -175,7 +179,7 @@ export const payBundleOrders = pgTable(
       .notNull()
       .references(() => orders.id, { onDelete: "cascade" }),
   },
-  (t) => [uniqueIndex("pay_bundle_orders_order_uq").on(t.orderId), index("pay_bundle_orders_bundle_idx").on(t.bundleId)],
+  (t) => [uniqueIndex("pay_bundle_orders_bundle_order_uq").on(t.bundleId, t.orderId), index("pay_bundle_orders_order_idx").on(t.orderId)],
 );
 
 /**

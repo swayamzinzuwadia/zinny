@@ -89,13 +89,84 @@ describe("one payment for several orders", () => {
     for (const id of quit.orderIds) expect((await orderRow(id)).status).toBe("failed");
   });
 
-  it("moves orders out of an earlier unpaid bundle when the learner checks out again", async () => {
+  it("keeps the one checkout when the learner checks out the same orders again", async () => {
     const t = await twoInstitutes("Again");
     const first = await startBundle(t.userId, t.orderIds);
-    const second = await startBundle(t.userId, t.orderIds);
+    const second = await startBundle(t.userId, [...t.orderIds].reverse());
+    expect(second.bundleId).toBe(first.bundleId);
+    expect((await bundleRow(first.bundleId)).status).toBe("pending");
+    expect((await bundleView(t.userId, first.bundleId)).items).toHaveLength(2);
+  });
+
+  it("a payment on a checkout that a newer one replaced still confirms its orders", async () => {
+    const t = await twoInstitutes("Late");
+    const first = await startBundle(t.userId, t.orderIds);
+    const a = await bundleRow(first.bundleId);
+    // "Buy" on one of the two starts a second checkout for that order alone. The first one's
+    // Razorpay order can still be paid: an open widget, or a UPI request approved late.
+    const second = await startBundle(t.userId, [t.orderIds[0]]);
+    expect(second.bundleId).not.toBe(first.bundleId);
     expect((await bundleRow(first.bundleId)).status).toBe("expired");
-    expect((await bundleView(t.userId, second.bundleId)).items).toHaveLength(2);
-    expect((await bundleView(t.userId, first.bundleId)).items).toHaveLength(0);
+
+    const p = fake.pay(a.gatewayOrderId);
+    expect(p.amount).toBe(t.total);
+    await verifyBundlePayment(t.userId, { bundleId: first.bundleId, razorpayOrderId: a.gatewayOrderId, razorpayPaymentId: p.id, signature: checkoutSig(a.gatewayOrderId, p.id) });
+    for (const id of t.orderIds) expect(await orderRow(id)).toMatchObject({ status: "paid", gatewayPaymentId: p.id });
+    expect(await bundleRow(first.bundleId)).toMatchObject({ status: "paid", gatewayPaymentId: p.id });
+
+    // If the newer checkout is then paid as well, it is a second payment for an order already paid: finance is told.
+    const b = await bundleRow(second.bundleId);
+    const twice = fake.pay(b.gatewayOrderId);
+    expect(await postWebhook(paymentEvent("payment.captured", twice))).toMatchObject({ body: { status: "processed", outcome: "bundle_duplicate_payment" } });
+    expect(await orderRow(t.orderIds[0])).toMatchObject({ status: "paid", gatewayPaymentId: p.id });
+    const { notifications } = await import("@/db/schema");
+    const told = await systemDb().select().from(notifications).where(eq(notifications.kind, "finance.duplicate_payment"));
+    expect(told.some((n) => n.body.includes(twice.id))).toBe(true);
+  });
+
+  it("settles a replaced checkout from the webhook too, instead of ignoring the payment", async () => {
+    const t = await twoInstitutes("Late Hook");
+    const first = await startBundle(t.userId, t.orderIds);
+    const a = await bundleRow(first.bundleId);
+    await startBundle(t.userId, [t.orderIds[1]]);
+    const p = fake.pay(a.gatewayOrderId);
+    expect(await postWebhook(paymentEvent("payment.captured", p))).toMatchObject({ status: 200, body: { status: "processed", outcome: "bundle_paid_2" } });
+    for (const id of t.orderIds) expect((await orderRow(id)).status).toBe("paid");
+  });
+
+  it("closing a replaced checkout doesn't release the orders the newer one is paying for", async () => {
+    const t = await twoInstitutes("Closed Old");
+    const first = await startBundle(t.userId, t.orderIds);
+    const second = await startBundle(t.userId, [t.orderIds[0]]);
+    await abandonBundle(t.userId, first.bundleId);
+    expect((await orderRow(t.orderIds[0])).status).toBe("pending");
+    expect((await bundleRow(second.bundleId)).status).toBe("pending");
+    // A failed payment on the old checkout's Razorpay order leaves them alone as well.
+    const a = await bundleRow(first.bundleId);
+    await postWebhook(paymentEvent("payment.failed", fake.pay(a.gatewayOrderId, { status: "failed" })));
+    expect((await orderRow(t.orderIds[0])).status).toBe("pending");
+  });
+
+  it("the hourly safety net confirms a cart payment that the browser and the webhook both missed", async () => {
+    const t = await twoInstitutes("Missed");
+    const { bundleId } = await startBundle(t.userId, t.orderIds);
+    const b = await bundleRow(bundleId);
+    const p = fake.pay(b.gatewayOrderId);
+    const { reconcilePayments } = await import("@/modules/payments/jobs");
+    const { systemActorFor } = await import("@/server/actor");
+    const first = await orderRow(t.orderIds[0]);
+    const sys = systemActorFor(first.universityId);
+    // Too recent: left alone (the learner may still be paying).
+    expect((await reconcilePayments(sys)).confirmed).toBe(0);
+    const later = new Date(Date.now() + 20 * 60_000);
+    // One institute's run settles the whole cart, since the payment was for all of it.
+    expect((await reconcilePayments(sys, later)).confirmed).toBe(2);
+    for (const id of t.orderIds) expect(await orderRow(id)).toMatchObject({ status: "paid", gatewayPaymentId: p.id });
+    expect(await bundleRow(bundleId)).toMatchObject({ status: "paid", gatewayPaymentId: p.id });
+    // The other institute's run has nothing left to do, and neither has a repeat.
+    const second = await orderRow(t.orderIds[1]);
+    expect((await reconcilePayments(systemActorFor(second.universityId), later)).confirmed).toBe(0);
+    expect((await reconcilePayments(sys, later)).confirmed).toBe(0);
   });
 });
 
