@@ -12,8 +12,9 @@ import { and, eq } from "drizzle-orm";
 import { closeDb, systemDb } from "@/db/client";
 import { auditLog, batches, courses, enrolments, orders, programs } from "@/db/schema";
 import type { ZinnyModule } from "@/contracts/module";
-import { loadActor } from "@/server/actor";
+import { loadActor, systemActorFor } from "@/server/actor";
 import type { Actor } from "@/server/authz/engine";
+import { ensureRecordedBatch, withTenant } from "@/server/core";
 import { ConflictError } from "@/server/errors";
 import { setTestModules } from "@/server/registry";
 import { createBatch } from "@/server/services/batches";
@@ -143,6 +144,17 @@ describe("changeCourseDepartment", () => {
     expect(err.message).toMatch(/Duplicate/);
     const [b] = await systemDb().select().from(batches).where(eq(batches.id, w.batch.id));
     expect([(await row(w.course.id)).departmentId, b.departmentId]).toEqual([w.dept.id, w.dept.id]);
+  });
+
+  it("refuses a course whose recordings marketplace buyers hold, without calling that a batch", async () => {
+    const c = await bare("Recorded only");
+    const sys = systemActorFor(w.uni.id);
+    await withTenant(sys, (tx) => ensureRecordedBatch(tx, sys, c));
+    const err = await changeCourseDepartment(w.admin, c.id, mkt.id).catch((e) => e);
+    expect(err).toBeInstanceOf(ConflictError);
+    expect(err.code).toBe("has_batches");
+    expect(err.message).toBe("This course's recordings are set up for marketplace buyers under Computer Science, so the course stays there. Duplicate it and move the copy to Marketing instead.");
+    expect(await courseFacts(w.admin, c.id)).toMatchObject({ batches: 0, allBatches: 1 });
   });
 
   it("refuses a course with orders, whose invoices and reports name the old department", async () => {

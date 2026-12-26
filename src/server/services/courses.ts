@@ -264,10 +264,19 @@ export async function changeCourseDepartment(actor: Actor, courseId: string, dep
     const [from] = await tx.select().from(departments).where(eq(departments.id, course.departmentId));
     if (to.id === course.departmentId) throw new ValidationError(`This course is already in ${to.name}. Pick another department.`);
 
-    const [{ n }] = await tx.select({ n: sql<number>`count(*)::int` }).from(batches).where(eq(batches.courseId, courseId));
+    // The recorded batch marketplace buyers hold is counted apart: nobody calls it a batch.
+    const [{ n, recorded }] = await tx
+      .select({ n: sql<number>`count(*) filter (where not ${batches.recorded})::int`, recorded: sql<number>`count(*) filter (where ${batches.recorded})::int` })
+      .from(batches)
+      .where(eq(batches.courseId, courseId));
     if (n > 0)
       throw new ConflictError(
         `${n === 1 ? "This course has a batch" : `This course has ${n} batches`}. Their teachers teach in ${from.name}, and their students and records are kept under it, so the course stays there. Duplicate it and move the copy to ${to.name} instead.`,
+        "has_batches",
+      );
+    if (recorded > 0)
+      throw new ConflictError(
+        `This course's recordings are set up for marketplace buyers under ${from.name}, so the course stays there. Duplicate it and move the copy to ${to.name} instead.`,
         "has_batches",
       );
     const [{ paid }] = await tx.select({ paid: sql<number>`count(*)::int` }).from(orders).where(eq(orders.courseId, courseId));

@@ -63,6 +63,12 @@ export const STATUS = {
     taken_down: { word: "Taken down", tone: "danger" },
     removed: { word: "Removed", tone: "neutral" },
   },
+  /** course_status. A draft isn't in the catalogue yet; an archived course has left the lists. */
+  course: {
+    draft: { word: "Draft", tone: "neutral" },
+    published: { word: "Published", tone: "brand" },
+    archived: { word: "Archived", tone: "neutral" },
+  },
   batch: {
     upcoming: { word: "Upcoming", tone: "info" },
     running: { word: "Running", tone: "brand" },

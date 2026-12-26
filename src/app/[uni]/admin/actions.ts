@@ -11,7 +11,7 @@ import { hrefs } from "@/server/site/context";
 import { AppError, ValidationError } from "@/server/errors";
 import { formatDate } from "@/server/lib/dates";
 import { addSessionOverride, assignFaculty, cancelMovedClass, ChangeGoneError, overlapNote, removeFaculty, removeSessionChange, setSeatLimit, updateBatch } from "@/server/services/batches";
-import { updateCourse } from "@/server/services/courses";
+import { changeCourseDepartment, deleteCourse, duplicateCourse, updateCourse } from "@/server/services/courses";
 import { createBatchWithTeachers, createCourseQuickly, type QuickSection } from "@/server/services/quick-course";
 import { canSeeSetup, setupHiddenCookie } from "@/server/services/setup";
 import { createDepartment, setHod } from "@/server/services/departments";
@@ -148,15 +148,60 @@ export async function updateCourseAction(_: ActionState, data: FormData): Promis
   });
 }
 
+/** Publish, unpublish (back to a draft), archive, or restore an archived course as a draft. */
 export async function setCourseStatusAction(_: ActionState, data: FormData): Promise<ActionState> {
   const { uni, actor } = await ctx(data);
   const courseId = str(data, "courseId");
-  const status = str(data, "status") as "draft" | "published" | "archived";
+  const status = str(data, "status");
   return attempt(async () => {
+    if (status !== "draft" && status !== "published" && status !== "archived") throw new ValidationError("Pick what to do with the course.");
     await updateCourse(actor, courseId, { status });
-    revalidatePath(`/${uni}/admin/products/courses/${courseId}`);
-    return status === "published" ? "Published. Students can enrol now." : `Course is now ${status}.`;
+    // The Courses list and its Archived list change too.
+    revalidatePath(`/${uni}/admin`, "layout");
+    if (status === "published") return "Published. Students can enrol now.";
+    if (status === "archived") return "Course archived. It has left the Courses list. Its students keep their seats, and its records stay in reports.";
+    return str(data, "from") === "archived" ? "Course restored as a draft. Publish it when it's ready." : "Course is a draft again. Students can't enrol until you publish it.";
   });
+}
+
+/** A draft copy of the course (its own fields only), then the copy's page. */
+export async function duplicateCourseAction(_: ActionState, data: FormData): Promise<ActionState> {
+  const { uni, actor } = await ctx(data);
+  let copyId: string | null = null;
+  const res = await attempt(async () => {
+    copyId = (await duplicateCourse(actor, str(data, "courseId"))).id;
+  });
+  if (copyId) {
+    revalidatePath(`/${uni}/admin`, "layout");
+    redirect((await hrefs(uni)).app(`/admin/products/courses/${copyId}?copied=1`));
+  }
+  return res;
+}
+
+/** Move a course that hasn't been run yet to another department. */
+export async function changeCourseDepartmentAction(_: ActionState, data: FormData): Promise<ActionState> {
+  const { uni, actor } = await ctx(data);
+  return attempt(async () => {
+    const departmentId = str(data, "departmentId");
+    if (!departmentId) throw new ValidationError("Pick the department to move the course to.");
+    await changeCourseDepartment(actor, str(data, "courseId"), departmentId);
+    revalidatePath(`/${uni}/admin`, "layout");
+    return "Department changed. The course now belongs to the department you picked.";
+  });
+}
+
+/** Delete a course nobody enrolled in or ordered, then go back to the Courses list. */
+export async function deleteCourseAction(_: ActionState, data: FormData): Promise<ActionState> {
+  const { uni, actor } = await ctx(data);
+  let gone: string | null = null;
+  const res = await attempt(async () => {
+    gone = (await deleteCourse(actor, str(data, "courseId"))).title;
+  });
+  if (gone) {
+    revalidatePath(`/${uni}/admin`, "layout");
+    redirect((await hrefs(uni)).app(`/admin/products/courses?deleted=${encodeURIComponent(gone)}`));
+  }
+  return res;
 }
 
 /* ── Batches ── */
