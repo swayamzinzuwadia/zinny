@@ -59,7 +59,7 @@ export default async function MarketplaceOverview({ params }: { params: Promise<
         title={`${o.title} left the marketplace`}
         detail={`${o.reason}. ${o.batchName}.`}
         href={listing(o.listingId)}
-        action={{ href: here.app(`/admin/products/batches/${o.batchId}`), label: "Open the batch", icon: "forward" }}
+        action={o.canOpenBatch ? { href: here.app(`/admin/products/batches/${o.batchId}`), label: "Open the batch", icon: "forward" } : undefined}
       />
     )),
     ...needs.full.map((o) => (
@@ -70,7 +70,7 @@ export default async function MarketplaceOverview({ params }: { params: Promise<
         title={`${o.title} is full`}
         detail={`${o.batchName}: buyers see it as full until a seat frees up or you raise the seat limit.`}
         href={listing(o.listingId)}
-        action={{ href: here.app(`/admin/products/batches/${o.batchId}`), label: "Open the batch", icon: "forward" }}
+        action={o.canOpenBatch ? { href: here.app(`/admin/products/batches/${o.batchId}`), label: "Open the batch", icon: "forward" } : undefined}
       />
     )),
     ...needs.codesEnding.map((c) => (

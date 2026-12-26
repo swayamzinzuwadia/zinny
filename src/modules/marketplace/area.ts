@@ -13,7 +13,7 @@ import type { Tx } from "@/db/client";
 import { courses, invoices, orders, universities } from "@/db/schema";
 import { todayIn } from "@/components/format";
 import { addDays } from "@/server/lib/dates";
-import { can, withTenant, type Actor } from "@/server/core";
+import { can, reach, withTenant, type Actor } from "@/server/core";
 import { NotFoundError } from "@/server/errors";
 import { assertMarketplaceScope, isAbandoned, isCalendarDay, type Scope } from "./analytics";
 import { comboSources, getListing, listableBatches, listableSources, listCodes, listListings, type BatchListingInfo, type BatchListingState } from "./listings";
@@ -497,8 +497,9 @@ export async function codeRows(actor: Actor): Promise<CodeRow[]> {
 
 export type NeedsYou = {
   /** Live batches that left the marketplace on their own, with why. */
-  offSale: { listingId: string; title: string; batchName: string; batchId: string; reason: string }[];
-  full: { listingId: string; title: string; batchName: string; batchId: string }[];
+  offSale: { listingId: string; title: string; batchName: string; batchId: string; reason: string; canOpenBatch: boolean }[];
+  /** `canOpenBatch`: whether this person may open the batch's page (`batch.view` on its department). */
+  full: { listingId: string; title: string; batchName: string; batchId: string; canOpenBatch: boolean }[];
   /** Codes that stop working within 7 days. */
   codesEnding: { id: string; code: string; endsOn: string }[];
   /** Marketplace orders waiting for a refund. */
@@ -528,11 +529,24 @@ export async function needsYou(actor: Actor): Promise<NeedsYou> {
       left join mkt_refunds r on r.order_id = o.id
       where o.channel = 'marketplace' and o.status = 'refund_due' and coalesce(r.amount_paise, 0) < o.total_paise
         and ${inDepartments(scope, "c.department_id")}`);
+    // Seeing a listing (marketplace.view) is not the right to open its batch (batch.view):
+    // Accounts & Fees and Board / Owner see these rows without it.
+    const asked = live.filter((l) => LEFT_BECAUSE[l.batch!.state] || l.batch!.state === "full");
+    const departments = new Map(
+      asked.length
+        ? (await tx.select({ id: mktListings.id, departmentId: courses.departmentId }).from(mktListings).innerJoin(courses, eq(courses.id, mktListings.courseId)).where(inArray(mktListings.id, asked.map((l) => l.id)))).map((r) => [r.id, r.departmentId] as const)
+        : [],
+    );
+    const everyBatch = reach(actor, "batch.view", actor.universityId!).all;
+    const canOpenBatch = (listingId: string) => {
+      const departmentId = departments.get(listingId);
+      return everyBatch || (!!departmentId && can(actor, "batch.view", { universityId: actor.universityId!, departmentIds: [departmentId] }));
+    };
     return {
       offSale: live
         .filter((l) => LEFT_BECAUSE[l.batch!.state])
-        .map((l) => ({ listingId: l.id, title: l.title, batchName: l.batch!.batchName, batchId: l.batchId, reason: LEFT_BECAUSE[l.batch!.state]! })),
-      full: live.filter((l) => l.batch!.state === "full").map((l) => ({ listingId: l.id, title: l.title, batchName: l.batch!.batchName, batchId: l.batchId })),
+        .map((l) => ({ listingId: l.id, title: l.title, batchName: l.batch!.batchName, batchId: l.batchId, reason: LEFT_BECAUSE[l.batch!.state]!, canOpenBatch: canOpenBatch(l.id) })),
+      full: live.filter((l) => l.batch!.state === "full").map((l) => ({ listingId: l.id, title: l.title, batchName: l.batch!.batchName, batchId: l.batchId, canOpenBatch: canOpenBatch(l.id) })),
       codesEnding: codes.filter((c) => c.status === "active" && c.endsOn && c.endsOn >= today && c.endsOn <= week).map((c) => ({ id: c.id, code: c.code, endsOn: c.endsOn! })),
       refundsDue: due?.n ?? 0,
     };
