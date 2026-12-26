@@ -63,6 +63,12 @@ export const STATUS = {
     taken_down: { word: "Taken down", tone: "danger" },
     removed: { word: "Removed", tone: "neutral" },
   },
+  /** course_status. A draft isn't in the catalogue yet; an archived course has left the lists. */
+  course: {
+    draft: { word: "Draft", tone: "neutral" },
+    published: { word: "Published", tone: "brand" },
+    archived: { word: "Archived", tone: "neutral" },
+  },
   batch: {
     upcoming: { word: "Upcoming", tone: "info" },
     running: { word: "Running", tone: "brand" },
@@ -150,6 +156,12 @@ export const STATUS = {
     valid: { word: "Valid", tone: "brand" },
     expired: { word: "Expired", tone: "neutral" },
     revoked: { word: "Revoked", tone: "danger" },
+  },
+  /** A course poll (part 12d, Courses › Polls). "Voting open", since a bare "Open" is support mode's word, in gold. */
+  poll: {
+    upcoming: { word: "Opens later", tone: "info" },
+    open: { word: "Voting open", tone: "brand" },
+    closed: { word: "Closed", tone: "neutral" },
   },
   /** Zinny's support mode inside an institute. */
   support: {

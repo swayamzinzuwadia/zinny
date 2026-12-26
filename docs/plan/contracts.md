@@ -618,6 +618,29 @@ moneyByMonth(actor, { from, to }) → MonthMoney[];  moneyThisMonth(actor) → M
 - **The last Institute Admin:** `changeRole`, `setRoleEnd`, `removeStaff` and `revokeRole` lock the institute's live `institute_admin` rows `for update` and refuse (`ConflictError`, code `"last_admin"`) a change that leaves no open-ended Institute Admin, for everyone, Zinny in support mode included.
 - **`announcements`** (core table): `sendAnnouncement` writes one row per send in the same transaction as the notifications; `listAnnouncements` shows those whose batches the viewer's `batch.teach` reaches, and those they sent, filtered in SQL.
 
+### Added in the admin redesign, part 12d (Courses)
+
+```ts
+// src/server/services/courses.ts
+listCourses(actor, { status?: "current" | "archived" | "all" })   // "current" (the default) leaves archived courses out
+courseFacts(actor, courseId) → { batches, openBatches, allBatches, students, enrolments, orders }
+duplicateCourse(actor, courseId) → the new courses row (a draft)
+changeCourseDepartment(actor, courseId, departmentId) → the courses row
+deleteCourse(actor, courseId) → { title }
+
+// src/contracts/module.ts: a module's records that keep a course in its department
+ZinnyModule.courseMoveBlockers?: CourseMoveBlocker[]
+type CourseMoveBlocker = { key: string; reason: (tx: Tx, course: { id: string; departmentId: string }) => Promise<string | null> }
+```
+
+- **Archive is a status, not a new service.** `updateCourse(actor, id, { status: "archived" })` (`course.update`) archives and `{ status: "draft" }` restores. An archived course leaves `listCourses` (so the Courses list, the departments' counts and every picker that reads it) and the catalogue; `listCourses(actor, { status: "archived" })` is the Archived view, and `{ status: "all" }` is for readers that must still see its running batches (Home). `getCourse`, `courseFacts`, search and reports still read it, and its students keep their seats.
+- **`deleteCourse`** checks `course.delete`, locks the course, and refuses (`ConflictError`) a course anyone ever had a seat in (code `"has_students"`: any enrolment row, whatever its status) or that was ever ordered (code `"has_orders"`), with "Archive it instead". Logged as `course.delete`.
+- **`duplicateCourse`** needs `course.view` on the course and `course.create` in its department. The copy is a draft in the same department with the description, price, GST rate, certificate setting and programme; the title gets " (copy)", then " (copy 2)". Batches, students, orders and every module's records (lessons, tests, assignments, polls, fee plans, listings) are not copied. Logged as `course.duplicate`.
+- **`changeCourseDepartment`** needs `course.update` in the course's department and `course.create` in the new one, so a Head of Department moves a course only between departments they head. It refuses (`ConflictError`) a course with a batch (`"has_batches"`: batches copy the department, and their teachers must teach in it), with an order (`"has_orders"`: invoices and reports name the department), or with a module's record that copied the department (`"in_use"`, below). The way round is always to duplicate the course and move the copy. A moved course leaves its programme, which belongs to the old department. Logged as `course.move` (`from`, `to`).
+- **Moving a course asks every module first.** Core calls each module's `courseMoveBlockers` in the same transaction, after locking the course. A blocker reads only its own module's tables and returns a clause that follows "This course can't change department: " ("2 tests are kept under its department"), or null. Registered today: assessments (`tests`), assignments-polls (`assignments`, `polls`) and gamification (`challenges`), whose tables copy the course's `department_id` for their permission checks. A module that adds a table with a copy of a course's department adds a blocker for it.
+- **`adminCourseSummary` is drawn** on the course page's Overview ("Across this course"), one row per line, in slot order. A line whose `link` is "Sell on the marketplace" also joins the header's More menu. A module whose `lines` throws is left out and logged; the page still opens.
+- **Courses › Polls** (`/admin/products/polls`, assignments-polls): `listStaffPolls(actor)` lists the polls `poll.manage` reaches (the institute, a department, or the batches someone teaches), totals only. `statusTone` gained the kinds `course` and `poll`.
+
 ## 9. Permissions
 
 All actions for every module are registered up front in `src/server/authz/roles.ts` by foundation-lock. Use exactly these names. Faculty powers always come from batch assignments (scope = batch). Every `self.*` action needs `ownerUserId: actor.userId` in the target, and passes for any active role in the university that grants it, whatever that role's scope.

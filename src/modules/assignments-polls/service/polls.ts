@@ -7,9 +7,9 @@
  * after it closes when the poll allows it. On an anonymous poll the ballot is stored
  * without the voter; poll_voters only records that they voted, so they can't vote twice.
  */
-import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import type { Tx } from "@/db/client";
-import { enrolments } from "@/db/schema";
+import { batches, enrolments } from "@/db/schema";
 import {
   assertCan,
   audit,
@@ -19,6 +19,7 @@ import {
   listCourseBatches,
   notify,
   peopleLite,
+  reach,
   universityLite,
   withTenant,
   type Actor,
@@ -264,6 +265,12 @@ async function results(tx: Tx, actor: Actor | null, list: PollRow[], now: Date, 
   return out;
 }
 
+const RANK = { open: 0, upcoming: 1, closed: 2 } as const;
+/** Open polls first (soonest to close on top), then the ones that open later, then closed ones, newest first. */
+function openFirst(a: PollResult, b: PollResult) {
+  return RANK[a.state] - RANK[b.state] || (a.state === "closed" ? b.closesAt.getTime() - a.closesAt.getTime() : a.closesAt.getTime() - b.closesAt.getTime());
+}
+
 /** Polls of a course the actor manages in at least one batch, with full results. */
 export async function listCoursePolls(actor: Actor, courseId: string, opts: Opts = {}): Promise<PollResult[]> {
   const now = opts.now ?? new Date();
@@ -272,10 +279,38 @@ export async function listCoursePolls(actor: Actor, courseId: string, opts: Opts
     const list = await tx.select().from(pollPolls).where(eq(pollPolls.courseId, courseId));
     const visible: PollRow[] = [];
     for (const p of list) if (canSeePoll(actor, p, await pollBatchIds(tx, p))) visible.push(p);
-    const rank = { open: 0, upcoming: 1, closed: 2 } as const;
-    return (await results(tx, actor, visible, now, true)).sort(
-      (a, b) => rank[a.state] - rank[b.state] || (a.state === "closed" ? b.closesAt.getTime() - a.closesAt.getTime() : a.closesAt.getTime() - b.closesAt.getTime()),
-    );
+    return (await results(tx, actor, visible, now, true)).sort(openFirst);
+  });
+}
+
+/**
+ * Every poll the actor runs, across courses (Courses › Polls): an admin's whole institute, a
+ * Head's department, and for a teacher the polls that reach a batch they teach. Open polls
+ * first, then the ones that open later, then closed ones, newest first. Totals only: who voted
+ * for what stays on the course's Polls tab.
+ */
+export async function listStaffPolls(actor: Actor, opts: Opts = {}): Promise<PollResult[]> {
+  const now = opts.now ?? new Date();
+  const r = reach(actor, "poll.manage", uni(actor));
+  if (!r.all && r.departmentIds.size === 0 && r.batchIds.size === 0) return [];
+  return withTenant(actor, async (tx) => {
+    let list: PollRow[];
+    if (r.all) list = await tx.select().from(pollPolls);
+    else {
+      const byDept = r.departmentIds.size ? await tx.select().from(pollPolls).where(inArray(pollPolls.departmentId, [...r.departmentIds])) : [];
+      // A teacher's batches: the polls set for one of them, and the course-wide polls of their courses.
+      const mine = r.batchIds.size ? await tx.select({ id: batches.id, courseId: batches.courseId }).from(batches).where(inArray(batches.id, [...r.batchIds])) : [];
+      const byBatch = mine.length
+        ? await tx
+            .select()
+            .from(pollPolls)
+            .where(or(inArray(pollPolls.batchId, mine.map((b) => b.id)), and(isNull(pollPolls.batchId), inArray(pollPolls.courseId, [...new Set(mine.map((b) => b.courseId))]))))
+        : [];
+      list = [...new Map([...byDept, ...byBatch].map((p) => [p.id, p])).values()];
+    }
+    const visible: PollRow[] = [];
+    for (const p of list) if (canSeePoll(actor, p, await pollBatchIds(tx, p))) visible.push(p);
+    return (await results(tx, actor, visible, now, false)).sort(openFirst);
   });
 }
 

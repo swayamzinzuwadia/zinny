@@ -36,7 +36,8 @@ function assignLanes(sessions: Session[]) {
 
 export async function dashboard(actor: Actor) {
   const uni = actor.universityId!;
-  const courses = await listCourses(actor);
+  // Archived courses too: their batches run until they end, and Home shows today's classes.
+  const courses = await listCourses(actor, { status: "all" });
   const batchReach = reach(actor, "batch.view", uni);
   const canSeeBatches = batchReach.all || batchReach.departmentIds.size > 0 || batchReach.batchIds.size > 0;
   const switchReach = reach(actor, "batch.switch.decide", uni);
