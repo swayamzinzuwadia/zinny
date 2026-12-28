@@ -2,7 +2,7 @@
 import { afterAll, describe, expect, it } from "vitest";
 import { and, eq, inArray } from "drizzle-orm";
 import { closeDb, systemDb } from "@/db/client";
-import { auditLog, invoices, orders, roleAssignments, students, users } from "@/db/schema";
+import { auditLog, invoices, notifications, orders, roleAssignments, students, users } from "@/db/schema";
 import { loadActor } from "@/server/actor";
 import { updateStudent } from "@/server/core";
 import { confirmPayment } from "@/server/services/enrolment";
@@ -125,6 +125,11 @@ describe("erasure", () => {
     expect(JSON.stringify(after)).not.toContain(learner.email);
     // The staff who answer requests no longer read the name either.
     expect((await listJoinRequests(t.admin, "decided")).find((q) => q.id === asked.requestId)).toMatchObject({ name: ERASED_NAME });
+    // Nor does the notification that told them about the request.
+    const told = (await systemDb().select().from(notifications).where(eq(notifications.universityId, t.uni.id))).filter((n) => n.kind === "join.requested");
+    expect(told.map((n) => n.title)).toEqual(told.map(() => "Someone asked to join"));
+    expect(told.length).toBeGreaterThan(0);
+    expect(JSON.stringify(told)).not.toMatch(/Jaya|Joiner/);
   });
 
   it("D7: a login that stays (another institute) keeps its requests elsewhere; only this institute's are cleared", async () => {

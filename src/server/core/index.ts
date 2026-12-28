@@ -66,7 +66,7 @@ export { teacherClashes } from "../services/batches";
 export type { TeacherClash } from "../services/batches";
 
 // Messages and files
-export { notify, hodsOf, settleNotifications } from "../services/notifications";
+export { notify, hodsOf, retitleNotifications, settleNotifications } from "../services/notifications";
 // Students and their departments (join requests admit students through these)
 export { admitStudentTx, ensureStudentRoleTx, addStudentDepartmentsTx } from "../services/students";
 // The students list (v2 step 3)

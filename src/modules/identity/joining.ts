@@ -26,6 +26,7 @@ import {
   hodsOf,
   notify,
   reach,
+  retitleNotifications,
   sendEmail,
   settleNotifications,
   systemActorFor,
@@ -228,8 +229,8 @@ export async function cancelJoinRequest(userId: string, requestId: string) {
 
 /**
  * Clears one institute's join requests from this person: the name and email copied in when
- * they asked, and their message. A request still waiting is withdrawn, as there is nobody left
- * to admit. `tx` is that institute's transaction. Safe to run again: a cleared row is skipped.
+ * they asked, their message, and their name in the notification staff got about it. A request
+ * still waiting is withdrawn, as there is nobody left to admit. `tx` is that institute's transaction. Safe to run again: a cleared row is skipped.
  */
 async function eraseJoinRequestsTx(tx: Tx, actor: Actor, userId: string, standIn: { name: string; email: string }, now = new Date()) {
   const rows = await tx
@@ -250,6 +251,8 @@ async function eraseJoinRequestsTx(tx: Tx, actor: Actor, userId: string, standIn
       .set({ name: standIn.name, email: standIn.email, message: null, ...(waiting ? { status: "cancelled", decidedAt: now } : {}) })
       .where(eq(idnJoinRequests.id, r.id));
     if (waiting) await settleNotifications(tx, { kind: "join.requested", key: "requestId", id: r.id }, "Withdrawn: this person's details were erased.");
+    // The notification that told staff about the request named the person in its title.
+    await retitleNotifications(tx, { kind: "join.requested", key: "requestId", id: r.id }, "Someone asked to join");
     await audit(tx, actor, "user.join_request_erase", "idn_join_request", r.id, { userId, withdrawn: waiting });
   }
 }

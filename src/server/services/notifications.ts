@@ -30,6 +30,17 @@ export async function settleNotifications(tx: Tx, request: { kind: string; key: 
     .where(and(eq(notifications.kind, request.kind), sql`${notifications.data} ->> ${request.key} = ${request.id}`));
 }
 
+/**
+ * Replaces the title of the notifications about one request, and leaves the rest as it is. For
+ * when the title named someone whose details have since been erased. `request`: as above.
+ */
+export async function retitleNotifications(tx: Tx, request: { kind: string; key: string; id: string }, title: string) {
+  await tx
+    .update(notifications)
+    .set({ title })
+    .where(and(eq(notifications.kind, request.kind), sql`${notifications.data} ->> ${request.key} = ${request.id}`));
+}
+
 /** Everyone who heads a department (for approvals and alerts). */
 export async function hodsOf(tx: Tx, departmentId: string): Promise<string[]> {
   const now = new Date();
