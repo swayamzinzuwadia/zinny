@@ -9,11 +9,11 @@ import { createElement, type ReactNode } from "react";
 import { prerenderToNodeStream } from "react-dom/static.node";
 import { eq } from "drizzle-orm";
 import { closeDb, systemDb } from "@/db/client";
-import { roleAssignments, universities } from "@/db/schema";
+import { notifications, roleAssignments, universities } from "@/db/schema";
 import type { Actor } from "@/server/authz/engine";
 import { createMenuFor } from "@/server/authz/create-menu";
 import { areaCtx } from "@/server/authz/menu";
-import { adminLanding, instituteBatches, instituteTimetable, loadActor, PLATFORM_SITE } from "@/server/core";
+import { adminLanding, instituteBatches, instituteTimetable, loadActor, PLATFORM_SITE, systemActorFor } from "@/server/core";
 import { addSessionOverride, createBatch } from "@/server/services/batches";
 import { spaceHomeTarget } from "@/server/site/context";
 import { landingAfterPhoneSignIn, landingAfterSignIn } from "@/modules/identity/auth";
@@ -21,11 +21,15 @@ import { landingFor } from "@/modules/zinny-team-panel/services/accounts";
 import { NeedsAttention, attentionPowers, endingAccess } from "@/modules/live-classes/components/live-today";
 import { ClassActions, TodayPanel, leadClass } from "@/modules/live-classes/components/today-panel";
 import { WeekGrid } from "@/modules/live-classes/components/timetable-views";
-import { classFacts, todaysClasses, type AttentionItem } from "@/modules/live-classes/overview";
+import { sendWeeklyAlerts } from "@/modules/live-classes/jobs";
+import { joinClass, learnerLive } from "@/modules/live-classes/join";
+import { batchAttendance, batchRates, classFacts, courseLive, instituteAttendance, liveAttention, todaysClasses, type AttentionItem } from "@/modules/live-classes/overview";
+import { attendanceReport } from "@/modules/live-classes/reports";
+import { startClass } from "@/modules/live-classes/staff";
 import { classRows, classesCsv, dayLayout, linesThatFit, slotsLine, type ClassRow } from "@/modules/live-classes/timetable";
 import { buttonClass } from "@/components/ui";
 import { person, slots } from "../fixtures";
-import { FRI, ist, liveSetup, MON, THU, TUE } from "./helpers";
+import { enrol, FRI, ist, liveSetup, MON, THU, TUE, WED } from "./helpers";
 
 const ctx = vi.hoisted(() => ({ actor: null as unknown, university: null as unknown, headers: {} as Record<string, string> }));
 vi.mock("next/navigation", async (actual) => ({ ...(await actual<typeof import("next/navigation")>()), useRouter: () => ({ refresh() {}, push() {}, replace() {}, back() {}, prefetch() {} }) }));
@@ -132,6 +136,143 @@ describe("classes moved or added after a batch's last day", () => {
     // Today, on the extra class's day, lists it.
     const day = await todaysClasses(s.admin, ist(NEXT_WED, "13:00"));
     expect(day.classes.filter((c) => c.batchId === s.short.id).map((c) => [c.startTime, c.kind])).toEqual([["14:00", "extra"]]);
+  });
+
+  /**
+   * The one-week batch with two students. Both come on Monday, Tuesday and Wednesday; only Asha
+   * comes to the class moved to next Tuesday and the extra class next Wednesday, both after the
+   * batch's last day. So Asha attended 5 of 5 (100%) and Bala 3 of 5 (60%, below 75%).
+   */
+  async function heldAfterEnd(name: string) {
+    const s = await shortBatch(name);
+    const farah = await loadActor(s.facultyUserId, s.uni.id, { session: null });
+    const asha = await s.student("Asha After");
+    const bala = await s.student("Bala After");
+    const enrolments = { asha: await enrol(asha, s.short.id), bala: await enrol(bala, s.short.id) };
+    const hold = async (date: string, start: string, who: Actor[]) => {
+      await startClass(farah, { batchId: s.short.id, date, startTime: start }, ist(date, start));
+      for (const student of who) await joinClass(student, s.short.id, date, start, ist(date, start, 30));
+    };
+    for (const d of [MON, TUE, WED]) await hold(d, "09:00", [asha, bala]);
+    await hold(NEXT_TUE, "10:00", [asha]);
+    await hold(NEXT_WED, "14:00", [asha]);
+    return { ...s, farah, asha, bala, enrolments };
+  }
+
+  it("count in every attendance total: the student's own, the batch's, the course tab's and the batches list's", async () => {
+    const s = await heldAfterEnd("Fix After End Totals U");
+    const now = ist(NEXT_WED, "16:00");
+    // The student's own tab.
+    expect(await learnerLive(s.asha, s.enrolments.asha, now)).toMatchObject({ held: 5, attended: 5, percent: 100 });
+    const own = await learnerLive(s.bala, s.enrolments.bala, now);
+    expect(own).toMatchObject({ held: 5, attended: 3, percent: 60 });
+    // Friday's class was held outside Zinny (nobody started or marked it), so it has no status and doesn't count.
+    expect(own.past.map((p) => [p.date, p.status])).toEqual([[NEXT_WED, "absent"], [NEXT_TUE, "absent"], [FRI, null], [WED, "present"], [TUE, "present"], [MON, "present"]]);
+    // The batch's attendance for staff: the same five classes and the same percentages.
+    const view = await batchAttendance(s.hod, s.short.id, now);
+    expect(view.past.filter((c) => c.counts).map((c) => [c.date, c.kind, c.present, c.absent])).toEqual([
+      [NEXT_WED, "extra", 1, 1],
+      [NEXT_TUE, "rescheduled", 1, 1],
+      [WED, "regular", 2, 0],
+      [TUE, "regular", 2, 0],
+      [MON, "regular", 2, 0],
+    ]);
+    expect(view.students.map((x) => [x.person.name, x.held, x.percent, x.below])).toEqual([
+      ["Bala After", 5, 60, true],
+      ["Asha After", 5, 100, false],
+    ]);
+    expect(view).toMatchObject({ recordedClasses: 5, overall: 80 });
+    // The course's Live classes tab and Live classes › Batches.
+    const tab = (await courseLive(s.hod, s.course.id, now)).batches.find((b) => b.batch.id === s.short.id);
+    expect(tab).toMatchObject({ recordedClasses: 5, overall: 80, below: 1, students: 2 });
+    expect((await batchRates(s.hod, now)).rates.get(s.short.id)).toEqual({ overall: 80, below: 1 });
+  });
+
+  it("show ahead on the batch's attendance and the course tab until they are held", async () => {
+    const s = await heldAfterEnd("Fix After End Ahead U");
+    // Saturday after the batch's last day: its two last classes are still to come.
+    const now = ist("2030-11-09", "10:00");
+    const view = await batchAttendance(s.hod, s.short.id, now);
+    expect(view.upcoming.map((c) => [c.date, c.startTime, c.kind])).toEqual([
+      [NEXT_TUE, "10:00", "rescheduled"],
+      [NEXT_WED, "14:00", "extra"],
+    ]);
+    const tab = (await courseLive(s.hod, s.course.id, now)).batches.find((b) => b.batch.id === s.short.id);
+    expect(tab?.upcoming.map((c) => c.date)).toEqual([NEXT_TUE, NEXT_WED]);
+  });
+
+  it("count for Live classes › Attendance, Needs attention and the weekly alert, the week they are held and the week after", async () => {
+    const s = await heldAfterEnd("Fix After End Alerts U");
+    const bala = { userId: s.bala.userId, batchId: s.short.id, percent: 60, held: 5, attended: 3 };
+    // On the extra class's day, and the Monday after (ten days after the batch's own last day).
+    for (const now of [ist(NEXT_WED, "16:00"), ist("2030-11-18", "08:00")]) {
+      const page = await instituteAttendance(s.hod, now);
+      expect(page.below.filter((l) => l.batchId === s.short.id), now.toISOString()).toMatchObject([bala]);
+      expect(page.batches.find((b) => b.batchId === s.short.id), now.toISOString()).toMatchObject({ overall: 80, recorded: 5, below: 1, students: 2 });
+    }
+    // Today's Needs attention on the day of the batch's last class: it is still running.
+    const needs = await liveAttention(s.hod, ist(NEXT_WED, "16:00"));
+    expect(needs.items.find((i) => i.kind === "below")?.batches.map((b) => b.batchId)).toContain(s.short.id);
+
+    // The weekly alert, first run the Monday after the classes that brought Bala below 75%.
+    await sendWeeklyAlerts(systemActorFor(s.uni.id), { now: ist("2030-11-18", "08:00") });
+    const low = (await systemDb().select().from(notifications).where(eq(notifications.userId, s.bala.userId))).filter((n) => n.kind === "attendance.low");
+    expect(low.map((n) => [n.title, n.body.split(".")[0]])).toEqual([["Your attendance in Data Analytics is 60%", "You've attended 3 of 5 live classes in One week"]]);
+    const none = (await systemDb().select().from(notifications).where(eq(notifications.userId, s.asha.userId))).filter((n) => n.kind === "attendance.low");
+    expect(none).toEqual([]);
+  });
+
+  it("are in the attendance report, for the batch's whole run and for the week they fall in", async () => {
+    const s = await heldAfterEnd("Fix After End Report U");
+    const now = ist(NEXT_WED, "16:00");
+    const cells = (r: Record<string, unknown>) => [r.student, r.classes, r.present, r.late, r.absent, r.attendance, r.belowThreshold, r.firstClass, r.lastClass];
+    const whole = await attendanceReport(s.hod, { from: MON, to: NEXT_SUN, batchId: s.short.id }, now);
+    expect(whole.rows.map(cells)).toEqual([
+      ["Asha After", 5, 5, 0, 0, 100, "No", MON, NEXT_WED],
+      ["Bala After", 5, 3, 0, 2, 60, "Yes", MON, NEXT_WED],
+    ]);
+    // Only the week after the batch's last day: the moved class and the extra class.
+    const week = await attendanceReport(s.hod, { from: NEXT_MON, to: NEXT_SUN, batchId: s.short.id }, now);
+    expect(week.rows.map(cells)).toEqual([
+      ["Asha After", 2, 2, 0, 0, 100, "No", NEXT_TUE, NEXT_WED],
+      ["Bala After", 2, 0, 0, 2, 0, "Yes", NEXT_TUE, NEXT_WED],
+    ]);
+    // The batch's own dates alone: the three classes held in them.
+    const first = await attendanceReport(s.hod, { from: MON, to: FRI, batchId: s.short.id }, now);
+    expect(first.rows.map((r) => [r.student, r.classes, r.attendance])).toEqual([["Asha After", 3, 100], ["Bala After", 3, 100]]);
+  });
+
+  it("an extra class before a batch's first day counts too, everywhere", async () => {
+    const s = await liveSetup("Fix Before Start U", { students: 0 });
+    const later = await createBatch(s.hod, {
+      courseId: s.course.id,
+      name: "Starts next week",
+      startDate: NEXT_MON,
+      endDate: "2030-11-22",
+      seatLimit: 10,
+      slots: slots([1, 2, 3, 4, 5], "09:00", "11:00"),
+      faculty: [{ userId: s.facultyUserId, role: "permanent_faculty" }],
+      meetingUrl: "https://meet.google.com/next-week",
+    });
+    // An orientation class the Wednesday before the batch's first day.
+    await addSessionOverride(s.hod, later.id, { date: WED, kind: "extra", startTime: "14:00", endTime: "15:00" });
+    const farah = await loadActor(s.facultyUserId, s.uni.id, { session: null });
+    const asha = await s.student("Asha Before");
+    const bala = await s.student("Bala Before");
+    const balaEnrolment = (await enrol(asha, later.id), await enrol(bala, later.id));
+    await startClass(farah, { batchId: later.id, date: WED, startTime: "14:00" }, ist(WED, "14:00"));
+    await joinClass(asha, later.id, WED, "14:00", ist(WED, "14:00", 30));
+
+    const now = ist(THU, "10:00");
+    expect(await learnerLive(bala, balaEnrolment, now)).toMatchObject({ held: 1, attended: 0, percent: 0 });
+    const view = await batchAttendance(s.hod, later.id, now);
+    expect(view).toMatchObject({ recordedClasses: 1, overall: 50 });
+    expect(view.students.map((x) => [x.person.name, x.held, x.percent])).toEqual([["Bala Before", 1, 0], ["Asha Before", 1, 100]]);
+    expect((await courseLive(s.hod, s.course.id, now)).batches.find((b) => b.batch.id === later.id)).toMatchObject({ recordedClasses: 1, overall: 50 });
+    expect((await batchRates(s.hod, now)).rates.get(later.id)).toEqual({ overall: 50, below: 1 });
+    expect((await instituteAttendance(s.hod, now)).batches.find((b) => b.batchId === later.id)).toMatchObject({ overall: 50, recorded: 1 });
+    const report = await attendanceReport(s.hod, { from: MON, to: FRI, batchId: later.id }, now);
+    expect(report.rows.map((r) => [r.student, r.classes, r.attendance, r.firstClass])).toEqual([["Asha Before", 1, 100, WED], ["Bala Before", 1, 0, WED]]);
   });
 
   it("are in the CSV download itself", async () => {

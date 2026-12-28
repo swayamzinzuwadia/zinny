@@ -211,3 +211,17 @@ select distinct on (a.university_id) a.university_id, a.storefront_name, a.about
   join seller_access sa on sa.university_id = a.university_id and sa.state in ('approved', 'paused')
  order by a.university_id, a.submitted_at desc
 on conflict (university_id) do nothing;
+
+-- A role's last day (fix A7). A role that ends was kept as the end of its last day in India
+-- (23:59:59 +05:30) whatever the institute's time zone. It is now the end of that day where
+-- the institute is, so access lasts through the whole day there and every screen reads the
+-- same day back. This moves the ones kept the old way, for institutes outside India time, to
+-- the end of the same day in their own time zone. A row already there is left alone.
+update role_assignments ra
+   set ends_at = ((ra.ends_at at time zone 'Asia/Kolkata')::date + time '23:59:59') at time zone u.timezone
+  from universities u
+ where u.id = ra.university_id
+   and u.timezone <> 'Asia/Kolkata'
+   and ra.ends_at is not null
+   and (ra.ends_at at time zone 'Asia/Kolkata')::time = time '23:59:59'
+   and ra.ends_at <> ((ra.ends_at at time zone 'Asia/Kolkata')::date + time '23:59:59') at time zone u.timezone;

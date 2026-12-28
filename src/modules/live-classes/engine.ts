@@ -29,6 +29,8 @@ import {
   hhmm,
   isUuid,
   localDate,
+  maxDate,
+  minDate,
   percent,
   pickSession,
   safeMeetingUrl,
@@ -82,6 +84,41 @@ export async function loadBatch(tx: Tx, batchId: string): Promise<LoadedBatch> {
   const [sched] = await scheduledBatches(tx, [batchId]);
   if (!sched) throw new NotFoundError("Batch");
   return { batch, sched };
+}
+
+/**
+ * The days a batch may have a class on: its own dates, widened to take in a class moved or
+ * added outside them (one after the batch's last day, or before its first). Attendance is
+ * counted over these, so a class counts by its own date wherever it falls.
+ */
+export function classSpan(sched: Pick<ScheduledBatch, "startDate" | "endDate" | "overrides">): { from: string; to: string } {
+  let from = sched.startDate;
+  let to = sched.endDate;
+  for (const o of sched.overrides ?? []) {
+    const d = o.kind === "rescheduled" ? o.newDate : o.kind === "extra" ? o.date : null;
+    if (!d || !o.startTime || !o.endTime) continue;
+    from = minDate(from, d);
+    to = maxDate(to, d);
+  }
+  return { from, to };
+}
+
+/**
+ * Whether a batch meets between two days: its own dates overlap them, or a class of it was
+ * moved or added there. `batchesInReach`'s `meetsIn` asks the database the same of every change
+ * ever made; this reads the changes that stand.
+ */
+export function meetsBetween(sched: Pick<ScheduledBatch, "startDate" | "endDate" | "overrides">, from: string, to: string): boolean {
+  if (sched.startDate <= to && sched.endDate >= from) return true;
+  return (sched.overrides ?? []).some((o) => {
+    const d = o.kind === "rescheduled" ? o.newDate : o.kind === "extra" ? o.date : null;
+    return !!d && !!o.startTime && !!o.endTime && d >= from && d <= to;
+  });
+}
+
+/** The first day any of these batches may have a class on (see `classSpan`), or `otherwise` with none earlier. */
+export function firstClassDay(scheds: ScheduledBatch[], otherwise: string): string {
+  return scheds.reduce((d, s) => minDate(d, classSpan(s).from), otherwise);
 }
 
 export function sessionsOf(scheds: ScheduledBatch[], from: string, to: string, clock: Clock): ClassSession[] {

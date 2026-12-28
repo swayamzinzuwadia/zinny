@@ -9,7 +9,7 @@ import { attempt, num, rupeesToPaise, str } from "@/server/action";
 import { spaceContext } from "@/server/context";
 import { hrefs } from "@/server/site/context";
 import { AppError, ValidationError } from "@/server/errors";
-import { formatDate } from "@/server/lib/dates";
+import { formatDate, todayIn } from "@/server/lib/dates";
 import { addSessionOverride, assignFaculty, cancelMovedClass, ChangeGoneError, overlapNote, removeFaculty, removeSessionChange, setSeatLimit, updateBatch } from "@/server/services/batches";
 import { changeCourseDepartment, deleteCourse, duplicateCourse, updateCourse } from "@/server/services/courses";
 import { createBatchWithTeachers, createCourseQuickly, type QuickSection } from "@/server/services/quick-course";
@@ -18,13 +18,13 @@ import { createDepartment, setHod } from "@/server/services/departments";
 import { decideEnrolment, decideSwitch, listSwitchRequests } from "@/server/services/enrolment";
 import { deleteRole, parseRoleChoice, resetRole, roleDraft, saveRole } from "@/server/services/roles";
 import type { Slot } from "@/server/services/schedule";
-import { addPerson, graduate, importPeople, linkParent, revokeRole } from "@/server/services/users";
+import { addPerson, graduate, importPeople, linkParent, revokeRole, roleEndOn } from "@/server/services/users";
 import { setStudentDepartments } from "@/server/services/students";
 
 async function ctx(data: FormData) {
   const uni = str(data, "uni");
-  const { actor } = await spaceContext(uni);
-  return { uni, actor };
+  const { actor, university } = await spaceContext(uni);
+  return { uni, actor, timezone: university.timezone };
 }
 
 /**
@@ -366,7 +366,7 @@ export async function cancelMovedAction(_: ActionState, data: FormData): Promise
 }
 
 export async function addFacultyAction(_: ActionState, data: FormData): Promise<ActionState> {
-  const { uni, actor } = await ctx(data);
+  const { uni, actor, timezone } = await ctx(data);
   const batchId = str(data, "batchId");
   return attempt(async () => {
     const userId = str(data, "userId");
@@ -375,9 +375,10 @@ export async function addFacultyAction(_: ActionState, data: FormData): Promise<
     const endsOn = str(data, "endsOn");
     const visiting = str(data, "role") === "visiting_faculty";
     if (endsOn && !/^\d{4}-\d{2}-\d{2}$/.test(endsOn)) throw new ValidationError("Pick the day their access ends.");
-    const a = await assignFaculty(actor, batchId, { userId, role: visiting ? "visiting_faculty" : "permanent_faculty", endsAt: visiting && endsOn ? new Date(`${endsOn}T23:59:59+05:30`) : null });
+    const a = await assignFaculty(actor, batchId, { userId, role: visiting ? "visiting_faculty" : "permanent_faculty", endsAt: visiting ? await roleEndOn(actor, endsOn) : null });
     revalidatePath(`/${uni}/admin`, "layout");
-    return a.role === "visiting_faculty" && a.endsAt ? `Teacher added, until ${formatDate(a.endsAt.toISOString().slice(0, 10))}.` : "Teacher added.";
+    // The day their access ends is a day where the institute is (the service may have brought it forward).
+    return a.role === "visiting_faculty" && a.endsAt ? `Teacher added, until ${formatDate(todayIn(timezone, a.endsAt))}.` : "Teacher added.";
   });
 }
 
@@ -424,7 +425,7 @@ export async function addPersonAction(_: ActionState, data: FormData): Promise<A
       role: role as RoleName,
       customRoleId,
       departmentId: str(data, "departmentId") || null,
-      endsAt: endsAt ? new Date(`${endsAt}T23:59:59+05:30`) : null,
+      endsAt: await roleEndOn(actor, endsAt),
     });
     // Students are placed in departments; they only see those departments' courses.
     const studentDepartments = data.getAll("studentDepartmentId").map(String).filter(Boolean);

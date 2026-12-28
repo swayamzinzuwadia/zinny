@@ -6,7 +6,7 @@
 import { peopleLite, scheduledBatches, withTenant, type Actor } from "@/server/core";
 import type { ReportDefinition, ReportParams, ReportResult } from "@/contracts/module";
 import { ForbiddenError, ValidationError } from "@/server/errors";
-import { clockFor, evaluateBatches, tallyStudents, thresholdFor } from "./engine";
+import { classSpan, clockFor, evaluateBatches, tallyStudents, thresholdFor } from "./engine";
 import { batchesInReach, reachesAny } from "./scope";
 import { addDays, isIsoDate, isUuid, maxDate, minDate } from "./time";
 
@@ -37,8 +37,11 @@ export async function attendanceReport(actor: Actor, params: ReportParams, now =
     for (const b of list) {
       const sched = scheds.find((s) => s.batchId === b.id);
       if (!sched) continue;
-      const f = maxDate(from, sched.startDate);
-      const t = minDate(to, sched.endDate);
+      // The part of the range the batch has classes in: its own dates, and any class moved or
+      // added outside them (after its last day, or before its first), which counts by its own date.
+      const span = classSpan(sched);
+      const f = maxDate(from, span.from);
+      const t = minDate(to, span.to);
       if (f > t) continue;
       const { sessions } = await evaluateBatches(tx, [sched], f, t, clock);
       const counted = sessions.filter((s) => s.counts);

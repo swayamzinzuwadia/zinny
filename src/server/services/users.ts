@@ -5,12 +5,13 @@
 import Papa from "papaparse";
 import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { Tx } from "@/db/client";
-import { auditLog, batches, courses, customRoles, departments, enrolments, orders, parentLinks, roleAssignments, students, users, type RoleName, type StudentSource, studentDepartments } from "@/db/schema";
+import { auditLog, batches, courses, customRoles, departments, enrolments, orders, parentLinks, roleAssignments, students, universities, users, type RoleName, type StudentSource, studentDepartments } from "@/db/schema";
 import { CUSTOM_ROLES } from "../authz/abilities";
 import { assertCan, can, reach, type Actor } from "../authz/engine";
 import { ALLOWED_SCOPES, ROLE_LABELS, USER_GROUPS } from "../authz/roles";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../errors";
 import { emit } from "../events";
+import { endOfDayIn, noonIn, todayIn } from "../lib/dates";
 import { audit, withTenant } from "../tenant";
 import { addStudentDepartmentsTx } from "./students";
 import { allowWebsiteSignInTx, ensureStudentRecordTx, setStudentStatusTx, updateStudentTx } from "./student-records";
@@ -24,6 +25,12 @@ const emailRe = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 function uni(actor: Actor) {
   return actor.universityId!;
+}
+
+/** The institute's time zone: the days people pick and read here are days in it. */
+async function timezoneTx(tx: Tx, universityId: string): Promise<string> {
+  const [u] = await tx.select({ timezone: universities.timezone }).from(universities).where(eq(universities.id, universityId));
+  return u?.timezone ?? "Asia/Kolkata";
 }
 
 export type PersonRole = {
@@ -446,6 +453,19 @@ export async function changeRole(actor: Actor, assignmentId: string, to: RoleCha
 }
 
 /**
+ * When a role whose last day of access is `day` ("2027-01-05") ends: at the end of that day
+ * in the institute's own time zone, so access lasts through the whole day there and every
+ * screen reads the same day back (`todayIn(timezone, endsAt)`). No day gives null: no end.
+ */
+export async function roleEndOn(actor: Actor, day: string | null | undefined): Promise<Date | null> {
+  if (!day) return null;
+  const timezone = await withTenant(actor, (tx) => timezoneTx(tx, uni(actor)));
+  const end = endOfDayIn(day.trim(), timezone);
+  if (Number.isNaN(end.getTime())) throw new ValidationError("Pick the last day of access.");
+  return end;
+}
+
+/**
  * Sets or changes when a staff role ends (a visiting teacher's last day of access, say). Null
  * keeps it open, which a visiting teacher's role can't be. Staff roles only: a learner's access
  * follows their batches. The same people who may take the role back may change its end, and the
@@ -731,6 +751,8 @@ export async function importPeople(actor: Actor, csv: string, opts: { commit: bo
   return withTenant(actor, async (tx) => {
     const depts = await tx.select().from(departments);
     const byCode = new Map(depts.map((d) => [d.code.toUpperCase(), d]));
+    // The days in the file (access_ends, order_paid_on) are days where the institute is.
+    const timezone = await timezoneTx(tx, uni(actor));
     const seen = new Set<string>();
     const seenWebsiteIds = new Set<string>();
     const seenOrderIds = new Set<string>();
@@ -801,7 +823,8 @@ export async function importPeople(actor: Actor, csv: string, opts: { commit: bo
       if (role === "student" && department && !dept) return fail(`No department with code ${department}.`);
       let endsAt: Date | null = null;
       if (raw.access_ends?.trim()) {
-        endsAt = new Date(`${raw.access_ends.trim()}T23:59:59+05:30`);
+        // Access lasts through that whole day where the institute is.
+        endsAt = endOfDayIn(raw.access_ends.trim(), timezone);
         if (Number.isNaN(endsAt.getTime())) return fail("access_ends must look like 2027-03-31.");
       }
       if (role === "visiting_faculty" && !endsAt) return fail("Visiting faculty need an access_ends date.");
@@ -831,8 +854,9 @@ export async function importPeople(actor: Actor, csv: string, opts: { commit: bo
         const amount = raw.order_amount.replace(/[,₹\s]/g, "");
         if (!/^\d{1,9}(\.\d{1,2})?$/.test(amount)) return fail("order_amount must be the rupees paid, like 18000 or 18000.50.");
         const paidOn = raw.order_paid_on.trim();
-        const paidAt = new Date(`${paidOn}T12:00:00+05:30`);
-        if (!/^\d{4}-\d{2}-\d{2}$/.test(paidOn) || Number.isNaN(paidAt.getTime())) return fail("order_paid_on must look like 2026-06-15.");
+        // The file gives a day, not a time: noon of it where the institute is, so it reads as that day there.
+        const paidAt = noonIn(paidOn, timezone);
+        if (Number.isNaN(paidAt.getTime())) return fail("order_paid_on must look like 2026-06-15.");
         if (paidAt.getTime() > Date.now() + 86_400_000) return fail("order_paid_on is in the future.");
         const ref = raw.order_id.trim();
         if (!WEBSITE_ID_RE.test(ref)) return fail("order_id must be 1 to 100 letters, digits or . _ : @ - with no spaces.");
@@ -1014,7 +1038,10 @@ export async function linkParent(actor: Actor, input: { studentUserId: string; p
   });
 }
 
-/** Faculty who can be put on a batch in a department: anyone with a faculty or HOD role there. */
+/**
+ * Faculty who can be put on a batch in a department: anyone with a faculty or HOD role there.
+ * `endsOn` is the last day of a role that ends, in the institute's time zone.
+ */
 export async function teachersForDepartment(actor: Actor, departmentId: string) {
   assertCan(actor, "batch.assign_faculty", { universityId: uni(actor), departmentIds: [departmentId] });
   return withTenant(actor, async (tx) => {
@@ -1032,7 +1059,8 @@ export async function teachersForDepartment(actor: Actor, departmentId: string) 
       )
       .orderBy(users.name);
     const now = new Date();
-    return rows.filter((r) => !r.endsAt || r.endsAt > now);
+    const timezone = await timezoneTx(tx, uni(actor));
+    return rows.filter((r) => !r.endsAt || r.endsAt > now).map((r) => ({ ...r, endsOn: r.endsAt ? todayIn(timezone, r.endsAt) : null }));
   });
 }
 

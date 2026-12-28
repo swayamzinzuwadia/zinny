@@ -2,7 +2,8 @@ import { setStudentDepartments } from "@/server/services/students";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { and, eq, inArray, isNull } from "drizzle-orm";
 import { closeDb, systemDb } from "@/db/client";
-import { auditLog, customRoles as customRolesTable, parentLinks, roleAssignments, students, users } from "@/db/schema";
+import { auditLog, customRoles as customRolesTable, parentLinks, roleAssignments, students, universities, users } from "@/db/schema";
+import { todayIn } from "@/server/lib/dates";
 import { loadActor } from "@/server/actor";
 import { can, type Actor } from "@/server/authz/engine";
 import { saveRole } from "@/server/services/roles";
@@ -65,6 +66,30 @@ describe("PRD page 7: bulk import by CSV", () => {
     const depts = await listDepartments(admin);
     expect(depts.find((d) => d.code === "MKT")?.hods).toEqual(["Meera Iyer"]);
     expect(depts.find((d) => d.code === "CS")).toMatchObject({ facultyCount: 2, hods: [] });
+  });
+
+  it("ends access at the end of access_ends in the institute's own time zone", async () => {
+    const endOf = async (timezone: string) => {
+      const u = await makeUniversity(`Import ${timezone}`);
+      await systemDb().update(universities).set({ timezone }).where(eq(universities.id, u.id));
+      const boss = await (await person("Zone Admin", "institute_admin", { universityId: u.id })).actor();
+      await createDepartment(boss, { code: "CS", name: "Computer Science" });
+      const email = `zed.${u.slug}@import.test`;
+      // 31 Mar 2031 is in daylight saving time in New York and in Auckland.
+      const res = await importPeople(boss, `name,email,phone,role,department,access_ends\nZed Rao,${email},,visiting_faculty,CS,2031-03-31`, { commit: true });
+      expect(res).toMatchObject({ saved: 1, errors: 0 });
+      const [role] = await systemDb().select().from(roleAssignments).where(and(eq(roleAssignments.universityId, u.id), eq(roleAssignments.role, "visiting_faculty")));
+      expect(todayIn(timezone, role.endsAt!), timezone).toBe("2031-03-31");
+      return role.endsAt!.toISOString();
+    };
+    expect(await endOf("Asia/Kolkata")).toBe("2031-03-31T18:29:59.000Z");
+    expect(await endOf("America/New_York")).toBe("2031-04-01T03:59:59.000Z");
+    expect(await endOf("Pacific/Auckland")).toBe("2031-03-31T10:59:59.000Z");
+  });
+
+  it("refuses an access_ends that isn't a day", async () => {
+    const res = await importPeople(admin, `name,email,phone,role,department,access_ends\nBad Day,bad.day@import.test,,visiting_faculty,CS,31/03/2031\nNo Day,no.day@import.test,,visiting_faculty,CS,2031-02-30`, { commit: false });
+    expect(res.rows.map((r) => r.error)).toEqual(["access_ends must look like 2027-03-31.", "access_ends must look like 2027-03-31."]);
   });
 
   it("only admins can bulk import", async () => {

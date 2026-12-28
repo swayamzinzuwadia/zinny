@@ -7,18 +7,21 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { and, eq, isNull } from "drizzle-orm";
 import { closeDb, systemDb } from "@/db/client";
-import { announcements, auditLog, roleAssignments } from "@/db/schema";
+import { announcements, auditLog, notifications, roleAssignments, universities } from "@/db/schema";
 import type { Actor } from "@/server/core";
 import { adminStudentTabs, admissionsQueues } from "@/server/registry";
 import { addStudentsToBatch, listAnnouncements, sendAnnouncement } from "@/server/services/daily";
-import { changeRole, listStaff, removeStaff, revokeRole, setRoleEnd, staffMember } from "@/server/services/users";
+import { changeRole, listStaff, removeStaff, revokeRole, roleEndOn, setRoleEnd, staffMember, teachersForDepartment } from "@/server/services/users";
 import { startSupport } from "@/modules/zinny-team-panel/services/support";
 import { team } from "../zinny-team-panel/helpers";
+import { applyBackfill } from "../../scripts/db-push";
 import { loadActor } from "@/server/actor";
 import { admissionsInReach, areaCtx, areasFor } from "@/server/authz/menu";
-import { universityLite, withTenant } from "@/server/core";
+import { systemActorFor, universityLite, withTenant } from "@/server/core";
+import { isActive } from "@/server/authz/engine";
+import { addDays, endOfDayIn, formatDate, instantIn, todayIn } from "@/server/lib/dates";
 import { admissionsWaiting, queuesFor } from "@/app/[uni]/admin/users/admissions/queues";
-import { createBatch } from "@/server/services/batches";
+import { assignFaculty, createBatch, facultyExpiryAlerts, getBatchDetail, newBatchOptions, removeFaculty } from "@/server/services/batches";
 import { expectTenantIsolated } from "../helpers/isolation";
 import { grant, makeDepartment, makeUser, person, setupCourse, slots } from "../fixtures";
 
@@ -95,6 +98,104 @@ describe("setRoleEnd", () => {
     await expect(setRoleEnd(w.admin, role.id, null)).rejects.toThrow(/end date/);
     const logged = await systemDb().select().from(auditLog).where(and(eq(auditLog.action, "role.set_end"), eq(auditLog.entityId, role.id)));
     expect(logged).toHaveLength(1);
+  });
+});
+
+describe("a role's last day is a day in the institute's own time zone", () => {
+  const instituteIn = async (name: string, timezone: string) => {
+    const s = await setupCourse({ name });
+    await systemDb().update(universities).set({ timezone }).where(eq(universities.id, s.uni.id));
+    return s;
+  };
+
+  it("works out the end of a day where the institute is, whatever the season", () => {
+    expect(endOfDayIn("2031-01-05", "Asia/Kolkata").toISOString()).toBe("2031-01-05T18:29:59.000Z");
+    expect(endOfDayIn("2031-01-05", "America/New_York").toISOString()).toBe("2031-01-06T04:59:59.000Z");
+    // Daylight saving: New York is four hours behind in July, Auckland twelve ahead.
+    expect(endOfDayIn("2031-07-05", "America/New_York").toISOString()).toBe("2031-07-06T03:59:59.000Z");
+    expect(endOfDayIn("2031-01-05", "Pacific/Auckland").toISOString()).toBe("2031-01-05T10:59:59.000Z");
+    expect(endOfDayIn("2031-07-05", "Pacific/Auckland").toISOString()).toBe("2031-07-05T11:59:59.000Z");
+    // The days the clocks change in New York.
+    expect(endOfDayIn("2031-03-09", "America/New_York").toISOString()).toBe("2031-03-10T03:59:59.000Z");
+    expect(endOfDayIn("2031-11-02", "America/New_York").toISOString()).toBe("2031-11-03T04:59:59.000Z");
+    for (const bad of ["", "5 Jan", "2031-02-30", "2031-13-01", "2031-1-5"]) expect(Number.isNaN(endOfDayIn(bad, "Asia/Kolkata").getTime()), bad).toBe(true);
+  });
+
+  it("ends access at the end of the chosen day where the institute is, and reads back as that day", async () => {
+    for (const [timezone, ends] of [
+      ["Asia/Kolkata", "2031-01-05T18:29:59.000Z"],
+      ["America/New_York", "2031-01-06T04:59:59.000Z"],
+      ["Pacific/Auckland", "2031-01-05T10:59:59.000Z"],
+    ] as const) {
+      const s = await instituteIn(`Role End ${timezone}`, timezone);
+      const end = await roleEndOn(s.admin, "2031-01-05");
+      expect(end?.toISOString(), timezone).toBe(ends);
+      expect(todayIn(timezone, end!), timezone).toBe("2031-01-05");
+
+      const v = await person("Vik Visiting", "visiting_faculty", { universityId: s.uni.id, departmentId: s.dept.id }, new Date(Date.now() + 86_400_000));
+      const [role] = await live(v.user.id, s.uni.id);
+      await setRoleEnd(s.hod, role.id, end);
+      const held = (await loadActor(v.user.id, s.uni.id)).assignments.find((a) => a.role === "visiting_faculty")!;
+      // Still in at 11 pm on 5 Jan there; out a minute into 6 Jan.
+      expect(isActive(held, instantIn("2031-01-05", "23:00", timezone)), timezone).toBe(true);
+      expect(isActive(held, instantIn("2031-01-06", "00:01", timezone)), timezone).toBe(false);
+    }
+  });
+
+  it("has no end without a day, and refuses something that isn't a day", async () => {
+    expect(await roleEndOn(w.admin, "")).toBeNull();
+    expect(await roleEndOn(w.admin, null)).toBeNull();
+    await expect(roleEndOn(w.admin, "5 Jan 2031")).rejects.toThrow(/last day of access/);
+    await expect(roleEndOn(w.admin, "2031-02-30")).rejects.toThrow(/last day of access/);
+  });
+
+  it("shows the chosen day wherever a visiting teacher's last day is read", async () => {
+    const timezone = "America/New_York";
+    const s = await instituteIn("Role End Readers", timezone);
+    const day = addDays(todayIn(timezone), 5);
+    const end = endOfDayIn(day, timezone);
+    const v = await person("Nia Visiting", "visiting_faculty", { universityId: s.uni.id, departmentId: s.dept.id }, end);
+    // The New batch sheet and the Add teacher sheet offer her with her last day.
+    expect((await newBatchOptions(s.hod)).departments.flatMap((d) => d.staff).find((t) => t.id === v.user.id)?.endsOn).toBe(day);
+    expect((await teachersForDepartment(s.hod, s.dept.id)).find((t) => t.id === v.user.id)?.endsOn).toBe(day);
+    // She becomes the batch's only teacher, so the batch is about to have nobody.
+    const onBatch = await assignFaculty(s.hod, s.batch.id, { userId: v.user.id, role: "visiting_faculty", endsAt: end });
+    expect(todayIn(timezone, onBatch.endsAt!)).toBe(day);
+    // The batch's own page lists her "until" that day.
+    expect((await getBatchDetail(s.hod, s.batch.id)).faculty.map((f) => [f.name, f.endsOn])).toEqual([["Faculty Farah", null], ["Nia Visiting", day]]);
+    await removeFaculty(s.hod, s.batch.id, s.facultyUserId);
+    const alerts = await facultyExpiryAlerts(systemActorFor(s.uni.id), 14);
+    expect(alerts.map((a) => a.lastAccessEnds.toISOString())).toEqual([end.toISOString()]);
+    const [note] = await systemDb().select().from(notifications).where(and(eq(notifications.universityId, s.uni.id), eq(notifications.kind, "batch.faculty_expiring")));
+    expect(note.body).toBe(`Visiting faculty access ends on ${formatDate(day)}, before the batch ends on ${formatDate(s.batch.endDate)}.`);
+  });
+});
+
+describe("the fill-in for last days kept as the end of the day in India", () => {
+  it("moves them to the end of the same day where the institute is, once, and leaves India and other times alone", async () => {
+    const ends = async (timezone: string, endsAt: Date) => {
+      const s = await setupCourse({ name: `Role End Fill-in ${timezone}` });
+      await systemDb().update(universities).set({ timezone }).where(eq(universities.id, s.uni.id));
+      const v = await person("Old Visiting", "visiting_faculty", { universityId: s.uni.id, departmentId: s.dept.id }, endsAt);
+      return async () => (await live(v.user.id, s.uni.id))[0].endsAt!.toISOString();
+    };
+    // The way they were kept: 5 Jan 2031, to the end of the day in India.
+    const old = new Date("2031-01-05T23:59:59+05:30");
+    const newYork = await ends("America/New_York", old);
+    const auckland = await ends("Pacific/Auckland", old);
+    const india = await ends("Asia/Kolkata", old);
+    // Already the end of 5 Jan in New York, and a role ended by hand at some other time.
+    const already = await ends("America/New_York", endOfDayIn("2031-01-05", "America/New_York"));
+    const byHand = await ends("America/New_York", new Date("2031-01-05T09:12:44Z"));
+
+    for (let run = 0; run < 2; run++) {
+      await applyBackfill(process.env.DATABASE_URL_OWNER!);
+      expect(await newYork()).toBe("2031-01-06T04:59:59.000Z");
+      expect(await auckland()).toBe("2031-01-05T10:59:59.000Z");
+      expect(await india()).toBe("2031-01-05T18:29:59.000Z");
+      expect(await already()).toBe("2031-01-06T04:59:59.000Z");
+      expect(await byHand()).toBe("2031-01-05T09:12:44.000Z");
+    }
   });
 });
 

@@ -92,6 +92,20 @@ export function rankRows<T extends { points: number; name: string; userId: strin
   });
 }
 
+/* ───────────────────────────── Badges ───────────────────────────── */
+
+/** A badge reads "New" for this many days after it is earned. */
+export const NEW_BADGE_DAYS = 7;
+
+/**
+ * Whether a badge earned at `awardedAt` still reads "New" on `today`: earned within the last
+ * seven days, counted in the institute's own days (`today` is its day, `timezone` its zone),
+ * so a badge earned late in the evening there belongs to that day, not to the next UTC one.
+ */
+export function isNewAward(awardedAt: Date, today: string, timezone: string): boolean {
+  return dateIn(timezone, awardedAt) >= addDays(today, -NEW_BADGE_DAYS);
+}
+
 /* ───────────────────────────── Attendance streaks ───────────────────────────── */
 
 /**
