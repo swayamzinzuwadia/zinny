@@ -468,6 +468,8 @@ export type ManualInvoiceDetail = {
   category: { id: string; name: string; archived: boolean };
   overdue: boolean;
   today: string;
+  /** The day it was cancelled, in the institute's time zone; null while it isn't cancelled. */
+  cancelledOn: string | null;
   canManage: boolean;
   history: { at: Date; action: string; by: string | null; data: Record<string, unknown> }[];
 };
