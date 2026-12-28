@@ -33,6 +33,7 @@ export default async function ProfilePrivacyPage({ params }: { params: Promise<{
       requests={requests.filter((r) => r.universityId === university.id)}
       minor={minor}
       today={todayIn(university.timezone)}
+      timeZone={university.timezone}
       exportHref={`/${uni}/profile/privacy/export`}
       profileHref={`/${uni}/profile`}
       grievance={{ name: own?.name ?? officer.name, email: own?.email ?? officer.email, days: officer.responseDays }}

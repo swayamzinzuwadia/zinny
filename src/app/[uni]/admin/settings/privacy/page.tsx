@@ -1,4 +1,5 @@
 import { notFound } from "next/navigation";
+import { formatDate } from "@/components/format";
 import { ActionForm, SubmitButton } from "@/components/forms";
 import { Badge, Card, CardTitle, Empty, Field, Input, PageHeader, Stat, Tabs, Td, Table } from "@/components/ui";
 import { can, todayIn } from "@/server/core";
@@ -17,7 +18,6 @@ export const metadata = { title: "Privacy" };
 const TABS = ["requests", "consents", "retention", "processing"] as const;
 type Tab = (typeof TABS)[number];
 
-const day = (d: Date) => new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Kolkata" }).format(d);
 
 /**
  * The institute's privacy desk (privacy.manage): its learners' requests with due dates, the
@@ -30,6 +30,7 @@ export default async function InstitutePrivacyPage({ params, searchParams }: { p
   const tab: Tab = TABS.includes((await searchParams).tab as Tab) ? ((await searchParams).tab as Tab) : "requests";
   const base = `/${uni}/admin/settings/privacy`;
   const today = todayIn(university.timezone);
+  const day = (d: Date) => formatDate(d, { timeZone: university.timezone });
 
   const [requests, summary, settings, flags] = await Promise.all([listRequests(actor), consentSummary(actor), getRetentionSettings(actor), listRetentionFlags(actor)]);
   const open = requests.filter((r) => r.status === "open" || r.status === "in_progress");
@@ -58,7 +59,7 @@ export default async function InstitutePrivacyPage({ params, searchParams }: { p
         ]}
       />
       <div className="mt-5">
-        {tab === "requests" && <RequestQueue rows={requests} today={today} decide={decideRequestAction.bind(null, uni)} canDecide={() => true} />}
+        {tab === "requests" && <RequestQueue rows={requests} today={today} timeZone={university.timezone} decide={decideRequestAction.bind(null, uni)} canDecide={() => true} />}
 
         {tab === "consents" && (
           <Card className="p-5 sm:p-6">
