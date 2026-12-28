@@ -198,6 +198,34 @@ describe("erasure", () => {
     expect(await systemDb().select().from(auditLog).where(and(eq(auditLog.action, "user.join_request_erase"), inArray(auditLog.entityId, [atHere, atDeclined, atWaiting])))).toHaveLength(3);
   });
 
+  it("D7: the reason staff wrote when they declined goes too, as it is written about the person", async () => {
+    const here = await setupCourse({ name: "Decline Note Uni" });
+    const learner = await makeUser("Noor Noted");
+    const first = await joinWithCode(learner.id, { code: (await getJoinSettings(here.admin)).code, departmentId: here.dept.id, message: "" });
+    if (first.status !== "requested") throw new Error("expected a request");
+    await decideJoinRequest(here.admin, first.requestId, { accept: false, departmentIds: [], note: "Noor's marksheet was not clear. Ask again with a better scan." });
+    // Asked again and accepted, so there is someone here to erase.
+    const again = await joinWithCode(learner.id, { code: (await getJoinSettings(here.admin)).code, departmentId: here.dept.id, message: "" });
+    if (again.status !== "requested") throw new Error("expected a second request");
+    await decideJoinRequest(here.admin, again.requestId, { accept: true, departmentIds: [here.dept.id] });
+
+    const req = await fileRequest(await loadActor(learner.id, here.uni.id, { session: null }), { kind: "erasure", details: "" });
+    await decideRequest(here.admin, { requestId: req.id, status: "completed", response: "" });
+    await drainEvents({ universityId: here.uni.id });
+
+    const rows = await systemDb().select().from(idnJoinRequests).where(eq(idnJoinRequests.userId, learner.id));
+    expect(rows).toHaveLength(2);
+    // The decision stays; what was written about the person does not.
+    expect(rows.find((r) => r.id === first.requestId)).toMatchObject({ status: "rejected", decisionNote: null, name: ERASED_NAME });
+    expect(JSON.stringify(rows)).not.toMatch(/Noor|marksheet/);
+
+    // Delivered again, nothing more is cleared or logged.
+    const cleared = () => systemDb().select().from(auditLog).where(and(eq(auditLog.action, "user.join_request_erase"), inArray(auditLog.entityId, [first.requestId, again.requestId])));
+    const before = (await cleared()).length;
+    await drainEvents({ universityId: here.uni.id });
+    expect(await cleared()).toHaveLength(before);
+  });
+
   it("D7: Zinny erasing a learner it holds clears the requests they sent to institutes", async () => {
     const t = await setupCourse({ name: "Asked Once Uni" });
     const learner = await makeUser("Mohan Market");

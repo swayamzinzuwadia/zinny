@@ -229,7 +229,8 @@ export async function cancelJoinRequest(userId: string, requestId: string) {
 
 /**
  * Clears one institute's join requests from this person: the name and email copied in when
- * they asked, their message, and their name in the notification staff got about it. A request
+ * they asked, their message, the reason staff wrote if they declined (it is about the person;
+ * the decision itself stays), and their name in the notification staff got about it. A request
  * still waiting is withdrawn, as there is nobody left to admit. `tx` is that institute's transaction. Safe to run again: a cleared row is skipped.
  */
 async function eraseJoinRequestsTx(tx: Tx, actor: Actor, userId: string, standIn: { name: string; email: string }, now = new Date()) {
@@ -240,7 +241,13 @@ async function eraseJoinRequestsTx(tx: Tx, actor: Actor, userId: string, standIn
       and(
         eq(idnJoinRequests.universityId, uni(actor)),
         eq(idnJoinRequests.userId, userId),
-        or(ne(idnJoinRequests.name, standIn.name), ne(idnJoinRequests.email, standIn.email), isNotNull(idnJoinRequests.message), eq(idnJoinRequests.status, "pending")),
+        or(
+          ne(idnJoinRequests.name, standIn.name),
+          ne(idnJoinRequests.email, standIn.email),
+          isNotNull(idnJoinRequests.message),
+          isNotNull(idnJoinRequests.decisionNote),
+          eq(idnJoinRequests.status, "pending"),
+        ),
       ),
     )
     .for("update");
@@ -248,7 +255,7 @@ async function eraseJoinRequestsTx(tx: Tx, actor: Actor, userId: string, standIn
     const waiting = r.status === "pending";
     await tx
       .update(idnJoinRequests)
-      .set({ name: standIn.name, email: standIn.email, message: null, ...(waiting ? { status: "cancelled", decidedAt: now } : {}) })
+      .set({ name: standIn.name, email: standIn.email, message: null, decisionNote: null, ...(waiting ? { status: "cancelled", decidedAt: now } : {}) })
       .where(eq(idnJoinRequests.id, r.id));
     if (waiting) await settleNotifications(tx, { kind: "join.requested", key: "requestId", id: r.id }, "Withdrawn: this person's details were erased.");
     // The notification that told staff about the request named the person in its title.
