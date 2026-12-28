@@ -313,6 +313,17 @@ describe("buying", () => {
     expect(library[0].invoiceId).toBeTruthy();
   });
 
+  it("gives each purchase the time zone of the institute that sold it, for the day it was bought", async () => {
+    const { listing } = await shop();
+    const buyer = await learner();
+    const { orderId } = await startPurchase(buyer, listing.id);
+    const [order] = await systemDb().select().from(orders).where(eq(orders.id, orderId));
+    await confirmPayment(order.universityId, { orderId, gatewayPaymentId: "pay_zone" });
+    expect((await myLibrary(buyer))[0].timezone).toBe("Asia/Kolkata");
+    await systemDb().update(universities).set({ timezone: "America/New_York" }).where(eq(universities.id, order.universityId));
+    expect((await myLibrary(buyer))[0].timezone).toBe("America/New_York");
+  });
+
   it("never mistakes a seat in a live batch of the same course for a purchase", async () => {
     const { batch, student } = await shop();
     const s = await student("Batch Student");

@@ -682,6 +682,8 @@ export type LibraryItem = {
   completed: boolean;
   percent: number;
   boughtAt: Date;
+  /** The selling institute's time zone: the day it was bought is read in it, as on the invoice. */
+  timezone: string;
   invoiceId: string | null;
   /** For a seat in a live batch: its dates and timings, the next class and whether it can be joined now. */
   live: (BatchFacts & { joinOpen: boolean }) | null;
@@ -703,6 +705,7 @@ export async function myLibrary(userId: string): Promise<LibraryItem[]> {
       batchId: sql<string>`${orders.batchId}`,
       institute: universities.name,
       instituteSlug: universities.slug,
+      timezone: universities.timezone,
       enrolmentId: enrolments.id,
       status: enrolments.status,
       percent: contentCourseProgress.percent,
