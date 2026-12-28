@@ -1,12 +1,12 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { closeDb, systemDb } from "@/db/client";
 import { notifications } from "@/db/schema";
 import { todayFor, withTenant } from "@/server/core";
-import { cancelChallenge, closeEndedChallenges, createChallenge, getChallenge, listChallenges } from "@/modules/gamification/challenges";
+import { cancelChallenge, closeEndedChallenges, createChallenge, getChallenge, listChallenges, placeLabel, topWithTies } from "@/modules/gamification/challenges";
 import { myXpPage } from "@/modules/gamification/learner";
 import { createRule } from "@/modules/gamification/rules";
-import { gamChallenges, gamChallengeWinners } from "@/modules/gamification/schema";
+import { gamActivity, gamChallenges, gamChallengeWinners } from "@/modules/gamification/schema";
 import { addDays } from "@/modules/gamification/util";
 import gamification from "@/modules/gamification";
 import { fakeId, world, type World } from "./world";
@@ -136,6 +136,79 @@ describe("challenges: progress and winners", () => {
     expect((await getChallenge(w.admin, c.id)).winners.map((r) => r.userId)).toEqual([fast.id, slow.id]);
   });
 
+  it("finishers who reach the target at the same instant share the place, and the next one skips it", async () => {
+    await createRule(w.admin, { name: "Class, ties", trigger: "class-attended", points: 5 });
+    const c = await createChallenge(w.admin, input(`course:${w.course.id}`, { title: "March classes", metric: "classes_attended", target: 2 }));
+    await backdate(c.id, "2021-03-01", "2021-03-31");
+    // Zoya sorts after Aarav by name: the alphabet must not decide who is first.
+    const zoya = await w.enrolled("Zoya Khan", [w.batch.id]);
+    const aarav = await w.enrolled("Aarav Shah", [w.batch.id]);
+    const third = await w.enrolled("Nikhil Bose", [w.batch.id]);
+    const idle = await w.enrolled("Tara Iyer", [w.batch.id]);
+    const mark = (userId: string, date: string) => w.send("attendance.marked", { batchId: w.batch.id, date, startTime: "09:00", userId, status: "present" });
+    for (const s of [zoya, aarav, third]) await mark(s.id, "2021-03-08");
+    await mark(zoya.id, "2021-03-09");
+    await mark(aarav.id, "2021-03-09");
+    await mark(third.id, "2021-03-10");
+    await w.drain();
+    // A register saved in one go gives the whole class the same moment.
+    await systemDb()
+      .update(gamActivity)
+      .set({ occurredAt: sql`(${gamActivity.activityDate}::text || ' 10:00:00+00')::timestamptz` })
+      .where(and(eq(gamActivity.kind, "class"), inArray(gamActivity.userId, [zoya.id, aarav.id, third.id])));
+
+    const view = await getChallenge(w.admin, c.id);
+    expect(view.status).toBe("ended");
+    expect(view.rows.filter((r) => [zoya.id, aarav.id, third.id, idle.id].includes(r.userId)).map((r) => [r.name, r.position, r.tied])).toEqual([
+      ["Aarav Shah", 1, true],
+      ["Zoya Khan", 1, true],
+      ["Nikhil Bose", 3, false],
+      ["Tara Iyer", null, false],
+    ]);
+    expect(view.winners.map((r) => r.position)).toEqual([1, 1, 3]);
+
+    // Staff list: both are first, not just the one the alphabet puts on top.
+    const listed = (await listChallenges(w.admin)).ended.find((x) => x.id === c.id)!;
+    expect(listed.leaders.map((r) => r.name)).toEqual(["Aarav Shah", "Zoya Khan"]);
+
+    // The learner's view: each of the two sees a shared first place, the next one is third.
+    const mine = async (s: typeof zoya) => (await myXpPage(s.actor)).challenges.find((x) => x.id === c.id);
+    await backdate(c.id, addDays(today, -20), addDays(today, -3)); // ended in the last two weeks, so learners still see it
+    await systemDb()
+      .update(gamActivity)
+      .set({ activityDate: addDays(today, -5) })
+      .where(and(eq(gamActivity.kind, "class"), inArray(gamActivity.userId, [zoya.id, aarav.id, third.id])));
+    expect(await mine(zoya)).toMatchObject({ finished: true, position: 1, tied: true, finishers: 3 });
+    expect(await mine(aarav)).toMatchObject({ finished: true, position: 1, tied: true });
+    expect(await mine(third)).toMatchObject({ finished: true, position: 3, tied: false });
+
+    // Closing freezes the shared places and tells each winner the place they share.
+    await closeEndedChallenges(w.sys);
+    const frozen = await systemDb().select().from(gamChallengeWinners).where(eq(gamChallengeWinners.challengeId, c.id));
+    expect(new Map(frozen.map((x) => [x.userId, x.position]))).toEqual(
+      new Map([
+        [zoya.id, 1],
+        [aarav.id, 1],
+        [third.id, 3],
+      ]),
+    );
+    const told = async (userId: string) =>
+      (
+        await systemDb()
+          .select()
+          .from(notifications)
+          .where(and(eq(notifications.userId, userId), eq(notifications.kind, "gamification.challenge_won")))
+      ).map((n) => n.body);
+    expect(await told(zoya.id)).toEqual(["You were joint 1st of 3 to attend 2 live classes."]);
+    expect(await told(aarav.id)).toEqual(["You were joint 1st of 3 to attend 2 live classes."]);
+    expect(await told(third.id)).toEqual(["You were 3rd of 3 to attend 2 live classes."]);
+    expect((await getChallenge(w.admin, c.id)).winners.map((r) => [r.name, r.position])).toEqual([
+      ["Aarav Shah", 1],
+      ["Zoya Khan", 1],
+      ["Nikhil Bose", 3],
+    ]);
+  });
+
   it("can be cancelled before they end, by the people who manage them", async () => {
     const c = await createChallenge(w.hod, input(`batch:${w.batch.id}`, { title: "Short lived" }));
     await expect(cancelChallenge(w.faculty, c.id)).rejects.toThrow(/access/);
@@ -158,5 +231,35 @@ describe("challenges: progress and winners", () => {
 
   it("are closed by the hourly job", () => {
     expect(gamification.jobs?.map((j) => [j.id, j.every])).toEqual([["gamification.close-challenges", "hour"]]);
+  });
+});
+
+describe("challenges: shared places in words and in the short list", () => {
+  it("says joint for a shared place only", () => {
+    expect(placeLabel({ position: 1, tied: true })).toBe("joint 1st");
+    expect(placeLabel({ position: 3, tied: false })).toBe("3rd");
+  });
+
+  it("keeps everyone who shares the last place shown", () => {
+    const at = (m: number) => new Date(Date.UTC(2026, 0, 5, 10, m));
+    const rows = [
+      { name: "A", value: 2, reachedAt: at(0) },
+      { name: "B", value: 2, reachedAt: at(1) },
+      { name: "C", value: 2, reachedAt: at(2) },
+      { name: "D", value: 2, reachedAt: at(2) }, // same instant as C: not cut off by the alphabet
+      { name: "E", value: 2, reachedAt: at(3) },
+      { name: "F", value: 1, reachedAt: null },
+    ];
+    expect(topWithTies(rows, 3).map((r) => r.name)).toEqual(["A", "B", "C", "D"]);
+    expect(topWithTies(rows.slice(0, 2), 3).map((r) => r.name)).toEqual(["A", "B"]);
+    // Still going: the same count so far shares the place; a finisher never shares with someone still going.
+    const going = [
+      { name: "A", value: 2, reachedAt: at(0) },
+      { name: "B", value: 1, reachedAt: null },
+      { name: "C", value: 1, reachedAt: null },
+      { name: "D", value: 1, reachedAt: null },
+    ];
+    expect(topWithTies(going, 2).map((r) => r.name)).toEqual(["A", "B", "C", "D"]);
+    expect(topWithTies(going, 1).map((r) => r.name)).toEqual(["A"]);
   });
 });

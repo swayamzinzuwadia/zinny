@@ -8,7 +8,7 @@
 import Link from "next/link";
 import { Card, CardTitle, cx, ActionLink } from "@/components/ui";
 import type { DashboardCardProps, HomeCardProps, HubSectionProps, LearnerCourseTabProps } from "@/contracts/module";
-import { ordinal } from "../challenges";
+import { ordinal, placeLabel } from "../challenges";
 import { learnerBoard, myXpSummary } from "../learner";
 import { topLearners } from "../leaderboards";
 import { BadgeIcon } from "./badge-icon";
@@ -85,7 +85,7 @@ export async function XpHomeCard({ uni, actor }: HomeCardProps) {
                 <span className="tabular">
                   {Math.min(c.value, c.target).toLocaleString("en-IN")} of {c.target.toLocaleString("en-IN")} {c.unit}
                 </span>
-                {c.finished && c.position && <span className="font-medium text-brand-strong">Done, {ordinal(c.position)} to finish</span>}
+                {c.finished && c.position && <span className="font-medium text-brand-strong">Done, {placeLabel({ position: c.position, tied: c.tied })} to finish</span>}
               </div>
             </>
           )}
