@@ -29,7 +29,7 @@ import {
   type Collection,
 } from "./content";
 import { addEnquiryNote, assignEnquiry, setEnquiryStatus, submitEnquiry, type EnquiryStatus } from "./enquiries";
-import { approveFacultyProfile, saveFacultyProfile, sendBackFacultyProfile, setFacultyProfileVisible } from "./faculty";
+import { approveFacultyProfile, saveFacultyProfile, sendBackFacultyProfile, setFacultyProfileKept, setFacultyProfileVisible } from "./faculty";
 import { saveProfile, SOCIAL_NETWORKS } from "./profile";
 import { siteBySlug } from "./public";
 import { clientIp } from "./rate-limit";
@@ -375,6 +375,16 @@ export async function profileVisibilityAction(_: ActionState, data: FormData): P
   return attempt(async () => {
     await setFacultyProfileVisible(actor, str(data, "id"), str(data, "visible") === "true");
     refresh(uni);
+  });
+}
+
+export async function profileKeepAction(_: ActionState, data: FormData): Promise<ActionState> {
+  const { uni, actor } = await ctx(data);
+  return attempt(async () => {
+    const keep = str(data, "keep") === "true";
+    await setFacultyProfileKept(actor, str(data, "id"), keep);
+    refresh(uni);
+    return keep ? "They stay on the website." : "They are off the website.";
   });
 }
 

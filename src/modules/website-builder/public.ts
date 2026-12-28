@@ -13,7 +13,7 @@ import type { Tx } from "@/db/client";
 import { batchSlots, batches, courses, departments, enrolments, roleAssignments, universities } from "@/db/schema";
 import { peopleLite, systemActorFor, todayFor, withTenant, type Actor } from "@/server/core";
 import { universityBySlug } from "@/server/context";
-import { assertManage } from "./access";
+import { assertManage, onStaffIds } from "./access";
 import { pageRow, pageState } from "./builder";
 import { sitePalette, type SitePalette } from "./branding";
 import { describeSlots } from "./format";
@@ -294,7 +294,10 @@ export async function publicCourse(universityId: string, slug: string, courseId:
 
 export type PublicFacultyCard = { id: string; name: string; headline: string; subjects: string[]; photo: MediaRef | null; bio: string };
 
-/** Live faculty profiles (approved and visible) by user id. */
+/**
+ * Live faculty profiles (approved and visible) by user id. Someone who holds no staff role any
+ * more is left out, unless the institute keeps showing them.
+ */
 async function liveProfiles(tx: Tx, userIds?: string[]) {
   const rows = await tx
     .select()
@@ -306,7 +309,8 @@ async function liveProfiles(tx: Tx, userIds?: string[]) {
         userIds ? (userIds.length ? inArray(siteFacultyProfiles.userId, userIds) : sql`false`) : undefined,
       ),
     );
-  return new Map(rows.map((r) => [r.userId, r]));
+  const staff = rows.some((r) => !r.keepAfterLeaving) ? await onStaffIds(tx, rows[0].universityId, rows.map((r) => r.userId)) : new Set<string>();
+  return new Map(rows.filter((r) => r.keepAfterLeaving || staff.has(r.userId)).map((r) => [r.userId, r]));
 }
 
 async function facultyCards(tx: Tx, slug: string): Promise<PublicFacultyCard[]> {

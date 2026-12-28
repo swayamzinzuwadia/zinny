@@ -6,7 +6,7 @@
 import { and, eq, inArray, isNull } from "drizzle-orm";
 import type { Tx } from "@/db/client";
 import { batches, courses, roleAssignments, type RoleName } from "@/db/schema";
-import { assertCan, can, peopleLite, type Actor } from "@/server/core";
+import { assertCan, can, peopleLite, STAFF_ROLES as EVERY_STAFF_ROLE, type Actor } from "@/server/core";
 import { isActive } from "@/server/authz/engine";
 import { ForbiddenError } from "@/server/errors";
 
@@ -108,6 +108,13 @@ export async function staffPeople(tx: Tx, universityId: string) {
 export async function teachingStaffIds(tx: Tx, universityId: string): Promise<string[]> {
   const rows = await activeAssignments(tx, universityId, TEACHING_ROLES);
   return [...new Set(rows.map((r) => r.userId))];
+}
+
+/** Everyone who holds a staff role at the institute right now (of `userIds`, when given). */
+export async function onStaffIds(tx: Tx, universityId: string, userIds?: string[]): Promise<Set<string>> {
+  const rows = await activeAssignments(tx, universityId, EVERY_STAFF_ROLE);
+  const wanted = userIds ? new Set(userIds) : null;
+  return new Set(rows.filter((r) => !wanted || wanted.has(r.userId)).map((r) => r.userId));
 }
 
 /** Courses each person teaches now (from their batch assignments), published courses only. */
