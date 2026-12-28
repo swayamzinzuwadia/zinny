@@ -23,7 +23,7 @@ import { listSessions, revokeAllSessions, revokeSession, type SessionInfo } from
 import { clearThrottle, consume, lockedUntil, recordFailure, throttleKey } from "@/server/auth/throttle";
 import { hmac, sameHex, sixDigitCode } from "@/server/auth/tokens";
 import { auditEverywhere } from "@/server/auth/audit";
-import { notifyPasswordChanged, passwordRecord, storePassword } from "./auth";
+import { countCodeSendForNetwork, notifyPasswordChanged, passwordRecord, storePassword } from "./auth";
 import { verifyPhoneSms } from "./emails";
 import { idnJoinRequests, idnOtpChallenges, idnPhotos } from "./schema";
 import { demoCodesShown } from "./cookies";
@@ -221,6 +221,25 @@ export async function updateName(actor: Actor, userId: string, name: string) {
 /* ───────────────────────────── Mobile number ───────────────────────────── */
 
 /**
+ * The wait between codes (AUTH.otp.resendAfterMs), counted from the last code this person was
+ * sent and didn't confirm. A code that was cancelled, or replaced by a newer one, still counts:
+ * Cancel then Send is not a way around the wait. Only entering the right code ends it early,
+ * as that proves they hold the number it went to.
+ */
+async function assertCodeWaitOverTx(tx: Tx, userId: string, now: Date) {
+  const [recent] = await tx
+    .select({ sentAt: idnOtpChallenges.sentAt })
+    .from(idnOtpChallenges)
+    .where(and(eq(idnOtpChallenges.userId, userId), eq(idnOtpChallenges.purpose, "verify_phone"), sql`${idnOtpChallenges.verifiedAt} is null`))
+    .orderBy(sql`${idnOtpChallenges.sentAt} desc`)
+    .limit(1);
+  if (recent && now.getTime() - recent.sentAt.getTime() < AUTH.otp.resendAfterMs) {
+    const wait = Math.ceil((recent.sentAt.getTime() + AUTH.otp.resendAfterMs - now.getTime()) / 1000);
+    throw new ValidationError(`Wait ${wait} second${wait === 1 ? "" : "s"} before asking for a new code.`);
+  }
+}
+
+/**
  * Starts changing your mobile number: sends a 6-digit code to the new number. The number
  * is saved only once the code is entered (verifyPhoneChange), so nobody can point phone
  * sign-in at a number they don't hold.
@@ -228,15 +247,20 @@ export async function updateName(actor: Actor, userId: string, name: string) {
 export async function startPhoneChange(actor: Actor, userId: string, input: { phone: string; ip?: string | null; now?: Date; defer?: Defer }) {
   assertPhoneSelf(actor, userId);
   assertOwnCredentials(actor);
-  // A limited session is checked first, in a read of its own, so a refused one never spends the number's send limit.
-  await withTenant(actor, (tx) => assertMaySetPhoneTx(tx, actor, userId));
   const now = input.now ?? new Date();
+  // A limited session and the wait are checked first, in a read of their own, so a refused try never spends the number's or the network's send limit.
+  await withTenant(actor, async (tx) => {
+    await assertMaySetPhoneTx(tx, actor, userId);
+    await assertCodeWaitOverTx(tx, userId, now);
+  });
   const e164 = normalizePhone(input.phone);
   if (!e164) throw new ValidationError("Enter a valid mobile number, like 98200 11001. For a number outside India, pick its country code.");
   const lock = await lockedUntil(throttleKey("otp-verify", e164), now);
   if (lock) throw new ValidationError(`Too many wrong codes for this number. Try again in ${humanDuration(lock.getTime() - now.getTime())}.`);
   const byPhone = await consume(throttleKey("otp-send", e164), LIMITS.codeSendsPerPhone, now);
   if (!byPhone.ok) throw new ValidationError(`We've sent this number several codes already. Try again in ${humanDuration(byPhone.retryAt.getTime() - now.getTime())}.`);
+  // The same count per network as sign-in codes: both send an SMS to a number nobody has proved they hold.
+  await countCodeSendForNetwork(input.ip, now);
 
   const id = randomUUID();
   const code = sixDigitCode();
@@ -244,16 +268,8 @@ export async function startPhoneChange(actor: Actor, userId: string, input: { ph
     const [u] = await tx.select({ phone: users.phone }).from(users).where(eq(users.id, userId));
     if (!u) throw new NotFoundError("Profile");
     if (normalizePhone(u.phone) === e164) throw new ValidationError("That's already your mobile number.");
-    const [recent] = await tx
-      .select({ sentAt: idnOtpChallenges.sentAt })
-      .from(idnOtpChallenges)
-      .where(and(eq(idnOtpChallenges.userId, userId), eq(idnOtpChallenges.purpose, "verify_phone"), sql`${idnOtpChallenges.consumedAt} is null`))
-      .orderBy(sql`${idnOtpChallenges.sentAt} desc`)
-      .limit(1);
-    if (recent && now.getTime() - recent.sentAt.getTime() < AUTH.otp.resendAfterMs) {
-      const wait = Math.ceil((recent.sentAt.getTime() + AUTH.otp.resendAfterMs - now.getTime()) / 1000);
-      throw new ValidationError(`Wait ${wait} second${wait === 1 ? "" : "s"} before asking for a new code.`);
-    }
+    // Again here, in the transaction that records the new code.
+    await assertCodeWaitOverTx(tx, userId, now);
     // One pending change at a time: older codes stop working.
     await tx
       .update(idnOtpChallenges)
@@ -301,7 +317,8 @@ export async function verifyPhoneChange(actor: Actor, userId: string, input: { c
     const attempts = c.attempts + 1;
     await tx.update(idnOtpChallenges).set({ attempts }).where(eq(idnOtpChallenges.id, c.id));
     if (!sameHex(hmac(code, c.id), c.codeHash)) return { kind: "wrong" as const, left: AUTH.otp.maxAttempts - attempts, phone: c.phone };
-    await tx.update(idnOtpChallenges).set({ consumedAt: now }).where(eq(idnOtpChallenges.id, c.id));
+    // verifiedAt marks the code as confirmed, which is what ends the wait for the next one (assertCodeWaitOverTx).
+    await tx.update(idnOtpChallenges).set({ consumedAt: now, verifiedAt: now }).where(eq(idnOtpChallenges.id, c.id));
     const [before] = await tx.select({ phone: users.phone }).from(users).where(eq(users.id, userId));
     // Confirmed in a session a website opened, the number is the institute's word, not the
     // owner's: it signs them in only there, with learner roles only (users.phone_bound_*). The

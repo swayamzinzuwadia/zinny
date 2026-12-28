@@ -36,11 +36,14 @@ import { and, desc, eq, gt, inArray, isNull, lt, ne, or, sql } from "drizzle-orm
 import { systemDb } from "@/db/client";
 import { roleAssignments, sessions, universities } from "@/db/schema";
 import { idnSessions } from "@/modules/identity/schema";
+import { clientIpFrom } from "../security/client-ip";
 import { AUTH } from "./config";
 import { IMPERSONATION_METHOD, IMPERSONATION_MS, endImpersonation, holdsTeamRole, isActiveSuperAdmin, returnCookieName } from "./impersonation";
 import { randomToken, sha256 } from "./tokens";
 
 export { hashPassword } from "./passwords";
+// The caller's address is worked out in one place, which the request hook can load too.
+export { clientIpFrom, trustedProxyHops } from "../security/client-ip";
 
 const secureCookies = () => process.env.NODE_ENV === "production";
 
@@ -80,28 +83,6 @@ const absoluteMsOf = (method: string | null | undefined) => (method === "website
 /** Sign-ins an institute vouched for, not the person alone: they count only inside that institute. */
 const BOUND_METHODS: readonly string[] = ["phone", "website"];
 export type ClientInfo = { ip: string | null; userAgent: string | null };
-
-/** How many proxies in front of the app append to x-forwarded-for (TRUSTED_PROXY_HOPS, default 1). */
-export function trustedProxyHops(env: NodeJS.ProcessEnv = process.env): number {
-  const n = Number(env.TRUSTED_PROXY_HOPS ?? "1");
-  return Number.isInteger(n) && n >= 1 && n <= 10 ? n : 1;
-}
-
-/**
- * The caller's IP from the request headers. Each proxy appends the address it got the request
- * from to x-forwarded-for, so only the entries our own proxies added can be trusted: the one
- * `hops` from the right. Anything to its left was sent by the caller and is ignored, so nobody
- * can dodge (or set off) another network's sign-in limits by sending the header themselves.
- * Vercel replaces the header with the caller's address alone; an AWS load balancer appends it.
- */
-export function clientIpFrom(h: { get(name: string): string | null }, hops = trustedProxyHops()): string | null {
-  const chain = (h.get("x-forwarded-for") ?? "")
-    .split(",")
-    .map((s) => s.trim())
-    .filter(Boolean);
-  const ip = chain.length > 0 ? chain[Math.max(0, chain.length - hops)] : h.get("x-real-ip")?.trim() || null;
-  return ip ? ip.slice(0, 64) : null;
-}
 
 /** The caller's IP and browser, from the request headers. */
 export async function clientInfo(): Promise<ClientInfo> {

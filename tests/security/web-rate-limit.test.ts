@@ -62,6 +62,30 @@ describe("Marketplace search limit in the proxy", () => {
     // Browsing without a search isn't limited.
     expect((await proxy(new NextRequest("https://app.zinny.test/marketplace", { headers: { host: "app.zinny.test", "x-forwarded-for": ip } }))).status).toBe(200);
   });
+
+  it("C6: a caller who writes a new first X-Forwarded-For entry on every search is still limited", async () => {
+    // Behind a load balancer that appends, the caller writes the left of the header and the
+    // proxy adds the address it really saw on the right. Only that one counts.
+    const real = `203.0.113.${Math.floor(Math.random() * 200)}`;
+    const search = (i: number) =>
+      proxy(new NextRequest(`https://app.zinny.test/marketplace?q=b${i}`, { headers: { host: "app.zinny.test", "x-forwarded-for": `10.7.${i % 250}.${Math.floor(i / 250) + 1}, ${real}` } }));
+    for (let i = 0; i < 60; i++) expect((await search(i)).status).toBe(200);
+    const res = await search(60);
+    expect(res.status).toBe(429);
+    expect(Number(res.headers.get("retry-after"))).toBeGreaterThan(0);
+    // Another network isn't held back by it, whatever that caller wrote in front.
+    const other = await proxy(new NextRequest("https://app.zinny.test/marketplace?q=c", { headers: { host: "app.zinny.test", "x-forwarded-for": `${real}, 198.51.100.250` } }));
+    expect(other.status).toBe(200);
+  });
+
+  it("C6: the search limit counts hops the way sign-in does (TRUSTED_PROXY_HOPS)", async () => {
+    vi.stubEnv("TRUSTED_PROXY_HOPS", "2");
+    const real = `192.0.2.${Math.floor(Math.random() * 200)}`;
+    const search = (i: number) =>
+      proxy(new NextRequest(`https://app.zinny.test/marketplace?q=d${i}`, { headers: { host: "app.zinny.test", "x-forwarded-for": `10.8.0.${i + 1}, ${real}, 130.176.1.${i + 1}` } }));
+    for (let i = 0; i < 60; i++) expect((await search(i)).status).toBe(200);
+    expect((await search(60)).status).toBe(429);
+  });
 });
 
 describe("Joining-code guard (Postgres)", () => {

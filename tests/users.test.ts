@@ -1,16 +1,19 @@
 import { setStudentDepartments } from "@/server/services/students";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { closeDb } from "@/db/client";
+import { and, eq, inArray, isNull } from "drizzle-orm";
+import { closeDb, systemDb } from "@/db/client";
+import { auditLog, customRoles as customRolesTable, parentLinks, roleAssignments, students, users } from "@/db/schema";
 import { loadActor } from "@/server/actor";
-import type { Actor } from "@/server/authz/engine";
+import { can, type Actor } from "@/server/authz/engine";
+import { saveRole } from "@/server/services/roles";
 import { createDepartment, listDepartments, setHod } from "@/server/services/departments";
 import { createCourse, updateCourse } from "@/server/services/courses";
 import { createBatch } from "@/server/services/batches";
 import { holdSeat, myLearning } from "@/server/services/enrolment";
 import { studentTimetable } from "@/server/services/timetable";
-import { graduate, importPeople, linkParent, listPeople } from "@/server/services/users";
+import { addPerson, assignRole, graduate, importPeople, linkParent, listPeople } from "@/server/services/users";
 import { createProgram } from "@/server/services/departments";
-import { makeUniversity, person, slots } from "./fixtures";
+import { makeUniversity, makeUser, person, slots, uniqueCode } from "./fixtures";
 
 let uniId: string;
 let admin: Actor;
@@ -115,5 +118,142 @@ describe("PRD page 7: alumni and parents", () => {
     const parent = await loadActor(parentId, uniId);
     await expect(studentTimetable(parent, undefined, student.userId)).resolves.toHaveProperty("sessions");
     await expect(studentTimetable(parent, undefined, other.userId)).rejects.toThrow(/not found/);
+  });
+});
+
+/**
+ * C3: a custom role that holds "Import people in bulk" or "Link parents to students" could
+ * never finish the job, because giving any role needed `user.manage_roles`, which a custom
+ * role can never hold. The two rights now give the student role (import) and the parent role
+ * (import, parent link) and nothing else.
+ */
+describe("C3: custom roles with the import or the parent-link right", () => {
+  let n = 0;
+  const mail = (who: string) => `${who}.${uniqueCode().toLowerCase()}.${++n}@c3.test`;
+
+  /** Someone whose only role here is a custom one with exactly these rights. */
+  async function withRights(name: string, abilities: string[]) {
+    const roleName = `${name} ${uniqueCode()}`;
+    await saveRole(admin, uniId, { name: roleName, kind: "custom_institute", abilities });
+    const [role] = await systemDb().select().from(customRolesTable).where(and(eq(customRolesTable.universityId, uniId), eq(customRolesTable.name, roleName)));
+    const u = await makeUser(name);
+    await assignRole(admin, { userId: u.id, role: "custom_institute", customRoleId: role.id });
+    const actor = await loadActor(u.id, uniId);
+    // The premise of the defect: a custom role never holds the right to give roles.
+    expect(can(actor, "user.manage_roles", { universityId: uniId })).toBe(false);
+    return actor;
+  }
+
+  const rolesOf = async (email: string) =>
+    (
+      await systemDb()
+        .select({ role: roleAssignments.role, scopeType: roleAssignments.scopeType, customRoleId: roleAssignments.customRoleId })
+        .from(roleAssignments)
+        .innerJoin(users, eq(users.id, roleAssignments.userId))
+        .where(and(eq(users.email, email), eq(roleAssignments.universityId, uniId), isNull(roleAssignments.revokedAt)))
+    ).map((r) => r);
+
+  it("a custom role with the import right imports students and parents", async () => {
+    const importer = await withRights("Import Clerk", ["people.view", "people.import"]);
+    const [kid, mum] = [mail("kid"), mail("mum")];
+    const csv = `name,email,phone,role,department\nKavya Kid,${kid},9800000011,student,CS\nMeena Mum,${mum},,parent,`;
+    const preview = await importPeople(importer, csv, { commit: false });
+    expect(preview).toMatchObject({ total: 2, errors: 0, saved: 0 });
+    const res = await importPeople(importer, csv, { commit: true });
+    expect(res).toMatchObject({ total: 2, errors: 0, saved: 2 });
+    expect(await rolesOf(kid)).toEqual([{ role: "student", scopeType: "university", customRoleId: null }]);
+    expect(await rolesOf(mum)).toEqual([{ role: "parent", scopeType: "university", customRoleId: null }]);
+    // A student always has a student record (rule 11), marked as imported.
+    const [record] = await systemDb().select().from(students).innerJoin(users, eq(users.id, students.userId)).where(and(eq(users.email, kid), eq(students.universityId, uniId)));
+    expect(record.students).toMatchObject({ source: "import", status: "active", displayName: "Kavya Kid" });
+    expect(record.students.studentNo).toBeTruthy();
+    // Both roles are in the audit log under the importer's own name.
+    const given = await systemDb().select().from(auditLog).where(and(eq(auditLog.universityId, uniId), eq(auditLog.action, "role.assign"), eq(auditLog.actorUserId, importer.userId)));
+    expect(given.map((g) => (g.data as { role: string }).role).sort()).toEqual(["parent", "student"]);
+    // Importing the same file again gives nobody a second role.
+    await importPeople(importer, csv, { commit: true });
+    expect(await rolesOf(kid)).toHaveLength(1);
+  });
+
+  it("the same role is refused every staff role in a file, by row, and then nothing is saved", async () => {
+    const importer = await withRights("Import Clerk Two", ["people.view", "people.import"]);
+    for (const [role, dept, ends] of [
+      ["institute_admin", "", ""],
+      ["board_owner", "", ""],
+      ["accounts_fees", "", ""],
+      ["hod", "CS", ""],
+      ["permanent_faculty", "CS", ""],
+      ["visiting_faculty", "CS", "2031-03-31"],
+      ["alumni", "", ""],
+    ]) {
+      const [kid, staff] = [mail("kid"), mail(role)];
+      const csv = `name,email,role,department,access_ends\nFine Student,${kid},student,,\nSneaky Staff,${staff},${role},${dept},${ends}`;
+      for (const commit of [false, true]) {
+        const res = await importPeople(importer, csv, { commit });
+        expect([role, res.errors, res.saved]).toEqual([role, 1, 0]);
+        expect(res.rows[0]).toMatchObject({ line: 2, ok: true });
+        expect(res.rows[1]).toMatchObject({ line: 3, ok: false, error: expect.stringMatching(/^Your role can import students and parents only\. /) });
+      }
+      // One wrong row saves nothing: not the staff role, and not the student beside it.
+      expect(await rolesOf(staff)).toEqual([]);
+      expect(await rolesOf(kid)).toEqual([]);
+    }
+  });
+
+  it("a custom role with the parent-link right links a parent", async () => {
+    const linker = await withRights("Parent Desk", ["people.view", "people.parents"]);
+    const student = await person("Linked Lata", "student", { universityId: uniId });
+    const email = mail("papa");
+    const parentId = await linkParent(linker, { studentUserId: student.user.id, parentEmail: email, parentName: "Prakash Papa" });
+    expect(await rolesOf(email)).toEqual([{ role: "parent", scopeType: "university", customRoleId: null }]);
+    expect(await systemDb().select().from(parentLinks).where(and(eq(parentLinks.parentUserId, parentId), eq(parentLinks.studentUserId, student.user.id)))).toHaveLength(1);
+    const parent = await loadActor(parentId, uniId);
+    await expect(studentTimetable(parent, undefined, student.user.id)).resolves.toHaveProperty("sessions");
+    // Linking the same parent to a second child reuses their role.
+    const sibling = await person("Linked Lalit", "student", { universityId: uniId });
+    await expect(linkParent(linker, { studentUserId: sibling.user.id, parentEmail: email, parentName: "Prakash Papa" })).resolves.toBe(parentId);
+    expect(await rolesOf(email)).toHaveLength(1);
+  });
+
+  it("each right opens its own job only, and neither gives roles any other way", async () => {
+    const importer = await withRights("Import Only", ["people.view", "people.import"]);
+    const linker = await withRights("Link Only", ["people.view", "people.parents"]);
+    const student = await person("Guarded Gita", "student", { universityId: uniId });
+    const csv = `name,email,role\nNew Student,${mail("s")},student`;
+    await expect(linkParent(importer, { studentUserId: student.user.id, parentEmail: mail("p"), parentName: "Some Parent" })).rejects.toThrow(/access/);
+    await expect(importPeople(linker, csv, { commit: true })).rejects.toThrow(/access/);
+    // Outside the import and the parent link, giving a role is as closed as before: even the two learner roles.
+    const stranger = await makeUser("Stranger Sam");
+    for (const actor of [importer, linker]) {
+      for (const role of ["student", "parent", "institute_admin", "accounts_fees"] as const) {
+        await expect(assignRole(actor, { userId: stranger.id, role })).rejects.toThrow("You can only add faculty to your own department.");
+        await expect(addPerson(actor, { name: "Added Person", email: mail("add"), role })).rejects.toThrow();
+      }
+    }
+    expect(await systemDb().select().from(roleAssignments).where(and(eq(roleAssignments.userId, stranger.id), isNull(roleAssignments.revokedAt)))).toEqual([]);
+  });
+
+  it("a custom role with neither right is refused both jobs", async () => {
+    const viewer = await withRights("People Viewer", ["people.view"]);
+    const student = await person("Plain Pia", "student", { universityId: uniId });
+    const email = mail("nobody");
+    await expect(importPeople(viewer, `name,email,role\nNo One,${email},student`, { commit: true })).rejects.toThrow(/access/);
+    await expect(importPeople(viewer, `name,email,role\nNo One,${email},student`, { commit: false })).rejects.toThrow(/access/);
+    await expect(linkParent(viewer, { studentUserId: student.user.id, parentEmail: email, parentName: "No One" })).rejects.toThrow(/access/);
+    expect(await rolesOf(email)).toEqual([]);
+  });
+
+  it("an Institute Admin still imports every role and links parents, as before", async () => {
+    const [kid, mum, teacher, clerk, head] = [mail("kid"), mail("mum"), mail("teacher"), mail("clerk"), mail("head")];
+    const csv = `name,email,role,department\nAdmin Kid,${kid},student,\nAdmin Mum,${mum},parent,\nAdmin Teacher,${teacher},permanent_faculty,CS\nAdmin Clerk,${clerk},accounts_fees,\nAdmin Head,${head},institute_admin,`;
+    expect(await importPeople(admin, csv, { commit: true })).toMatchObject({ total: 5, errors: 0, saved: 5 });
+    const given = await systemDb()
+      .select({ email: users.email, role: roleAssignments.role })
+      .from(roleAssignments)
+      .innerJoin(users, eq(users.id, roleAssignments.userId))
+      .where(and(inArray(users.email, [kid, mum, teacher, clerk, head]), eq(roleAssignments.universityId, uniId)));
+    expect(given.map((g) => g.role).sort()).toEqual(["accounts_fees", "institute_admin", "parent", "permanent_faculty", "student"]);
+    const student = await person("Admin Linked", "student", { universityId: uniId });
+    await expect(linkParent(admin, { studentUserId: student.user.id, parentEmail: mail("guardian"), parentName: "Gauri Guardian" })).resolves.toEqual(expect.any(String));
   });
 });

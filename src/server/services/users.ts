@@ -153,25 +153,37 @@ export type RoleInput = {
 
 /**
  * Gives someone a role in a scope. Institute Admin can give any university role.
- * A HOD can only give faculty roles inside their own department.
+ * A HOD can only give faculty roles inside their own department. The import and the parent
+ * link give students and parents by their own rights (OwnRightRole, below).
  */
 async function assignRoleTx(tx: Tx, actor: Actor, input: RoleInput) {
   return (await assignRoleTxFlagged(tx, actor, input)).assignment;
 }
 
 /**
+ * The learner roles a right of its own may give, without `user.manage_roles`: bulk import
+ * (`user.import`) gives students and parents, and the parent link (`user.link_parent`) gives
+ * parents. Only those two callers pass it, after checking their right. It never reaches a
+ * staff role, a custom role, or a role in a department or a batch.
+ */
+type OwnRightRole = "student" | "parent";
+const IMPORT_GIVES: readonly OwnRightRole[] = ["student", "parent"];
+const PARENT_LINK_GIVES: readonly OwnRightRole[] = ["parent"];
+
+/**
  * A person given the student or alumni role also gets the institute's record of them, with a
  * student ID. `source` says how they came in (staff by default, "import" from a CSV).
+ * `ownRight`: see OwnRightRole.
  */
-async function assignRoleTxFlagged(tx: Tx, actor: Actor, given: RoleInput, opts: { source?: StudentSource } = {}) {
-  const res = await assignRoleOnlyTx(tx, actor, given);
+async function assignRoleTxFlagged(tx: Tx, actor: Actor, given: RoleInput, opts: { source?: StudentSource; ownRight?: readonly OwnRightRole[] } = {}) {
+  const res = await assignRoleOnlyTx(tx, actor, given, opts.ownRight);
   if (res.assignment.role === "student" || res.assignment.role === "alumni") {
     await ensureStudentRecordTx(tx, actor, given.userId, { source: opts.source ?? "staff", status: res.assignment.role === "alumni" ? "alumni" : "active" });
   }
   return res;
 }
 
-async function assignRoleOnlyTx(tx: Tx, actor: Actor, given: RoleInput) {
+async function assignRoleOnlyTx(tx: Tx, actor: Actor, given: RoleInput, ownRight: readonly OwnRightRole[] = []) {
   // Support mode is Institute Admin for two hours. Giving yourself a role from inside it would
   // keep that access after the session ends, so a Zinny team member can't (PRD page 9).
   if (actor.supportSessionId && given.userId === actor.userId) {
@@ -206,7 +218,10 @@ async function assignRoleOnlyTx(tx: Tx, actor: Actor, given: RoleInput) {
 
   const target = { universityId: uni(actor), departmentIds: departmentId ? [departmentId] : [] };
   const isAdmin = can(actor, "user.manage_roles", { universityId: uni(actor) });
-  if (!isAdmin) {
+  // The import and the parent link have rights of their own, which their caller has checked.
+  // They give exactly the plain student or parent role for the whole institute, nothing else.
+  const byOwnRight = !custom && scopeType === "university" && (ownRight as readonly RoleName[]).includes(input.role);
+  if (!isAdmin && !byOwnRight) {
     // HOD path: faculty roles in their own department only.
     if (!FACULTY_ROLES.includes(input.role) || !departmentId || !can(actor, "user.manage_roles", target)) {
       throw new ForbiddenError("You can only add faculty to your own department.");
@@ -680,6 +695,10 @@ type ImportOrder = { courseId: string; courseTitle: string; paise: number; paidA
  * Columns: name, email, phone, role, department, access_ends
  * Everything is checked first. Nothing is saved unless every row is valid.
  *
+ *  - Who may import what: the import right (`user.import`) gives the student and parent roles,
+ *    so a custom role that holds it can finish the job. A row with any other role is refused
+ *    unless the person importing may give roles themselves (`user.manage_roles`).
+ *
  * For loading students who signed up on the institute's website before it was connected
  * (v2 step 2), a student row may also carry:
  *  - `website_id`: the website's own ID for the student, kept on their student record;
@@ -753,6 +772,7 @@ export async function importPeople(actor: Actor, csv: string, opts: { commit: bo
     const takenOrderIds = new Set(
       orderIds.length ? (await tx.select({ ref: orders.externalRef }).from(orders).where(and(eq(orders.universityId, uni(actor)), inArray(orders.externalRef, orderIds)))).map((r) => r.ref!) : [],
     );
+    const givesAnyRole = can(actor, "user.manage_roles", { universityId: uni(actor) });
     const rows: (ImportRow & { input?: NewPerson & { studentDepartmentId?: string | null; websiteId?: string | null; order?: ImportOrder | null } })[] = parsed.data.map((raw, i) => {
       const line = i + 2; // header is line 1
       const name = (raw.name ?? "").trim();
@@ -771,6 +791,12 @@ export async function importPeople(actor: Actor, csv: string, opts: { commit: bo
       const needsDept = !scopes.includes("university");
       const dept = department ? byCode.get(department) : undefined;
       if (needsDept && !dept) return fail(department ? `No department with code ${department}.` : "This role needs a department code.");
+      // The import right gives students and parents. Any other role needs someone who may give
+      // roles (an Institute Admin; a HOD for teachers in their own department), as on the Staff page.
+      if (!givesAnyRole && !(IMPORT_GIVES as readonly RoleName[]).includes(role)) {
+        const ownTeacher = FACULTY_ROLES.includes(role) && !!dept && can(actor, "user.manage_roles", { universityId: uni(actor), departmentIds: [dept.id] });
+        if (!ownTeacher) return fail(`Your role can import students and parents only. Remove this ${ROLE_LABELS[role]} row, or ask an Institute Admin to import it.`);
+      }
       // Students may name their department too: they then see its courses.
       if (role === "student" && department && !dept) return fail(`No department with code ${department}.`);
       let endsAt: Date | null = null;
@@ -840,7 +866,7 @@ export async function importPeople(actor: Actor, csv: string, opts: { commit: bo
           tx,
           actor,
           { userId, role: r.input!.role, departmentId: r.input!.departmentId, endsAt: r.input!.endsAt },
-          { source: "import" },
+          { source: "import", ownRight: IMPORT_GIVES },
         );
         if (created) await inviteIfNoPassword(tx, actor, userId, r.input!.role);
         if (r.input!.studentDepartmentId) await addStudentDepartmentsTx(tx, actor, userId, [r.input!.studentDepartmentId]);
@@ -977,7 +1003,7 @@ export async function linkParent(actor: Actor, input: { studentUserId: string; p
       .where(and(eq(roleAssignments.userId, input.studentUserId), inArray(roleAssignments.role, ["student", "alumni"]), isNull(roleAssignments.revokedAt)));
     if (!student) throw new NotFoundError("Student");
     const parentId = await upsertPerson(tx, input.parentEmail, input.parentName, input.phone);
-    const { created } = await assignRoleTxFlagged(tx, actor, { userId: parentId, role: "parent" });
+    const { created } = await assignRoleTxFlagged(tx, actor, { userId: parentId, role: "parent" }, { ownRight: PARENT_LINK_GIVES });
     if (created) await inviteIfNoPassword(tx, actor, parentId, "parent");
     await tx
       .insert(parentLinks)
