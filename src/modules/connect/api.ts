@@ -21,7 +21,7 @@ import type { ApiContext, ApiRoute } from "@/contracts/module";
 import { ApiError, parse } from "@/server/api";
 import { AppError } from "@/server/errors";
 import { listWebsiteCourses } from "./catalogue";
-import { logRefusal } from "./events";
+import { logRefusal, maskRef } from "./events";
 import { sendOrder } from "./orders";
 import { sendStudent, signInLinkForRef } from "./students";
 
@@ -77,7 +77,7 @@ async function kept<T>(ctx: ApiContext, kind: "student" | "order", run: () => Pr
     return await run();
   } catch (e) {
     const ref = kind === "order" && /^[A-Za-z0-9._:-]{1,100}$/.test(ctx.params.ref ?? "") ? ctx.params.ref : null;
-    await logRefusal(ctx.actor, { kind, sentence: `${kind === "order" ? `Order${ref ? ` ${ref}` : ""}` : "A student"} was refused: ${why(e)}.`, payload: ref ? { ref } : {} });
+    await logRefusal(ctx.actor, { kind, sentence: `${kind === "order" ? `Order${ref ? ` ${maskRef(ref)}` : ""}` : "A student"} was refused: ${why(e)}.`, payload: ref ? { ref } : {} });
     throw e;
   }
 }

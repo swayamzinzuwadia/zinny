@@ -19,7 +19,7 @@ import { students, users } from "@/db/schema";
 import { allowWebsiteSignInTx, assertCan, audit, createSignInLinkTx, ensureStudentRoleTx, updateStudentTx, upsertPerson, wasErasedTx, withTenant, type Actor, type StudentDetails } from "@/server/core";
 import { AppError, ConflictError, ForbiddenError, ValidationError, isUniqueViolation } from "@/server/errors";
 import { normalizePhone } from "@/server/auth/phone";
-import { logEventTx } from "./events";
+import { logEventTx, maskRef } from "./events";
 
 /** The sentence kept when a student is first sent. The order that follows folds it into its own (orders.ts). */
 export const SIGNED_UP = "{student} signed up. No order yet.";
@@ -129,7 +129,8 @@ export async function sendStudentTx(tx: Tx, actor: Actor, rawRef: string, input:
       const [login] = await tx.select({ madeNow: sql<boolean>`${users.createdAt} = now()` }).from(users).where(eq(users.id, userId));
       if (login?.madeNow) await allowWebsiteSignInTx(tx, actor, student.id);
     }
-    await audit(tx, actor, "connect.student", "student", student.id, { ref, created });
+    // The ID may be the student's email or mobile: the audit trail keeps it masked then.
+    await audit(tx, actor, "connect.student", "student", student.id, { ref: maskRef(ref), created });
   }
   await logEventTx(tx, actor, {
     kind: "student",

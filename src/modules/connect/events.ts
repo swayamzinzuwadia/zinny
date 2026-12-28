@@ -7,13 +7,15 @@
  *
  * Nothing personal is stored: the sentence says "{student}" where the name goes and the
  * student record fills it in when the sentence is shown (so an erased student reads as
- * erased here too), and `maskPayload` blanks contact details before the payload is kept.
+ * erased here too), and `maskPayload` blanks contact details before the payload is kept,
+ * the website's own ID for the student included when it is their email or mobile (`maskRef`).
  */
 import { and, desc, eq, gte, inArray, lt, sql } from "drizzle-orm";
 import type { Tx } from "@/db/client";
 import { students } from "@/db/schema";
 import { assertCan, withTenant, type Actor } from "@/server/core";
 import { ForbiddenError } from "@/server/errors";
+import { normalizePhone } from "@/server/auth/phone";
 import { connEvents } from "./schema";
 
 export type ConnEventKind = "student" | "order" | "link";
@@ -43,9 +45,23 @@ function maskTail(v: string) {
 }
 
 /**
+ * A website's ID (for a student, an order or a payment) as it may be written to this log or
+ * the audit trail. Some websites use the student's email or mobile number as the ID: then
+ * only "r•••" or "•••127" is kept. Any other ID stays as sent, because staff look for it.
+ * Never use this for the lookup: the student record keeps the real ID to be found by.
+ */
+export function maskRef(ref: string): string {
+  if (ref.includes("@")) return maskEmailish(ref);
+  // Digits with the separators an ID may hold ("98200-11127"), read the way a typed mobile is.
+  if (/^[\d.:-]+$/.test(ref) && normalizePhone(ref.replace(/:/g, "-"))) return maskTail(ref);
+  return ref;
+}
+
+/**
  * The payload as it may be kept: names of people and contact details are masked, anything
  * under a key that sounds personal is blanked, long text is cut, and `extra` keeps only its
- * keys. Course names, IDs, amounts and times stay, because they are what staff look for.
+ * keys. Course names, IDs, amounts and times stay, because they are what staff look for; an
+ * ID that is itself an email or a mobile number is masked (`maskRef`).
  */
 export function maskPayload(payload: unknown): Record<string, unknown> {
   if (payload === null || typeof payload !== "object" || Array.isArray(payload)) return {};
@@ -62,6 +78,8 @@ export function maskPayload(payload: unknown): Record<string, unknown> {
       out[k] = typeof value === "string" || typeof value === "number" ? maskTail(String(value)) : "•••";
     } else if (PERSONAL.test(key) || key === "school" || key === "city") {
       out[k] = value === null || value === undefined || value === "" ? null : "•••";
+    } else if (typeof value === "string" && /(^|_)ref$/i.test(key)) {
+      out[k] = maskRef(value.length > 200 ? `${value.slice(0, 200)}…` : value);
     } else if (typeof value === "string") {
       out[k] = value.length > 200 ? `${value.slice(0, 200)}…` : value;
     } else if (typeof value === "number" || typeof value === "boolean" || value === null) {
