@@ -45,6 +45,15 @@ export type EventMap = {
   /** The institute's own details of a student changed. `changed` names the fields, never their values. */
   "student.updated": { studentId: string; userId: string; changed: string[] };
   /**
+   * A person's details were erased, at their own request or when their data's time was up
+   * (privacy). `event.universityId` is the institute that erased them, null when Zinny erased
+   * what it holds itself. Every module that keeps its own copy of the person's name or contact
+   * clears it when this arrives. `loginErased`: the login itself was anonymised, because they
+   * belong to no other institute; then copies kept for other institutes go too. `name` and
+   * `email` are the stand-ins to write where a copy can't be left empty, never the person's own.
+   */
+  "user.erased": { userId: string; loginErased: boolean; name: string; email: string };
+  /**
    * The institute's seller state on the marketplace changed (admin redesign, part 1): it applied
    * or withdrew, or Zinny approved, declined, paused, resumed, ended or turned on its selling.
    * `note` is Zinny's reason or note as the institute sees it, null when there is none.
@@ -74,6 +83,7 @@ export const EVENT_TYPES = [
   "enquiry.received",
   "student.created",
   "student.updated",
+  "user.erased",
   "marketplace.access_changed",
 ] as const satisfies readonly EventType[];
 

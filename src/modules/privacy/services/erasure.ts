@@ -5,15 +5,20 @@
  * the law requires: GST invoices (8 years, CGST Act s.35 and 36), the orders behind them, and
  * the consent and request log (Rule 8(3), at least a year). The person is told so.
  *
- * Contract note: the person's identity (`users`, a core table) and their KYC
- * (`onb_student_kyc`, the onboarding module's) have no core API or event for erasure yet, so
- * this file is the one place that changes them, under the institute's row-level security.
- * docs/handoff/privacy.md asks for `anonymiseUser` in the core API and an erasure event.
+ * Other modules clear their own copies of the person's name and contact when the
+ * `user.erased` event arrives (contracts/events.ts): it is emitted here, in the same
+ * transaction as the erasure, so it exists only if the erasure commits. Identity clears its
+ * join requests that way.
+ *
+ * Contract note: the person's identity (`users`, a core table) has no core API for erasure
+ * yet, and their KYC (`onb_student_kyc`, the onboarding module's) is still deleted here rather
+ * than by onboarding on the event, so this file is the one place that changes them, under the
+ * institute's row-level security. docs/handoff/privacy.md asks for `anonymiseUser` in the core API.
  */
 import { and, count, desc, eq, gt, inArray, isNull, ne, or } from "drizzle-orm";
 import type { Tx } from "@/db/client";
 import { courses, enrolments, invoices, orders, roleAssignments, universities, users } from "@/db/schema";
-import { eraseStudentRecordTx, withTenant, type Actor } from "@/server/core";
+import { emit, eraseStudentRecordTx, withTenant, type Actor } from "@/server/core";
 import { onbStudentKyc } from "@/modules/onboarding/schema";
 import { dpdpConsents, dpdpRequests } from "../schema";
 import { INVOICE_RETENTION_YEARS, NOTICE_VERSION } from "../lib/rules";
@@ -85,7 +90,13 @@ export async function eraseInInstitute(tx: Tx, actor: Actor, userId: string, now
   await eraseStudentRecordTx(tx, actor, userId, ERASED_NAME);
   const result: ErasureResult = { anonymised: !keepIdentity, kycDeleted: kyc.length, rolesEnded: roles.length, consentsWithdrawn: consents.length, invoicesKept: await invoicesOf(tx, userId) };
   await zinnyAudit(tx, actor, universityId, "privacy.erasure.complete", "users", userId, result);
+  await emitErased(tx, actor, userId, !keepIdentity);
   return result;
+}
+
+/** Tells every module to clear its own copies of this person's name and contact (the `user.erased` event). */
+async function emitErased(tx: Tx, actor: Actor, userId: string, loginErased: boolean) {
+  await emit(tx, actor, "user.erased", { userId, loginErased, name: ERASED_NAME, email: erasedEmail(userId) });
 }
 
 /** Erases what Zinny itself holds (a marketplace learner or a sign-up), in a system transaction. The caller checked the platform permission. */
@@ -95,6 +106,7 @@ export async function eraseOnZinny(tx: Tx, actor: Actor, userId: string, now = n
   if (!keepIdentity) await anonymise(tx, userId);
   const result: ErasureResult = { anonymised: !keepIdentity, kycDeleted: 0, rolesEnded: 0, consentsWithdrawn: consents.length, invoicesKept: await invoicesOf(tx, userId) };
   await zinnyAudit(tx, actor, null, "privacy.erasure.complete", "users", userId, result);
+  await emitErased(tx, actor, userId, !keepIdentity);
   return result;
 }
 
