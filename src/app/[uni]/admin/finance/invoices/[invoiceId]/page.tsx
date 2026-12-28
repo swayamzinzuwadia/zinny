@@ -283,7 +283,7 @@ export default async function InvoicePage({
             {i.status === "cancelled" && (
               <dl className="space-y-2 text-body">
                 <div>
-                  <dt className="text-muted">Cancelled{i.cancelledAt ? ` on ${invoiceDate(i.cancelledAt.toISOString().slice(0, 10))}` : ""}</dt>
+                  <dt className="text-muted">Cancelled{d.cancelledOn ? ` on ${invoiceDate(d.cancelledOn)}` : ""}</dt>
                   <dd className="mt-0.5">{i.cancelReason}</dd>
                 </div>
                 <p className="text-meta text-muted">Nothing is payable. The invoice keeps its number and stays in the list.</p>

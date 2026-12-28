@@ -500,6 +500,8 @@ export async function getManualInvoice(actor: Actor, id: string): Promise<Manual
       category: await categoryOf(tx, invoice.categoryId),
       overdue: isOverdue(invoice, today),
       today,
+      // The day it was cancelled, in the institute's time zone (the stored instant's UTC day is a day early before 5:30 am in India).
+      cancelledOn: invoice.cancelledAt ? todayIn(u.timezone, invoice.cancelledAt) : null,
       canManage: can(actor, "finance.manage", { universityId: uni(actor) }),
       history: history.map((h) => ({ ...h, data: (h.data ?? {}) as Record<string, unknown> })),
     };
