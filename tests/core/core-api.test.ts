@@ -125,6 +125,11 @@ const CONTRACT_EXPORTS = [
       "listDepartments",
       "moneyByMonth",
       "moneyThisMonth",
+      // Bug hunt, second pass: a batch's earlier weekly timings (A2), for modules that build
+      // their own schedule, and renaming a notification after its person is erased (D7).
+      "pastTimings",
+      "slotsOn",
+      "retitleNotifications",
 ];
 
 describe("contracts section 8: the core API facade", () => {
