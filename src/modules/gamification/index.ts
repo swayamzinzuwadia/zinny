@@ -1,5 +1,6 @@
 import type { ZinnyModule } from "@/contracts/module";
 import { batchDeleteBlockers } from "./batch-delete";
+import { courseMoveBlockers } from "./course-move";
 import { CourseLeaderboardTab, TopLearnersCard, XpHomeCard, XpHubSection } from "./components/slots";
 import { StudentXpTab } from "./components/student-xp-tab";
 import { handlers } from "./events";
@@ -11,6 +12,8 @@ const gamification: ZinnyModule = {
   id: "gamification",
   // What keeps a batch from being deleted (admin redesign, part 8).
   batchDeleteBlockers,
+  // What keeps a course from changing department (admin redesign, part 12d).
+  courseMoveBlockers,
   eventHandlers: handlers,
   jobs,
   learnerCourseTabs: [{ key: "leaderboard", label: "Leaderboard", order: 600, action: "self.view_xp", component: CourseLeaderboardTab }],

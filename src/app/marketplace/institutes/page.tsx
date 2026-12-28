@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { cx, ActionLink } from "@/components/ui";
 import { BrowseTop, EmptyShelf, SearchBar, instituteFaces, shell } from "@/modules/marketplace/components/browse";
+import { oneValue } from "@/modules/marketplace/kinds";
 import { InstituteCard } from "@/modules/marketplace/components/live";
 import { marketplaceDirectory } from "@/modules/marketplace/service";
 
@@ -13,7 +14,7 @@ export const metadata: Metadata = {
 
 /** The directory: every active institute, the ones with something on sale first. */
 export default async function Institutes({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
-  const q = ((await searchParams).q ?? "").trim();
+  const q = oneValue((await searchParams).q);
   const directory = await marketplaceDirectory({ q });
   const faces = await instituteFaces(directory);
   const selling = directory.filter((i) => i.listings > 0).length;

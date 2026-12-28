@@ -25,6 +25,7 @@ import {
 import { NotFoundError, ValidationError } from "@/server/errors";
 import { RECORDED_BATCH_LABEL } from "@/server/lib/recorded-batch";
 import { isUuid, uni } from "./internal";
+import { isRecordedBatch } from "./engine";
 import { isDate } from "./lib/dates";
 import { coursePercent } from "./lib/kinds";
 import { contentCourseProgress, contentLessonProgress, contentLessons } from "./schema";
@@ -46,16 +47,18 @@ export type StudentProgress = {
 };
 
 /** Required-lesson completions and last activity per student of one course. */
-async function courseStats(tx: Tx, courseId: string, userIds: string[]) {
+async function courseStats(tx: Tx, courseId: string, userIds: string[], opts: { skipLive?: boolean } = {}) {
+  // The recorded batch has no classes, so live lessons aren't counted for it (as in the learner's own progress).
+  const counts = opts.skipLive ? sql`${contentLessons.kind} <> 'live'` : sql`true`;
   const [{ total }] = await tx
     .select({ total: sql<number>`count(*)::int` })
     .from(contentLessons)
-    .where(and(eq(contentLessons.courseId, courseId), eq(contentLessons.required, true), eq(contentLessons.ready, true)));
+    .where(and(eq(contentLessons.courseId, courseId), eq(contentLessons.required, true), eq(contentLessons.ready, true), counts));
   if (userIds.length === 0) return { total, byUser: new Map<string, { done: number; started: number; last: Date | null }>() };
   const rows = await tx
     .select({
       userId: contentLessonProgress.userId,
-      done: sql<number>`count(*) filter (where ${contentLessonProgress.completedAt} is not null and ${contentLessons.required} and ${contentLessons.ready})::int`,
+      done: sql<number>`count(*) filter (where ${contentLessonProgress.completedAt} is not null and ${contentLessons.required} and ${contentLessons.ready} and ${counts})::int`,
       started: sql<number>`count(*) filter (where ${contentLessons.ready})::int`,
       last: max(contentLessonProgress.updatedAt),
     })
@@ -80,7 +83,7 @@ export async function batchProgress(actor: Actor, batchId: string) {
     const userIds = es.map((e) => e.userId);
     const [people, stats, rows] = await Promise.all([
       peopleLite(tx, userIds),
-      courseStats(tx, batch.courseId, userIds),
+      courseStats(tx, batch.courseId, userIds, { skipLive: await isRecordedBatch(tx, batchId) }),
       es.length
         ? tx.select().from(contentCourseProgress).where(inArray(contentCourseProgress.enrolmentId, es.map((e) => e.id)))
         : Promise.resolve([]),
@@ -217,12 +220,13 @@ export async function progressOverview(actor: Actor, params: ReportParams = {}):
 
     const batchIds = rows.map((b) => b.batchId);
     const courseIds = [...new Set(rows.map((b) => b.courseId))];
+    // The recorded batch has no classes: its students' progress leaves live lessons out.
     const required = await tx
-      .select({ courseId: contentLessons.courseId, n: sql<number>`count(*)::int` })
+      .select({ courseId: contentLessons.courseId, n: sql<number>`count(*)::int`, notLive: sql<number>`count(*) filter (where ${contentLessons.kind} <> 'live')::int` })
       .from(contentLessons)
       .where(and(inArray(contentLessons.courseId, courseIds), eq(contentLessons.required, true), eq(contentLessons.ready, true)))
       .groupBy(contentLessons.courseId);
-    const requiredOf = new Map(required.map((x) => [x.courseId, x.n]));
+    const requiredOf = new Map(required.map((x) => [x.courseId, x]));
 
     // One row per enrolment: its status, required lessons done and lessons started.
     const per = await tx
@@ -231,6 +235,7 @@ export async function progressOverview(actor: Actor, params: ReportParams = {}):
         courseId: enrolments.courseId,
         status: enrolments.status,
         done: sql<number>`count(*) filter (where ${contentLessonProgress.completedAt} is not null and ${contentLessons.required} and ${contentLessons.ready})::int`,
+        doneNotLive: sql<number>`count(*) filter (where ${contentLessonProgress.completedAt} is not null and ${contentLessons.required} and ${contentLessons.ready} and ${contentLessons.kind} <> 'live')::int`,
         started: sql<number>`count(${contentLessonProgress.id}) filter (where ${contentLessons.ready})::int`,
       })
       .from(enrolments)
@@ -240,8 +245,8 @@ export async function progressOverview(actor: Actor, params: ReportParams = {}):
       .groupBy(enrolments.id);
 
     return rows.map((b) => {
-      const total = requiredOf.get(b.courseId) ?? 0;
-      const mine = per.filter((p) => p.batchId === b.batchId);
+      const total = (b.recorded ? requiredOf.get(b.courseId)?.notLive : requiredOf.get(b.courseId)?.n) ?? 0;
+      const mine = per.filter((p) => p.batchId === b.batchId).map((p) => ({ ...p, done: b.recorded ? p.doneNotLive : p.done }));
       const completed = mine.filter((p) => p.status === "completed").length;
       const active = mine.filter((p) => p.status === "active");
       const percents = mine.map((p) => (p.status === "completed" ? 100 : coursePercent(Math.min(p.done, total), total)));

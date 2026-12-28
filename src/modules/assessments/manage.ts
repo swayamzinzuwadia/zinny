@@ -14,6 +14,7 @@ import {
   hasReach,
   loadTest,
   poolKeyToDepartment,
+  studentBatchIds,
   testBatchIds,
   testFor,
   testForManager,
@@ -264,7 +265,17 @@ export async function updateProctoring(actor: Actor, testId: string, input: Proc
         updatedAt: new Date(),
       })
       .where(eq(assessTests.id, testId));
+    // Students already taking the test follow the new times too: more time reaches them, and
+    // an earlier close brings them in. A finished attempt keeps the end time it had.
+    const moved = await tx
+      .update(assessAttempts)
+      .set({
+        endsAt: sql`least(${assessAttempts.startedAt} + make_interval(mins => ${timeLimit}::int), ${closesAt ? closesAt.toISOString() : null}::timestamptz)`,
+      })
+      .where(and(eq(assessAttempts.testId, testId), eq(assessAttempts.status, "in_progress")))
+      .returning({ id: assessAttempts.id });
     await audit(tx, actor, "assess.test.proctoring", "assess_test", testId, {
+      attemptsInProgress: moved.length,
       timeLimit,
       tabLimit,
       attemptLimit,
@@ -473,13 +484,14 @@ export async function setPublished(actor: Actor, testId: string, publish: boolea
   });
 }
 
-/** Tells the students of the test's batches that it's there. */
+/** Tells the students of the test's batches that it's there; for a test in a series, only the batches the series reaches too. */
 async function announce(tx: Tx, actor: Actor, test: TestRow) {
+  let series: TestRow | null = null;
   if (test.seriesId) {
-    const [series] = await tx.select().from(assessTests).where(eq(assessTests.id, test.seriesId));
+    [series = null] = await tx.select().from(assessTests).where(eq(assessTests.id, test.seriesId));
     if (!series || series.status !== "published") return; // they'll hear when the series is published
   }
-  const batchIds = await testBatchIds(tx, test);
+  const batchIds = await studentBatchIds(tx, test, series);
   const students = (await Promise.all(batchIds.map((b) => batchStudentIds(tx, b)))).flat();
   if (students.length === 0) return;
   const { timezone } = await universityLite(tx);

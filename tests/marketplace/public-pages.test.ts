@@ -8,12 +8,23 @@ import { signUpMarketplaceLearner } from "@/modules/identity/auth";
 import { contentLessons, contentSections } from "@/modules/content-progress/schema";
 import { addToCart, checkoutCart } from "@/modules/marketplace/cart";
 import { createListing, updateListing } from "@/modules/marketplace/listings";
+import { oneValue } from "@/modules/marketplace/kinds";
 import { browseMarketplace, listingTitlesByBatch } from "@/modules/marketplace/service";
 import { bundleView, startBundle } from "@/modules/payments/bundles";
 // Every institute here sells on the marketplace: Zinny approved it (admin redesign, part 1).
 import { setupSellingCourse as setupCourse, uniqueCode } from "../fixtures";
 
 afterAll(() => closeDb());
+
+describe("a search box's value from the address", () => {
+  it("takes the first value when the parameter is given twice, and never breaks", () => {
+    expect(oneValue(undefined)).toBe("");
+    expect(oneValue("  excel ")).toBe("excel");
+    // ?q=a&q=b reaches the page as a list.
+    expect(oneValue(["excel", "sql"] as unknown as string)).toBe("excel");
+    expect(oneValue([] as unknown as string)).toBe("");
+  });
+});
 
 const PW = "a quiet green field";
 

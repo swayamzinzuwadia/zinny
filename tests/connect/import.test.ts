@@ -5,8 +5,9 @@
 import { afterAll, describe, expect, it } from "vitest";
 import { and, eq } from "drizzle-orm";
 import { closeDb, systemDb } from "@/db/client";
-import { enrolments, orders, students, users } from "@/db/schema";
+import { enrolments, orders, students, universities, users } from "@/db/schema";
 import { createBatch, updateBatch } from "@/server/services/batches";
+import { todayIn } from "@/server/lib/dates";
 import { importPeople } from "@/server/services/users";
 import { listArrivals } from "@/modules/connect/arrivals";
 import { sendStudent } from "@/modules/connect/students";
@@ -49,6 +50,23 @@ describe("CSV import: students from before the website was connected", () => {
     expect(await systemDb().select().from(enrolments).where(and(eq(enrolments.batchId, s.batch.id), eq(enrolments.status, "active")))).toHaveLength(3);
     expect(done.placed).toMatchObject({ added: 1, already: 2 });
     expect(await listArrivals(s.admin)).toEqual([]);
+  });
+
+  it("keeps order_paid_on as that day in the institute's own time zone", async () => {
+    // Noon in India is still the evening before in Los Angeles, and noon there is past midnight in India.
+    const paid = async (timezone: string) => {
+      const s = await setupCourse({ name: `Import Paid ${timezone}`, pricePaise: 1_800_000 });
+      await systemDb().update(universities).set({ timezone }).where(eq(universities.id, s.uni.id));
+      const ref = uniq("OLD");
+      const done = await importPeople(s.admin, [HEAD, `Riya Shah,${uniq("z")}@example.test,student,CS,,Data Analytics,18000,2026-06-15,${ref}`].join("\n"), { commit: true });
+      expect(done.orders).toMatchObject({ recorded: 1 });
+      const { paidAt } = await orderOf(s, ref);
+      expect(todayIn(timezone, paidAt!), timezone).toBe("2026-06-15");
+      return paidAt!.toISOString();
+    };
+    expect(await paid("Asia/Kolkata")).toBe("2026-06-15T06:30:00.000Z");
+    expect(await paid("America/Los_Angeles")).toBe("2026-06-15T19:00:00.000Z");
+    expect(await paid("Pacific/Auckland")).toBe("2026-06-15T00:00:00.000Z");
   });
 
   it("without a batch, or with a batch of another course, the order waits in Arrivals", async () => {

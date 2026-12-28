@@ -177,7 +177,7 @@ export default async function Batches({ params, searchParams }: { params: Promis
       width: "minmax(88px, 1fr)",
       render: (b) =>
         b.teachers.length ? (
-          <span className="truncate" title={b.teachers.map((t) => (t.role === "visiting_faculty" && t.endsAt ? `${t.name} (visiting, until ${formatDate(t.endsAt)})` : t.name)).join(", ")}>
+          <span className="truncate" title={b.teachers.map((t) => (t.role === "visiting_faculty" && t.endsAt ? `${t.name} (visiting, until ${formatDate(t.endsAt, { timeZone: university.timezone })})` : t.name)).join(", ")}>
             {b.teachers.map((t) => t.name).join(", ")}
           </span>
         ) : (

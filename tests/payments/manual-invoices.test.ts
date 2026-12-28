@@ -297,6 +297,17 @@ describe("status", () => {
     expect(detail.history[0].by).toBe("Arun Accounts");
   });
 
+  it("gives the day it was cancelled in the institute's time zone, not in UTC", async () => {
+    const c = await setup("Cancelled Day U");
+    const inv = await createManualInvoice(c.accounts, walkIn());
+    await cancelManualInvoice(c.accounts, inv.id, "Raised by mistake");
+    // 1:30 am on 1 Jan 2027 in India is still 31 Dec 2026 in UTC.
+    await systemDb().update(payManualInvoices).set({ cancelledAt: new Date("2026-12-31T20:00:00Z") }).where(eq(payManualInvoices.id, inv.id));
+    expect((await getManualInvoice(c.accounts, inv.id)).cancelledOn).toBe("2027-01-01");
+    const open = await createManualInvoice(c.accounts, walkIn());
+    expect((await getManualInvoice(c.accounts, open.id)).cancelledOn).toBeNull();
+  });
+
   it("an unpaid invoice can be edited: lines, discount, dates and notes, with before and after in the audit log", async () => {
     const c = await setup("Manual Edit U");
     const inv = await createManualInvoice(c.accounts, walkIn({ categoryId: c.workshop.id, placeOfSupply: "29", dueDate: daysFrom(2), notes: "First note" }));

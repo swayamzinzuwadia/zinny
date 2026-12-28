@@ -179,9 +179,9 @@ export default async function LearnHome({ params }: { params: Promise<{ uni: str
       />
 
       <div className="grid items-start gap-4 lg:grid-cols-[3fr_2fr] lg:gap-6">
-        <SlotList slot="learnerHomeCards" className="space-y-4" entries={mainCards} props={slotProps} />
+        <SlotList slot="learnerHomeCards" className="min-w-0 space-y-4" entries={mainCards} props={slotProps} />
 
-        <div className="space-y-4">
+        <div className="min-w-0 space-y-4">
           <Card className="p-5">
             <CardTitle
               hint={

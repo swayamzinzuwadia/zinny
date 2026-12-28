@@ -33,6 +33,7 @@
  * X-Frame-Options) are set by next.config.ts, static files included.
  */
 import { NextResponse, type NextRequest } from "next/server";
+import { clientIpFrom } from "@/server/security/client-ip";
 import { buildCsp, cspModeFor, hstsForRequest, makeNonce, storageOrigins } from "@/server/security/csp";
 import { isProductionServer, productionSecretProblems } from "@/server/security/env";
 import { INSPECT_COOKIE, LOOK_INSIDE_WRITE_REFUSAL, METHOD_HEADER, lookInsideWriteRefused } from "@/server/security/look-inside";
@@ -53,10 +54,11 @@ const state = (g.__zinnySecurity ??= {
 const plain = (status: number, body: string, extra: Record<string, string> = {}) =>
   new NextResponse(body, { status, headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store", ...extra } });
 
-function clientIp(req: NextRequest): string {
-  const forwarded = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
-  return (forwarded || req.headers.get("x-real-ip")?.trim() || "unknown").slice(0, 64);
-}
+/**
+ * The network a search counts against: the address our own proxy saw, read the way sign-in
+ * reads it. Never the first X-Forwarded-For entry, which the caller writes themselves.
+ */
+const clientIp = (req: NextRequest): string => clientIpFrom(req.headers) ?? "unknown";
 
 /** The request's headers without any x-site-* a client sent, and whether there were any. */
 function withoutSiteHeaders(h: Headers): { headers: Headers; stripped: boolean } {

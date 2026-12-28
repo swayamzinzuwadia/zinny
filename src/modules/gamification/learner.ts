@@ -5,17 +5,17 @@
  */
 import { eq, sql } from "drizzle-orm";
 import type { Tx } from "@/db/client";
-import { assertCan, studentEnrolments, todayFor, withTenant, type Actor, type StudentEnrolment } from "@/server/core";
+import { assertCan, studentEnrolments, todayFor, universityLite, withTenant, type Actor, type StudentEnrolment } from "@/server/core";
 import { ForbiddenError } from "@/server/errors";
 import { asPeriod, METRICS, type Period } from "./catalog";
-import { challengeGoal, challengeStatus, scopeLabel, standings, type StandingRow } from "./challenges";
+import { challengeGoal, challengeStatus, scopeLabel, standings, topWithTies, type StandingRow } from "./challenges";
 import { criterion } from "./badges";
 import { rankedBoard, scopeTitle, type BoardRow, type BoardScope } from "./leaderboards";
 import { metricValueFor } from "./metrics";
 import { directory, uni, type Directory } from "./scope";
 import { gamBadgeAwards, gamBadges, gamChallenges, gamXpLedger, type Badge, type NameDisplay } from "./schema";
 import { nameDisplayIn } from "./settings";
-import { addDays, daysBetween, periodStart } from "./util";
+import { addDays, daysBetween, isNewAward, periodStart } from "./util";
 
 function assertSelf(actor: Actor) {
   assertCan(actor, "self.view_xp", { universityId: uni(actor), ownerUserId: actor.userId });
@@ -44,18 +44,18 @@ export type MyBadge = Badge & { criterion: string; earnedAt: Date | null; value:
 
 /** Badges that apply to me (university-wide, or my departments), earned ones first. */
 async function myBadges(tx: Tx, userId: string, deptIds: Set<string>, today: string): Promise<MyBadge[]> {
-  const [badges, awards] = await Promise.all([
+  const [badges, awards, { timezone }] = await Promise.all([
     tx.select().from(gamBadges).orderBy(gamBadges.createdAt),
     tx.select().from(gamBadgeAwards).where(eq(gamBadgeAwards.userId, userId)),
+    universityLite(tx),
   ]);
   const earned = new Map(awards.map((a) => [a.badgeId, a]));
-  const recent = addDays(today, -7);
   const out: MyBadge[] = [];
   for (const b of badges) {
     const a = earned.get(b.id);
     if (!a && !(b.active && (!b.departmentId || deptIds.has(b.departmentId)))) continue;
     const value = a ? a.value : await metricValueFor(tx, b.metric, userId, { departmentId: b.departmentId });
-    out.push({ ...b, criterion: criterion(b), earnedAt: a?.awardedAt ?? null, value, isNew: !!a && a.awardedAt.toISOString().slice(0, 10) >= recent });
+    out.push({ ...b, criterion: criterion(b), earnedAt: a?.awardedAt ?? null, value, isNew: !!a && isNewAward(a.awardedAt, today, timezone) });
   }
   return out.sort(
     (x, y) =>
@@ -78,6 +78,8 @@ export type MyChallenge = {
   value: number;
   finished: boolean;
   position: number | null;
+  /** I share that position with someone who finished at the same instant. */
+  tied: boolean;
   finishers: number;
   members: number;
   daysLeft: number | null;
@@ -111,11 +113,12 @@ async function myChallenges(tx: Tx, actor: Actor, enrolments: StudentEnrolment[]
       value: me?.value ?? 0,
       finished: !!me?.reachedAt,
       position: me?.position ?? null,
+      tied: me?.tied ?? false,
       finishers: rows.filter((r) => r.reachedAt).length,
       members: rows.length,
       daysLeft: status === "active" ? daysBetween(today, c.endDate) : null,
       daysToStart: status === "upcoming" ? daysBetween(today, c.startDate) : null,
-      leaders: rows.filter((r) => r.value > 0).slice(0, 3),
+      leaders: topWithTies(rows.filter((r) => r.value > 0), 3),
     });
   }
   const order = { active: 0, upcoming: 1, ended: 2 };

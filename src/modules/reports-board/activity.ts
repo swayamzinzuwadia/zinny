@@ -8,7 +8,7 @@
  *
  * Read only, inside the institute's row-level security; cursor paging on (at, id), newest first.
  */
-import { and, desc, eq, gte, inArray, lt, or, sql, type SQL } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, or, sql, type SQL } from "drizzle-orm";
 import { formatMoney } from "@/components/format";
 import { auditLog, users } from "@/db/schema";
 import { ROLE_LABELS } from "@/server/authz/roles";
@@ -70,6 +70,9 @@ const LABELS: Record<string, string> = {
   "enrolment.remove": "Removed a student from a batch",
   "course.create": "Created a course",
   "course.update": "Changed a course",
+  "course.duplicate": "Duplicated a course",
+  "course.move": "Moved a course to another department",
+  "course.delete": "Deleted a course",
   "attendance.mark": "Took attendance",
   "attendance.lock": "Locked a register",
   "payment.confirmed": "A payment came in",
@@ -294,6 +297,7 @@ export type ActivityPage = { entries: ActivityEntry[]; next: string | null; peop
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
+const CURSOR_AT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,6})?Z$/;
 
 /** Whether this person may open the activity log. */
 export function canSeeActivity(actor: Actor): boolean {
@@ -336,12 +340,13 @@ export async function instituteActivity(actor: Actor, f: ActivityFilters = {}, l
     if (f.from && DAY.test(f.from)) conds.push(sql`${day} >= ${f.from}::date`);
     if (f.to && DAY.test(f.to)) conds.push(sql`${day} <= ${f.to}::date`);
     if (f.before) {
+      // The cursor keeps the time to the microsecond, as the database stores it: a time cut to
+      // milliseconds would skip the entries written in the same millisecond as the last one shown.
       const [at, id] = f.before.split("|");
-      const t = Date.parse(at ?? "");
-      if (!Number.isNaN(t) && id && UUID.test(id)) conds.push(or(lt(auditLog.at, new Date(t)), and(eq(auditLog.at, new Date(t)), lt(auditLog.id, id))));
+      if (at && CURSOR_AT.test(at) && id && UUID.test(id)) conds.push(sql`(${auditLog.at}, ${auditLog.id}) < (${at}::timestamptz, ${id}::uuid)`);
     }
     const rows = await tx
-      .select({ id: auditLog.id, at: auditLog.at, action: auditLog.action, entity: auditLog.entity, entityId: auditLog.entityId, data: auditLog.data, supportSessionId: auditLog.supportSessionId, whoId: auditLog.actorUserId, who: users.name })
+      .select({ id: auditLog.id, at: auditLog.at, cursorAt: sql<string>`to_char(${auditLog.at} at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`, action: auditLog.action, entity: auditLog.entity, entityId: auditLog.entityId, data: auditLog.data, supportSessionId: auditLog.supportSessionId, whoId: auditLog.actorUserId, who: users.name })
       .from(auditLog)
       .leftJoin(users, eq(users.id, auditLog.actorUserId))
       .where(and(...conds))
@@ -428,6 +433,6 @@ export async function instituteActivity(actor: Actor, f: ActivityFilters = {}, l
       .where(and(eq(auditLog.universityId, universityId), sql`${auditLog.at} > now() - interval '180 days'`))
       .orderBy(users.name)
       .limit(300);
-    return { entries, next: rows.length > size && last ? `${last.at.toISOString()}|${last.id}` : null, people, timezone: tz };
+    return { entries, next: rows.length > size && last ? `${last.cursorAt}|${last.id}` : null, people, timezone: tz };
   });
 }

@@ -31,3 +31,17 @@ export async function auditEverywhere(userId: string, action: string, data: Reco
     }
   }
 }
+
+/**
+ * A sign-in, written as the person's own activity. Each institute's retention rule counts it
+ * (its notice tells an inactive learner "Sign in to keep it"), and admins see it in the log.
+ * A sign-in that counts only inside one institute (a phone code) is written there alone.
+ */
+export async function recordSignIn(userId: string, method: string, onlyUniversityId?: string | null) {
+  if (!onlyUniversityId) return auditEverywhere(userId, "auth.sign_in", { method });
+  try {
+    await withTenant(systemActorFor(onlyUniversityId), (tx) => audit(tx, personActor(onlyUniversityId, userId), "auth.sign_in", "user", userId, { method }));
+  } catch (e) {
+    console.error(`[identity] couldn't write auth.sign_in to the audit log of ${onlyUniversityId}:`, e);
+  }
+}

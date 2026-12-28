@@ -2,7 +2,7 @@ import { sql } from "drizzle-orm";
 import { appDb, type Tx } from "@/db/client";
 import { auditLog } from "@/db/schema";
 import type { Actor } from "./authz/engine";
-import { ForbiddenError } from "./errors";
+import { ForbiddenError, NotFoundError } from "./errors";
 
 /** Thrown to end a transaction with a rollback once its result is in hand. */
 const DISCARD = new Error("Read-only transaction discarded");
@@ -20,7 +20,7 @@ export async function withTenant<T>(actor: Actor, fn: (tx: Tx) => Promise<T>): P
     );
     return fn(tx);
   };
-  if (!actor.viewedBy && !actor.dryRun) return appDb().transaction(run);
+  if (!actor.viewedBy && !actor.dryRun) return appDb().transaction(run).catch(notAnId);
 
   // View as student is read only. Pages that write as they open (a lesson recording
   // progress) still work, but whatever they wrote is rolled back, so viewing leaves no trace.
@@ -32,9 +32,23 @@ export async function withTenant<T>(actor: Actor, fn: (tx: Tx) => Promise<T>): P
       throw DISCARD;
     });
   } catch (e) {
-    if (e !== DISCARD) throw e;
+    if (e !== DISCARD) notAnId(e);
   }
   return result;
+}
+
+/**
+ * An id that isn't an id (a mistyped or cut-off link) is a record that doesn't exist. Postgres
+ * refuses to compare it with a uuid column (code 22P02), which would reach the person as a
+ * server error; here it becomes "not found", for every service at once. Any other error is
+ * passed on untouched.
+ */
+function notAnId(e: unknown): never {
+  for (let err: unknown = e, depth = 0; err && depth < 4; err = (err as { cause?: unknown }).cause, depth++) {
+    const { code, message } = err as { code?: unknown; message?: unknown };
+    if (code === "22P02" && typeof message === "string" && message.includes("type uuid")) throw new NotFoundError();
+  }
+  throw e;
 }
 
 /**

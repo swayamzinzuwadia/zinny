@@ -5,7 +5,7 @@
  * they lasted.
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { closeDb, systemDb } from "@/db/client";
 import { auditLog, roleAssignments, supportSessions, universities } from "@/db/schema";
 import { loadActor } from "@/server/actor";
@@ -115,6 +115,25 @@ describe("the Activity log", () => {
     // The institute's own work carries no badge.
     const own = await instituteActivity(w.admin, { person: w.admin.userId });
     expect(own.entries.every((e) => e.zinny === null)).toBe(true);
+  });
+
+  it("pages through every entry once, even when several share a millisecond", async () => {
+    const x = await setupCourse({ name: "Activity Paging U" });
+    // Seven entries a few microseconds apart, as rows written by one request are.
+    await systemDb().execute(sql`
+      insert into audit_log (university_id, actor_user_id, action, entity, entity_id, data, at)
+      select ${x.uni.id}::uuid, ${x.admin.userId}::uuid, 'batch.update', 'paging_probe', n::text, '{}'::jsonb,
+             timestamptz '2026-03-04 10:00:00.123+00' + (n * interval '100 microseconds')
+      from generate_series(1, 7) n`);
+    const seen: string[] = [];
+    let before: string | undefined;
+    for (let i = 0; i < 10; i++) {
+      const page = await instituteActivity(x.admin, { entity: "paging_probe", before }, 3);
+      seen.push(...page.entries.map((e) => e.entityId!));
+      if (!page.next) break;
+      before = page.next;
+    }
+    expect(seen).toEqual(["7", "6", "5", "4", "3", "2", "1"]);
   });
 
   it("calls an entry Zinny's by who made it, never by its action's name", async () => {

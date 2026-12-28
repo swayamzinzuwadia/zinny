@@ -864,6 +864,15 @@ async function assertSendAllowed(e164: string, ip: string | null, now: Date) {
       "rate_limited",
     );
   }
+  await countCodeSendForNetwork(ip, now);
+}
+
+/**
+ * One count per network for every code sent by SMS, whatever the code is for: signing in
+ * (above) or confirming a new mobile number (profile.ts). Refuses once the network has asked
+ * for LIMITS.codeSendsPerIp codes in the hour.
+ */
+export async function countCodeSendForNetwork(ip: string | null | undefined, now: Date) {
   const byIp = await consume(throttleKey("otp-send-ip", ip ?? "unknown"), LIMITS.codeSendsPerIp, now);
   if (!byIp.ok) throw new ValidationError(`Too many codes were asked for from your network. Try again in ${humanDuration(byIp.retryAt.getTime() - now.getTime())}.`, "rate_limited");
 }

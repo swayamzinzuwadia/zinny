@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, it } from "vitest";
-import { eq, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { closeDb, systemDb } from "@/db/client";
 import { batches, courses, enrolments, orders, universities, users } from "@/db/schema";
 import { homeSpacesFor } from "@/server/auth/session";
@@ -313,6 +313,17 @@ describe("buying", () => {
     expect(library[0].invoiceId).toBeTruthy();
   });
 
+  it("gives each purchase the time zone of the institute that sold it, for the day it was bought", async () => {
+    const { listing } = await shop();
+    const buyer = await learner();
+    const { orderId } = await startPurchase(buyer, listing.id);
+    const [order] = await systemDb().select().from(orders).where(eq(orders.id, orderId));
+    await confirmPayment(order.universityId, { orderId, gatewayPaymentId: "pay_zone" });
+    expect((await myLibrary(buyer))[0].timezone).toBe("Asia/Kolkata");
+    await systemDb().update(universities).set({ timezone: "America/New_York" }).where(eq(universities.id, order.universityId));
+    expect((await myLibrary(buyer))[0].timezone).toBe("America/New_York");
+  });
+
   it("never mistakes a seat in a live batch of the same course for a purchase", async () => {
     const { batch, student } = await shop();
     const s = await student("Batch Student");
@@ -548,6 +559,31 @@ describe("discount codes", () => {
     const paused = await make({});
     await setCodeStatus(admin, paused.id, "paused");
     await expect(quoteCode(listing.id, paused.code)).rejects.toThrow(/isn't a code/);
+  });
+
+  it("a code's use limit holds when buyers check out at the same moment", async () => {
+    const { admin, listing } = await shop({ name: "Code Race U" });
+    const once = await createCode(admin, { code: `R${uniqueCode()}`, kind: "percent", value: 50, maxUses: 1 });
+    const buyers = [await learner("raceone"), await learner("racetwo"), await learner("racethree")];
+    const tries = await Promise.allSettled(buyers.map((b) => startPurchase(b, listing.id, once.code)));
+    expect(tries.filter((t) => t.status === "fulfilled" && t.value.codeApplied)).toHaveLength(1);
+    for (const t of tries) if (t.status === "rejected") expect(String(t.reason)).toMatch(/used up/);
+    const uses = await systemDb().select().from(mktRedemptions).where(eq(mktRedemptions.codeId, once.id));
+    expect(uses).toHaveLength(1);
+    // Whoever was refused holds no seat at the code's price.
+    const pending = await systemDb().select().from(orders).where(and(eq(orders.universityId, listing.universityId), eq(orders.status, "pending")));
+    expect(pending).toHaveLength(1);
+  });
+
+  it("the buyer holding a code's last use keeps it when they press Buy again", async () => {
+    const { admin, listing } = await shop({ name: "Code Again U" });
+    const once = await createCode(admin, { code: `A${uniqueCode()}`, kind: "percent", value: 50, maxUses: 1 });
+    const buyer = await learner("codeagain");
+    const first = await startPurchase(buyer, listing.id, once.code);
+    const again = await startPurchase(buyer, listing.id, once.code);
+    expect(again).toMatchObject({ orderId: first.orderId, codeApplied: true });
+    // Somebody else still can't have it.
+    await expect(startPurchase(await learner("codelate"), listing.id, once.code)).rejects.toThrow(/used up/);
   });
 
   it("swaps a checkout started at the full price for one at the code's price", async () => {

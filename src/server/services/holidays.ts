@@ -18,9 +18,9 @@ import { assertCan, reach, type Actor, type Target } from "../authz/engine";
 import { ForbiddenError, NotFoundError, ValidationError } from "../errors";
 import { addDays, formatDate, formatTime } from "../lib/dates";
 import { audit, withTenant } from "../tenant";
-import { lockOverrides, nowAt, slotsOf, standingChanges, studentsIn, whyItStays, type Now, type OverrideRow } from "./batches";
+import { earlierOf, lockOverrides, nowAt, slotsOf, standingChanges, studentsIn, whyItStays, type Now, type OverrideRow } from "./batches";
 import { notify } from "./notifications";
-import { changeOptions, latestOverrides, noneOver, usualClasses, type Slot } from "./schedule";
+import { changeOptions, latestOverrides, noneOver, usualClasses, type PastTimings, type Slot } from "./schedule";
 
 const uni = (actor: Actor) => actor.universityId!;
 /** A real calendar date, YYYY-MM-DD. */
@@ -127,8 +127,8 @@ async function holidayBatchesTx(tx: Tx, actor: Actor, input: HolidayInput) {
 const timeRange = (start: string | null, end: string | null) => (start && end ? ` (${formatTime(start)}–${formatTime(end)})` : "");
 
 /** What the holiday would call off in one batch, from its timings and the changes that stand. */
-function planFor(b: { id: string; startDate: string; endDate: string }, slots: Slot[], standing: OverrideRow[], input: HolidayInput, now: Now) {
-  const sched = { startDate: b.startDate, endDate: b.endDate, slots };
+function planFor(b: { id: string; startDate: string; endDate: string }, timings: { slots: Slot[]; earlier: PastTimings[] }, standing: OverrideRow[], input: HolidayInput, now: Now) {
+  const sched = { startDate: b.startDate, endDate: b.endDate, ...timings };
   const classes: HolidayClass[] = [];
   const untouched: HolidayBatch["untouched"] = [];
   for (let d = input.startsOn; d <= input.endsOn; d = addDays(d, 1)) {
@@ -162,7 +162,7 @@ async function previewTx(tx: Tx, actor: Actor, input: HolidayInput): Promise<Hol
   const rows = await holidayBatchesTx(tx, actor, input);
   const out: HolidayBatch[] = [];
   for (const { batch, courseTitle } of rows) {
-    const plan = planFor(batch, await slotsOf(tx, batch.id), await standingChanges(tx, batch.id), input, now);
+    const plan = planFor(batch, { slots: await slotsOf(tx, batch.id), earlier: await earlierOf(tx, batch.id) }, await standingChanges(tx, batch.id), input, now);
     if (plan.classes.length === 0 && plan.untouched.length === 0) continue;
     out.push({ batchId: batch.id, label: `${courseTitle}, ${batch.name}`, departmentId: batch.departmentId, ...plan });
   }
@@ -250,11 +250,12 @@ export async function removeHoliday(actor: Actor, holidayId: string): Promise<{ 
     for (const { batch, courseTitle } of rows.sort((a, b) => a.batch.id.localeCompare(b.batch.id))) {
       await lockOverrides(tx, batch.id);
       const slots = await slotsOf(tx, batch.id);
+      const earlier = await earlierOf(tx, batch.id);
       const standing = new Set((await standingChanges(tx, batch.id)).map((o) => o.id));
       const back: string[] = [];
       const ids: string[] = [];
       for (const o of mine.filter((x) => x.batchId === batch.id && standing.has(x.id))) {
-        const usual = usualClasses({ startDate: batch.startDate, endDate: batch.endDate, slots }, o.date);
+        const usual = usualClasses({ startDate: batch.startDate, endDate: batch.endDate, slots, earlier }, o.date);
         if (!changeOptions(o, usual, now.today, now.minutes).takeBack) {
           kept++;
           continue;
@@ -343,12 +344,16 @@ export async function instituteChanges(actor: Actor): Promise<{ today: string; c
         .where(inArray(sessionOverrides.batchId, ids));
       const standing = new Set(latestOverrides(rows.map((x) => x.o)).map((o) => o.id));
       const slots = new Map<string, Slot[]>();
-      for (const id of ids) slots.set(id, await slotsOf(tx, id));
+      const earlier = new Map<string, PastTimings[]>();
+      for (const id of ids) {
+        slots.set(id, await slotsOf(tx, id));
+        earlier.set(id, await earlierOf(tx, id));
+      }
       const info = new Map(list.map((x) => [x.batch.id, x]));
       for (const { o, by } of rows) {
         if (!standing.has(o.id)) continue;
         const b = info.get(o.batchId)!;
-        const usual = usualClasses({ startDate: b.batch.startDate, endDate: b.batch.endDate, slots: slots.get(o.batchId) ?? [] }, o.date);
+        const usual = usualClasses({ startDate: b.batch.startDate, endDate: b.batch.endDate, slots: slots.get(o.batchId) ?? [], earlier: earlier.get(o.batchId) ?? [] }, o.date);
         const options = changeOptions(o, usual, now.today, now.minutes);
         const on = o.kind === "rescheduled" && o.newDate ? (o.newDate > o.date ? o.newDate : o.date) : o.date;
         changes.push({

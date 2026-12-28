@@ -21,7 +21,7 @@ import { CAP_WARNING_RATIO, END_WARNING_DAYS, LICENSABLE_MODULES } from "../lib/
 import { addDays, daysBetween, formatDate, isDate, todayIST } from "../lib/format";
 import { termEnd } from "../lib/licence";
 import { PACK_KINDS, packInvoiceLine, packPricingFor, renewalPackAmount } from "../lib/seat-packs";
-import { invoicesForLicence, issueInvoice, licenceInvoiceLine, type Invoice } from "./billing";
+import { invoicesForLicence, issueInvoice, licenceInvoiceLine, recordPaymentTx, type Invoice } from "./billing";
 import { readBillingSettings, readSeatPackSettings, type BillingSettings } from "./billing-settings";
 import { planByKey, planNameFallback, planNames, planOptions, type Plan } from "./plans";
 import { db, emptyUsage, isUuid, logAction, universityOrThrow, usageFor, type Usage } from "./shared";
@@ -134,6 +134,38 @@ export async function saveLicence(actor: Actor, universityId: string, input: Lic
   validateLicence(input);
   const settings = await readBillingSettings();
   return db().transaction((tx) => saveLicenceTx(tx, actor, universityId, input, settings, today));
+}
+
+/**
+ * A licence an institute bought and paid for online (onboarding's choose-plan page), in one
+ * transaction: the licence, its invoice and the invoice marked paid with the payment's
+ * reference are saved together or not at all.
+ *
+ * The buyer keeps an order row of its own, and two hooks tie it in. `claim` runs first: the
+ * buyer locks its order there and answers whether it still needs paying, so one payment
+ * confirmed twice (two tabs, a retry after a crash) makes one licence and one invoice. `settle`
+ * runs last, with what was made, for the buyer to mark its order paid. Both get this
+ * transaction, which is on the system connection, and must touch only that institute's rows.
+ * Returns null when `claim` said there was nothing to do.
+ */
+export async function saveLicencePaidOnline<T>(
+  actor: Actor,
+  universityId: string,
+  input: LicenceInput,
+  payment: { paidOn: string; reference: string },
+  hooks: { claim: (tx: Tx) => Promise<boolean>; settle: (tx: Tx, saved: SavedLicence) => Promise<T> },
+  today = todayIST(),
+): Promise<T | null> {
+  assertPlatform(actor, "platform.licences");
+  assertPlatform(actor, "platform.finance");
+  validateLicence(input);
+  const settings = await readBillingSettings();
+  return db().transaction(async (tx) => {
+    if (!(await hooks.claim(tx))) return null;
+    const saved = await saveLicenceTx(tx, actor, universityId, input, settings, today);
+    if (saved.invoice) saved.invoice = await recordPaymentTx(tx, actor, saved.invoice.id, { ...payment, universityId, online: true });
+    return hooks.settle(tx, saved);
+  });
 }
 
 /**

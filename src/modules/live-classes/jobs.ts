@@ -13,7 +13,7 @@ import { and, eq, gte, isNull, lte, sql } from "drizzle-orm";
 import { audit, hodsOf, notify, peopleLite, reach, scheduledBatches, withTenant, type Actor } from "@/server/core";
 import { ForbiddenError } from "@/server/errors";
 import type { Job } from "@/contracts/module";
-import { clockFor, evaluateBatches, sessionKey, sessionsOf, tallyStudents, thresholdFor } from "./engine";
+import { classSpan, clockFor, evaluateBatches, meetsBetween, sessionKey, sessionsOf, tallyStudents, thresholdFor } from "./engine";
 import { liveAlerts, liveAttendance, liveSessions, liveSettings } from "./schema";
 import { batchesInReach, uniOf } from "./scope";
 import { closeSession } from "./staff";
@@ -79,8 +79,12 @@ export async function sendWeeklyAlerts(actor: Actor, opts: { now?: Date; force?:
     if (!opts.force && settings?.alertsWeek === week) return { week, students: 0, hods: 0, skipped: "not_due" };
     const threshold = await thresholdFor(tx);
 
-    const list = (await batchesInReach(tx, actor, "attendance.view")).filter((b) => b.startDate <= clock.today && b.endDate >= addDays(clock.today, -7));
-    const scheds = await scheduledBatches(tx, list.map((b) => b.id));
+    // Running batches, and those whose last class was in the last week: a class moved or added
+    // after a batch's last day, or before its first, counts by its own date.
+    const lastWeek = { from: addDays(clock.today, -7), to: clock.today };
+    const reached = await batchesInReach(tx, actor, "attendance.view", { meetsIn: lastWeek });
+    const scheds = (await scheduledBatches(tx, reached.map((b) => b.id))).filter((s) => meetsBetween(s, lastWeek.from, lastWeek.to));
+    const list = reached.filter((b) => scheds.some((s) => s.batchId === b.id));
     const already = new Set(
       (await tx.select().from(liveAlerts).where(eq(liveAlerts.week, week))).map((a) => `${a.kind}|${a.userId}|${a.scope}`),
     );
@@ -91,7 +95,7 @@ export async function sendWeeklyAlerts(actor: Actor, opts: { now?: Date; force?:
     for (const b of list) {
       const sched = scheds.find((s) => s.batchId === b.id);
       if (!sched) continue;
-      const { sessions, rosters } = await evaluateBatches(tx, [sched], sched.startDate, clock.today, clock);
+      const { sessions, rosters } = await evaluateBatches(tx, [sched], classSpan(sched).from, clock.today, clock);
       const current = new Set((rosters.get(b.id) ?? []).map((m) => m.userId));
       const d = byDept.get(b.departmentId) ?? { name: b.departmentName, lows: [], batches: 0 };
       d.batches++;

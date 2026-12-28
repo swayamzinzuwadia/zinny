@@ -1,5 +1,6 @@
 import type { ZinnyModule } from "@/contracts/module";
 import { batchDeleteBlockers } from "./batch-delete";
+import { courseMoveBlockers } from "./course-move";
 import { BatchAssignmentsSection, CourseAssignmentsTab, ToGradeCard, toGradeRows } from "./components/admin-slots";
 import { AssignmentGradesSection, DueSoonCard, LearnerAssignmentsTab } from "./components/learner-slots";
 import { CoursePollsTab } from "./components/polls-tab";
@@ -13,6 +14,8 @@ const assignmentsPolls: ZinnyModule = {
   id: "assignments-polls",
   // What keeps a batch from being deleted (admin redesign, part 8).
   batchDeleteBlockers,
+  // What keeps a course from changing department (admin redesign, part 12d).
+  courseMoveBlockers,
   adminCourseTabs: [
     { key: "assignments", label: "Assignments", order: 300, action: "assignment.view", component: CourseAssignmentsTab },
     { key: "polls", label: "Polls", order: 310, action: "poll.manage", component: CoursePollsTab },

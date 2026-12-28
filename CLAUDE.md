@@ -32,10 +32,10 @@ npm run check:ownership                 # fails if you changed a file you don't 
 
 ## Finding code: use the graph first
 
-The repo has a graphify code graph (about 6,000 symbols). Ask it before you grep or open whole files; it answers "where is X and what touches it" in a few hundred tokens.
+The repo has a graphify code graph (about 13,000 symbols and 62,000 links). Ask it before you grep or open whole files; it answers "where is X and what touches it" in a few hundred tokens.
 
 ```bash
-pip install graphifyy                   # once per machine
+pip install "graphifyy[sql]"            # once per machine (the [sql] extra also reads the .sql files)
 npm run graph                           # builds or refreshes graphify-out/ from source (no AI calls, about a minute)
 graphify query "batch timetable"        # symbols and files for a topic, with line numbers
 graphify explain "issueInvoice()"       # one symbol and everything connected to it

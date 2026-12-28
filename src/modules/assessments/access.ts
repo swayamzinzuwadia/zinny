@@ -94,6 +94,21 @@ export async function testBatchIds(tx: Tx, test: Pick<TestRow, "id" | "courseId"
   return rows.map((r) => r.id);
 }
 
+/**
+ * The batches whose students a test is for: its own, and for a test inside a series only
+ * those the series reaches too. A series is for its own batches, whatever its tests say.
+ */
+export async function studentBatchIds(
+  tx: Tx,
+  test: Pick<TestRow, "id" | "courseId" | "allBatches">,
+  series: Pick<TestRow, "id" | "courseId" | "allBatches"> | null,
+): Promise<string[]> {
+  const own = await testBatchIds(tx, test);
+  if (!series) return own;
+  const reached = new Set(await testBatchIds(tx, series));
+  return own.filter((b) => reached.has(b));
+}
+
 export async function testTarget(tx: Tx, actor: Actor, test: Pick<TestRow, "id" | "courseId" | "allBatches" | "departmentId">): Promise<Target> {
   return { universityId: uni(actor), departmentIds: [test.departmentId], batchIds: await testBatchIds(tx, test) };
 }

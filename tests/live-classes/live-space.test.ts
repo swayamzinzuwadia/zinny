@@ -13,6 +13,7 @@ import { createMenuFor } from "@/server/authz/create-menu";
 import { areaCtx, areasFor } from "@/server/authz/menu";
 import { can } from "@/server/authz/engine";
 import { ForbiddenError } from "@/server/errors";
+import { addDays, endOfDayIn, todayIn } from "@/server/lib/dates";
 import { instituteBatches, instituteTimetable, newBatchOptions, systemActorFor, ensureRecordedBatch, withTenant } from "@/server/core";
 import { addSessionOverride, createBatch } from "@/server/services/batches";
 import { createBatchWithTeachers } from "@/server/services/quick-course";
@@ -202,6 +203,18 @@ describe("instituteBatches: every batch in reach, with timings, seats and teache
     const today = new Date().toISOString().slice(0, 10);
     expect(endingAccess(withVisiting, today).map((e) => e.batch.batchId)).toEqual([s.evening.id]);
     expect(endingAccess(batches, today)).toEqual([]);
+  });
+
+  it("names the last day of a visiting teacher's access as a day where the institute is", async () => {
+    const s = await institute("Live Space Ending Zone U");
+    const { batches } = await instituteBatches(s.admin);
+    // The end of a day in New York is already the next day in UTC and in India.
+    for (const timezone of ["America/New_York", "Asia/Kolkata", "Pacific/Auckland"]) {
+      const today = todayIn(timezone);
+      const lastDay = addDays(today, 5);
+      const withVisiting = batches.map((b) => (b.batchId === s.evening.id ? { ...b, phase: "running" as const, teachers: [{ ...b.teachers[0], role: "visiting_faculty" as const, endsAt: endOfDayIn(lastDay, timezone) }] } : b));
+      expect(endingAccess(withVisiting, today, new Date(), 14, timezone).map((e) => e.endsOn), timezone).toEqual([lastDay]);
+    }
   });
 });
 

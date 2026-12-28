@@ -2,12 +2,14 @@ import { createHash } from "node:crypto";
 import { afterAll, describe, expect, it } from "vitest";
 import { and, eq } from "drizzle-orm";
 import { closeDb, systemDb } from "@/db/client";
-import { auditLog, domainEvents, notifications } from "@/db/schema";
+import { auditLog, domainEvents, notifications, universities } from "@/db/schema";
 import type { DomainEvent } from "@/contracts/events";
 import { storage, systemActorFor, withTenant } from "@/server/core";
 import { ConflictError, ForbiddenError, ValidationError } from "@/server/errors";
+import { dateIn } from "@/modules/certificates/lib";
 import { certCertificates } from "@/modules/certificates/schema";
 import {
+  certificateDetail,
   issueCertificate,
   issueOnCompletion,
   listTemplates,
@@ -161,6 +163,39 @@ describe("manual issue and revoke need cert.issue", () => {
     await expect(revokeCertificate(w.admin, c.id, "Again please")).rejects.toBeInstanceOf(ConflictError);
     const notes = await systemDb().select().from(notifications).where(and(eq(notifications.userId, student.userId), eq(notifications.kind, "certificate.revoked")));
     expect(notes).toHaveLength(1);
+  });
+
+  it("dates a certificate by the day it was issued where the institute is, not the UTC day", async () => {
+    // A time zone whose date is not the UTC date right now: a day ahead (UTC+14), or a day behind (UTC−12).
+    const timezone = new Date().getUTCHours() >= 10 ? "Etc/GMT-14" : "Etc/GMT+12";
+    const w = await certWorld("Issue Day U");
+    await systemDb().update(universities).set({ timezone }).where(eq(universities.id, w.uni.id));
+    const { enrolmentId } = await w.enrolled("Ira Day");
+    await w.complete(enrolmentId);
+    const [c] = await certsFor(enrolmentId);
+    expect(c.issuedOn).toBe(dateIn(timezone));
+    expect(c.issuedOn).not.toBe(new Date().toISOString().slice(0, 10));
+    expect((await certificateDetail(w.hod, c.id)).certificate.issuedOn).toBe(dateIn(timezone));
+  });
+
+  it("gives the day a certificate was revoked as the day it was where the institute is", async () => {
+    const w = await certWorld("Revoke Day U");
+    const { enrolmentId } = await w.enrolled("Nina Day");
+    await w.complete(enrolmentId);
+    const [c] = await certsFor(enrolmentId);
+    expect((await certificateDetail(w.hod, c.id)).revokedOn).toBeNull();
+    await revokeCertificate(w.hod, c.id, "Issued by mistake");
+    const revokedOn = async (timezone: string, at: string) => {
+      await systemDb().update(universities).set({ timezone }).where(eq(universities.id, w.uni.id));
+      await systemDb().update(certCertificates).set({ revokedAt: new Date(at) }).where(eq(certCertificates.id, c.id));
+      return (await certificateDetail(w.hod, c.id)).revokedOn;
+    };
+    // 10 pm on 4 Jan in New York: already 5 Jan in UTC and in India.
+    expect(await revokedOn("America/New_York", "2031-01-05T03:00:00Z")).toBe("2031-01-04");
+    // 1:30 am on 6 Jan in Auckland: still 5 Jan in UTC and in India.
+    expect(await revokedOn("Pacific/Auckland", "2031-01-05T12:30:00Z")).toBe("2031-01-06");
+    // 12:30 am on 6 Jan in India: still 5 Jan in UTC.
+    expect(await revokedOn("Asia/Kolkata", "2031-01-05T19:00:00Z")).toBe("2031-01-06");
   });
 
   it("a reason is required for both", async () => {

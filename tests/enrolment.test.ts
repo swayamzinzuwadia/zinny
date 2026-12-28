@@ -237,6 +237,20 @@ describe("PRD page 5: switching batch", () => {
     expect(await decideSwitch(hod, req.requestId, { approve: true })).toEqual({ status: "rejected", reason: "batch_full" });
     expect((await myLearning(s))[0].batch.name).toBe("Weekday morning");
   });
+
+  it("approval fails if the new batch was archived in the meantime", async () => {
+    const f = [{ userId: facultyId, role: "permanent_faculty" as const }];
+    const afternoon = (await createBatch(hod, { courseId, name: "Weekday afternoon", startDate: "2030-11-04", endDate: "2031-01-31", seatLimit: 5, slots: slots(WEEKDAYS, "14:00", "16:00"), faculty: f })).id;
+    const s = await newStudent("Stale Sameer");
+    const r = await holdSeat(s, { batchId: morning });
+    if (r.status !== "enrolled") throw new Error("expected an enrolment");
+    const req = await requestSwitch(s, { enrolmentId: r.enrolmentId, toBatchId: afternoon });
+    if (req.status !== "requested") throw new Error();
+
+    await updateBatch(hod, afternoon, { status: "archived" });
+    expect(await decideSwitch(hod, req.requestId, { approve: true })).toEqual({ status: "rejected", reason: "batch_closed" });
+    expect((await myLearning(s))[0].batch.name).toBe("Weekday morning");
+  });
 });
 
 describe("faculty see only their own batches and students", () => {

@@ -18,7 +18,7 @@ import { addStudentToBatch } from "@/server/services/enrolment";
 import { addPerson } from "@/server/services/users";
 import { listWebsiteCourses } from "@/modules/connect/catalogue";
 import { batchChoices, chooseForCourse, listSiteCourses } from "@/modules/connect/courses";
-import { REFUSALS_AN_HOUR, fillSentence, listHeard, logRefusal, maskPayload, pruneEvents, rupees } from "@/modules/connect/events";
+import { REFUSALS_AN_HOUR, fillSentence, listHeard, logRefusal, maskPayload, maskRef, pruneEvents, rupees } from "@/modules/connect/events";
 import { feeMatches, sendOrder } from "@/modules/connect/orders";
 import { connCourses, connEvents, connOrders } from "@/modules/connect/schema";
 import { sendStudent } from "@/modules/connect/students";
@@ -665,6 +665,62 @@ describe("what arrived, as sentences", () => {
     expect(fillSentence("{student} signed up.", "A $& B")).toBe("A $& B signed up.");
     expect(rupees(1_800_000)).toBe("₹18,000");
     expect(rupees(1_800_050)).toBe("₹18,000.50");
+  });
+
+  it("D8: a website ID is masked only when it looks like an email or a mobile", () => {
+    // Ordinary IDs are what staff look for: they stay as sent.
+    for (const plain of ["wp-1042", "WC-1042", "1042", "2026120001", "user:77", "sw-0123456789abcdef", "A.B_C"]) expect([plain, maskRef(plain)]).toEqual([plain, plain]);
+    expect(maskRef("riya.shah@gmail.com")).toBe("r•••");
+    expect(maskRef("Riya@Example.Test")).toBe("R•••");
+    expect(maskRef("9820011127")).toBe("•••127");
+    expect(maskRef("919820011127")).toBe("•••127");
+    expect(maskRef("09820011127")).toBe("•••127");
+    expect(maskRef("98200-11127")).toBe("•••127");
+    expect(maskRef("91.98200.11127")).toBe("•••127");
+    // The payload's own IDs go through the same rule, whatever else it holds.
+    expect(maskPayload({ ref: "riya@gmail.com", student_ref: "9820011127", course_id: "prod-7" })).toEqual({ ref: "r•••", student_ref: "•••127", course_id: "prod-7" });
+    expect(maskPayload({ ref: "WC-1042", student_ref: "wp-1042" })).toEqual({ ref: "WC-1042", student_ref: "wp-1042" });
+  });
+
+  it("D8: a student ID that is an email or a mobile is never kept in the log or the audit trail, and still finds the student", async () => {
+    const shop = await setupCourse({ name: "Email As ID Classes", pricePaise: FEE });
+    const key = (await createApiKey(shop.admin, { name: "Website", mode: "live" })).key;
+    const tail = String(Date.now() % 1_000_000).padStart(6, "0");
+    const emailRef = `riya.d8.${tail}@gmail.com`;
+    const mobileRef = `9821${tail}`;
+    const course = { id: uniq("prod"), name: "JEE Main 2027 (Morning)" };
+
+    for (const ref of [emailRef, mobileRef]) {
+      const path = `students/${ref}`;
+      const body = { name: "Riya Shah", email: emailFor(uniq("d8")), mobile: "98200 11001" };
+      const first = await call(path, { key, body });
+      expect(first.status, JSON.stringify(first.json)).toBe(200);
+      // The website gets its own ID back as it sent it, and the record is found by it.
+      expect(first.json!.data).toMatchObject({ ref, created: true });
+      const [student] = await systemDb().select().from(students).where(and(eq(students.universityId, shop.uni.id), eq(students.sourceRef, ref)));
+      expect(student).toBeTruthy();
+      // Sent again, it is the same student: the real ID is still the lookup key.
+      expect((await call(path, { key, body: { ...body, city: "Pune" } })).json!.data).toMatchObject({ ref, created: false, student_id: student.studentNo });
+      const order = await call(`orders/${uniq("WC")}`, { key, body: orderBody(ref, course) });
+      expect(order.json!.data).toMatchObject({ created: true, student: { ref, student_id: student.studentNo } });
+      expect((await call(`${path}/sign-in-link`, { method: "POST", key })).status).toBe(200);
+      // An order for an ID nobody has is refused, and the refusal is kept too.
+      expect((await call(`orders/${uniq("WC")}`, { key, body: orderBody(`x${ref}`, course) })).status).toBe(404);
+    }
+
+    const events = await systemDb().select().from(connEvents).where(eq(connEvents.universityId, shop.uni.id));
+    const audits = await systemDb().select().from(auditLog).where(eq(auditLog.universityId, shop.uni.id));
+    expect(events.filter((e) => e.kind === "order" && e.ok)).toHaveLength(2);
+    expect(audits.filter((a) => a.action === "connect.student")).toHaveLength(2);
+    expect(audits.filter((a) => a.action === "connect.order")).toHaveLength(2);
+    for (const kept of [JSON.stringify(events), JSON.stringify(audits)]) {
+      expect(kept).not.toContain(emailRef);
+      expect(kept).not.toContain(mobileRef);
+      expect(kept).not.toContain("gmail.com");
+    }
+    // What is kept still tells two students apart.
+    expect(audits.filter((a) => a.action === "connect.student").map((a) => (a.data as { ref: string }).ref).sort()).toEqual(["r•••", `•••${mobileRef.slice(-3)}`].sort());
+    expect(events.filter((e) => e.kind === "order" && e.ok).map((e) => (e.payload as { student_ref: string }).student_ref).sort()).toEqual(["r•••", `•••${mobileRef.slice(-3)}`].sort());
   });
 
   it("stops keeping refusals from a website stuck in a loop", async () => {

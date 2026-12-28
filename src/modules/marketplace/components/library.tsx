@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { formatDate as formatDay } from "@/components/format";
 import { Badge, ButtonLink, Card, CardTitle, buttonClass, ActionAnchor, ActionLink } from "@/components/ui";
 import type { HomeCardProps } from "@/contracts/module";
 import { daysBetween, formatDate, formatTime } from "@/server/lib/dates";
@@ -9,7 +10,8 @@ import { Jacket } from "./jacket";
 import { DateLeaf, FactIcon, datesLine } from "./live";
 import { FORMAT_LINE } from "./price";
 
-const bought = new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Kolkata" });
+/** The day it was bought, in the selling institute's time zone: "7 Dec 2026". */
+const boughtOn = (item: LibraryItem) => formatDay(item.boughtAt, { timeZone: item.timezone });
 
 function courseHref(item: LibraryItem) {
   return `/${item.instituteSlug}/learn/my/${item.enrolmentId}`;
@@ -90,7 +92,7 @@ export function LiveLibraryCard({ item }: { item: LibraryItem & { live: NonNulla
           </ActionAnchor>
         )}
       </div>
-      <p className="border-t border-dashed border-line px-5 py-3 text-[12.5px] text-muted">Bought {bought.format(item.boughtAt)}</p>
+      <p className="border-t border-dashed border-line px-5 py-3 text-[12.5px] text-muted">Bought {boughtOn(item)}</p>
     </article>
   );
 }
@@ -116,7 +118,7 @@ export function LibraryCard({ item }: { item: LibraryItem }) {
       <div className="mt-auto pt-3">
         <Progress percent={item.percent} />
         <p className="mt-2 text-[13px] text-muted">
-          {item.percent}% watched · Bought {bought.format(item.boughtAt)}
+          {item.percent}% watched · Bought {boughtOn(item)}
         </p>
         <div className="mt-4 flex flex-wrap items-center gap-2">
           <ButtonLink href={courseHref(item)} size="sm">

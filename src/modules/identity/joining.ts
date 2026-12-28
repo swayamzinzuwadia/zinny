@@ -13,9 +13,10 @@ import "server-only";
  * so their side runs on the system connection; the admin side runs under row-level security.
  */
 import { randomInt } from "node:crypto";
-import { and, desc, eq, inArray, isNull } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull, isNull, ne, or } from "drizzle-orm";
 import { systemDb, type Tx } from "@/db/client";
 import { departments, roleAssignments, universities, users } from "@/db/schema";
+import type { DomainEvent } from "@/contracts/events";
 import {
   addStudentDepartmentsTx,
   admitStudentTx,
@@ -25,8 +26,10 @@ import {
   hodsOf,
   notify,
   reach,
+  retitleNotifications,
   sendEmail,
   settleNotifications,
+  systemActorFor,
   withTenant,
   type Actor,
 } from "@/server/core";
@@ -220,6 +223,67 @@ export async function cancelJoinRequest(userId: string, requestId: string) {
     await settleNotifications(tx, { kind: "join.requested", key: "requestId", id: requestId }, "Withdrawn by the student.");
     await audit(tx, personActor(req.universityId, userId), "user.join_request_cancel", "idn_join_request", requestId);
   });
+}
+
+/* ───────────────────────────── Erasure ───────────────────────────── */
+
+/**
+ * Clears one institute's join requests from this person: the name and email copied in when
+ * they asked, their message, the reason staff wrote if they declined (it is about the person;
+ * the decision itself stays), and their name in the notification staff got about it. A request
+ * still waiting is withdrawn, as there is nobody left to admit. `tx` is that institute's transaction. Safe to run again: a cleared row is skipped.
+ */
+async function eraseJoinRequestsTx(tx: Tx, actor: Actor, userId: string, standIn: { name: string; email: string }, now = new Date()) {
+  const rows = await tx
+    .select({ id: idnJoinRequests.id, status: idnJoinRequests.status })
+    .from(idnJoinRequests)
+    .where(
+      and(
+        eq(idnJoinRequests.universityId, uni(actor)),
+        eq(idnJoinRequests.userId, userId),
+        or(
+          ne(idnJoinRequests.name, standIn.name),
+          ne(idnJoinRequests.email, standIn.email),
+          isNotNull(idnJoinRequests.message),
+          isNotNull(idnJoinRequests.decisionNote),
+          eq(idnJoinRequests.status, "pending"),
+        ),
+      ),
+    )
+    .for("update");
+  for (const r of rows) {
+    const waiting = r.status === "pending";
+    await tx
+      .update(idnJoinRequests)
+      .set({ name: standIn.name, email: standIn.email, message: null, decisionNote: null, ...(waiting ? { status: "cancelled", decidedAt: now } : {}) })
+      .where(eq(idnJoinRequests.id, r.id));
+    if (waiting) await settleNotifications(tx, { kind: "join.requested", key: "requestId", id: r.id }, "Withdrawn: this person's details were erased.");
+    // The notification that told staff about the request named the person in its title.
+    await retitleNotifications(tx, { kind: "join.requested", key: "requestId", id: r.id }, "Someone asked to join");
+    await audit(tx, actor, "user.join_request_erase", "idn_join_request", r.id, { userId, withdrawn: waiting });
+  }
+}
+
+/**
+ * Handles `user.erased` (privacy): the person's join requests keep a copy of their name and
+ * email, which goes with the rest. The institute that erased them is cleared in the event's
+ * own transaction. When the login itself was erased, the requests they sent to every other
+ * institute are cleared too, each under that institute's row-level security; finding those
+ * institutes is the one read across institutes (the person's own rows, as on /join).
+ * When Zinny erased only what it holds itself and the login stays, institutes keep theirs.
+ */
+export async function eraseJoinRequestsOnEvent(tx: Tx, actor: Actor, event: DomainEvent<"user.erased">) {
+  const { userId, loginErased, name, email } = event.payload;
+  if (event.universityId) await eraseJoinRequestsTx(tx, actor, userId, { name, email });
+  if (!loginErased) return;
+  const elsewhere = await systemDb()
+    .selectDistinct({ universityId: idnJoinRequests.universityId })
+    .from(idnJoinRequests)
+    .where(and(eq(idnJoinRequests.userId, userId), event.universityId ? ne(idnJoinRequests.universityId, event.universityId) : undefined));
+  for (const { universityId } of elsewhere) {
+    const system = systemActorFor(universityId);
+    await withTenant(system, (t) => eraseJoinRequestsTx(t, system, userId, { name, email }));
+  }
 }
 
 /* ───────────────────────────── Institute side ───────────────────────────── */

@@ -24,6 +24,13 @@ function daysLeftText(n: number) {
   return n === 0 ? "Ends today" : n === 1 ? "Ends tomorrow" : `${n} days left`;
 }
 
+/** Everyone who shares the lead: "Riya", "Riya and Kabir", "Riya, Kabir and 3 more". */
+function leaderNames(leaders: Item["leaders"]) {
+  const names = leaders.map((l) => l.name);
+  if (names.length <= 2) return names.join(" and ");
+  return `${names.slice(0, 2).join(", ")} and ${names.length - 2} more`;
+}
+
 function ChallengeCard({ uni, c }: { uni: string; c: Item }) {
   const s = STATUS[c.status];
   return (
@@ -49,10 +56,10 @@ function ChallengeCard({ uni, c }: { uni: string; c: Item }) {
               </span>
               {c.daysLeft !== null && <span className={cx(c.daysLeft <= 1 ? "font-medium text-warn" : "text-muted")}>{daysLeftText(c.daysLeft)}</span>}
             </div>
-            {c.leader && (
+            {c.leaders.length > 0 && (
               <p className="text-meta text-muted">
-                {c.status === "ended" ? "First" : "Leading"}: <span className="font-medium text-ink">{c.leader.name}</span>, {c.leader.value.toLocaleString("en-IN")}{" "}
-                {METRICS[c.metric].unit(c.leader.value)}
+                {c.status === "ended" ? "First" : "Leading"}: <span className="font-medium text-ink">{leaderNames(c.leaders)}</span>,{" "}
+                {c.leaders[0].value.toLocaleString("en-IN")} {METRICS[c.metric].unit(c.leaders[0].value)}
               </p>
             )}
           </div>

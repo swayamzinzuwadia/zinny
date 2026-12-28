@@ -1,4 +1,7 @@
 import { unstable_rethrow } from "next/navigation";
+// First, so the registry and every module are whole before this handler reaches into one
+// (tests/core/route-load-order.test.ts).
+import "@/server/core";
 import { spaceContext } from "@/server/context";
 import { AppError } from "@/server/errors";
 import { attendanceReport } from "@/modules/live-classes/reports";

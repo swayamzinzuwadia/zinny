@@ -199,6 +199,23 @@ describe("a session one institute opened", () => {
   });
 });
 
+describe("a session one institute opened, downloading the person's data", () => {
+  it("gets the login's email and mobile masked there too", async () => {
+    const a = await arrive(s, "Limited Downloader");
+    const phone = freshPhone();
+    await confirmMobile(a.actor, phone);
+    const { exportMyData } = await import("@/modules/privacy/services/erasure");
+    const data = await exportMyData(a.actor);
+    expect(data.profile?.email).not.toBe(a.email);
+    expect(data.profile?.email).toMatch(/•/);
+    expect(JSON.stringify(data)).not.toContain(phone);
+    expect(JSON.stringify(data)).not.toContain(phone.slice(-10));
+    // The person's own full session still gets the real thing.
+    const full = await loadActor(a.student.userId, s.uni.id, { session: null });
+    expect((await exportMyData(full)).profile?.email).toBe(a.email);
+  });
+});
+
 describe("marking as left", () => {
   it("needs a say over every department the student is in; editing their details needs one", async () => {
     const shop = await setupCourse({ name: uniq("Two Departments") });

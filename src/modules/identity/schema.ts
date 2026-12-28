@@ -124,7 +124,11 @@ export const idnOtpChallenges = pgTable(
     sends: integer("sends").notNull().default(1),
     sentAt: at("sent_at").notNull().defaultNow(),
     expiresAt: at("expires_at").notNull(),
-    /** Set when the right code was entered and more than one account uses the number. */
+    /**
+     * sign_in: set when the right code was entered and more than one account uses the number.
+     * verify_phone: set when the right code was entered. A code without it (cancelled, replaced
+     * or still waiting) holds the next one back for AUTH.otp.resendAfterMs.
+     */
     verifiedAt: at("verified_at"),
     consumedAt: at("consumed_at"),
     createdAt: at("created_at").notNull().defaultNow(),

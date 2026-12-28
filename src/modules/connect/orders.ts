@@ -26,7 +26,7 @@ import type { Tx } from "@/db/client";
 import { batches, courses, orders } from "@/db/schema";
 import { assertCan, audit, recordExternalOrderTx, withTenant, type Actor } from "@/server/core";
 import { AppError, ConflictError, ForbiddenError, ValidationError, isUniqueViolation } from "@/server/errors";
-import { logEventTx, rupees } from "./events";
+import { logEventTx, maskRef, rupees } from "./events";
 import { connCourses, connEvents, connOrders } from "./schema";
 import { SIGNED_UP, assertConnection, cleanRef, sendStudentTx, studentByRefTx } from "./students";
 
@@ -199,7 +199,7 @@ export async function sendOrderTx(tx: Tx, actor: Actor, rawRef: string, input: S
     .insert(connOrders)
     .values({ universityId: uni(actor), externalRef: ref, studentId: student.id, connCourseId: course.id, basePaise: base, gstPaise: gst, totalPaise: total, paidAt: input.paidAt, paymentRef: input.paymentRef?.trim().slice(0, 200) || null, orderId })
     .returning({ id: connOrders.id });
-  await audit(tx, actor, "connect.order", "conn_order", held.id, { ref, studentId: student.id, connCourseId: course.id, orderId, totalPaise: total, waiting: waiting?.reason ?? null });
+  await audit(tx, actor, "connect.order", "conn_order", held.id, { ref: maskRef(ref), studentId: student.id, connCourseId: course.id, orderId, totalPaise: total, waiting: waiting?.reason ?? null });
 
   // "Signed up and paid" reads as one piece of news when the order follows the sign-up.
   const signedUp = await tx

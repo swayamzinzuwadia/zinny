@@ -29,6 +29,8 @@ export type ChangeClassBatch = {
   endDate: string;
   /** Weekly timings (weekday 1 = Monday). */
   slots: { weekday: number; startTime: string; endTime: string }[];
+  /** Timings the batch had before a change from a day: in force up to and including `until`, oldest first. */
+  earlier?: { until: string; slots: { weekday: number; startTime: string; endTime: string }[] }[];
   changes: SheetChange[];
 };
 
@@ -45,7 +47,8 @@ const day = (d: string) => dayLabel(d);
 function usualOn(b: ChangeClassBatch, date: string) {
   if (!date || date < b.startDate || date > b.endDate) return [];
   const wd = isoWeekday(date);
-  return b.slots.filter((s) => s.weekday === wd).sort((x, y) => x.startTime.localeCompare(y.startTime));
+  const inForce = (b.earlier ?? []).find((e) => date <= e.until)?.slots ?? b.slots;
+  return inForce.filter((s) => s.weekday === wd).sort((x, y) => x.startTime.localeCompare(y.startTime));
 }
 
 /**

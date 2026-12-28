@@ -147,3 +147,30 @@ describe("dates in an institute's lists", () => {
     expect(wrong).toEqual([]);
   });
 });
+
+describe("the learner home on a phone", () => {
+  // A grid child is as wide as its widest unbreakable row unless it may shrink. Without
+  // min-w-0 the cards ran 13 px past their column at 390 px wide (found on 26 Dec 2026).
+  it("lets both columns shrink, so every card stays inside the screen's margins", () => {
+    const sf = tsx("src/app/[uni]/learn/page.tsx");
+    const columns: string[] = [];
+    const visit = (n: ts.Node) => {
+      if (ts.isJsxElement(n)) {
+        const cls = n.openingElement.attributes.properties.find((a) => ts.isJsxAttribute(a) && a.name.getText() === "className");
+        const value = cls && ts.isJsxAttribute(cls) && cls.initializer && ts.isStringLiteral(cls.initializer) ? cls.initializer.text : "";
+        if (/lg:grid-cols-\[3fr_2fr\]/.test(value)) {
+          for (const c of n.children) {
+            const attrs = ts.isJsxElement(c) ? c.openingElement.attributes : ts.isJsxSelfClosingElement(c) ? c.attributes : null;
+            if (!attrs) continue;
+            const a = attrs.properties.find((p) => ts.isJsxAttribute(p) && p.name.getText() === "className");
+            columns.push(a && ts.isJsxAttribute(a) && a.initializer && ts.isStringLiteral(a.initializer) ? a.initializer.text : "");
+          }
+        }
+      }
+      ts.forEachChild(n, visit);
+    };
+    visit(sf);
+    expect(columns).toHaveLength(2);
+    for (const c of columns) expect(c).toMatch(/(^|\s)min-w-0(\s|$)/);
+  });
+});

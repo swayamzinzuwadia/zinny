@@ -424,8 +424,14 @@ export async function holdRecordedSeat(actor: Actor, input: { batchId: string; p
     const [live] = await tx
       .select()
       .from(enrolments)
-      .where(and(eq(enrolments.userId, actor.userId), eq(enrolments.courseId, course.id), inArray(enrolments.status, ["held", "active", "completed"])));
-    if (live && live.status !== "held") throw new ConflictError("You already own this.", "already_enrolled");
+      .where(and(eq(enrolments.userId, actor.userId), eq(enrolments.courseId, course.id), inArray(enrolments.status, ["held", "active", "completed", "requested", "approved"])));
+    if (live && live.status !== "held") {
+      // A request to join a batch of this course holds their place in it too, and they don't own anything yet.
+      throw new ConflictError(
+        live.status === "requested" || live.status === "approved" ? `You have already asked to join ${course.title} at this institute.` : "You already own this.",
+        "already_enrolled",
+      );
+    }
     if (live?.batchId === batch.id) {
       const [order] = await tx.select().from(orders).where(eq(orders.enrolmentId, live.id));
       return {
@@ -598,21 +604,27 @@ export async function confirmPayment(universityId: string, input: { orderId: str
     const holdValid = enrolment.status === "held" && enrolment.holdExpiresAt! > new Date();
     let canActivate = holdValid;
     let alreadyEnrolled = false;
+    // Asked to join (or was accepted into) another batch of this course after the hold ran out.
+    let askedElsewhere = false;
     // Once the hold has run out the seat stopped counting, so the student may have joined a batch at the same time since.
     let clashed: Clash[] = [];
     if (!holdValid) {
+      // Every state the one-seat-per-course rule counts (`enrolments_one_live_per_course`): a
+      // request or an acceptance holds the student's place in the course as much as a seat does,
+      // so this payment can't become a second one.
       const [otherLive] = await tx
-        .select({ id: enrolments.id })
+        .select({ id: enrolments.id, status: enrolments.status })
         .from(enrolments)
         .where(
           and(
             eq(enrolments.userId, order.userId),
             eq(enrolments.courseId, order.courseId),
-            inArray(enrolments.status, ["held", "active"]),
+            inArray(enrolments.status, ["held", "active", "requested", "approved"]),
             sql`${enrolments.id} <> ${enrolment.id}`,
           ),
         );
-      alreadyEnrolled = !!otherLive;
+      askedElsewhere = otherLive?.status === "requested" || otherLive?.status === "approved";
+      alreadyEnrolled = !!otherLive && !askedElsewhere;
       if (!otherLive && !batch.recorded) clashed = await firmClashesTx(tx, order.userId, batch.id, order.courseId);
       canActivate = !otherLive && clashed.length === 0 && (await seatsTaken(tx, batch.id, enrolment.id)) < batch.seatLimit;
     }
@@ -626,21 +638,26 @@ export async function confirmPayment(universityId: string, input: { orderId: str
         .select({ userId: roleAssignments.userId })
         .from(roleAssignments)
         .where(and(inArray(roleAssignments.role, ["accounts_fees", "institute_admin"]), isNull(roleAssignments.revokedAt)));
-      // Three causes: a second checkout for a course the student already has a seat in, a batch
-      // they joined since that meets at the same time, or a full batch.
+      // Four causes: a second checkout for a course the student already has a seat in, a request
+      // they have since made for another batch of it, a batch they joined since that meets at the
+      // same time, or a full batch.
       const clashNote = clashed.length > 0 ? clashSentence(clashed, batch.name) : "";
       await notify(tx, universityId, [order.userId], {
         kind: "payment.refund_due",
         title: alreadyEnrolled
           ? `You already have a place in ${course.title}`
-          : clashNote
-            ? `${batch.name} now clashes with another of your classes`
-            : `${batch.name} filled up before your payment finished`,
+          : askedElsewhere
+            ? `You have asked to join another batch of ${course.title}`
+            : clashNote
+              ? `${batch.name} now clashes with another of your classes`
+              : `${batch.name} filled up before your payment finished`,
         body: alreadyEnrolled
           ? "This payment was for a second seat in the same course, so it will be refunded in full. Your place stays as it is."
-          : clashNote
-            ? `Your seat hold ran out before the payment finished. ${clashNote} You can't be in two classes at once, so your payment will be refunded in full.`
-            : "Your payment will be refunded in full. You can pick another batch.",
+          : askedElsewhere
+            ? `Your seat hold for ${batch.name} ran out before the payment finished, and you have since asked to join another batch of this course. Your payment will be refunded in full. Your request stays as it is.`
+            : clashNote
+              ? `Your seat hold ran out before the payment finished. ${clashNote} You can't be in two classes at once, so your payment will be refunded in full.`
+              : "Your payment will be refunded in full. You can pick another batch.",
         data: { orderId: order.id },
       });
       await notify(tx, universityId, finance.map((f) => f.userId), {
@@ -648,9 +665,11 @@ export async function confirmPayment(universityId: string, input: { orderId: str
         title: "Refund needed",
         body: alreadyEnrolled
           ? `${course.title} — ${batch.name}: the student paid twice for this course and already has a seat.`
-          : clashNote
-            ? `${course.title} — ${batch.name}: paid after the seat hold ran out, and the student is now in a batch that meets at the same time.`
-            : `${course.title} — ${batch.name}: paid after the seat hold ran out and the batch was full.`,
+          : askedElsewhere
+            ? `${course.title} — ${batch.name}: paid after the seat hold ran out, and the student has since asked to join another batch of this course.`
+            : clashNote
+              ? `${course.title} — ${batch.name}: paid after the seat hold ran out, and the student is now in a batch that meets at the same time.`
+              : `${course.title} — ${batch.name}: paid after the seat hold ran out and the batch was full.`,
         data: { orderId: order.id },
       });
       await audit(tx, sys, "payment.refund_due", "order", order.id, { gatewayPaymentId: input.gatewayPaymentId });
@@ -767,7 +786,7 @@ export async function cancelSwitch(actor: Actor, requestId: string) {
   });
 }
 
-export type DecisionResult = { status: "approved" | "rejected"; reason?: "batch_full" | "not_active" | "by_hod" | "clash" };
+export type DecisionResult = { status: "approved" | "rejected"; reason?: "batch_full" | "batch_closed" | "not_active" | "by_hod" | "clash" };
 
 export async function decideSwitch(actor: Actor, requestId: string, input: { approve: boolean; note?: string }): Promise<DecisionResult> {
   return withTenant(actor, async (tx) => {
@@ -795,6 +814,11 @@ export async function decideSwitch(actor: Actor, requestId: string, input: { app
     } else if (e.status !== "active") {
       await close("rejected", "Enrolment is no longer active.");
       result = { status: "rejected", reason: "not_active" };
+    } else if (to.status !== "open" || to.endDate < (await universityToday(tx, uni(actor)))) {
+      // The batch closed, was archived or finished after the student asked. Asking for it now
+      // would be refused, and so would a staff move, so an old request can't get in either.
+      await close("rejected", `${to.name} is no longer open.`);
+      result = { status: "rejected", reason: "batch_closed" };
     } else if ((await seatsTaken(tx, to.id)) >= to.seatLimit) {
       await close("rejected", `No free seat in ${to.name}.`);
       result = { status: "rejected", reason: "batch_full" };
@@ -821,7 +845,9 @@ export async function decideSwitch(actor: Actor, requestId: string, input: { app
           ? "Your timetable is updated."
           : result.reason === "batch_full"
             ? "That batch has no free seat now."
-            : result.reason === "clash"
+            : result.reason === "batch_closed"
+              ? "That batch is no longer open. You keep your place in your current batch."
+              : result.reason === "clash"
               ? `${clashNote} You can't be in two classes at once.`
               : (input.note ?? ""),
       data: { requestId },
@@ -1278,6 +1304,19 @@ export async function moveStudentToBatch(actor: Actor, input: { enrolmentId: str
 
     await tx.update(enrolments).set({ batchId: to.id }).where(eq(enrolments.id, e.id));
     await closeSwitchRequestsTx(tx, actor, e.id, `${actor.name} moved ${name} to ${to.name}.`);
+    // The move is kept as an approved switch, as a student's own request would be: it is the
+    // only record of the day they joined this batch, and attendance reads it so that classes
+    // the batch held before then don't count against them.
+    await tx.insert(batchSwitchRequests).values({
+      universityId: uni(actor),
+      enrolmentId: e.id,
+      fromBatchId: from.id,
+      toBatchId: to.id,
+      status: "approved",
+      decidedBy: actor.userId || null,
+      decidedAt: new Date(),
+      decisionNote: `${actor.name} moved ${name} to ${to.name}.`,
+    });
     await notify(tx, uni(actor), [e.userId], {
       kind: "switch.approved",
       title: `You've moved to ${to.name} (${course.title})`,

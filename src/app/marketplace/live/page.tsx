@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { cx, ActionLink } from "@/components/ui";
 import { BrowseTop, EmptyShelf, Pill, SearchBar, SortLinks, query, shell } from "@/modules/marketplace/components/browse";
+import { oneValue } from "@/modules/marketplace/kinds";
 import { LiveGrid } from "@/modules/marketplace/components/live";
 import { browseLive, type LivePhase } from "@/modules/marketplace/service";
 
@@ -30,7 +31,7 @@ const SORTS: { key: Sort; label: string }[] = [
 /** Everything live: seats in real batches, with when they start and how many seats are left. */
 export default async function Live({ searchParams }: { searchParams: Promise<Search> }) {
   const sp = await searchParams;
-  const q = (sp.q ?? "").trim();
+  const q = oneValue(sp.q);
   const phase = sp.when === "upcoming" || sp.when === "running" ? sp.when : undefined;
   const sort: Sort = SORTS.find((s) => s.key === sp.sort)?.key ?? "soonest";
   const filtering = Boolean(q || phase || sort !== "soonest");

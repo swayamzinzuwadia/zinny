@@ -2,7 +2,7 @@ import { ActionForm, SubmitButton } from "@/components/forms";
 import { Badge, Card, Empty, PageHeader, Tabs, Textarea, actionClass, ButtonLabel } from "@/components/ui";
 import { spaceContext } from "@/server/context";
 import { canManageSite } from "@/modules/website-builder/access";
-import { approveProfileAction, profileVisibilityAction, sendBackProfileAction } from "@/modules/website-builder/actions";
+import { approveProfileAction, profileKeepAction, profileVisibilityAction, sendBackProfileAction } from "@/modules/website-builder/actions";
 import { ActionButton } from "@/modules/website-builder/components/action-button";
 import { NoAccess, ProfileTabs, Thumb } from "@/modules/website-builder/components/admin";
 import { listFacultyProfiles, PROFILE_STATUS_LABEL, type ProfileListFilter } from "@/modules/website-builder/faculty";
@@ -71,6 +71,7 @@ export default async function FacultyProfilesPage({ params, searchParams }: { pa
                     <h2 className="text-lead font-medium">{p.name}</h2>
                     <Badge tone={TONE[p.status]}>{PROFILE_STATUS_LABEL[p.status]}</Badge>
                     {p.published && !p.visible && <Badge tone="neutral">Hidden from website</Badge>}
+                    {!p.onStaff && <Badge tone="neutral">{p.keepAfterLeaving ? "No longer on staff, kept on website" : "No longer on staff"}</Badge>}
                   </div>
                   <div className="text-meta text-muted">
                     {p.email}
@@ -88,6 +89,9 @@ export default async function FacultyProfilesPage({ params, searchParams }: { pa
                   <p className="mt-3 text-meta text-muted">
                     {p.courses.length ? <>Teaches {p.courses.map((c) => c.title).join(", ")}.</> : "Not teaching a published course right now."}
                   </p>
+                  {p.published && p.visible && !p.onStaff && !p.keepAfterLeaving && (
+                    <p className="mt-2 text-meta text-muted">They hold no staff role here now, so their profile is off the website. Keep showing them if they should stay.</p>
+                  )}
                   {p.status === "pending" && p.published && p.hasChanges && (
                     <p className="mt-2 text-meta text-info">These are changes to a live profile. The current version stays on the website until you approve.</p>
                   )}
@@ -106,7 +110,12 @@ export default async function FacultyProfilesPage({ params, searchParams }: { pa
                       <ActionButton action={profileVisibilityAction} fields={{ uni, id: p.id, visible: String(!p.visible) }}>
                         {p.visible ? "Hide from website" : "Show on website"}
                       </ActionButton>
-                      {p.visible && (
+                      {p.visible && !p.onStaff && (
+                        <ActionButton action={profileKeepAction} fields={{ uni, id: p.id, keep: String(!p.keepAfterLeaving) }}>
+                          {p.keepAfterLeaving ? "Stop showing on website" : "Keep showing on website"}
+                        </ActionButton>
+                      )}
+                      {p.visible && (p.onStaff || p.keepAfterLeaving) && (
                         <a href={`/site/${uni}/faculty/${p.id}`} target="_blank" rel="noreferrer" className={actionClass("View")}>
                           <ButtonLabel icon="open">View on website</ButtonLabel>
                         </a>

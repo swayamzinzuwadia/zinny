@@ -7,7 +7,9 @@ import { setTestModules } from "@/server/registry";
 import { storage } from "@/server/core";
 import { verifyPassword } from "@/server/auth/passwords";
 import { createSession, resolveSession } from "@/server/auth/session";
-import { signInWithPassword } from "@/modules/identity/auth";
+import { AUTH, LIMITS } from "@/server/auth/config";
+import { signInWithPassword, startPhoneSignIn } from "@/modules/identity/auth";
+import { setPhoneSignIn } from "@/modules/identity/settings";
 import {
   cancelPhoneChange,
   changePassword,
@@ -15,6 +17,7 @@ import {
   mySessions,
   removePhone,
   removePhoto,
+  resendPhoneChange,
   signOutEverywhere,
   signOutSession,
   startPhoneChange,
@@ -24,7 +27,7 @@ import {
 } from "@/modules/identity/profile";
 import { idnPhotos } from "@/modules/identity/schema";
 import { makeDepartment, makeUniversity, person } from "../fixtures";
-import { codeIn, inlineDefer, mailTo, resetOutbox, setPassword, setPhone, useIdentityOnly } from "./helpers";
+import { codeIn, inlineDefer, later, mailTo, resetOutbox, setPassword, setPhone, smsTo, useIdentityOnly } from "./helpers";
 
 const PW = "my old pass phrase";
 const client = { ip: "10.3.3.3", userAgent: "Mozilla/5.0 (iPhone) Safari" };
@@ -161,6 +164,72 @@ describe("mobile number", () => {
     await cancelPhoneChange(me.actor, me.user.id);
     await expect(verifyPhoneChange(me.actor, me.user.id, { code })).rejects.toThrow(/no number waiting/);
     expect((await getProfile(me.actor, me.user.id)).phone).toBeNull();
+  });
+
+  it("D5: Cancel doesn't end the 30 second wait before another code", async () => {
+    const s = await setup("Phone Wait U");
+    const me = s.student;
+    const ip = "10.55.0.1";
+    const t0 = new Date();
+    const first = freshPhone();
+    const next = freshPhone();
+    await startPhoneChange(me.actor, me.user.id, { phone: first, ip, now: t0, defer: () => {} });
+    await cancelPhoneChange(me.actor, me.user.id, later(t0, 5_000));
+    expect((await getProfile(me.actor, me.user.id, later(t0, 6_000))).pendingPhone).toBeNull();
+    // Cancel, then Send: still inside the wait the first code started, whatever the number.
+    await expect(startPhoneChange(me.actor, me.user.id, { phone: next, ip, now: later(t0, 10_000), defer: () => {} })).rejects.toThrow("Wait 20 seconds before asking for a new code.");
+    await expect(startPhoneChange(me.actor, me.user.id, { phone: first, ip, now: later(t0, 29_000), defer: () => {} })).rejects.toThrow("Wait 1 second before asking for a new code.");
+    // A refused try sends nothing, so it spends none of the number's codes for the hour.
+    const d = inlineDefer();
+    for (let i = 0; i < LIMITS.codeSendsPerPhone.limit; i++) {
+      await expect(startPhoneChange(me.actor, me.user.id, { phone: next, ip, now: later(t0, 11_000 + i), defer: d.defer })).rejects.toThrow(/^Wait /);
+    }
+    await d.flush();
+    expect(smsTo(next)).toHaveLength(0);
+    // Once the wait is over the new number gets its code.
+    await startPhoneChange(me.actor, me.user.id, { phone: next, ip, now: later(t0, AUTH.otp.resendAfterMs), defer: d.defer });
+    await d.flush();
+    expect(smsTo(next)).toHaveLength(1);
+  });
+
+  it("D5: a number confirmed with its code doesn't hold up the next change", async () => {
+    const s = await setup("Phone Confirmed U");
+    const me = s.student;
+    const ip = "10.55.0.2";
+    const t0 = new Date();
+    const phone = freshPhone();
+    const d = inlineDefer();
+    await startPhoneChange(me.actor, me.user.id, { phone, ip, now: t0, defer: d.defer });
+    await d.flush();
+    expect(await verifyPhoneChange(me.actor, me.user.id, { code: codeIn(phone), now: later(t0, 2_000) })).toEqual({ phone });
+    // The right code proved they hold that number: the wait is only for codes nobody confirmed.
+    await startPhoneChange(me.actor, me.user.id, { phone: freshPhone(), ip, now: later(t0, 3_000), defer: () => {} });
+    await cancelPhoneChange(me.actor, me.user.id, later(t0, 4_000));
+    await expect(startPhoneChange(me.actor, me.user.id, { phone: freshPhone(), ip, now: later(t0, 5_000), defer: () => {} })).rejects.toThrow("Wait 28 seconds before asking for a new code.");
+  });
+
+  it("D5: codes to confirm a mobile number count against the network, on the same count as sign-in codes", async () => {
+    const s = await setup("Phone Network U");
+    await setPhoneSignIn(s.admin.actor, true);
+    const me = s.student;
+    const ip = `10.56.${Math.floor(Math.random() * 250)}.${Math.floor(Math.random() * 250)}`;
+    const t0 = new Date();
+    const step = AUTH.otp.resendAfterMs + 1_000;
+    // One person, a new number every 31 seconds, each one cancelled: the per-number limit never bites.
+    const sends = LIMITS.codeSendsPerIp.limit;
+    for (let i = 0; i < sends; i++) {
+      await startPhoneChange(me.actor, me.user.id, { phone: freshPhone(), ip, now: later(t0, i * step), defer: () => {} });
+      await cancelPhoneChange(me.actor, me.user.id, later(t0, i * step + 1_000));
+    }
+    const after = later(t0, sends * step);
+    await expect(startPhoneChange(me.actor, me.user.id, { phone: freshPhone(), ip, now: after, defer: () => {} })).rejects.toThrow(/Too many codes were asked for from your network\. Try again in /);
+    // Someone else on that network is stopped too, and so is a sign-in code: it is one count.
+    await expect(startPhoneChange(s.other.actor, s.other.user.id, { phone: freshPhone(), ip, now: after, defer: () => {} })).rejects.toThrow(/from your network/);
+    await expect(startPhoneSignIn({ universityId: s.uni.id, phone: freshPhone(), ip, now: after, defer: () => {} })).rejects.toThrow(/from your network/);
+    // Another network isn't.
+    await startPhoneChange(s.other.actor, s.other.user.id, { phone: freshPhone(), ip: "10.57.0.1", now: after, defer: () => {} });
+    // Resend goes through the same count.
+    await expect(resendPhoneChange(s.other.actor, s.other.user.id, { ip, now: later(after, step), defer: () => {} })).rejects.toThrow(/from your network/);
   });
 
   it("refuses bad numbers and the number you already have; can be removed", async () => {

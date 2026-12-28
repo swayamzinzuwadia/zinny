@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { DomainEvent } from "@/contracts/events";
 import { describeTrigger, TRIGGERS } from "@/modules/gamification/catalog";
 import { conditionMet, normalise } from "@/modules/gamification/engine";
-import { addDays, dateIn, displayName, isIsoDate, longestAttendanceStreak, periodStart, rankRows, weekStart } from "@/modules/gamification/util";
+import { addDays, dateIn, displayName, isIsoDate, isNewAward, longestAttendanceStreak, periodStart, rankRows, weekStart } from "@/modules/gamification/util";
 
 const ev = (type: string, payload: Record<string, unknown>) =>
   ({ id: "e1", universityId: "u1", type, payload, actorUserId: null, occurredAt: new Date("2026-10-29T10:00:00Z") }) as unknown as DomainEvent;
@@ -16,6 +16,23 @@ describe("name display", () => {
     expect(displayName("Zoya", "first_initial")).toBe("Zoya");
     expect(displayName("riya sharma", "first_initial")).toBe("riya S.");
     expect(displayName("Riya  Sharma", "full")).toBe("Riya Sharma");
+  });
+});
+
+describe("a badge reads New for seven days", () => {
+  it("counts the days where the institute is, not in UTC", () => {
+    // Earned at 10 pm on 4 Jan in New York: already 5 Jan in UTC and in India.
+    const newYork = new Date("2031-01-05T03:00:00Z");
+    expect(isNewAward(newYork, "2031-01-11", "America/New_York")).toBe(true);
+    expect(isNewAward(newYork, "2031-01-12", "America/New_York")).toBe(false);
+    // Earned at 1:30 am on 6 Jan in Auckland: still 5 Jan in UTC and in India.
+    const auckland = new Date("2031-01-05T12:30:00Z");
+    expect(isNewAward(auckland, "2031-01-13", "Pacific/Auckland")).toBe(true);
+    expect(isNewAward(auckland, "2031-01-14", "Pacific/Auckland")).toBe(false);
+    // Earned at 12:30 am on 6 Jan in India: still 5 Jan in UTC.
+    const india = new Date("2031-01-05T19:00:00Z");
+    expect(isNewAward(india, "2031-01-13", "Asia/Kolkata")).toBe(true);
+    expect(isNewAward(india, "2031-01-14", "Asia/Kolkata")).toBe(false);
   });
 });
 
@@ -76,6 +93,18 @@ describe("attendance streaks", () => {
     expect(longestAttendanceStreak([...week("2026-10-05", ["present"]), ...week("2026-10-12", ["present", "absent"]), ...week("2026-10-19", ["present"])])).toBe(1);
     expect(longestAttendanceStreak([...week("2026-10-05", ["present"]), ...week("2026-10-19", ["present"]), ...week("2026-10-26", ["present"])])).toBe(2);
     expect(longestAttendanceStreak([])).toBe(0);
+  });
+});
+
+describe("an attended class counts on the class's own day", () => {
+  it("keeps the class's date where the institute is, whatever the UTC day it was marked on", () => {
+    // An 11 pm class on Sunday 5 Jan 2031 in New York, marked at 11:10 pm there: already Monday 6 Jan in UTC.
+    const marked = { ...ev("attendance.marked", { userId: user, batchId: batch, date: "2031-01-05", startTime: "23:00", status: "present" }), occurredAt: new Date("2031-01-06T04:10:00Z") };
+    const a = normalise(marked)!;
+    expect(a.date).toBe("2031-01-05");
+    // So it counts for the week that ends that Sunday, not the one starting the next day.
+    expect(weekStart(a.date!)).toBe("2030-12-30");
+    expect(longestAttendanceStreak([{ date: "2030-12-23", status: "present" }, { date: a.date!, status: a.status! }])).toBe(2);
   });
 });
 

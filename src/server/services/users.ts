@@ -5,12 +5,13 @@
 import Papa from "papaparse";
 import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { Tx } from "@/db/client";
-import { auditLog, batches, courses, customRoles, departments, enrolments, orders, parentLinks, roleAssignments, students, users, type RoleName, type StudentSource, studentDepartments } from "@/db/schema";
+import { auditLog, batches, courses, customRoles, departments, enrolments, orders, parentLinks, roleAssignments, students, universities, users, type RoleName, type StudentSource, studentDepartments } from "@/db/schema";
 import { CUSTOM_ROLES } from "../authz/abilities";
 import { assertCan, can, reach, type Actor } from "../authz/engine";
 import { ALLOWED_SCOPES, ROLE_LABELS, USER_GROUPS } from "../authz/roles";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../errors";
 import { emit } from "../events";
+import { endOfDayIn, noonIn, todayIn } from "../lib/dates";
 import { audit, withTenant } from "../tenant";
 import { addStudentDepartmentsTx } from "./students";
 import { allowWebsiteSignInTx, ensureStudentRecordTx, setStudentStatusTx, updateStudentTx } from "./student-records";
@@ -24,6 +25,12 @@ const emailRe = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 function uni(actor: Actor) {
   return actor.universityId!;
+}
+
+/** The institute's time zone: the days people pick and read here are days in it. */
+async function timezoneTx(tx: Tx, universityId: string): Promise<string> {
+  const [u] = await tx.select({ timezone: universities.timezone }).from(universities).where(eq(universities.id, universityId));
+  return u?.timezone ?? "Asia/Kolkata";
 }
 
 export type PersonRole = {
@@ -153,25 +160,37 @@ export type RoleInput = {
 
 /**
  * Gives someone a role in a scope. Institute Admin can give any university role.
- * A HOD can only give faculty roles inside their own department.
+ * A HOD can only give faculty roles inside their own department. The import and the parent
+ * link give students and parents by their own rights (OwnRightRole, below).
  */
 async function assignRoleTx(tx: Tx, actor: Actor, input: RoleInput) {
   return (await assignRoleTxFlagged(tx, actor, input)).assignment;
 }
 
 /**
+ * The learner roles a right of its own may give, without `user.manage_roles`: bulk import
+ * (`user.import`) gives students and parents, and the parent link (`user.link_parent`) gives
+ * parents. Only those two callers pass it, after checking their right. It never reaches a
+ * staff role, a custom role, or a role in a department or a batch.
+ */
+type OwnRightRole = "student" | "parent";
+const IMPORT_GIVES: readonly OwnRightRole[] = ["student", "parent"];
+const PARENT_LINK_GIVES: readonly OwnRightRole[] = ["parent"];
+
+/**
  * A person given the student or alumni role also gets the institute's record of them, with a
  * student ID. `source` says how they came in (staff by default, "import" from a CSV).
+ * `ownRight`: see OwnRightRole.
  */
-async function assignRoleTxFlagged(tx: Tx, actor: Actor, given: RoleInput, opts: { source?: StudentSource } = {}) {
-  const res = await assignRoleOnlyTx(tx, actor, given);
+async function assignRoleTxFlagged(tx: Tx, actor: Actor, given: RoleInput, opts: { source?: StudentSource; ownRight?: readonly OwnRightRole[] } = {}) {
+  const res = await assignRoleOnlyTx(tx, actor, given, opts.ownRight);
   if (res.assignment.role === "student" || res.assignment.role === "alumni") {
     await ensureStudentRecordTx(tx, actor, given.userId, { source: opts.source ?? "staff", status: res.assignment.role === "alumni" ? "alumni" : "active" });
   }
   return res;
 }
 
-async function assignRoleOnlyTx(tx: Tx, actor: Actor, given: RoleInput) {
+async function assignRoleOnlyTx(tx: Tx, actor: Actor, given: RoleInput, ownRight: readonly OwnRightRole[] = []) {
   // Support mode is Institute Admin for two hours. Giving yourself a role from inside it would
   // keep that access after the session ends, so a Zinny team member can't (PRD page 9).
   if (actor.supportSessionId && given.userId === actor.userId) {
@@ -206,7 +225,10 @@ async function assignRoleOnlyTx(tx: Tx, actor: Actor, given: RoleInput) {
 
   const target = { universityId: uni(actor), departmentIds: departmentId ? [departmentId] : [] };
   const isAdmin = can(actor, "user.manage_roles", { universityId: uni(actor) });
-  if (!isAdmin) {
+  // The import and the parent link have rights of their own, which their caller has checked.
+  // They give exactly the plain student or parent role for the whole institute, nothing else.
+  const byOwnRight = !custom && scopeType === "university" && (ownRight as readonly RoleName[]).includes(input.role);
+  if (!isAdmin && !byOwnRight) {
     // HOD path: faculty roles in their own department only.
     if (!FACULTY_ROLES.includes(input.role) || !departmentId || !can(actor, "user.manage_roles", target)) {
       throw new ForbiddenError("You can only add faculty to your own department.");
@@ -428,6 +450,19 @@ export async function changeRole(actor: Actor, assignmentId: string, to: RoleCha
     });
     return assignment;
   });
+}
+
+/**
+ * When a role whose last day of access is `day` ("2027-01-05") ends: at the end of that day
+ * in the institute's own time zone, so access lasts through the whole day there and every
+ * screen reads the same day back (`todayIn(timezone, endsAt)`). No day gives null: no end.
+ */
+export async function roleEndOn(actor: Actor, day: string | null | undefined): Promise<Date | null> {
+  if (!day) return null;
+  const timezone = await withTenant(actor, (tx) => timezoneTx(tx, uni(actor)));
+  const end = endOfDayIn(day.trim(), timezone);
+  if (Number.isNaN(end.getTime())) throw new ValidationError("Pick the last day of access.");
+  return end;
 }
 
 /**
@@ -680,6 +715,10 @@ type ImportOrder = { courseId: string; courseTitle: string; paise: number; paidA
  * Columns: name, email, phone, role, department, access_ends
  * Everything is checked first. Nothing is saved unless every row is valid.
  *
+ *  - Who may import what: the import right (`user.import`) gives the student and parent roles,
+ *    so a custom role that holds it can finish the job. A row with any other role is refused
+ *    unless the person importing may give roles themselves (`user.manage_roles`).
+ *
  * For loading students who signed up on the institute's website before it was connected
  * (v2 step 2), a student row may also carry:
  *  - `website_id`: the website's own ID for the student, kept on their student record;
@@ -712,6 +751,8 @@ export async function importPeople(actor: Actor, csv: string, opts: { commit: bo
   return withTenant(actor, async (tx) => {
     const depts = await tx.select().from(departments);
     const byCode = new Map(depts.map((d) => [d.code.toUpperCase(), d]));
+    // The days in the file (access_ends, order_paid_on) are days where the institute is.
+    const timezone = await timezoneTx(tx, uni(actor));
     const seen = new Set<string>();
     const seenWebsiteIds = new Set<string>();
     const seenOrderIds = new Set<string>();
@@ -753,6 +794,7 @@ export async function importPeople(actor: Actor, csv: string, opts: { commit: bo
     const takenOrderIds = new Set(
       orderIds.length ? (await tx.select({ ref: orders.externalRef }).from(orders).where(and(eq(orders.universityId, uni(actor)), inArray(orders.externalRef, orderIds)))).map((r) => r.ref!) : [],
     );
+    const givesAnyRole = can(actor, "user.manage_roles", { universityId: uni(actor) });
     const rows: (ImportRow & { input?: NewPerson & { studentDepartmentId?: string | null; websiteId?: string | null; order?: ImportOrder | null } })[] = parsed.data.map((raw, i) => {
       const line = i + 2; // header is line 1
       const name = (raw.name ?? "").trim();
@@ -771,11 +813,18 @@ export async function importPeople(actor: Actor, csv: string, opts: { commit: bo
       const needsDept = !scopes.includes("university");
       const dept = department ? byCode.get(department) : undefined;
       if (needsDept && !dept) return fail(department ? `No department with code ${department}.` : "This role needs a department code.");
+      // The import right gives students and parents. Any other role needs someone who may give
+      // roles (an Institute Admin; a HOD for teachers in their own department), as on the Staff page.
+      if (!givesAnyRole && !(IMPORT_GIVES as readonly RoleName[]).includes(role)) {
+        const ownTeacher = FACULTY_ROLES.includes(role) && !!dept && can(actor, "user.manage_roles", { universityId: uni(actor), departmentIds: [dept.id] });
+        if (!ownTeacher) return fail(`Your role can import students and parents only. Remove this ${ROLE_LABELS[role]} row, or ask an Institute Admin to import it.`);
+      }
       // Students may name their department too: they then see its courses.
       if (role === "student" && department && !dept) return fail(`No department with code ${department}.`);
       let endsAt: Date | null = null;
       if (raw.access_ends?.trim()) {
-        endsAt = new Date(`${raw.access_ends.trim()}T23:59:59+05:30`);
+        // Access lasts through that whole day where the institute is.
+        endsAt = endOfDayIn(raw.access_ends.trim(), timezone);
         if (Number.isNaN(endsAt.getTime())) return fail("access_ends must look like 2027-03-31.");
       }
       if (role === "visiting_faculty" && !endsAt) return fail("Visiting faculty need an access_ends date.");
@@ -805,8 +854,9 @@ export async function importPeople(actor: Actor, csv: string, opts: { commit: bo
         const amount = raw.order_amount.replace(/[,₹\s]/g, "");
         if (!/^\d{1,9}(\.\d{1,2})?$/.test(amount)) return fail("order_amount must be the rupees paid, like 18000 or 18000.50.");
         const paidOn = raw.order_paid_on.trim();
-        const paidAt = new Date(`${paidOn}T12:00:00+05:30`);
-        if (!/^\d{4}-\d{2}-\d{2}$/.test(paidOn) || Number.isNaN(paidAt.getTime())) return fail("order_paid_on must look like 2026-06-15.");
+        // The file gives a day, not a time: noon of it where the institute is, so it reads as that day there.
+        const paidAt = noonIn(paidOn, timezone);
+        if (Number.isNaN(paidAt.getTime())) return fail("order_paid_on must look like 2026-06-15.");
         if (paidAt.getTime() > Date.now() + 86_400_000) return fail("order_paid_on is in the future.");
         const ref = raw.order_id.trim();
         if (!WEBSITE_ID_RE.test(ref)) return fail("order_id must be 1 to 100 letters, digits or . _ : @ - with no spaces.");
@@ -840,7 +890,7 @@ export async function importPeople(actor: Actor, csv: string, opts: { commit: bo
           tx,
           actor,
           { userId, role: r.input!.role, departmentId: r.input!.departmentId, endsAt: r.input!.endsAt },
-          { source: "import" },
+          { source: "import", ownRight: IMPORT_GIVES },
         );
         if (created) await inviteIfNoPassword(tx, actor, userId, r.input!.role);
         if (r.input!.studentDepartmentId) await addStudentDepartmentsTx(tx, actor, userId, [r.input!.studentDepartmentId]);
@@ -977,7 +1027,7 @@ export async function linkParent(actor: Actor, input: { studentUserId: string; p
       .where(and(eq(roleAssignments.userId, input.studentUserId), inArray(roleAssignments.role, ["student", "alumni"]), isNull(roleAssignments.revokedAt)));
     if (!student) throw new NotFoundError("Student");
     const parentId = await upsertPerson(tx, input.parentEmail, input.parentName, input.phone);
-    const { created } = await assignRoleTxFlagged(tx, actor, { userId: parentId, role: "parent" });
+    const { created } = await assignRoleTxFlagged(tx, actor, { userId: parentId, role: "parent" }, { ownRight: PARENT_LINK_GIVES });
     if (created) await inviteIfNoPassword(tx, actor, parentId, "parent");
     await tx
       .insert(parentLinks)
@@ -988,7 +1038,10 @@ export async function linkParent(actor: Actor, input: { studentUserId: string; p
   });
 }
 
-/** Faculty who can be put on a batch in a department: anyone with a faculty or HOD role there. */
+/**
+ * Faculty who can be put on a batch in a department: anyone with a faculty or HOD role there.
+ * `endsOn` is the last day of a role that ends, in the institute's time zone.
+ */
 export async function teachersForDepartment(actor: Actor, departmentId: string) {
   assertCan(actor, "batch.assign_faculty", { universityId: uni(actor), departmentIds: [departmentId] });
   return withTenant(actor, async (tx) => {
@@ -1006,7 +1059,8 @@ export async function teachersForDepartment(actor: Actor, departmentId: string) 
       )
       .orderBy(users.name);
     const now = new Date();
-    return rows.filter((r) => !r.endsAt || r.endsAt > now);
+    const timezone = await timezoneTx(tx, uni(actor));
+    return rows.filter((r) => !r.endsAt || r.endsAt > now).map((r) => ({ ...r, endsOn: r.endsAt ? todayIn(timezone, r.endsAt) : null }));
   });
 }
 

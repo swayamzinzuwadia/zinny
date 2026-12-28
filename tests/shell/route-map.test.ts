@@ -52,7 +52,7 @@ function owners(areas: readonly Locatable[], rel: string): string[] {
 }
 
 describe.each([
-  { panel: "institute admin panel", dir: "src/app/[uni]/admin", areas: AREAS as readonly Locatable[], count: 109 },
+  { panel: "institute admin panel", dir: "src/app/[uni]/admin", areas: AREAS as readonly Locatable[], count: 110 },
   { panel: "Zinny team panel", dir: "src/app/platform", areas: PLATFORM_AREAS as readonly Locatable[], count: 39 },
 ])("the $panel", ({ dir, areas, count }) => {
   const found = pages(join(ROOT, dir));
@@ -64,7 +64,7 @@ describe.each([
     // 39 team pages. Part 12 a-c: People › Admissions, Staff, a staff member, Parents; Home ›
     // Announcements; Finance › Overview and Refunds; Insights › Reports (moved) and Activity log;
     // Settings › Institute details, Sign-in and joining, Student records, Invoices and GST (13 admin
-    // pages; the old addresses stay as redirects).
+    // pages; the old addresses stay as redirects). Part 12d: Courses › Polls.
     expect(found.length).toBe(count);
   });
 

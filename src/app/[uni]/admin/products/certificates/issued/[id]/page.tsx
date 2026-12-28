@@ -65,7 +65,7 @@ export default async function IssuedCertificatePage({ params }: { params: Promis
         <div className="space-y-6">
           {c.status === "revoked" && (
             <Notice tone="danger">
-              Revoked{d.revokedAt ? ` on ${shortDate(d.revokedAt.toISOString().slice(0, 10))}` : ""} by {d.revokedByName}. Reason: {c.revokeReason}
+              Revoked{d.revokedOn ? ` on ${shortDate(d.revokedOn)}` : ""} by {d.revokedByName}. Reason: {c.revokeReason}
             </Notice>
           )}
           {c.replacedById && (

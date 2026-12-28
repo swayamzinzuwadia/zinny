@@ -13,12 +13,12 @@ import "server-only";
  */
 import { and, asc, desc, eq, ilike, inArray, isNotNull, isNull, ne, or, sql, type SQL } from "drizzle-orm";
 import { systemDb } from "@/db/client";
-import { batchSlots, batches, courses, enrolments, invoices, orders, roleAssignments, sessionOverrides, universities, users } from "@/db/schema";
+import { batchPastSlots, batchSlots, batches, courses, enrolments, invoices, orders, roleAssignments, sessionOverrides, universities, users } from "@/db/schema";
 import { contentCourseProgress } from "@/modules/content-progress/schema";
 import { recordedOutline, type RecordedOutline } from "@/modules/content-progress/recorded";
 import { spacesFor } from "@/server/auth/session";
 import { audit, cancelHold, ensureStudentRecordTx, gstFor, holdRecordedSeat, loadActor, systemActorFor, todayIn, withTenant } from "@/server/core";
-import { expandSessions, findClashes, holdMarketplaceSeat, latestOverrides, type Clash, type ScheduledBatch, type Slot } from "@/server/core";
+import { expandSessions, findClashes, holdMarketplaceSeat, latestOverrides, pastTimings, type Clash, type ScheduledBatch, type Slot } from "@/server/core";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "@/server/errors";
 import { clashSentence } from "@/server/lib/clashes";
 import { daysBetween, minutesNowIn, toMinutes } from "@/server/lib/dates";
@@ -151,7 +151,7 @@ async function batchFacts(batchIds: string[]): Promise<Map<string, BatchFacts>> 
   const out = new Map<string, BatchFacts>();
   if (ids.length === 0) return out;
   const db = systemDb();
-  const [rows, slots, overrides, faculty] = await Promise.all([
+  const [rows, slots, overrides, earlier, faculty] = await Promise.all([
     db
       .select({
         batch: batches,
@@ -165,6 +165,7 @@ async function batchFacts(batchIds: string[]): Promise<Map<string, BatchFacts>> 
       .where(inArray(batches.id, ids)),
     db.select().from(batchSlots).where(inArray(batchSlots.batchId, ids)).orderBy(asc(batchSlots.weekday), asc(batchSlots.startTime)),
     db.select().from(sessionOverrides).where(inArray(sessionOverrides.batchId, ids)).then(latestOverrides),
+    db.select().from(batchPastSlots).where(inArray(batchPastSlots.batchId, ids)).then(pastTimings),
     db
       .select({ batchId: roleAssignments.batchId, name: users.name, endsAt: roleAssignments.endsAt })
       .from(roleAssignments)
@@ -186,6 +187,7 @@ async function batchFacts(batchIds: string[]): Promise<Map<string, BatchFacts>> 
           startDate: b.startDate,
           endDate: b.endDate,
           slots: mine,
+          earlier: earlier.get(b.id) ?? [],
           overrides: overrides
             .filter((o) => o.batchId === b.id)
             .map((o) => ({ date: o.date, kind: o.kind, newDate: o.newDate, startTime: o.startTime, endTime: o.endTime, note: o.note })),
@@ -555,7 +557,7 @@ export async function startPurchase(
   if (!access.canShop) throw new ForbiddenError("Buying is open to learners: students, alumni and people with a free Zinny account.");
   const item = await liveListing(listingId);
   const deal = code?.trim()
-    ? await applyCode(item, code).catch((e) => {
+    ? await applyCode(item, code, userId).catch((e) => {
         if (opts.skipCodeThatDoesNotFit && e instanceof ValidationError) return null;
         throw e;
       })
@@ -590,14 +592,31 @@ export async function startPurchase(
     });
   }
   if (deal) {
-    await withTenant(systemActorFor(item.universityId), async (tx) => {
+    // Buyers checking out at the same moment each saw the code as free above. The code's row is
+    // locked here so they are counted one at a time, and whoever comes after the last use loses
+    // the seat that was held at the code's price.
+    const taken = await withTenant(systemActorFor(item.universityId), async (tx) => {
+      const [code] = await tx.select({ maxUses: mktCodes.maxUses }).from(mktCodes).where(eq(mktCodes.id, deal.codeId)).for("update");
+      if (code && code.maxUses !== null) {
+        const [{ used }] = await tx
+          .select({ used: sql<number>`count(*)::int` })
+          .from(mktRedemptions)
+          .innerJoin(orders, eq(orders.id, mktRedemptions.orderId))
+          .where(and(eq(mktRedemptions.codeId, deal.codeId), ne(mktRedemptions.orderId, held.orderId), inArray(orders.status, ["pending", "paid"])));
+        if (used >= code.maxUses) return false;
+      }
       const [saved] = await tx
         .insert(mktRedemptions)
         .values({ universityId: item.universityId, codeId: deal.codeId, orderId: held.orderId, discountPaise: deal.discountPaise })
         .onConflictDoNothing()
         .returning({ id: mktRedemptions.id });
       if (saved) await audit(tx, actor, "marketplace.code_use", "mkt_code", deal.codeId, { orderId: held.orderId, discountPaise: deal.discountPaise });
+      return true;
     });
+    if (!taken) {
+      await cancelHold(actor, held.enrolmentId);
+      throw new ValidationError("That code has just been used up by another buyer. Take it off to buy at the full price.");
+    }
   }
   return { slug: item.instituteSlug, orderId: held.orderId, codeApplied: !!deal, live: !!item.live };
 }
@@ -610,7 +629,7 @@ async function liveListing(listingId: string) {
 }
 
 /** What a code takes off this listing's price before GST, or why it doesn't apply. The price never drops below ₹1. */
-async function applyCode(item: CatalogItem, typed: string) {
+async function applyCode(item: CatalogItem, typed: string, buyerId?: string) {
   const db = systemDb();
   const [code] = await db
     .select()
@@ -627,7 +646,15 @@ async function applyCode(item: CatalogItem, typed: string) {
       .select({ used: sql<number>`count(*)::int` })
       .from(mktRedemptions)
       .innerJoin(orders, eq(orders.id, mktRedemptions.orderId))
-      .where(and(eq(mktRedemptions.codeId, code.id), inArray(orders.status, ["pending", "paid"])));
+      .where(
+        and(
+          eq(mktRedemptions.codeId, code.id),
+          inArray(orders.status, ["pending", "paid"]),
+          // The buyer's own unpaid checkout of this course doesn't count against them: pressing
+          // Buy again keeps the use they already hold.
+          buyerId ? sql`not (${orders.status} = 'pending' and ${orders.userId} = ${buyerId} and ${orders.batchId} = ${item.batchId})` : undefined,
+        ),
+      );
     if (used >= code.maxUses) throw new ValidationError("That code has been used up.");
   }
   const off = code.kind === "percent" ? Math.floor((item.pricePaise * code.value) / 100) : code.value;
@@ -655,6 +682,8 @@ export type LibraryItem = {
   completed: boolean;
   percent: number;
   boughtAt: Date;
+  /** The selling institute's time zone: the day it was bought is read in it, as on the invoice. */
+  timezone: string;
   invoiceId: string | null;
   /** For a seat in a live batch: its dates and timings, the next class and whether it can be joined now. */
   live: (BatchFacts & { joinOpen: boolean }) | null;
@@ -676,6 +705,7 @@ export async function myLibrary(userId: string): Promise<LibraryItem[]> {
       batchId: sql<string>`${orders.batchId}`,
       institute: universities.name,
       instituteSlug: universities.slug,
+      timezone: universities.timezone,
       enrolmentId: enrolments.id,
       status: enrolments.status,
       percent: contentCourseProgress.percent,
@@ -739,7 +769,7 @@ async function schedulesAcross(batchIds: string[]): Promise<Map<string, ClashSou
   const out = new Map<string, ClashSource>();
   if (ids.length === 0) return out;
   const db = systemDb();
-  const [rows, slots, overrides] = await Promise.all([
+  const [rows, slots, overrides, earlier] = await Promise.all([
     db
       .select({ batch: batches, courseTitle: courses.title, timezone: universities.timezone, institute: universities.name })
       .from(batches)
@@ -748,6 +778,7 @@ async function schedulesAcross(batchIds: string[]): Promise<Map<string, ClashSou
       .where(and(inArray(batches.id, ids), eq(batches.recorded, false))),
     db.select().from(batchSlots).where(inArray(batchSlots.batchId, ids)).orderBy(asc(batchSlots.weekday), asc(batchSlots.startTime)),
     db.select().from(sessionOverrides).where(inArray(sessionOverrides.batchId, ids)).then(latestOverrides),
+    db.select().from(batchPastSlots).where(inArray(batchPastSlots.batchId, ids)).then(pastTimings),
   ]);
   for (const { batch: b, courseTitle, timezone, institute } of rows) {
     out.set(b.id, {
@@ -758,6 +789,7 @@ async function schedulesAcross(batchIds: string[]): Promise<Map<string, ClashSou
       startDate: b.startDate,
       endDate: b.endDate,
       slots: slots.filter((s) => s.batchId === b.id).map((s) => ({ weekday: s.weekday, startTime: s.startTime, endTime: s.endTime })),
+      earlier: earlier.get(b.id) ?? [],
       overrides: overrides
         .filter((o) => o.batchId === b.id)
         .map((o) => ({ date: o.date, kind: o.kind, newDate: o.newDate, startTime: o.startTime, endTime: o.endTime, note: o.note })),

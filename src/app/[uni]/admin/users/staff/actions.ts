@@ -13,7 +13,7 @@ import { spaceContext } from "@/server/context";
 import { assertCan } from "@/server/authz/engine";
 import { ForbiddenError, ValidationError } from "@/server/errors";
 import { parseRoleChoice } from "@/server/services/roles";
-import { addPerson, changeRole, removeStaff, setRoleEnd, staffMember } from "@/server/services/users";
+import { addPerson, changeRole, removeStaff, roleEndOn, setRoleEnd, staffMember } from "@/server/services/users";
 import { ALLOWED_SCOPES } from "@/server/authz/roles";
 import { hrefs } from "@/server/site/context";
 import { requestPasswordReset } from "@/modules/identity/auth";
@@ -26,13 +26,6 @@ async function ctx(data: FormData) {
 }
 
 const refresh = (uni: string) => revalidatePath(`/${uni}/admin/users`, "layout");
-
-/** "2026-12-31" as the end of that day in India, the way roles' end dates are kept. */
-function endOfDay(day: string): Date | null {
-  if (!day) return null;
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) throw new ValidationError("Pick the last day of access.");
-  return new Date(`${day}T23:59:59+05:30`);
-}
 
 /** Invite staff (the sheet on People › Staff): adds the person with the role, which sends the invitation. A role given across the institute takes no department. */
 export async function inviteStaffAction(_: ActionState, data: FormData): Promise<ActionState> {
@@ -47,7 +40,7 @@ export async function inviteStaffAction(_: ActionState, data: FormData): Promise
       role: role as RoleName,
       customRoleId,
       departmentId: scoped ? str(data, "departmentId") || null : null,
-      endsAt: endOfDay(str(data, "endsAt")),
+      endsAt: await roleEndOn(actor, str(data, "endsAt")),
     });
     refresh(uni);
     return `Invited ${str(data, "name")}. They get an email to set their password.`;
@@ -84,7 +77,7 @@ export async function changeRoleAction(_: ActionState, data: FormData): Promise<
       customRoleId,
       batchId,
       departmentId: batchId ? null : departmentId,
-      endsAt: endOfDay(str(data, "endsAt")),
+      endsAt: await roleEndOn(actor, str(data, "endsAt")),
       widenScope: str(data, "where") !== str(data, "whereWas"),
     });
     refresh(uni);
@@ -95,7 +88,7 @@ export async function changeRoleAction(_: ActionState, data: FormData): Promise<
 export async function setRoleEndAction(_: ActionState, data: FormData): Promise<ActionState> {
   const { uni, actor } = await ctx(data);
   return attempt(async () => {
-    const endsAt = endOfDay(str(data, "endsAt"));
+    const endsAt = await roleEndOn(actor, str(data, "endsAt"));
     await setRoleEnd(actor, str(data, "assignmentId"), endsAt);
     refresh(uni);
     return endsAt ? "End date saved. Their access stops after that day." : "End date removed. The role stays until someone removes it.";

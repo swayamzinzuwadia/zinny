@@ -9,7 +9,7 @@ import type { Tx } from "@/db/client";
 import { courses } from "@/db/schema";
 import { audit, notify, peopleLite, withTenant, type Actor } from "@/server/core";
 import { ConflictError, NotFoundError, ValidationError } from "@/server/errors";
-import { assertManage, assertOwnProfile, coursesTaughtBy, isTeachingStaff, teachingStaffIds, uniOf, websiteManagerIds } from "./access";
+import { assertManage, assertOwnProfile, coursesTaughtBy, isTeachingStaff, onStaffIds, teachingStaffIds, uniOf, websiteManagerIds } from "./access";
 import { assertMediaOf } from "./media";
 import { siteFacultyProfiles, type FacultyProfileContent } from "./schema";
 import { isUuid, optionalText, requireText } from "./validate";
@@ -130,9 +130,12 @@ export async function listFacultyProfiles(actor: Actor, filter: ProfileListFilte
     const withProfile = new Set((await tx.select({ userId: siteFacultyProfiles.userId }).from(siteFacultyProfiles)).map((r) => r.userId));
     const teaching = await teachingStaffIds(tx, universityId);
     const missing = await peopleLite(tx, teaching.filter((id) => !withProfile.has(id)));
+    const staff = await onStaffIds(tx, universityId, rows.map((r) => r.userId));
     return {
       rows: rows.map((r) => ({
         ...r,
+        /** Holds a staff role now. Someone who doesn't is off the website unless `keepAfterLeaving` is on. */
+        onStaff: staff.has(r.userId),
         name: personOf.get(r.userId)?.name ?? "Former staff",
         email: personOf.get(r.userId)?.email ?? "",
         courses: taught.get(r.userId) ?? [],
@@ -204,6 +207,20 @@ export async function setFacultyProfileVisible(actor: Actor, id: string, visible
     const row = await loadProfile(tx, id);
     const [saved] = await tx.update(siteFacultyProfiles).set({ visible, updatedAt: new Date() }).where(eq(siteFacultyProfiles.id, row.id)).returning();
     await audit(tx, actor, visible ? "site.show_faculty_profile" : "site.hide_faculty_profile", "site_faculty_profile", id, { userId: row.userId });
+    return saved;
+  });
+}
+
+/**
+ * Keep showing someone who has left the staff (or stop). It changes nothing for a person who is
+ * on staff: they show while their profile is approved and not hidden.
+ */
+export async function setFacultyProfileKept(actor: Actor, id: string, keep: boolean) {
+  assertManage(actor);
+  return withTenant(actor, async (tx) => {
+    const row = await loadProfile(tx, id);
+    const [saved] = await tx.update(siteFacultyProfiles).set({ keepAfterLeaving: keep, updatedAt: new Date() }).where(eq(siteFacultyProfiles.id, row.id)).returning();
+    await audit(tx, actor, keep ? "site.keep_faculty_profile" : "site.stop_keeping_faculty_profile", "site_faculty_profile", id, { userId: row.userId });
     return saved;
   });
 }

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { BookGrid, BrowseTop, EmptyShelf, Pill, SearchBar, SortLinks, query, shell } from "@/modules/marketplace/components/browse";
+import { oneValue } from "@/modules/marketplace/kinds";
 import { browseMarketplace, type CatalogSort } from "@/modules/marketplace/service";
 import { cx, ActionLink } from "@/components/ui";
 
@@ -31,7 +32,7 @@ const SORTS: { key: Sort; label: string }[] = [
 /** Everything recorded: courses, single lectures and combos, with their filters and sorting. */
 export default async function Recorded({ searchParams }: { searchParams: Promise<Search> }) {
   const sp = await searchParams;
-  const q = (sp.q ?? "").trim();
+  const q = oneValue(sp.q);
   const kind = sp.kind === "course" || sp.kind === "lecture" || sp.kind === "combo" ? sp.kind : undefined;
   const sort: Sort = SORTS.find((s) => s.key === sp.sort)?.key ?? "new";
   const onOffer = sp.offer === "1";

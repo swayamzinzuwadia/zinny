@@ -10,6 +10,7 @@ import type {
   ApiRoute,
   BannerPlace,
   BatchDeleteBlocker,
+  CourseMoveBlocker,
   CourseSummary,
   InstituteSlotName,
   Job,
@@ -93,6 +94,11 @@ export function platformSlots<N extends PlatformSlotName>(name: N, staff: Actor)
 /** What may keep a batch from being deleted (admin redesign, part 8): every module's checks, by module id then key. */
 export function batchDeleteBlockers(): (BatchDeleteBlocker & { module: ModuleId })[] {
   return modules().flatMap((m) => (m.batchDeleteBlockers ?? []).map((b) => ({ ...b, module: m.id })).sort((a, b) => a.key.localeCompare(b.key)));
+}
+
+/** What may keep a course from changing department (admin redesign, part 12d): every module's checks, by module id then key. */
+export function courseMoveBlockers(): (CourseMoveBlocker & { module: ModuleId })[] {
+  return modules().flatMap((m) => (m.courseMoveBlockers ?? []).map((b) => ({ ...b, module: m.id })).sort((a, b) => a.key.localeCompare(b.key)));
 }
 
 /* ───────────── The slots added in the admin redesign, part 2 (contracts.md section 3) ───────────── */

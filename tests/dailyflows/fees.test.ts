@@ -79,6 +79,18 @@ describe("reminding overdue fees", () => {
     expect(sent[0].title).toMatch(/is overdue/);
   });
 
+  it("adds up overdue fees past ₹2.14 crore without failing", async () => {
+    // 2,147,483,647 paise is where a 32-bit sum stops; two invoices of ₹1.5 crore pass it.
+    const ctx = await withAccounts("Fee Big Total U");
+    for (const description of ["Semester fee, group A", "Semester fee, group B"]) {
+      await createManualInvoice(ctx.accounts, { buyerName: "Sponsor Trust", lines: [{ description, quantity: 1, unitPricePaise: 1_500_000_000 }], issueDate: daysFrom(-20), dueDate: daysFrom(-5) });
+    }
+    const summary = await overdueFees(ctx.accounts);
+    expect(summary.count).toBe(2);
+    expect(summary.totalPaise).toBeGreaterThan(2_147_483_647);
+    expect(typeof summary.totalPaise).toBe("number");
+  });
+
   it("lets Board members see the count but only finance staff send reminders", async () => {
     const ctx = await withAccounts("Fee Remind Perms U");
     const board = await (await person("Bharat Board", "board_owner", { universityId: ctx.uni.id })).actor();

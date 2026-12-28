@@ -12,6 +12,7 @@ import {
   clockFor,
   ensureLiveSession,
   evaluateSession,
+  firstClassDay,
   liveRowFor,
   loadBatch,
   meetingLinkFor,
@@ -216,7 +217,8 @@ export async function learnerLive(actor: Actor, enrolmentId: string, now = new D
       .where(and(eq(liveAttendance.userId, actor.userId), inArray(liveAttendance.batchId, courseBatchIds)));
     const batchIds = [...new Set([mine.batchId, ...myRows.map((r) => r.batchId)])];
     const scheds = await scheduledBatches(tx, batchIds);
-    const from = scheds.reduce((d, b) => (b.startDate < d ? b.startDate : d), clock.today);
+    // From the first class of any of them, one added before a batch's first day included.
+    const from = firstClassDay(scheds, clock.today);
     const sessions = sessionsOf(scheds, from, clock.today, clock).filter((s) => s.state === "ended" || s.state === "live");
     const [{ live, attendance }, rosters] = await Promise.all([rowsFor(tx, batchIds, from, clock.today), rostersOf(tx, [mine.batchId])]);
     const me = (rosters.get(mine.batchId) ?? []).filter((m) => m.userId === actor.userId);

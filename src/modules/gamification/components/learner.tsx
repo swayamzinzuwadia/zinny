@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { Badge, cx } from "@/components/ui";
-import { ordinal } from "../challenges";
+import { placeLabel } from "../challenges";
 import type { MyBadge, MyChallenge } from "../learner";
 import { formatDay } from "../util";
 import { BadgeIcon } from "./badge-icon";
@@ -126,7 +126,7 @@ export function ChallengeTile({ c, compact = false }: { c: MyChallenge; compact?
             </span>
             {c.finished && c.position ? (
               <span className="font-medium text-brand-strong">
-                Done, {ordinal(c.position)} to finish
+                Done, {placeLabel({ position: c.position, tied: c.tied })} to finish
               </span>
             ) : c.status === "ended" ? (
               <span className="text-muted">{c.finishers ? `${c.finishers} finished` : "Nobody finished"}</span>
@@ -142,13 +142,16 @@ export function ChallengeTile({ c, compact = false }: { c: MyChallenge; compact?
   );
 }
 
+/** What the leaders line reads of each row. */
+type Leader = Pick<MyChallenge["leaders"][number], "name" | "reachedAt">;
+
 /**
  * Who is ahead: "Won by …" once a challenge has ended (only those who reached the target),
  * "First to finish: …" while it runs and someone has finished, otherwise "Leading: …".
  */
-export function leadersLine(c: Pick<MyChallenge, "status" | "leaders" | "finishers">): string | null {
+export function leadersLine(c: Pick<MyChallenge, "status" | "finishers"> & { leaders: Leader[] }): string | null {
   const done = c.leaders.filter((l) => l.reachedAt);
-  const names = (rows: MyChallenge["leaders"]) => rows.map((l) => l.name).join(", ");
+  const names = (rows: Leader[]) => rows.map((l) => l.name).join(", ");
   if (c.status === "ended") {
     if (done.length === 0) return null;
     const more = c.finishers - done.length;

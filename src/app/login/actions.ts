@@ -12,6 +12,7 @@ import { humanDuration } from "@/server/auth/config";
 import { joinPhone, normalizePhone } from "@/server/auth/phone";
 import { signUpPhoneActor, startPhoneChange } from "@/modules/identity/profile";
 import { clientInfo, cookieOptions, homeSpacesFor, signOut, startSession, type SessionMethod } from "@/server/auth/session";
+import { recordSignIn } from "@/server/auth/audit";
 import { siteContext, type SiteContext } from "@/server/site/context";
 import {
   PHONE_COOKIE_MS,
@@ -49,6 +50,7 @@ async function signInAs(userId: string, method: SessionMethod, next?: string | n
   if (method === "phone") throw new Error("Phone sign-ins go through signInWithPhoneAt.");
   const site = await siteContext();
   await startSession(userId, method, { keepFresh: true });
+  await recordSignIn(userId, method);
   if (site.kind === "platform") {
     const spaces = await homeSpacesFor(userId);
     if (spaces.length === 1) (await cookies()).set(UNI_COOKIE, spaces[0].slug, { ...cookieOptions(), maxAge: 400 * 86_400 });
@@ -66,6 +68,7 @@ async function signInWithPhoneAt(userId: string, ref: string | null, next?: stri
   const universityId = phoneRefUniversity(phoneRefHere(ref, site));
   if (!universityId) throw new ValidationError("This sign-in has timed out. Enter your mobile number again to get a new code.", "restart");
   await startSession(userId, "phone", { keepFresh: true, scopeUniversityId: universityId });
+  await recordSignIn(userId, "phone", universityId);
   const { slug, landing } = await landingAfterPhoneSignIn(userId, universityId, next, site);
   if (slug && site.kind === "platform") (await cookies()).set(UNI_COOKIE, slug, { ...cookieOptions(), maxAge: 400 * 86_400 });
   return landing;

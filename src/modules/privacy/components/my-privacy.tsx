@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { formatDate } from "@/components/format";
 import { ActionAnchor, Badge, Card, CardTitle, Notice } from "@/components/ui";
 import type { FormAction } from "@/components/forms";
 import { ESSENTIAL_PURPOSES, OPTIONAL_PURPOSES, PURPOSE_LABEL, PURPOSE_LINE, REQUEST_LABEL, daysLeft, type Purpose } from "../lib/rules";
@@ -16,14 +17,14 @@ export type MyPrivacyProps = {
   requests: RequestRow[];
   minor: MinorState;
   today: string;
+  /** The institute's time zone for the dates on the page; left out on Zinny's own page (Indian time). */
+  timeZone?: string;
   exportHref: string;
   profileHref: string | null;
   grievance: { name: string; email: string; days: number };
   actions: { grant: FormAction; withdraw: FormAction; request: FormAction; age: FormAction; resend: FormAction };
 };
 
-const day = (d: Date | string) =>
-  new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Kolkata" }).format(typeof d === "string" ? new Date(`${d}T00:00:00+05:30`) : d);
 
 const STATUS = {
   // Waiting on the institute: info (section 6.3).
@@ -35,6 +36,8 @@ const STATUS = {
 
 /** A person's privacy page: consents, their data, requests, age. Mobile first. */
 export function MyPrivacy(p: MyPrivacyProps) {
+  // A "YYYY-MM-DD" day is shown as it is; a moment is read in the institute's time zone.
+  const day = (d: Date | string) => formatDate(d, { timeZone: p.timeZone });
   const mine = p.consents.filter((c) => (p.scope === "institute" ? c.fiduciary === "institute" : c.fiduciary === "zinny"));
   const live = new Map<Purpose, (typeof mine)[number]>();
   for (const c of mine) if (!c.withdrawnAt && !live.has(c.purpose)) live.set(c.purpose, c);

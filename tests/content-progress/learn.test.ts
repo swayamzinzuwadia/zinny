@@ -3,7 +3,7 @@ import { and, eq } from "drizzle-orm";
 import { closeDb, systemDb } from "@/db/client";
 import { enrolments } from "@/db/schema";
 import { verifyLocal } from "@/contracts/storage";
-import { holdSeat } from "@/server/services/enrolment";
+import { confirmPayment, holdSeat } from "@/server/services/enrolment";
 import { addDays } from "@/modules/content-progress/lib/dates";
 import { learnerFileResponse, videoProgressResponse } from "@/modules/content-progress/http";
 import {
@@ -16,9 +16,10 @@ import {
   reportVideoProgress,
 } from "@/modules/content-progress/learn";
 import { contentCourseProgress } from "@/modules/content-progress/schema";
-import { setTextContent, storeContent, updateLesson } from "@/modules/content-progress/service";
+import { setLessonKind, setTextContent, storeContent, updateLesson } from "@/modules/content-progress/service";
 import { finishUpload, startUpload, uploadPart } from "@/modules/content-progress/uploads";
 import { makePdf } from "@/modules/content-progress/lib/pdf";
+import { buyRecordings } from "../fixtures";
 import { setupLearning, tempStorage, today } from "./helpers";
 
 let restore: () => void;
@@ -241,6 +242,43 @@ describe("progress", () => {
     await setTextContent(ctx.hod, l.id, "<p>New</p>");
     const [row] = await systemDb().select().from(contentCourseProgress).where(eq(contentCourseProgress.enrolmentId, s.enrolmentId));
     expect(row).toMatchObject({ percent: 40, completedRequired: 2, totalRequired: 5 });
+  });
+
+  it("making a required lesson a live class recounts learners who bought recordings only", async () => {
+    const { drainEvents, eventsOfType } = await import("../helpers/events");
+    const ctx = await setupLearning({ name: "Live Kind U", lessons: [{ title: "Lesson A", kind: "text" }, { title: "Lesson B", kind: "text" }, { title: "Lesson C", kind: "text" }] });
+    const inClass = await ctx.enrolled("Student In Class");
+    // A marketplace buyer: a seat in the course's recorded batch, where live lessons don't count.
+    const buyer = await ctx.student("Recordings Buyer");
+    const bought = await buyRecordings(buyer, ctx.batch.id);
+    await confirmPayment(ctx.uni.id, { orderId: bought.orderId, gatewayPaymentId: "pay_live_kind" });
+    for (const who of [inClass.actor, buyer]) {
+      await markLessonComplete(who, ctx.lessons[0].id);
+      expect(await markLessonComplete(who, ctx.lessons[1].id)).toMatchObject({ coursePercent: 66, courseCompleted: false });
+    }
+    const progressOf = async (enrolmentId: string) => (await systemDb().select().from(contentCourseProgress).where(eq(contentCourseProgress.enrolmentId, enrolmentId)))[0];
+    const statusOf = async (enrolmentId: string) => (await systemDb().select().from(enrolments).where(eq(enrolments.id, enrolmentId)))[0].status;
+    const completions = async (enrolmentId: string) =>
+      (await eventsOfType("enrolment.completed", ctx.uni.id)).filter((x) => (x.payload as { enrolmentId: string }).enrolmentId === enrolmentId);
+
+    // Lesson C becomes a live class: still required and ready, but no longer part of the buyer's course.
+    expect(await setLessonKind(ctx.hod, ctx.lessons[2].id, "live")).toMatchObject({ kind: "live", ready: true, required: true });
+    expect(await progressOf(bought.enrolmentId)).toMatchObject({ percent: 100, completedRequired: 2, totalRequired: 2 });
+    expect(await progressOf(inClass.enrolmentId)).toMatchObject({ percent: 66, completedRequired: 2, totalRequired: 3 });
+    // The buyer has now done everything that counts for them: completed through core, once.
+    expect(await statusOf(bought.enrolmentId)).toBe("completed");
+    expect(await statusOf(inClass.enrolmentId)).toBe("active");
+    await drainEvents();
+    expect(await completions(bought.enrolmentId)).toHaveLength(1);
+
+    // And back: once the lesson is a ready text lesson again it counts for the buyer too. A
+    // completion is never undone (the rule for every curriculum change); the percentage follows.
+    await setLessonKind(ctx.hod, ctx.lessons[2].id, "text");
+    await setTextContent(ctx.hod, ctx.lessons[2].id, "<p>Back to text</p>");
+    expect(await progressOf(bought.enrolmentId)).toMatchObject({ percent: 66, completedRequired: 2, totalRequired: 3 });
+    expect(await statusOf(bought.enrolmentId)).toBe("completed");
+    await drainEvents();
+    expect(await completions(bought.enrolmentId)).toHaveLength(1);
   });
 
   it("progress belongs to the learner: re-enrolling later counts lessons already done", async () => {

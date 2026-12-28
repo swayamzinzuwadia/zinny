@@ -9,22 +9,22 @@ import { attempt, num, rupeesToPaise, str } from "@/server/action";
 import { spaceContext } from "@/server/context";
 import { hrefs } from "@/server/site/context";
 import { AppError, ValidationError } from "@/server/errors";
-import { formatDate } from "@/server/lib/dates";
+import { formatDate, todayIn } from "@/server/lib/dates";
 import { addSessionOverride, assignFaculty, cancelMovedClass, ChangeGoneError, overlapNote, removeFaculty, removeSessionChange, setSeatLimit, updateBatch } from "@/server/services/batches";
-import { updateCourse } from "@/server/services/courses";
+import { changeCourseDepartment, deleteCourse, duplicateCourse, updateCourse } from "@/server/services/courses";
 import { createBatchWithTeachers, createCourseQuickly, type QuickSection } from "@/server/services/quick-course";
 import { canSeeSetup, setupHiddenCookie } from "@/server/services/setup";
 import { createDepartment, setHod } from "@/server/services/departments";
 import { decideEnrolment, decideSwitch, listSwitchRequests } from "@/server/services/enrolment";
 import { deleteRole, parseRoleChoice, resetRole, roleDraft, saveRole } from "@/server/services/roles";
 import type { Slot } from "@/server/services/schedule";
-import { addPerson, graduate, importPeople, linkParent, revokeRole } from "@/server/services/users";
+import { addPerson, graduate, importPeople, linkParent, revokeRole, roleEndOn } from "@/server/services/users";
 import { setStudentDepartments } from "@/server/services/students";
 
 async function ctx(data: FormData) {
   const uni = str(data, "uni");
-  const { actor } = await spaceContext(uni);
-  return { uni, actor };
+  const { actor, university } = await spaceContext(uni);
+  return { uni, actor, timezone: university.timezone };
 }
 
 /**
@@ -148,15 +148,60 @@ export async function updateCourseAction(_: ActionState, data: FormData): Promis
   });
 }
 
+/** Publish, unpublish (back to a draft), archive, or restore an archived course as a draft. */
 export async function setCourseStatusAction(_: ActionState, data: FormData): Promise<ActionState> {
   const { uni, actor } = await ctx(data);
   const courseId = str(data, "courseId");
-  const status = str(data, "status") as "draft" | "published" | "archived";
+  const status = str(data, "status");
   return attempt(async () => {
+    if (status !== "draft" && status !== "published" && status !== "archived") throw new ValidationError("Pick what to do with the course.");
     await updateCourse(actor, courseId, { status });
-    revalidatePath(`/${uni}/admin/products/courses/${courseId}`);
-    return status === "published" ? "Published. Students can enrol now." : `Course is now ${status}.`;
+    // The Courses list and its Archived list change too.
+    revalidatePath(`/${uni}/admin`, "layout");
+    if (status === "published") return "Published. Students can enrol now.";
+    if (status === "archived") return "Course archived. It has left the Courses list. Its students keep their seats, and its records stay in reports.";
+    return str(data, "from") === "archived" ? "Course restored as a draft. Publish it when it's ready." : "Course is a draft again. Students can't enrol until you publish it.";
   });
+}
+
+/** A draft copy of the course (its own fields only), then the copy's page. */
+export async function duplicateCourseAction(_: ActionState, data: FormData): Promise<ActionState> {
+  const { uni, actor } = await ctx(data);
+  let copyId: string | null = null;
+  const res = await attempt(async () => {
+    copyId = (await duplicateCourse(actor, str(data, "courseId"))).id;
+  });
+  if (copyId) {
+    revalidatePath(`/${uni}/admin`, "layout");
+    redirect((await hrefs(uni)).app(`/admin/products/courses/${copyId}?copied=1`));
+  }
+  return res;
+}
+
+/** Move a course that hasn't been run yet to another department. */
+export async function changeCourseDepartmentAction(_: ActionState, data: FormData): Promise<ActionState> {
+  const { uni, actor } = await ctx(data);
+  return attempt(async () => {
+    const departmentId = str(data, "departmentId");
+    if (!departmentId) throw new ValidationError("Pick the department to move the course to.");
+    await changeCourseDepartment(actor, str(data, "courseId"), departmentId);
+    revalidatePath(`/${uni}/admin`, "layout");
+    return "Department changed. The course now belongs to the department you picked.";
+  });
+}
+
+/** Delete a course nobody enrolled in or ordered, then go back to the Courses list. */
+export async function deleteCourseAction(_: ActionState, data: FormData): Promise<ActionState> {
+  const { uni, actor } = await ctx(data);
+  let gone: string | null = null;
+  const res = await attempt(async () => {
+    gone = (await deleteCourse(actor, str(data, "courseId"))).title;
+  });
+  if (gone) {
+    revalidatePath(`/${uni}/admin`, "layout");
+    redirect((await hrefs(uni)).app(`/admin/products/courses?deleted=${encodeURIComponent(gone)}`));
+  }
+  return res;
 }
 
 /* ── Batches ── */
@@ -195,17 +240,19 @@ export async function updateBatchAction(_: ActionState, data: FormData): Promise
   return attempt(async () => {
     const days = data.getAll("day");
     const status = str(data, "status");
-    await updateBatch(actor, batchId, {
+    const saved = await updateBatch(actor, batchId, {
       ...(data.has("name") && { name: str(data, "name") }),
       ...(data.has("startDate") && { startDate: str(data, "startDate") }),
       ...(data.has("endDate") && { endDate: str(data, "endDate") }),
       ...(data.has("seatLimit") && { seatLimit: num(data, "seatLimit") }),
       ...(data.has("meetingUrl") && { meetingUrl: str(data, "meetingUrl") }),
       ...(days.length > 0 && { slots: slotsFrom(data) }),
+      ...(days.length > 0 && str(data, "slotsFrom") && { slotsFrom: str(data, "slotsFrom") }),
       ...(status === "open" || status === "closed" ? { status } : {}),
       ...(data.has("approvalShown") && { approvalRequired: str(data, "approvalRequired") === "on" }),
     });
     revalidatePath(`/${uni}/admin`, "layout");
+    if (saved.timingsFrom) return `New timings start on ${formatDate(saved.timingsFrom)}. Classes before that keep their times. Students were told.`;
     return days.length > 0 ? "Timings saved. Students were told." : "Batch saved.";
   });
 }
@@ -319,7 +366,7 @@ export async function cancelMovedAction(_: ActionState, data: FormData): Promise
 }
 
 export async function addFacultyAction(_: ActionState, data: FormData): Promise<ActionState> {
-  const { uni, actor } = await ctx(data);
+  const { uni, actor, timezone } = await ctx(data);
   const batchId = str(data, "batchId");
   return attempt(async () => {
     const userId = str(data, "userId");
@@ -328,9 +375,10 @@ export async function addFacultyAction(_: ActionState, data: FormData): Promise<
     const endsOn = str(data, "endsOn");
     const visiting = str(data, "role") === "visiting_faculty";
     if (endsOn && !/^\d{4}-\d{2}-\d{2}$/.test(endsOn)) throw new ValidationError("Pick the day their access ends.");
-    const a = await assignFaculty(actor, batchId, { userId, role: visiting ? "visiting_faculty" : "permanent_faculty", endsAt: visiting && endsOn ? new Date(`${endsOn}T23:59:59+05:30`) : null });
+    const a = await assignFaculty(actor, batchId, { userId, role: visiting ? "visiting_faculty" : "permanent_faculty", endsAt: visiting ? await roleEndOn(actor, endsOn) : null });
     revalidatePath(`/${uni}/admin`, "layout");
-    return a.role === "visiting_faculty" && a.endsAt ? `Teacher added, until ${formatDate(a.endsAt.toISOString().slice(0, 10))}.` : "Teacher added.";
+    // The day their access ends is a day where the institute is (the service may have brought it forward).
+    return a.role === "visiting_faculty" && a.endsAt ? `Teacher added, until ${formatDate(todayIn(timezone, a.endsAt))}.` : "Teacher added.";
   });
 }
 
@@ -356,6 +404,7 @@ export async function decideSwitchAction(_: ActionState, data: FormData): Promis
     const who = req?.student ?? "The student";
     if (r.status === "approved") return req ? `${who} moved to ${req.toBatchName}. Their timetable is updated.` : "Approved. The student's timetable is updated.";
     if (r.reason === "batch_full") return `Couldn't approve: ${req?.toBatchName ?? "that batch"} has no free seat. ${who} was told.`;
+    if (r.reason === "batch_closed") return `Couldn't approve: ${req?.toBatchName ?? "that batch"} is no longer open. ${who} was told and keeps their place.`;
     // The student joined another batch at that time after asking: nobody can be in two classes at once.
     if (r.reason === "clash") return `Couldn't approve: ${req?.toBatchName ?? "that batch"} now clashes with another batch they are in, and a student can't be in two classes at once. ${who} was told.`;
     return `Declined. ${who} has been told.`;
@@ -376,7 +425,7 @@ export async function addPersonAction(_: ActionState, data: FormData): Promise<A
       role: role as RoleName,
       customRoleId,
       departmentId: str(data, "departmentId") || null,
-      endsAt: endsAt ? new Date(`${endsAt}T23:59:59+05:30`) : null,
+      endsAt: await roleEndOn(actor, endsAt),
     });
     // Students are placed in departments; they only see those departments' courses.
     const studentDepartments = data.getAll("studentDepartmentId").map(String).filter(Boolean);

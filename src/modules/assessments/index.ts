@@ -1,5 +1,6 @@
 import type { ZinnyModule } from "@/contracts/module";
 import { batchDeleteBlockers } from "./batch-delete";
+import { courseMoveBlockers } from "./course-move";
 import { closeExpiredAttempts } from "./attempts";
 import { BatchTestsSection, CourseTestsTab, LearnerCourseTestsTab, TestResultsHub, ToGradeCard, UpcomingTestsCard, toGradeTestRows } from "./components/slots";
 import { reports } from "./reports";
@@ -11,6 +12,8 @@ const assessments: ZinnyModule = {
   id: "assessments",
   // What keeps a batch from being deleted (admin redesign, part 8).
   batchDeleteBlockers,
+  // What keeps a course from changing department (admin redesign, part 12d).
+  courseMoveBlockers,
   adminCourseTabs: [{ key: "tests", label: "Tests", order: 400, action: "assess.view_results", component: CourseTestsTab }],
   adminBatchSections: [{ key: "tests", order: 400, action: "assess.view_results", component: BatchTestsSection }],
   // The student page (admin redesign 4.5, part 12a).

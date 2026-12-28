@@ -115,6 +115,25 @@ describe("clash check", () => {
     const candidate = batch({ batchId: "x", startDate: "2026-10-01", endDate: "2026-11-03", slots: [{ weekday: 5, startTime: "09:00", endTime: "10:00" }] });
     expect(findClashes(candidate, [batch({})])).toHaveLength(0);
   });
+
+  it("with a start day, leaves out one-off classes that are already over", () => {
+    // The afternoon batch held an extra class on Sat 7 Nov that landed on the weekend batch's class,
+    // and has another on Sat 21 Nov. On 10 Nov only the one still to come is a clash.
+    const extra = (date: string) => ({ date, kind: "extra" as const, newDate: null, startTime: "10:00:00", endTime: "12:00:00", note: null });
+    const candidate = batch({ batchId: "x", slots: [{ weekday: 2, startTime: "14:00", endTime: "16:00" }], overrides: [extra("2026-11-07"), extra("2026-11-21")] });
+    const weekend = batch({ batchId: "w", batchName: "Weekend", slots: [{ weekday: 6, startTime: "10:00:00", endTime: "13:00:00" }] });
+    expect(findClashes(candidate, [weekend]).map((c) => c.date)).toEqual(["2026-11-07", "2026-11-21"]);
+    expect(findClashes(candidate, [weekend], { from: "2026-11-10" }).map((c) => c.date)).toEqual(["2026-11-21"]);
+  });
+
+  it("past one-off classes don't use up the places kept for upcoming ones", () => {
+    // Seven extra Saturday classes already held, then one still to come: it must be reported.
+    const extra = (date: string) => ({ date, kind: "extra" as const, newDate: null, startTime: "10:00:00", endTime: "12:00:00", note: null });
+    const past = ["2026-11-07", "2026-11-14", "2026-11-21", "2026-11-28", "2026-12-05", "2026-12-12", "2026-12-19"];
+    const candidate = batch({ batchId: "x", slots: [{ weekday: 2, startTime: "14:00", endTime: "16:00" }], overrides: [...past, "2027-01-09"].map(extra) });
+    const weekend = batch({ batchId: "w", batchName: "Weekend", slots: [{ weekday: 6, startTime: "10:00:00", endTime: "13:00:00" }] });
+    expect(findClashes(candidate, [weekend], { from: "2027-01-04" }).map((c) => c.date)).toEqual(["2027-01-09"]);
+  });
 });
 
 describe("slot validation and wording", () => {
@@ -133,5 +152,22 @@ describe("slot validation and wording", () => {
   it("describes timings the way the batch cards do", () => {
     expect(describeSlots(batch({}).slots)).toBe("Mon to Fri, 9 am to 11 am");
     expect(describeSlots([6, 7].map((weekday) => ({ weekday, startTime: "10:00", endTime: "13:00" })))).toBe("Sat and Sun, 10 am to 1 pm");
+  });
+});
+
+describe("the learner's Coming up list", () => {
+  it("drops today's classes once they have ended, and keeps the one in progress", async () => {
+    const { stillToCome } = await import("@/server/services/timetable");
+    const classes = [
+      { date: "2026-12-07", startTime: "09:00", endTime: "10:00" },
+      { date: "2026-12-07", startTime: "11:00", endTime: "12:00" },
+      { date: "2026-12-07", startTime: "18:00", endTime: "19:00" },
+      { date: "2026-12-08", startTime: "09:00", endTime: "10:00" },
+      { date: "2026-12-06", startTime: "18:00", endTime: "19:00" },
+    ];
+    // 11:30 am: the 9 am class is over, the 11 am class is still on.
+    expect(stillToCome(classes, "2026-12-07", 11 * 60 + 30).map((c) => `${c.date} ${c.startTime}`)).toEqual(["2026-12-07 11:00", "2026-12-07 18:00", "2026-12-08 09:00"]);
+    // At the minute a class ends it is over.
+    expect(stillToCome(classes, "2026-12-07", 12 * 60).map((c) => c.startTime)).toEqual(["18:00", "09:00"]);
   });
 });

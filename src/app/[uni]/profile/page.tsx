@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { formatDate, formatTime } from "@/components/format";
 import { ActionForm, SubmitButton } from "@/components/forms";
 import { Avatar, Badge, Card, CardTitle, Empty, Field, Input, Notice, cx } from "@/components/ui";
 import { can, isActive } from "@/server/authz/engine";
@@ -53,8 +54,8 @@ function publicIp(ip: string | null | undefined) {
   return v4;
 }
 
-const when = (d: Date) =>
-  new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", hour: "numeric", minute: "2-digit", hour12: true }).format(d);
+/** When a session began, in the institute's time zone: "7 Dec, 9:30 am" (with the year once it isn't this year). */
+const when = (d: Date, timeZone: string) => `${formatDate(d, { year: "auto", timeZone })}, ${formatTime(d, { timeZone })}`;
 
 export default async function ProfilePage({ params }: { params: Promise<{ uni: string }> }) {
   const { uni } = await params;
@@ -202,7 +203,7 @@ export default async function ProfilePage({ params }: { params: Promise<{ uni: s
                   <div className="mt-0.5 text-meta text-muted">
                     <span className={cx(mine && "text-ink")}>{mine ? "Active now" : ago(s.lastSeenAt, now)}</span>
                     {" · "}
-                    {METHOD_LABEL[s.method] ?? "Password"}, {when(s.createdAt)}
+                    {METHOD_LABEL[s.method] ?? "Password"}, {when(s.createdAt, university.timezone)}
                     {publicIp(s.ip) && <span className="tabular"> · {publicIp(s.ip)}</span>}
                   </div>
                 </div>

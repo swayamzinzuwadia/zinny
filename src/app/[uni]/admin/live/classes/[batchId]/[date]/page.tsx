@@ -80,7 +80,7 @@ export default async function ClassPage({ params, searchParams }: { params: Prom
       <ChangeClassSheet
         uni={uni}
         title="Change this class"
-        batch={{ id: batchId, label, startDate: detailOf.batch.startDate, endDate: detailOf.batch.endDate, slots: detailOf.schedule.slots, changes: changes.map((c) => ({ id: c.id, date: c.date, kind: c.kind, newDate: c.newDate, startTime: c.startTime, endTime: c.endTime, note: c.note, takeBack: c.takeBack, cancelMoved: c.cancelMoved, whyItStays: c.whyItStays })) }}
+        batch={{ id: batchId, label, startDate: detailOf.batch.startDate, endDate: detailOf.batch.endDate, slots: detailOf.schedule.slots, earlier: detailOf.schedule.earlier, changes: changes.map((c) => ({ id: c.id, date: c.date, kind: c.kind, newDate: c.newDate, startTime: c.startTime, endTime: c.endTime, note: c.note, takeBack: c.takeBack, cancelMoved: c.cancelMoved, whyItStays: c.whyItStays })) }}
         date={date}
         today={todayIn(university.timezone)}
         kind={kind === "cancelled" || kind === "rescheduled" || kind === "extra" ? kind : undefined}

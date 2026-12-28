@@ -1,11 +1,10 @@
+import { formatDate } from "@/components/format";
 import { ActionForm, SubmitButton, type FormAction } from "@/components/forms";
 import { Avatar, Badge, Card, Empty, Textarea } from "@/components/ui";
 import { REQUEST_LABEL, daysLeft } from "../lib/rules";
 import type { HandledRequest } from "../services/requests";
 import { Disclosure } from "./motion";
 
-const day = (d: Date | string) =>
-  new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Kolkata" }).format(typeof d === "string" ? new Date(`${d}T00:00:00+05:30`) : d);
 
 const STATUS = {
   open: { tone: "neutral", label: "New" },
@@ -18,12 +17,13 @@ function Due({ dueOn, today }: { dueOn: string; today: string }) {
   const left = daysLeft(dueOn, today);
   if (left < 0) return <Badge tone="danger">{-left} {-left === 1 ? "day" : "days"} late</Badge>;
   if (left <= 3) return <Badge tone="warn">Due {left === 0 ? "today" : `in ${left} ${left === 1 ? "day" : "days"}`}</Badge>;
-  return <span className="text-caption text-muted">Due {day(dueOn)}</span>;
+  return <span className="text-caption text-muted">Due {formatDate(dueOn)}</span>;
 }
 
 /**
  * The request queue, open requests first by due date. `decide` answers a request; rows it
- * can't answer (an institute's, seen from the Zinny panel) say who answers them.
+ * can't answer (an institute's, seen from the Zinny panel) say who answers them. Moments show
+ * in `timeZone`: the institute's on its own page; Zinny's page leaves it out (Indian time).
  */
 export function RequestQueue({
   rows,
@@ -31,13 +31,16 @@ export function RequestQueue({
   decide,
   canDecide,
   showInstitute = false,
+  timeZone,
 }: {
   rows: HandledRequest[];
   today: string;
   decide: FormAction;
   canDecide: (r: HandledRequest) => boolean;
   showInstitute?: boolean;
+  timeZone?: string;
 }) {
+  const day = (d: Date) => formatDate(d, { timeZone });
   if (rows.length === 0) return <Empty title="No requests yet">When someone asks to correct or erase their data, names a nominee or complains, it shows here with its due date.</Empty>;
   return (
     <ul className="space-y-3">

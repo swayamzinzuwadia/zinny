@@ -71,14 +71,23 @@ export async function trialInfo(actor: Actor, now = new Date()): Promise<TrialIn
 }
 
 /**
- * The trial job, once per university as its system actor: a self-signed institute whose
+ * The trial job, once per university as its system actor. A self-signed institute whose
  * trial has ended (today is on or after its end date) with no licence covering today is
- * frozen. Returns what it did. Idempotent.
+ * frozen. One that is frozen and now has a licence covering today is unfrozen: the Zinny team
+ * set the licence up (a payment by bank transfer), which doesn't pass through plan checkout.
+ * An institute the Zinny team suspended is left alone. Returns what it did. Idempotent.
  */
-export async function freezeIfTrialOver(actor: Actor, now = new Date()): Promise<"frozen" | "unchanged"> {
+export async function freezeIfTrialOver(actor: Actor, now = new Date()): Promise<"frozen" | "unfrozen" | "unchanged"> {
   const u = await universityRow(actor);
-  if (u.status !== "active" || !u.trialEndsAt) return "unchanged";
+  if (!u.trialEndsAt || (u.status !== "active" && u.status !== "frozen")) return "unchanged";
   const today = todayIn(u.timezone, now);
+  if (u.status === "frozen") {
+    const licence = await activeLicence(u.id, today);
+    if (!licence) return "unchanged";
+    await setTrialState(actor, u.id, { status: "active" });
+    await withTenant(actor, (tx) => audit(tx, actor, "onboarding.unfreeze", "university", u.id, { licenceId: licence.id }));
+    return "unfrozen";
+  }
   if (today < u.trialEndsAt) return "unchanged";
   if (await activeLicence(u.id, today)) return "unchanged";
   await setTrialState(actor, u.id, { status: "frozen" });

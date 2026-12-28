@@ -1,6 +1,8 @@
 /** The dashboard's numbers use the same definitions as the pages they point to. */
 import { afterAll, describe, expect, it } from "vitest";
-import { closeDb } from "@/db/client";
+import { eq } from "drizzle-orm";
+import { closeDb, systemDb } from "@/db/client";
+import { orders } from "@/db/schema";
 import { createBatch } from "@/server/services/batches";
 import { createCourse, updateCourse } from "@/server/services/courses";
 import { dashboard } from "@/server/services/dashboard";
@@ -38,5 +40,15 @@ describe("dashboard counts", () => {
     expect(d.thisWeek).toBe(2);
     expect(d.openBatches).toBe(2);
     expect(d.courses).toBe(2);
+  });
+
+  it("opens when a day's paid orders pass ₹2.14 crore, where a 32-bit total stops", async () => {
+    const c = await setupCourse({ name: "Dashboard Big Day U", pricePaise: 400_000 });
+    for (const name of ["Sponsor One", "Sponsor Two"]) {
+      const bought = await buyRecordings(await c.student(name), c.batch.id);
+      await systemDb().update(orders).set({ status: "paid", paidAt: new Date(), basePaise: 1_500_000_000, gstPaise: 0, totalPaise: 1_500_000_000 }).where(eq(orders.id, bought.orderId));
+    }
+    const d = await dashboard(c.admin);
+    expect(d.money?.days.reduce((n, day) => n + day.paise, 0)).toBe(3_000_000_000);
   });
 });

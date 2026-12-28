@@ -14,7 +14,7 @@ import { createCourse, updateCourse } from "@/server/services/courses";
 import { addStudentToBatch, confirmPayment, holdMarketplaceSeat, holdSeat } from "@/server/services/enrolment";
 import { weeklyClashes } from "@/server/services/schedule";
 import { importPeople } from "@/server/services/users";
-import { person, setupCourse, slots, WEEKDAYS } from "../fixtures";
+import { buyRecordings, person, setupCourse, slots, WEEKDAYS } from "../fixtures";
 
 afterAll(() => closeDb());
 
@@ -145,6 +145,57 @@ describe("a payment that lands after its seat hold ran out", () => {
     expect(n.title).toBe("Morning now clashes with another of your classes");
     expect(n.body).toMatch(/Data Analytics – Weekday morning/);
     expect(n.body).toMatch(/refunded in full/);
+  });
+
+  it("is refunded, not left unsettled, when the student has since asked to join another batch of the same course", async () => {
+    const s = await setupCourse({ name: "Late Request University" });
+    const evening = await createBatch(s.hod, {
+      courseId: s.course.id,
+      name: "Evening",
+      startDate: "2030-11-04",
+      endDate: "2031-01-31",
+      seatLimit: 20,
+      slots: slots(WEEKDAYS, "18:00", "20:00"),
+      faculty: [{ userId: s.facultyUserId, role: "permanent_faculty" }],
+      approvalRequired: true,
+    });
+    const late = await s.student("Late Rekha");
+    const held = await holdMarketplaceSeat(late, { batchId: s.batch.id, pricePaise: 500_000, lateJoin: true });
+    if (held.status !== "held") throw new Error("expected a held seat");
+    // The hold runs out, and the student asks to join the evening batch instead (it needs approval).
+    await systemDb().update(enrolments).set({ holdExpiresAt: new Date(Date.now() - 1000) }).where(eq(enrolments.id, held.enrolmentId));
+    expect((await holdSeat(late, { batchId: evening.id })).status).toBe("requested");
+    // Then the payment for the morning batch arrives. It used to fail on the one-seat-per-course rule and settle nothing.
+    expect((await confirmPayment(s.uni.id, { orderId: held.orderId, gatewayPaymentId: "pay_late_request" })).status).toBe("refund_due");
+    const [order] = await systemDb().select().from(orders).where(eq(orders.id, held.orderId));
+    expect(order).toMatchObject({ status: "refund_due", gatewayPaymentId: "pay_late_request" });
+    // The request stands; nothing became a seat.
+    const mine = await systemDb().select().from(enrolments).where(eq(enrolments.userId, late.userId));
+    expect(mine.map((e) => e.status).sort()).toEqual(["expired", "requested"]);
+    const [n] = await systemDb()
+      .select()
+      .from(notifications)
+      .where(and(eq(notifications.userId, late.userId), eq(notifications.kind, "payment.refund_due")));
+    expect(n.title).toBe("You have asked to join another batch of Data Analytics");
+    expect(n.body).toMatch(/refunded in full/);
+    expect(n.body).toMatch(/request stays/);
+  });
+
+  it("buying the recordings while a request to join is waiting says so, not that they own it", async () => {
+    const s = await setupCourse({ name: "Recordings Request University" });
+    const evening = await createBatch(s.hod, {
+      courseId: s.course.id,
+      name: "Evening",
+      startDate: "2030-11-04",
+      endDate: "2031-01-31",
+      seatLimit: 20,
+      slots: slots(WEEKDAYS, "18:00", "20:00"),
+      faculty: [{ userId: s.facultyUserId, role: "permanent_faculty" }],
+      approvalRequired: true,
+    });
+    const asker = await s.student("Asking Asif");
+    expect((await holdSeat(asker, { batchId: evening.id })).status).toBe("requested");
+    await expect(buyRecordings(asker, s.batch.id)).rejects.toThrow(/already asked to join Data Analytics/);
   });
 });
 

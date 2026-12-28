@@ -9,8 +9,8 @@ import { assertCan, audit, gateway, systemActorFor, withTenant, type Actor } fro
 import { testPaymentsAllowed } from "@/server/payments/gateway";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "@/server/errors";
 import { formatDate } from "@/server/lib/dates";
-import { gstFor, markInvoicePaid } from "@/modules/zinny-team-panel/services/billing";
-import { saveLicence } from "@/modules/zinny-team-panel/services/licences";
+import { gstFor } from "@/modules/zinny-team-panel/services/billing";
+import { saveLicencePaidOnline } from "@/modules/zinny-team-panel/services/licences";
 import { activeLicence, buyablePlans, termEndFor, zinnyCheckoutActor } from "../lib/zinny-billing";
 import { onbPlanOrders } from "../schema";
 import { hasUsablePan, listDocuments, type DocumentRow } from "./documents";
@@ -126,7 +126,12 @@ export async function startPlanOrder(actor: Actor, planKey: string, now = new Da
 /**
  * The payment for an order came through (signature checked by the gateway): makes the licence
  * for the plan's term from today and its invoice, marks the invoice paid with the payment id,
- * marks the order paid and unfreezes the institute. Idempotent: a paid order is returned as is.
+ * marks the order paid and unfreezes the institute.
+ *
+ * The licence, the invoice and the order are saved in one transaction, with the order row
+ * locked first: a failure part-way saves nothing, and the same payment confirmed twice (two
+ * tabs, the gateway's retry) makes one licence and one invoice. A paid order is returned as it
+ * is; unfreezing is checked again then, in case the first confirmation stopped before it.
  */
 export async function confirmPlanPayment(
   universityId: string,
@@ -135,18 +140,19 @@ export async function confirmPlanPayment(
 ): Promise<PlanOrder> {
   const system = systemActorFor(universityId);
   if (!gateway().verifyPayment(input)) throw new ValidationError("The payment couldn't be verified, so nothing was charged to your plan. Try again.");
-  const [order] = await withTenant(system, (tx) =>
-    tx.select().from(onbPlanOrders).where(and(eq(onbPlanOrders.gatewayOrderId, input.gatewayOrderId), eq(onbPlanOrders.universityId, universityId))),
-  );
+  const mine = and(eq(onbPlanOrders.gatewayOrderId, input.gatewayOrderId), eq(onbPlanOrders.universityId, universityId));
+  const [order] = await withTenant(system, (tx) => tx.select().from(onbPlanOrders).where(mine));
   if (!order) throw new NotFoundError("Order");
-  if (order.status === "paid") return order;
+  if (order.status === "paid") {
+    await unfreezeAfterPayment(universityId, order.id);
+    return order;
+  }
 
   const plan = (await buyablePlans()).find((p) => p.key === order.planKey);
   if (!plan) throw new ValidationError("That plan is no longer on sale. Write to the Zinny team and we'll sort out your payment.");
   const today = (await trialInfo(system, now)).today;
-  const checkout = zinnyCheckoutActor();
-  const saved = await saveLicence(
-    checkout,
+  const paid = await saveLicencePaidOnline(
+    zinnyCheckoutActor(),
     universityId,
     {
       plan: plan.key,
@@ -159,26 +165,34 @@ export async function confirmPlanPayment(
       notes: "Bought by the institute from its choose-plan page.",
       invoice: { issueDate: today, dueDate: today, gstRateBp: plan.gstRateBp },
     },
+    { paidOn: today, reference: input.gatewayPaymentId },
+    {
+      // Whoever locks the order first pays it; anyone confirming the same payment at the same moment waits, then finds it paid.
+      claim: async (tx) => {
+        const [locked] = await tx.select({ status: onbPlanOrders.status }).from(onbPlanOrders).where(mine).for("update");
+        return !!locked && locked.status !== "paid";
+      },
+      settle: async (tx, saved) => {
+        const [row] = await tx
+          .update(onbPlanOrders)
+          .set({ status: "paid", gatewayPaymentId: input.gatewayPaymentId, paidAt: now, licenceId: saved.id, invoiceNumber: saved.invoice?.number ?? null })
+          .where(mine)
+          .returning();
+        await audit(tx, system, "onboarding.plan.paid", "onb_plan_order", order.id, {
+          plan: plan.key,
+          totalPaise: order.totalPaise,
+          gatewayPaymentId: input.gatewayPaymentId,
+          invoiceNumber: saved.invoice?.number ?? null,
+        });
+        return row;
+      },
+    },
     today,
   );
-  if (saved.invoice) await markInvoicePaid(checkout, saved.invoice.id, { paidOn: today, reference: input.gatewayPaymentId }, today);
-
-  const paid = await withTenant(system, async (tx) => {
-    const [row] = await tx
-      .update(onbPlanOrders)
-      .set({ status: "paid", gatewayPaymentId: input.gatewayPaymentId, paidAt: now, licenceId: saved.id, invoiceNumber: saved.invoice?.number ?? null })
-      .where(eq(onbPlanOrders.id, order.id))
-      .returning();
-    await audit(tx, system, "onboarding.plan.paid", "onb_plan_order", order.id, {
-      plan: plan.key,
-      totalPaise: order.totalPaise,
-      gatewayPaymentId: input.gatewayPaymentId,
-      invoiceNumber: saved.invoice?.number ?? null,
-    });
-    return row;
-  });
   await unfreezeAfterPayment(universityId, order.id);
-  return paid;
+  if (paid) return paid;
+  const [already] = await withTenant(system, (tx) => tx.select().from(onbPlanOrders).where(mine));
+  return already;
 }
 
 /** Test mode only (mock gateway, development or demo): pays an order without money moving. */

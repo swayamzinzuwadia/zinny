@@ -227,6 +227,11 @@ export const siteFacultyProfiles = pgTable("site_faculty_profiles", {
   reviewNote: text("review_note").notNull().default(""),
   /** An admin can take an approved profile off the site without deleting it. */
   visible: boolean("visible").notNull().default(true),
+  /**
+   * Someone who holds no staff role any more comes off the website by themselves. Switched on,
+   * the institute keeps showing them all the same (a founder, a visiting name, an emeritus).
+   */
+  keepAfterLeaving: boolean("keep_after_leaving").notNull().default(false),
   submittedAt: timestamp("submitted_at", { withTimezone: true }),
   reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
   reviewedBy: uuid("reviewed_by").references(() => users.id, { onDelete: "set null" }),

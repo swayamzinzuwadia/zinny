@@ -26,7 +26,7 @@ vi.mock("@/server/site/context", async (original) => {
 
 const { eq } = await import("drizzle-orm");
 const { closeDb, systemDb } = await import("@/db/client");
-const { orders } = await import("@/db/schema");
+const { batches, orders } = await import("@/db/schema");
 const { confirmPayment, todayIn } = await import("@/server/core");
 const { addDays } = await import("@/server/lib/dates");
 const { universityBySlug } = await import("@/server/context");
@@ -39,7 +39,7 @@ const { startPurchase } = await import("@/modules/marketplace/service");
 const { createBatch } = await import("@/server/services/batches");
 const { createCourse } = await import("@/server/services/courses");
 const { addVideo, learner, shop } = await import("../marketplace-access/helpers");
-const { slots, WEEKDAYS } = await import("../fixtures");
+const { person, slots, WEEKDAYS } = await import("../fixtures");
 
 const { default: OldListing } = await import("@/app/[uni]/admin/marketplace/[id]/page");
 const { default: OldCombos } = await import("@/app/[uni]/admin/marketplace/combos/page");
@@ -147,6 +147,21 @@ describe("Needs you, and codes", () => {
     const [o] = await systemDb().select().from(orders).where(eq(orders.id, orderId));
     const row = (await codeRows(s.admin)).find((c) => c.id === s.code.id)!;
     expect(row).toMatchObject({ orders: 1, discountPaise: 10_000, salesPaise: o.basePaise });
+  });
+
+  it("says who may open a batch that left the marketplace: Accounts & Fees see it but can't open batches", async () => {
+    // Found on 26 Dec 2026: the row's "Open the batch" took Accounts & Fees to an error page.
+    await systemDb().update(batches).set({ status: "closed" }).where(eq(batches.id, s.batch.id));
+    try {
+      const forAdmin = (await needsYou(s.admin)).offSale.find((o) => o.batchId === s.batch.id);
+      expect(forAdmin).toMatchObject({ canOpenBatch: true, reason: "The batch is closed or archived" });
+      expect((await needsYou(s.hod)).offSale.find((o) => o.batchId === s.batch.id)?.canOpenBatch).toBe(true);
+      const accounts = await (await person("Accounts Arun", "accounts_fees", { universityId: s.uni.id })).actor();
+      const forAccounts = (await needsYou(accounts)).offSale.find((o) => o.batchId === s.batch.id);
+      expect(forAccounts).toMatchObject({ canOpenBatch: false, reason: "The batch is closed or archived" });
+    } finally {
+      await systemDb().update(batches).set({ status: "open" }).where(eq(batches.id, s.batch.id));
+    }
   });
 
   it("counts marketplace orders waiting for a refund", async () => {

@@ -2,7 +2,7 @@ import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { Tx } from "@/db/client";
 import { batches, courses, departments, programs, roleAssignments, users } from "@/db/schema";
 import { assertCan, reach, type Actor } from "../authz/engine";
-import { ConflictError, NotFoundError, ValidationError } from "../errors";
+import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../errors";
 import { audit, withTenant } from "../tenant";
 
 function uni(actor: Actor) {
@@ -93,6 +93,11 @@ export async function freeDepartmentCode(tx: Tx, name: string): Promise<string> 
 /** Makes someone the Head of Department. One HOD per department: the previous one is replaced. */
 export async function setHod(actor: Actor, departmentId: string, userId: string) {
   assertCan(actor, "department.manage", { universityId: uni(actor), departmentIds: [departmentId] });
+  // Support mode is Institute Admin for two hours. Making yourself a HOD from inside it would
+  // keep that access after the session ends, as any other role would (users.ts, assignRoleOnlyTx).
+  if (actor.supportSessionId && userId === actor.userId) {
+    throw new ForbiddenError("In support mode you can't give yourself a role here. Your access ends with the support session.");
+  }
   return withTenant(actor, async (tx) => {
     const [dept] = await tx.select().from(departments).where(eq(departments.id, departmentId));
     if (!dept) throw new NotFoundError("Department");

@@ -1,7 +1,7 @@
 import { afterAll, describe, expect, it } from "vitest";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { closeDb, systemDb } from "@/db/client";
-import { courses } from "@/db/schema";
+import { courses, notifications } from "@/db/schema";
 import { assessAttemptItems, assessAttempts, assessProctorEvents, assessTests } from "@/modules/assessments/schema";
 import {
   attemptResult,
@@ -16,7 +16,8 @@ import {
 } from "@/modules/assessments/attempts";
 import { myResults, myTests } from "@/modules/assessments/learner";
 import { staffAttempt, testResults } from "@/modules/assessments/results";
-import { createTest, setPublished, updateProctoring, updateSettings } from "@/modules/assessments/manage";
+import { addQuestionsToTest, addToSeries, createTest, setPublished, updateProctoring, updateSettings } from "@/modules/assessments/manage";
+import { createQuestion } from "@/modules/assessments/pool";
 import { systemActorFor } from "@/server/actor";
 import { drainEvents, eventsOfType } from "../helpers/events";
 import { expectTenantIsolated } from "../helpers/isolation";
@@ -199,6 +200,61 @@ describe("assessments integrity: students only see their own batches' tests", ()
     await expect(startAttempt(w.outsider, courseWide.id)).rejects.toThrow(/Test not found/);
   });
 
+  it("a test in a series is only for the batches the series reaches", async () => {
+    const w = await world("Integrity Series U");
+    // The series is for the evening batch only; the test inside it is set for the whole course.
+    const series = await createTest(w.hod, { kind: "series", title: "Evening series", courseId: w.course.id, allBatches: false, batchIds: [w.evening.id] });
+    const { test: part1 } = await quiz(w, [single("Series question one")], { title: "Part 1" });
+    await addToSeries(w.hod, series.id, part1.id);
+    await setPublished(w.hod, series.id, true);
+
+    // Allow: Tara's batch is one the series reaches.
+    const taras = await myTests(w.tara);
+    expect(taras.series.map((x) => [x.title, x.tests.map((t) => t.title)])).toEqual([["Evening series", ["Part 1"]]]);
+    await expect(startAttempt(w.tara, part1.id)).resolves.toMatchObject({ resumed: false });
+
+    // Deny: Riya's batch is in the course (the test alone would reach her), but not in the series.
+    const riyas = await myTests(w.riya);
+    expect(riyas.tests).toEqual([]);
+    expect(riyas.series).toEqual([]);
+    await expect(startAttempt(w.riya, part1.id)).rejects.toThrow(/part of a test series that isn't for your batch/);
+    expect(await systemDb().select().from(assessAttempts).where(and(eq(assessAttempts.testId, part1.id), eq(assessAttempts.userId, w.riya.userId)))).toEqual([]);
+    // Someone outside the course still learns nothing about it.
+    await expect(startAttempt(w.outsider, part1.id)).rejects.toThrow(/Test not found/);
+  });
+
+  it("a test published inside a series is announced only to the batches the series reaches", async () => {
+    const w = await world("Announce Series U");
+    const told = async (who: World["riya"], testId: string) =>
+      (
+        await systemDb()
+          .select()
+          .from(notifications)
+          .where(and(eq(notifications.userId, who.userId), eq(notifications.kind, "assess.test.published")))
+      ).filter((n) => (n.data as { testId?: string }).testId === testId).length;
+    const series = await createTest(w.hod, { kind: "series", title: "Evening series", courseId: w.course.id, allBatches: false, batchIds: [w.evening.id] });
+    const { test: part1 } = await quiz(w, [single("Announce one")], { title: "Part 1" });
+    await addToSeries(w.hod, series.id, part1.id);
+    await setPublished(w.hod, series.id, true);
+    // The series itself goes to its own batches.
+    expect([await told(w.tara, series.id), await told(w.riya, series.id)]).toEqual([1, 0]);
+
+    // A draft test for the whole course joins the published series and is then published.
+    const q = await createQuestion(w.hod, w.dept.id, single("Announce two"));
+    const part2 = await createTest(w.hod, { kind: "quiz", title: "Part 2", courseId: w.course.id, allBatches: true, batchIds: [] });
+    await addQuestionsToTest(w.hod, part2.id, [q.id]);
+    await updateProctoring(w.hod, part2.id, PROCTOR);
+    await addToSeries(w.hod, series.id, part2.id);
+    await setPublished(w.hod, part2.id, true);
+    expect([await told(w.tara, part2.id), await told(w.riya, part2.id), await told(w.kabir, part2.id)]).toEqual([1, 0, 0]);
+
+    // A test already published on its own (everyone heard then) joins the series: only the series' batches hear again.
+    const { test: part3 } = await quiz(w, [single("Announce three")], { title: "Part 3" });
+    expect([await told(w.tara, part3.id), await told(w.riya, part3.id)]).toEqual([1, 1]);
+    await addToSeries(w.hod, series.id, part3.id);
+    expect([await told(w.tara, part3.id), await told(w.riya, part3.id)]).toEqual([2, 1]);
+  });
+
   it("drafts are invisible to students", async () => {
     const w = await world("Integrity Draft U");
     const t = await createTest(w.hod, { kind: "quiz", title: "Draft quiz", courseId: w.course.id, allBatches: true, batchIds: [] });
@@ -349,6 +405,37 @@ describe("assessments: resuming and shuffling", () => {
     if (reloaded.state !== "in_progress") throw new Error("expected in progress");
     expect(reloaded.paper.items.map((i) => [i.prompt, i.options.map((o) => o.id)])).toEqual(first.paper.items.map((i) => [i.prompt, i.options.map((o) => o.id)]));
     expect(reloaded.paper.items[1].response).toEqual({ option: pick });
+  });
+
+  it("a changed time limit or close time reaches students already taking the test", async () => {
+    const w = await world("Moved Deadline U");
+    const { test } = await quiz(w, [single("Still writing?")], { proctoring: { timeLimitMinutes: 30 } });
+    const { attemptId } = await startAttempt(w.riya, test.id);
+    const row = async () => (await systemDb().select().from(assessAttempts).where(eq(assessAttempts.id, attemptId)))[0];
+    const started = (await row()).startedAt.getTime();
+    expect((await row()).endsAt!.getTime()).toBe(started + 30 * 60_000);
+
+    // The teacher gives everyone more time: the student in the room gets it too.
+    await updateProctoring(w.hod, test.id, { ...PROCTOR, timeLimitMinutes: 60 });
+    expect((await row()).endsAt!.getTime()).toBe(started + 60 * 60_000);
+
+    // A close time earlier than their own limit brings them in at the close time.
+    const soon = new Date(Date.now() + 10 * 60_000);
+    const local = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Kolkata", dateStyle: "short", timeStyle: "short" }).format(soon).replace(" ", "T");
+    await updateProctoring(w.hod, test.id, { ...PROCTOR, timeLimitMinutes: 60, closesAt: local });
+    const closesAt = (await systemDb().select().from(assessTests).where(eq(assessTests.id, test.id)))[0].closesAt!;
+    expect((await row()).endsAt!.getTime()).toBe(closesAt.getTime());
+
+    // No limit and no close time: nothing ends the attempt but the student.
+    await updateProctoring(w.hod, test.id, PROCTOR);
+    expect((await row()).endsAt).toBeNull();
+
+    // A finished attempt is history and keeps the end time it had.
+    await updateProctoring(w.hod, test.id, { ...PROCTOR, timeLimitMinutes: 45 });
+    await submitAttempt(w.riya, attemptId);
+    const done = (await row()).endsAt!.getTime();
+    await updateProctoring(w.hod, test.id, { ...PROCTOR, timeLimitMinutes: 90 });
+    expect((await row()).endsAt!.getTime()).toBe(done);
   });
 
   it("draw rules give each attempt its own random questions", async () => {

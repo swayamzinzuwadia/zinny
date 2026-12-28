@@ -235,6 +235,38 @@ describe("live-classes: the attendance register", () => {
     expect(await lockRegister(faculty, ref(running.id, monday), ist(monday, "12:00"))).toEqual({ status: "locked", absent: 0 });
   });
 
+  it("a student staff moved into the batch isn't marked absent for the classes it held before the move", async () => {
+    // Two batches of one course, both running for two weeks. Esha has sat in the morning one all along.
+    const ctx = await liveSetup("Register Staff Move U", { students: 0 });
+    const { todayIn } = await import("@/server/lib/dates");
+    const today = todayIn("Asia/Kolkata");
+    const { addDays, weekStart } = await import("@/modules/live-classes/time");
+    const monday = addDays(weekStart(today), -14);
+    const base = { courseId: ctx.course.id, startDate: monday, endDate: addDays(today, 60), seatLimit: 10, faculty: [{ userId: ctx.facultyUserId, role: "permanent_faculty" as const }], meetingUrl: MEET };
+    const morning = await createBatch(ctx.hod, { ...base, name: "Morning", slots: slots(WEEKDAYS, "09:00", "11:00") });
+    const evening = await createBatch(ctx.hod, { ...base, name: "Evening", slots: slots(WEEKDAYS, "19:00", "21:00") });
+    const faculty = await loadActor(ctx.facultyUserId, ctx.uni.id);
+    const esha = await ctx.student("Moved Esha");
+    const enrolmentId = await enrol(esha, morning.id);
+    const { enrolments } = await import("@/db/schema");
+    await systemDb().update(enrolments).set({ enrolledAt: new Date(`${monday}T00:00:00Z`) }).where(eq(enrolments.userId, esha.userId));
+    const regular = await ctx.student("Regular Ravi");
+    await enrol(regular, evening.id);
+    await systemDb().update(enrolments).set({ enrolledAt: new Date(`${monday}T00:00:00Z`) }).where(eq(enrolments.userId, regular.userId));
+    // The evening batch's first class was held and marked two weeks ago, while Esha sat in the morning batch.
+    await markAttendance(faculty, ref(evening.id, monday), [{ userId: regular.userId, status: "present" }], ist(monday, "20:00"));
+
+    const { moveStudentToBatch } = await import("@/server/services/enrolment");
+    await moveStudentToBatch(ctx.hod, { enrolmentId, toBatchId: evening.id });
+
+    const r = await register(faculty, ref(evening.id, monday), ist(monday, "22:00"));
+    expect(r.entries.map((e) => [e.person.name, e.status, e.lateEnrolment])).toEqual([
+      ["Moved Esha", null, true],
+      ["Regular Ravi", "present", false],
+    ]);
+    expect(await lockRegister(faculty, ref(evening.id, monday), ist(monday, "22:00"))).toEqual({ status: "locked", absent: 0 });
+  });
+
   it("a student who switched out keeps their past rows, shown as no longer in the batch", async () => {
     const ctx = await liveSetup("Register Switched Out U", { students: 1 });
     const second = await createBatch(ctx.hod, {

@@ -28,10 +28,22 @@ export function zinnyCheckoutActor(): Actor {
 
 export type ActiveLicence = { id: string; plan: string; startDate: string; endDate: string };
 
-/** The university's licence when its term covers `today`, else null. */
+/**
+ * The university's licence when it covers `today`, else null.
+ *
+ * There is one licence row per institute, and a renewal (automatic some days before the end,
+ * or "Renew now") overwrites it with the next term, which starts in the future. The days left
+ * of the term already paid for are still covered: that term is on the licence's invoices. A
+ * first licence dated to start later has no such invoice, and covers nothing until it starts.
+ */
 export async function activeLicence(universityId: string, today: string): Promise<ActiveLicence | null> {
-  const { licence } = await licenceFor(zinnyCheckoutActor(), universityId, today);
-  if (!licence || licence.startDate > today || licence.endDate < today) return null;
+  const { licence, invoices } = await licenceFor(zinnyCheckoutActor(), universityId, today);
+  if (!licence || licence.endDate < today) return null;
+  if (licence.startDate > today) {
+    const running = invoices.find((i) => i.periodStart <= today && i.periodEnd >= today);
+    if (!running) return null;
+    return { id: licence.id, plan: licence.plan, startDate: running.periodStart, endDate: licence.endDate };
+  }
   return { id: licence.id, plan: licence.plan, startDate: licence.startDate, endDate: licence.endDate };
 }
 
