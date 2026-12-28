@@ -40,8 +40,15 @@ describe("productionSecretProblems", () => {
     expect(names({ ...GOOD, RAZORPAY_KEY_ID: "rzp_live_x", RAZORPAY_WEBHOOK_SECRET: "whsec" })).toEqual([]);
   });
 
-  it("checks APP_URL when it is set (without it, Vercel's addresses are Zinny's own)", () => {
-    expect(names({ ...GOOD, APP_URL: undefined })).toEqual([]);
+  it("needs APP_URL wherever the host doesn't give the app's address itself, and checks it when it is set", () => {
+    // Without it, pages that build links (joining codes, the website connection, emails) fail one by one.
+    expect(productionSecretProblems({ ...GOOD, APP_URL: undefined })).toEqual([
+      { name: "APP_URL", problem: "missing (Zinny's own address; links in emails, joining codes and the website connection are built from it)" },
+    ]);
+    expect(names({ ...GOOD, APP_URL: "  " })).toEqual(["APP_URL"]);
+    // Vercel says what the address is, so APP_URL stays optional there.
+    expect(names({ ...GOOD, APP_URL: undefined, VERCEL_PROJECT_PRODUCTION_URL: "zinny.vercel.app" })).toEqual([]);
+    expect(names({ ...GOOD, APP_URL: undefined, VERCEL_URL: "zinny-git-main.vercel.app" })).toEqual([]);
     expect(names({ ...GOOD, APP_URL: "app.zinny.in" })).toEqual(["APP_URL"]);
     expect(names({ ...GOOD, APP_URL: "ftp://app.zinny.in" })).toEqual(["APP_URL"]);
     expect(names({ ...GOOD, APP_URL: "https://app.zinny.in/learn" })).toEqual(["APP_URL"]);

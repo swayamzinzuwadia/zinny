@@ -59,13 +59,17 @@ export function productionSecretProblems(env: Env): SecretProblem[] {
   }
 
   // Zinny's own address, and the neutral domain white-label institutes' fallback addresses live
-  // under (src/server/site/hosts.ts). Neither is required: without APP_URL, Vercel's addresses
-  // are Zinny's own and any host no institute holds is served as Zinny's site; without
+  // under (src/server/site/hosts.ts). On Vercel APP_URL is optional: Vercel's addresses are
+  // Zinny's own and links are built from its production address. Anywhere else nothing says
+  // what the address is, and every page that builds a link (emails, joining codes, the website
+  // connection) would fail on its own, so the server doesn't start without it. Without
   // SITE_FALLBACK_DOMAIN, no institute can be made white label. A value that is set but wrong
   // is refused, so a typo can't quietly send Zinny's pages to the wrong place.
   if (env.APP_URL?.trim()) {
     const app = appUrlProblem(env.APP_URL);
     if (app) out.push({ name: "APP_URL", problem: app });
+  } else if (!env.VERCEL_PROJECT_PRODUCTION_URL?.trim() && !env.VERCEL_URL?.trim()) {
+    out.push({ name: "APP_URL", problem: "missing (Zinny's own address; links in emails, joining codes and the website connection are built from it)" });
   }
   if (env.SITE_FALLBACK_DOMAIN?.trim()) {
     const fallback = fallbackDomainProblem(env.SITE_FALLBACK_DOMAIN);
@@ -76,7 +80,7 @@ export function productionSecretProblems(env: Env): SecretProblem[] {
 
 function appUrlProblem(raw: string | undefined): string | null {
   const v = raw?.trim() ?? "";
-  if (!v) return "missing (Zinny's own address; the proxy tells Zinny's pages from an institute's address by it)";
+  if (!v) return "missing (Zinny's own address; links in emails, joining codes and the website connection are built from it)";
   try {
     const u = new URL(v);
     if (u.protocol !== "https:" && u.protocol !== "http:") return "not an http or https address";
