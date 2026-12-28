@@ -457,4 +457,4 @@ function swap<T extends { id: string }>(rows: T[], id: string, direction: "up" |
 }
 
 export type { AfterCommit };
-export { afterCommit, editTarget };
+export { afterCommit, editTarget, unusedKeys };
