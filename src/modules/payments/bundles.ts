@@ -297,6 +297,14 @@ export async function releaseBundle(bundleId: string) {
   return { released: items.filter((o) => o.status === "pending").length };
 }
 
+/** The orders a cart payment paid, in a fixed order (for refunds of the whole payment). */
+export async function ordersPaidByBundle(bundleId: string, gatewayPaymentId: string) {
+  return (await bundleOrders(bundleId))
+    .filter((o) => o.gatewayPaymentId === gatewayPaymentId)
+    .map((o) => ({ id: o.id, universityId: o.universityId, totalPaise: o.totalPaise, title: o.title }))
+    .sort((a, b) => a.id.localeCompare(b.id));
+}
+
 /**
  * For the webhook, which logs every event under one institute: a bundle's events are logged
  * under the institute of its first order (the bundle spans several; the log needs one).
