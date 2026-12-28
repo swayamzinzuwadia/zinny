@@ -12,7 +12,7 @@
 import { and, asc, eq, isNull, lt, sql } from "drizzle-orm";
 import type { Tx } from "@/db/client";
 import { assertCan, audit, emit, notify, peopleLite, reach, studentEnrolments, systemActorFor, withTenant, type Actor } from "@/server/core";
-import { ConflictError, NotFoundError, ValidationError } from "@/server/errors";
+import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "@/server/errors";
 import { attemptsInReach, canOnAttempt, hasReach, loadTest, testBatchIds, uni, type TestRow } from "./access";
 import { cleanResponse, correctOptionIds, markItem, percentOf, roundMarks } from "./lib/marking";
 import { shuffled } from "./lib/random";
@@ -49,19 +49,33 @@ function isUniqueViolation(e: unknown): boolean {
 /* ───────────────────────────── Which tests a student may take ───────────────────────────── */
 
 /**
- * The batch through which the student may take this test: an active enrolment in a batch the
- * test is for. Null when there is none. Tests in a series also need the series published.
+ * Whether the student may take this test, and through which batch: an active enrolment in a
+ * batch the test is for. A test in a series also needs the series published and reaching that
+ * batch. "hidden": nothing the student should know about (a draft, another course, another
+ * batch). "series_batch": the test alone would reach their batch, but its series doesn't.
  */
-export async function studentBatchFor(tx: Tx, userId: string, test: TestRow): Promise<string | null> {
-  if (test.status !== "published") return null;
+export type StudentAccess = { batchId: string } | { batchId: null; reason: "hidden" | "series_batch" };
+
+export async function studentAccess(tx: Tx, userId: string, test: TestRow): Promise<StudentAccess> {
+  const hidden = { batchId: null, reason: "hidden" } as const;
+  if (test.status !== "published") return hidden;
+  let series: TestRow | null = null;
   if (test.seriesId) {
-    const [series] = await tx.select({ status: assessTests.status }).from(assessTests).where(eq(assessTests.id, test.seriesId));
-    if (!series || series.status !== "published") return null;
+    [series = null] = await tx.select().from(assessTests).where(eq(assessTests.id, test.seriesId));
+    if (!series || series.status !== "published") return hidden;
   }
-  const mine = (await studentEnrolments(tx, userId)).filter((e) => e.status === "active" && e.courseId === test.courseId);
-  if (mine.length === 0) return null;
-  const allowed = new Set(await testBatchIds(tx, test));
-  return mine.find((e) => allowed.has(e.batchId))?.batchId ?? null;
+  const own = new Set(await testBatchIds(tx, test));
+  const mine = (await studentEnrolments(tx, userId)).filter((e) => e.status === "active" && e.courseId === test.courseId && own.has(e.batchId));
+  if (mine.length === 0) return hidden;
+  if (!series) return { batchId: mine[0].batchId };
+  const reached = new Set(await testBatchIds(tx, series));
+  const batchId = mine.find((e) => reached.has(e.batchId))?.batchId;
+  return batchId ? { batchId } : { batchId: null, reason: "series_batch" };
+}
+
+/** The batch through which the student may take this test, or null when they may not. */
+export async function studentBatchFor(tx: Tx, userId: string, test: TestRow): Promise<string | null> {
+  return (await studentAccess(tx, userId, test)).batchId;
 }
 
 export type WindowState = "upcoming" | "open" | "closed";
@@ -117,8 +131,14 @@ export async function startAttempt(actor: Actor, testId: string): Promise<{ atte
     withTenant(actor, async (tx) => {
       const test = await loadTest(tx, testId).catch(() => null);
       if (!test || test.kind === "series") throw new NotFoundError("Test");
-      const batchId = await studentBatchFor(tx, actor.userId, test);
-      if (!batchId) throw new NotFoundError("Test");
+      const access = await studentAccess(tx, actor.userId, test);
+      if (access.batchId === null) {
+        if (access.reason === "series_batch") {
+          throw new ForbiddenError("This test is part of a test series that isn't for your batch, so you can't take it. Ask your teacher if you think it should be.");
+        }
+        throw new NotFoundError("Test");
+      }
+      const batchId = access.batchId;
 
       const now = new Date();
       const open = await tx

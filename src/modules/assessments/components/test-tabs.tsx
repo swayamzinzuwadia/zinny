@@ -148,7 +148,7 @@ export function SettingsTab({ uni, info, wholeCourse, pickable }: { uni: string;
           {t.status === "published" ? (
             <>
               <p className="mb-4 text-body text-muted">
-                Published {t.publishedAt ? formatMoment(t.publishedAt, info.timezone) : ""}. Students in its batches can see it{t.seriesId ? " once the series is published" : ""}.
+                Published {t.publishedAt ? formatMoment(t.publishedAt, info.timezone) : ""}. {t.seriesId ? "Students in its batches that the series also reaches can see it once the series is published." : "Students in its batches can see it."}
               </p>
               {!ro && (
                 <ActionForm action={publishAction} resetOnSuccess={false}>
