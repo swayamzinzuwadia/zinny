@@ -70,6 +70,7 @@ export function EditTimingsSheet({
   slots,
   startDate,
   endDate,
+  changeFrom,
   action,
 }: {
   uni: string;
@@ -77,6 +78,8 @@ export function EditTimingsSheet({
   slots: { weekday: number; startTime: string; endTime: string }[];
   startDate: string;
   endDate: string;
+  /** The earliest day new timings may start, once the batch has held a class; null before that. */
+  changeFrom: string | null;
   action: FormAction;
 }) {
   return (
@@ -84,6 +87,11 @@ export function EditTimingsSheet({
       <SheetForm action={action} submitLabel="Save timings and tell students" pendingText="Saving…">
         <Hidden uni={uni} batchId={batchId} />
         <DayTimings initial={slots} />
+        {changeFrom && (
+          <Field label="New timings start on" hint="Classes before this day keep the times they had, with their attendance.">
+            <DateField name="slotsFrom" defaultValue={changeFrom} min={changeFrom} max={endDate} required />
+          </Field>
+        )}
         <div className="grid grid-cols-2 gap-3">
           <Field label="Starts on">
             <DateField name="startDate" defaultValue={startDate} required />

@@ -17,6 +17,67 @@ import {
 
 export type Slot = { weekday: number; startTime: string; endTime: string };
 
+/**
+ * Weekly timings a batch had before its latest ones, in force up to and including `until`.
+ * Kept when a running batch's timings change from a chosen date, so classes already held stay
+ * at the times they were held and their attendance stays attached to them.
+ */
+export type PastTimings = { until: string; slots: Slot[] };
+
+type Timed = { startDate: string; endDate: string; slots: Slot[]; earlier?: PastTimings[] };
+
+const byUntil = (earlier: PastTimings[] | undefined) => [...(earlier ?? [])].sort((a, b) => a.until.localeCompare(b.until));
+
+/** Stored past timings (`batch_past_slots` rows) grouped per batch, oldest first. */
+export function pastTimings(rows: readonly { batchId: string; until: string; weekday: number; startTime: string; endTime: string }[]): Map<string, PastTimings[]> {
+  const out = new Map<string, PastTimings[]>();
+  const sorted = [...rows].sort((a, b) => a.until.localeCompare(b.until) || a.weekday - b.weekday || a.startTime.localeCompare(b.startTime));
+  for (const r of sorted) {
+    const list = out.get(r.batchId) ?? [];
+    let group = list.find((g) => g.until === r.until);
+    if (!group) list.push((group = { until: r.until, slots: [] }));
+    group.slots.push({ weekday: r.weekday, startTime: r.startTime, endTime: r.endTime });
+    out.set(r.batchId, list);
+  }
+  return out;
+}
+
+/** The weekly timings in force on a date: `slots`, unless the timings changed from a later date. */
+export function slotsOn(b: { slots: Slot[]; earlier?: PastTimings[] }, date: string): Slot[] {
+  for (const e of byUntil(b.earlier)) if (date <= e.until) return e.slots;
+  return b.slots;
+}
+
+/** A batch's dates cut into stretches that each have one set of weekly timings, in order. */
+export function timingSpans(b: Timed): { from: string; to: string; slots: Slot[] }[] {
+  const spans: { from: string; to: string; slots: Slot[] }[] = [];
+  let from = b.startDate;
+  for (const e of byUntil(b.earlier)) {
+    if (e.until < from) continue;
+    if (from > b.endDate) return spans;
+    spans.push({ from, to: minDate(e.until, b.endDate), slots: e.slots });
+    from = addDays(e.until, 1);
+  }
+  if (from <= b.endDate) spans.push({ from, to: b.endDate, slots: b.slots });
+  return spans;
+}
+
+/**
+ * The batch's timings after a change that starts on `from`: every date before it keeps the
+ * timings it had, and a change that was still to come on or after `from` is dropped.
+ */
+export function changeTimingsFrom(b: Timed, slots: Slot[], from: string): { slots: Slot[]; earlier: PastTimings[] } {
+  const until = addDays(from, -1);
+  const earlier: PastTimings[] = [];
+  for (const span of timingSpans(b)) {
+    if (span.from > until) break;
+    if (span.slots.length > 0) earlier.push({ until: minDate(span.to, until), slots: span.slots });
+  }
+  // The last stretch kept runs right up to the change, also when the batch's dates moved.
+  if (earlier.length > 0) earlier[earlier.length - 1] = { ...earlier[earlier.length - 1], until };
+  return { slots, earlier };
+}
+
 export type Override = {
   date: string;
   kind: "cancelled" | "rescheduled" | "extra";
@@ -45,10 +106,10 @@ export function latestOverrides<T extends { id: string; batchId: string; date: s
  * A batch's usual (weekly) classes on a date, earliest first: none outside its dates or on a
  * weekday it doesn't meet. A cancel or move of a date takes all of them.
  */
-export function usualClasses(b: { startDate: string; endDate: string; slots: Slot[] }, date: string): Slot[] {
+export function usualClasses(b: Timed, date: string): Slot[] {
   if (date < b.startDate || date > b.endDate) return [];
   const wd = isoWeekday(date);
-  return b.slots.filter((s) => s.weekday === wd).sort((x, y) => x.startTime.localeCompare(y.startTime));
+  return slotsOn(b, date).filter((s) => s.weekday === wd).sort((x, y) => x.startTime.localeCompare(y.startTime));
 }
 
 /** Whether a class on `date` starting at `start` is still ahead (hasn't started), at `today` and `minutesNow` in the institute's time zone. */
@@ -101,7 +162,10 @@ export type ScheduledBatch = {
   courseTitle: string;
   startDate: string;
   endDate: string;
+  /** The latest weekly timings: in force from the day after the last of `earlier`, or from the start. */
   slots: Slot[];
+  /** Timings the batch had before a change from a chosen date (see PastTimings). */
+  earlier?: PastTimings[];
   overrides?: Override[];
   faculty?: string[];
   joinUrl?: string | null;
@@ -152,7 +216,7 @@ export function expandSessions(batches: ScheduledBatch[], from: string, to: stri
     for (let d = start; d <= end; d = addDays(d, 1)) {
       if (removedDates.has(d)) continue;
       const wd = isoWeekday(d);
-      for (const s of b.slots) {
+      for (const s of slotsOn(b, d)) {
         if (s.weekday === wd) out.push({ ...base, date: d, startTime: s.startTime, endTime: s.endTime, kind: "regular", note: null });
       }
     }
@@ -195,7 +259,7 @@ function oneOffSessions(b: ScheduledBatch): Session[] {
   const dated = (b.overrides ?? []).filter((o) => (o.kind === "rescheduled" && o.newDate) || o.kind === "extra");
   if (dated.length === 0) return [];
   const dates = dated.map((o) => (o.kind === "rescheduled" ? o.newDate! : o.date)).sort();
-  return expandSessions([{ ...b, slots: [] }], dates[0], dates[dates.length - 1]).filter((s) => s.kind !== "regular");
+  return expandSessions([{ ...b, slots: [], earlier: [] }], dates[0], dates[dates.length - 1]).filter((s) => s.kind !== "regular");
 }
 
 /**
@@ -220,22 +284,26 @@ export function findClashes(candidate: ScheduledBatch, existing: ScheduledBatch[
     if (other.batchId === candidate.batchId) continue;
     const label = { batchId: other.batchId, batchName: other.batchName, courseTitle: other.courseTitle };
     // With `from` (today), weeks that are already over don't count: an overlap that has ended is no clash.
-    const began = maxDate(candidate.startDate, other.startDate);
-    const from = opts.from ? maxDate(began, opts.from) : began;
-    const to = minDate(candidate.endDate, other.endDate);
+    // A batch whose timings changed from a date is compared stretch by stretch: each has its own timings.
+    const seen = new Set<number>();
+    for (const mine of timingSpans(candidate)) {
+      for (const theirs of timingSpans(other)) {
+        const began = maxDate(mine.from, theirs.from);
+        const from = opts.from ? maxDate(began, opts.from) : began;
+        const to = minDate(mine.to, theirs.to);
+        if (from > to) continue;
 
-    if (from <= to) {
-      const weekdaysInOverlap = new Set<number>();
-      const span = Math.min(daysBetween(from, to), 6);
-      for (let i = 0; i <= span; i++) weekdaysInOverlap.add(isoWeekday(addDays(from, i)));
+        const weekdaysInOverlap = new Set<number>();
+        const span = Math.min(daysBetween(from, to), 6);
+        for (let i = 0; i <= span; i++) weekdaysInOverlap.add(isoWeekday(addDays(from, i)));
 
-      const seen = new Set<number>();
-      for (const a of candidate.slots) {
-        for (const b of other.slots) {
-          if (a.weekday !== b.weekday || !weekdaysInOverlap.has(a.weekday) || seen.has(a.weekday)) continue;
-          if (timesOverlap(a.startTime, a.endTime, b.startTime, b.endTime)) {
-            seen.add(a.weekday);
-            clashes.push({ ...label, weekday: a.weekday, when: `${weekdayLabel(b.weekday)} ${formatTime(b.startTime)}–${formatTime(b.endTime)}` });
+        for (const a of mine.slots) {
+          for (const b of theirs.slots) {
+            if (a.weekday !== b.weekday || !weekdaysInOverlap.has(a.weekday) || seen.has(a.weekday)) continue;
+            if (timesOverlap(a.startTime, a.endTime, b.startTime, b.endTime)) {
+              seen.add(a.weekday);
+              clashes.push({ ...label, weekday: a.weekday, when: `${weekdayLabel(b.weekday)} ${formatTime(b.startTime)}–${formatTime(b.endTime)}` });
+            }
           }
         }
       }
@@ -567,10 +635,9 @@ export function batchTimetable(batch: ScheduledBatch, sections: PlanSection[], p
 
   // Dates that lost their class (and aren't class days through an extra class).
   const offDays: OffDay[] = [];
-  const slotDays = new Set(batch.slots.map((s) => s.weekday));
   for (const o of batch.overrides ?? []) {
     if (o.kind === "extra" || byDate.has(o.date) || offDays.some((d) => d.date === o.date)) continue;
-    if (o.date < batch.startDate || o.date > batch.endDate || !slotDays.has(isoWeekday(o.date))) continue;
+    if (usualClasses(batch, o.date).length === 0) continue;
     offDays.push({
       date: o.date,
       weekday: isoWeekday(o.date),

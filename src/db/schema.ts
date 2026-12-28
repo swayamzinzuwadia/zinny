@@ -337,6 +337,26 @@ export const batchSlots = pgTable("batch_slots", {
 ]);
 
 /**
+ * Weekly timings a batch had before its latest ones (`batch_slots`), kept when a running
+ * batch's timings change from a chosen date: they stay in force up to and including `until`,
+ * so classes already held keep their times and their attendance. Rows with the same batch and
+ * `until` are one set of timings. Read through `scheduledBatches`; written only by `updateBatch`.
+ */
+export const batchPastSlots = pgTable("batch_past_slots", {
+  id: id(),
+  universityId: universityId(),
+  batchId: uuid("batch_id").notNull().references(() => batches.id, { onDelete: "cascade" }),
+  until: date("until").notNull(),
+  weekday: smallint("weekday").notNull(),
+  startTime: time("start_time").notNull(),
+  endTime: time("end_time").notNull(),
+}, (t) => [
+  check("past_slot_weekday", sql`${t.weekday} between 1 and 7`),
+  check("past_slot_times", sql`${t.endTime} > ${t.startTime}`),
+  index("batch_past_slots_batch_idx").on(t.batchId, t.until),
+]);
+
+/**
  * A day or days off for many batches at once (admin redesign, part 8: Live classes › Changes and
  * holidays). The holiday itself only names the dates and the reason; each class it calls off is
  * a cancel in `session_overrides` carrying its `holiday_id`, so one class can be taken back on

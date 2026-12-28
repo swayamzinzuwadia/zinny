@@ -6,6 +6,7 @@
 import { and, asc, eq, exists, gt, gte, inArray, isNull, lt, lte, ne, or, sql, type SQL } from "drizzle-orm";
 import type { Tx } from "@/db/client";
 import {
+  batchPastSlots,
   batchSlots,
   batchSwitchRequests,
   batches,
@@ -29,7 +30,24 @@ import { clearFacultyFromSectionsTx } from "./batch-plan";
 import { loadCourse } from "./courses";
 import { hodsOf, notify } from "./notifications";
 import { clashSentence } from "../lib/clashes";
-import { changeOptions, classAhead, classNotOver, describeSlots, expandSessions, findClashes, latestOverrides, usualClasses, validateSlots, weeklyClashes, type Clash, type ScheduledBatch, type Slot } from "./schedule";
+import {
+  changeOptions,
+  changeTimingsFrom,
+  classAhead,
+  classNotOver,
+  describeSlots,
+  expandSessions,
+  findClashes,
+  latestOverrides,
+  pastTimings,
+  usualClasses,
+  validateSlots,
+  weeklyClashes,
+  type Clash,
+  type PastTimings,
+  type ScheduledBatch,
+  type Slot,
+} from "./schedule";
 
 const TEACHING_ROLES = ["hod", "permanent_faculty", "visiting_faculty"] as const;
 
@@ -60,6 +78,16 @@ export async function seatsTaken(tx: Tx, batchId: string, excludeEnrolmentId?: s
   return n;
 }
 
+/**
+ * The weekly timings each batch had before its latest ones, oldest first (see PastTimings).
+ * Anything that builds a ScheduledBatch for dated work (a timetable, a clash check) passes
+ * these on as `earlier`; a label of the batch's timings needs only `batch_slots`.
+ */
+export async function pastTimingsOf(tx: Tx, batchIds: string[]): Promise<Map<string, PastTimings[]>> {
+  if (batchIds.length === 0) return new Map();
+  return pastTimings(await tx.select().from(batchPastSlots).where(inArray(batchPastSlots.batchId, batchIds)));
+}
+
 /** Batches with their timings, overrides and faculty — the input the timetable and clash check need. */
 export async function scheduledBatches(tx: Tx, batchIds: string[]): Promise<(ScheduledBatch & { seatLimit: number; status: string; departmentId: string })[]> {
   if (batchIds.length === 0) return [];
@@ -73,6 +101,7 @@ export async function scheduledBatches(tx: Tx, batchIds: string[]): Promise<(Sch
   // In week order: clashes, timetables and timing labels walk the slots in this order, and a
   // table without ORDER BY comes back in whatever order its rows sit on disk.
   const slots = await tx.select().from(batchSlots).where(inArray(batchSlots.batchId, batchIds)).orderBy(asc(batchSlots.weekday), asc(batchSlots.startTime));
+  const earlier = await pastTimingsOf(tx, batchIds);
   // The latest cancel or move for each date, and every extra class (see latestOverrides).
   const overrides = latestOverrides(await tx.select().from(sessionOverrides).where(inArray(sessionOverrides.batchId, batchIds)));
   const now = new Date();
@@ -96,6 +125,7 @@ export async function scheduledBatches(tx: Tx, batchIds: string[]): Promise<(Sch
     departmentId: batch.departmentId,
     joinUrl: batch.meetingUrl,
     slots: slots.filter((s) => s.batchId === batch.id).map((s) => ({ weekday: s.weekday, startTime: s.startTime, endTime: s.endTime })),
+    earlier: earlier.get(batch.id) ?? [],
     overrides: overrides
       .filter((o) => o.batchId === batch.id)
       .map((o) => ({ date: o.date, kind: o.kind, newDate: o.newDate, startTime: o.startTime, endTime: o.endTime, note: o.note })),
@@ -337,7 +367,39 @@ export async function createBatchTx(tx: Tx, actor: Actor, input: BatchInput) {
 
 export type BatchPatch = Partial<Pick<BatchInput, "name" | "startDate" | "endDate" | "seatLimit" | "slots" | "meetingUrl" | "approvalRequired">> & {
   status?: "open" | "closed" | "archived";
+  /**
+   * The day new weekly timings (`slots`) start, for a batch that is already running. Classes
+   * before it keep the times they had. Left out: today, or tomorrow once one of today's
+   * classes has started. A batch that hasn't begun has its timings replaced outright.
+   */
+  slotsFrom?: string;
 };
+
+/** The batch's usual classes that have started, oldest first. */
+function heldClasses(b: ScheduledBatch, at: Now) {
+  return expandSessions([b], b.startDate, at.today).filter((x) => x.kind === "regular" && !classAhead(x.date, x.startTime, at.today, at.minutes));
+}
+
+/**
+ * For the timings form: the earliest day new weekly timings may start, or null while no class
+ * has been held (new timings then simply replace the old ones). Needs `batch.update`.
+ */
+export async function timingsChangeDay(actor: Actor, batchId: string, opts: { now?: Date } = {}): Promise<string | null> {
+  return withTenant(actor, async (tx) => {
+    const { batch, target } = await loadBatch(tx, uni(actor), batchId);
+    assertCan(actor, "batch.update", target);
+    if (batch.recorded) return null;
+    const [b] = await scheduledBatches(tx, [batchId]);
+    const at = await nowAt(tx, uni(actor), opts.now);
+    return heldClasses(b, at).length > 0 ? earliestTimingsChange(b, at) : null;
+  });
+}
+
+/** The day new timings start when nobody picked one, and the earliest day that may be picked. */
+export function earliestTimingsChange(b: ScheduledBatch, at: Now): string {
+  const startedToday = usualClasses(b, at.today).some((s) => toMinutes(s.startTime) <= at.minutes);
+  return startedToday ? addDays(at.today, 1) : at.today;
+}
 
 const slotKey = (s: Slot) => `${s.weekday}|${normaliseTime(s.startTime)}|${normaliseTime(s.endTime)}`;
 
@@ -348,8 +410,13 @@ const slotKey = (s: Slot) => `${s.weekday}|${normaliseTime(s.startTime)}|${norma
  * pick another time. Only clashes the change would create count: a student who is already in
  * two clashing batches doesn't stop an edit that leaves that as it was. Moving or adding a
  * single class (`addSessionOverride`) is never refused.
+ *
+ * Classes already held are never rewritten, because attendance is kept against a class's date
+ * and start time. New timings for a running batch start on a day (`slotsFrom`, today at the
+ * earliest) and every class before it keeps the times it had; and the batch's dates can't
+ * move so that a class already held falls outside them.
  */
-export async function updateBatch(actor: Actor, batchId: string, patch: BatchPatch) {
+export async function updateBatch(actor: Actor, batchId: string, patch: BatchPatch, opts: { now?: Date } = {}) {
   if (patch.slots) {
     const e = validateSlots(patch.slots);
     if (e) throw new ValidationError(e);
@@ -385,11 +452,49 @@ export async function updateBatch(actor: Actor, batchId: string, patch: BatchPat
       if (same) patch = { ...patch, slots: undefined };
     }
     const scheduleChanged = !!patch.slots || next.startDate !== batch.startDate || next.endDate !== batch.endDate;
+    let timings: { slots: Slot[]; earlier: PastTimings[] } | null = null;
+    let timingsFrom: string | null = null;
     if (scheduleChanged && !batch.recorded) {
       // The dates were just written above, the timings not yet: put the batch back as it was to compare.
       const [loaded] = await scheduledBatches(tx, [batchId]);
       const now: ScheduledBatch = { ...loaded, startDate: batch.startDate, endDate: batch.endDate };
-      const then: ScheduledBatch = { ...loaded, startDate: next.startDate, endDate: next.endDate, slots: patch.slots ?? loaded.slots };
+      const at = await nowAt(tx, uni(actor), opts.now);
+
+      // A class that has started keeps its place: the dates can't move to leave it outside them.
+      const held = heldClasses(now, at);
+      const dropped = held.filter((x) => x.date < next.startDate || x.date > next.endDate);
+      if (dropped.length > 0) {
+        const first = held[0].date;
+        const last = held[held.length - 1].date;
+        throw new ConflictError(
+          dropped[0].date < next.startDate
+            ? `This batch has held classes since ${formatDate(first)}, so it can't start later than that.`
+            : `This batch has held classes up to ${formatDate(last)}, so it can't end before that.`,
+          "classes_held",
+        );
+      }
+
+      if (patch.slots) {
+        const earliest = earliestTimingsChange(now, at);
+        if (held.length === 0 && !patch.slotsFrom) {
+          // Nothing has been held: the new timings are simply the batch's timings.
+          timings = { slots: patch.slots, earlier: [] };
+        } else {
+          timingsFrom = patch.slotsFrom ?? earliest;
+          if (!/^\d{4}-\d{2}-\d{2}$/.test(timingsFrom)) throw new ValidationError("Choose the day the new timings start.");
+          if (timingsFrom < earliest) {
+            throw new ValidationError(
+              earliest === at.today
+                ? `New timings can start today (${formatDate(at.today)}) or later. Classes already held keep their times.`
+                : `Today's class has already started, so new timings can start tomorrow (${formatDate(earliest)}) or later.`,
+            );
+          }
+          if (timingsFrom > next.endDate) throw new ValidationError(`The batch ends on ${formatDate(next.endDate)}. Choose a day on or before that for the new timings to start.`);
+          timings = changeTimingsFrom({ ...now, startDate: next.startDate, endDate: next.endDate }, patch.slots, timingsFrom);
+        }
+      }
+
+      const then: ScheduledBatch = { ...loaded, startDate: next.startDate, endDate: next.endDate, ...(timings ?? {}) };
       const others = await othersOfStudentsTx(tx, batch, { lock: true });
       // A student who is in two clashing batches already doesn't stop an edit, unless it adds a day of overlap they didn't have.
       const already = new Set(doubleBooked(now, others).flatMap((d) => d.clashes.map((c) => `${d.userId} ${d.otherBatchId} ${c.weekday}`)));
@@ -408,9 +513,10 @@ export async function updateBatch(actor: Actor, batchId: string, patch: BatchPat
       }
     }
     if (patch.slots) {
+      const stored = timings ?? { slots: patch.slots, earlier: [] };
       await tx.delete(batchSlots).where(eq(batchSlots.batchId, batchId));
       await tx.insert(batchSlots).values(
-        patch.slots.map((s) => ({
+        stored.slots.map((s) => ({
           universityId: uni(actor),
           batchId,
           weekday: s.weekday,
@@ -418,17 +524,25 @@ export async function updateBatch(actor: Actor, batchId: string, patch: BatchPat
           endTime: normaliseTime(s.endTime),
         })),
       );
+      await tx.delete(batchPastSlots).where(eq(batchPastSlots.batchId, batchId));
+      const past = stored.earlier.flatMap((e) =>
+        e.slots.map((x) => ({ universityId: uni(actor), batchId, until: e.until, weekday: x.weekday, startTime: normaliseTime(x.startTime), endTime: normaliseTime(x.endTime) })),
+      );
+      if (past.length > 0) await tx.insert(batchPastSlots).values(past);
     }
     if (scheduleChanged) {
       const [course] = await tx.select().from(courses).where(eq(courses.id, batch.courseId));
       await notify(tx, uni(actor), await studentsIn(tx, batchId), {
         kind: "timetable.changed",
         title: `${course.title}: ${next.name} timings changed`,
-        body: patch.slots ? `New timings: ${describeSlots(patch.slots)}.` : `New dates: ${formatDate(next.startDate)} to ${formatDate(next.endDate)}.`,
+        body: patch.slots
+          ? `New timings${timingsFrom ? ` from ${formatDate(timingsFrom)}` : ""}: ${describeSlots(patch.slots)}.`
+          : `New dates: ${formatDate(next.startDate)} to ${formatDate(next.endDate)}.`,
         data: { batchId },
       });
     }
-    await audit(tx, actor, "batch.update", "batch", batchId, patch as Record<string, unknown>);
+    await audit(tx, actor, "batch.update", "batch", batchId, { ...(patch as Record<string, unknown>), ...(timingsFrom ? { slotsFrom: timingsFrom } : {}) });
+    return { timingsFrom };
   });
 }
 
@@ -467,6 +581,16 @@ export type OverrideRow = typeof sessionOverrides.$inferSelect;
 /** The institute's today and the minutes since its midnight. */
 export type Now = { today: string; minutes: number };
 
+/** The weekly timings a batch had before its latest ones, oldest first. */
+export async function earlierOf(tx: Tx, batchId: string): Promise<PastTimings[]> {
+  return (await pastTimingsOf(tx, [batchId])).get(batchId) ?? [];
+}
+
+/** A batch's dates and weekly timings, with the timings it had before: what `usualClasses` needs for any date. */
+export async function timedOf(tx: Tx, batch: { id: string; startDate: string; endDate: string }) {
+  return { startDate: batch.startDate, endDate: batch.endDate, slots: await slotsOf(tx, batch.id), earlier: await earlierOf(tx, batch.id) };
+}
+
 /** A batch's weekly slots, earliest first. */
 export async function slotsOf(tx: Tx, batchId: string): Promise<Slot[]> {
   const rows = await tx.select().from(batchSlots).where(eq(batchSlots.batchId, batchId)).orderBy(asc(batchSlots.weekday), asc(batchSlots.startTime));
@@ -478,9 +602,8 @@ export async function standingChanges(tx: Tx, batchId: string): Promise<Override
   return latestOverrides(await tx.select().from(sessionOverrides).where(eq(sessionOverrides.batchId, batchId)));
 }
 
-export async function nowAt(tx: Tx, universityId: string): Promise<Now> {
+export async function nowAt(tx: Tx, universityId: string, now = new Date()): Promise<Now> {
   const [u] = await tx.select({ timezone: universities.timezone }).from(universities).where(eq(universities.id, universityId));
-  const now = new Date();
   return { today: todayIn(u.timezone, now), minutes: minutesNowIn(u.timezone, now) };
 }
 
@@ -555,7 +678,7 @@ export function overlapNote(overlaps: OneOffOverlap[]): string {
  */
 async function addOverrideTx(tx: Tx, actor: Actor, batch: typeof batches.$inferSelect, input: OverrideInput, opts: { exact?: boolean } = {}) {
   const batchId = batch.id;
-  const sched = { startDate: batch.startDate, endDate: batch.endDate, slots: await slotsOf(tx, batchId) };
+  const sched = await timedOf(tx, batch);
   const standing = await standingChanges(tx, batchId);
   const now = await nowAt(tx, uni(actor));
   const verb = input.kind === "cancelled" ? "cancel" : "move";
@@ -725,7 +848,7 @@ export async function listSessionChanges(actor: Actor, batchId: string): Promise
   return withTenant(actor, async (tx) => {
     const { batch, target } = await loadBatch(tx, uni(actor), batchId);
     assertCan(actor, "batch.update", target);
-    const sched = { startDate: batch.startDate, endDate: batch.endDate, slots: await slotsOf(tx, batch.id) };
+    const sched = await timedOf(tx, batch);
     const now = await nowAt(tx, uni(actor));
     return (await standingChanges(tx, batch.id))
       .map((o) => {
@@ -756,7 +879,7 @@ async function changeToUndo(tx: Tx, batch: typeof batches.$inferSelect, changeId
     : [];
   // Only a change that still stands: one replaced by a later change to its date is gone.
   if (!change || !(await standingChanges(tx, batch.id)).some((o) => o.id === change.id)) throw new ChangeGoneError();
-  const usual = usualClasses({ startDate: batch.startDate, endDate: batch.endDate, slots: await slotsOf(tx, batch.id) }, change.date);
+  const usual = usualClasses(await timedOf(tx, batch), change.date);
   const now = await nowAt(tx, universityId);
   return { change, usual, now, ...changeOptions(change, usual, now.today, now.minutes) };
 }

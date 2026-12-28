@@ -13,12 +13,12 @@ import "server-only";
  */
 import { and, asc, desc, eq, ilike, inArray, isNotNull, isNull, ne, or, sql, type SQL } from "drizzle-orm";
 import { systemDb } from "@/db/client";
-import { batchSlots, batches, courses, enrolments, invoices, orders, roleAssignments, sessionOverrides, universities, users } from "@/db/schema";
+import { batchPastSlots, batchSlots, batches, courses, enrolments, invoices, orders, roleAssignments, sessionOverrides, universities, users } from "@/db/schema";
 import { contentCourseProgress } from "@/modules/content-progress/schema";
 import { recordedOutline, type RecordedOutline } from "@/modules/content-progress/recorded";
 import { spacesFor } from "@/server/auth/session";
 import { audit, cancelHold, ensureStudentRecordTx, gstFor, holdRecordedSeat, loadActor, systemActorFor, todayIn, withTenant } from "@/server/core";
-import { expandSessions, findClashes, holdMarketplaceSeat, latestOverrides, type Clash, type ScheduledBatch, type Slot } from "@/server/core";
+import { expandSessions, findClashes, holdMarketplaceSeat, latestOverrides, pastTimings, type Clash, type ScheduledBatch, type Slot } from "@/server/core";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "@/server/errors";
 import { clashSentence } from "@/server/lib/clashes";
 import { daysBetween, minutesNowIn, toMinutes } from "@/server/lib/dates";
@@ -151,7 +151,7 @@ async function batchFacts(batchIds: string[]): Promise<Map<string, BatchFacts>> 
   const out = new Map<string, BatchFacts>();
   if (ids.length === 0) return out;
   const db = systemDb();
-  const [rows, slots, overrides, faculty] = await Promise.all([
+  const [rows, slots, overrides, earlier, faculty] = await Promise.all([
     db
       .select({
         batch: batches,
@@ -165,6 +165,7 @@ async function batchFacts(batchIds: string[]): Promise<Map<string, BatchFacts>> 
       .where(inArray(batches.id, ids)),
     db.select().from(batchSlots).where(inArray(batchSlots.batchId, ids)).orderBy(asc(batchSlots.weekday), asc(batchSlots.startTime)),
     db.select().from(sessionOverrides).where(inArray(sessionOverrides.batchId, ids)).then(latestOverrides),
+    db.select().from(batchPastSlots).where(inArray(batchPastSlots.batchId, ids)).then(pastTimings),
     db
       .select({ batchId: roleAssignments.batchId, name: users.name, endsAt: roleAssignments.endsAt })
       .from(roleAssignments)
@@ -186,6 +187,7 @@ async function batchFacts(batchIds: string[]): Promise<Map<string, BatchFacts>> 
           startDate: b.startDate,
           endDate: b.endDate,
           slots: mine,
+          earlier: earlier.get(b.id) ?? [],
           overrides: overrides
             .filter((o) => o.batchId === b.id)
             .map((o) => ({ date: o.date, kind: o.kind, newDate: o.newDate, startTime: o.startTime, endTime: o.endTime, note: o.note })),
@@ -764,7 +766,7 @@ async function schedulesAcross(batchIds: string[]): Promise<Map<string, ClashSou
   const out = new Map<string, ClashSource>();
   if (ids.length === 0) return out;
   const db = systemDb();
-  const [rows, slots, overrides] = await Promise.all([
+  const [rows, slots, overrides, earlier] = await Promise.all([
     db
       .select({ batch: batches, courseTitle: courses.title, timezone: universities.timezone, institute: universities.name })
       .from(batches)
@@ -773,6 +775,7 @@ async function schedulesAcross(batchIds: string[]): Promise<Map<string, ClashSou
       .where(and(inArray(batches.id, ids), eq(batches.recorded, false))),
     db.select().from(batchSlots).where(inArray(batchSlots.batchId, ids)).orderBy(asc(batchSlots.weekday), asc(batchSlots.startTime)),
     db.select().from(sessionOverrides).where(inArray(sessionOverrides.batchId, ids)).then(latestOverrides),
+    db.select().from(batchPastSlots).where(inArray(batchPastSlots.batchId, ids)).then(pastTimings),
   ]);
   for (const { batch: b, courseTitle, timezone, institute } of rows) {
     out.set(b.id, {
@@ -783,6 +786,7 @@ async function schedulesAcross(batchIds: string[]): Promise<Map<string, ClashSou
       startDate: b.startDate,
       endDate: b.endDate,
       slots: slots.filter((s) => s.batchId === b.id).map((s) => ({ weekday: s.weekday, startTime: s.startTime, endTime: s.endTime })),
+      earlier: earlier.get(b.id) ?? [],
       overrides: overrides
         .filter((o) => o.batchId === b.id)
         .map((o) => ({ date: o.date, kind: o.kind, newDate: o.newDate, startTime: o.startTime, endTime: o.endTime, note: o.note })),

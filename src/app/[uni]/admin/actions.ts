@@ -240,17 +240,19 @@ export async function updateBatchAction(_: ActionState, data: FormData): Promise
   return attempt(async () => {
     const days = data.getAll("day");
     const status = str(data, "status");
-    await updateBatch(actor, batchId, {
+    const saved = await updateBatch(actor, batchId, {
       ...(data.has("name") && { name: str(data, "name") }),
       ...(data.has("startDate") && { startDate: str(data, "startDate") }),
       ...(data.has("endDate") && { endDate: str(data, "endDate") }),
       ...(data.has("seatLimit") && { seatLimit: num(data, "seatLimit") }),
       ...(data.has("meetingUrl") && { meetingUrl: str(data, "meetingUrl") }),
       ...(days.length > 0 && { slots: slotsFrom(data) }),
+      ...(days.length > 0 && str(data, "slotsFrom") && { slotsFrom: str(data, "slotsFrom") }),
       ...(status === "open" || status === "closed" ? { status } : {}),
       ...(data.has("approvalShown") && { approvalRequired: str(data, "approvalRequired") === "on" }),
     });
     revalidatePath(`/${uni}/admin`, "layout");
+    if (saved.timingsFrom) return `New timings start on ${formatDate(saved.timingsFrom)}. Classes before that keep their times. Students were told.`;
     return days.length > 0 ? "Timings saved. Students were told." : "Batch saved.";
   });
 }

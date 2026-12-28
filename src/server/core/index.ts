@@ -49,8 +49,8 @@ export type { EnsureStudentInput, StudentDetails, StudentFilter, StudentPatch } 
 
 // Calendar
 export { scheduledBatches } from "../services/batches";
-export { expandSessions, findClashes, latestOverrides, usualClasses } from "../services/schedule";
-export type { Clash, ScheduledBatch, Session, Slot, Override } from "../services/schedule";
+export { expandSessions, findClashes, latestOverrides, pastTimings, slotsOn, usualClasses } from "../services/schedule";
+export type { Clash, PastTimings, ScheduledBatch, Session, Slot, Override } from "../services/schedule";
 export { studentTimetable } from "../services/timetable";
 // A batch's classes with their plan: day number, section, its teachers and the topic (admin redesign, part 8: a class's page).
 export { annotateWithPlansTx } from "../services/batch-plan";

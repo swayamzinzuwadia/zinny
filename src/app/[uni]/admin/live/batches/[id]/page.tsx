@@ -28,7 +28,7 @@ import { clashLines } from "@/server/lib/clashes";
 import { formatTime } from "@/server/lib/dates";
 import { visibleSlots } from "@/server/registry";
 import { getBatchPlan, inchargeChoices, plansToCopy } from "@/server/services/batch-plan";
-import { batchStudents, getBatchDetail, listSessionChanges, studentsInTwoClasses, teacherClashes, type RosterStudent, type SessionChange } from "@/server/services/batches";
+import { batchStudents, getBatchDetail, listSessionChanges, studentsInTwoClasses, teacherClashes, timingsChangeDay, type RosterStudent, type SessionChange } from "@/server/services/batches";
 import { listEnrolmentRequests, listSwitchRequests, studentsToAdd } from "@/server/services/enrolment";
 import { teachersForDepartment } from "@/server/services/users";
 import { RECORDED_BATCH_LABEL } from "@/server/lib/recorded-batch";
@@ -891,7 +891,7 @@ async function WorkspaceSheets(p: {
     return (
       <ChangeClassSheet
         uni={uni}
-        batch={{ id: batch.id, label: p.label, startDate: batch.startDate, endDate: batch.endDate, slots: p.schedule.slots, changes: p.changes }}
+        batch={{ id: batch.id, label: p.label, startDate: batch.startDate, endDate: batch.endDate, slots: p.schedule.slots, earlier: p.schedule.earlier, changes: p.changes }}
         date={p.sheetDate}
         today={p.today}
         action={changeClassAction}
@@ -901,7 +901,18 @@ async function WorkspaceSheets(p: {
     const addable = await studentsToAdd(actor, batch.id);
     return <AddStudentsSheet uni={uni} batchId={batch.id} students={addable.map((s) => ({ name: s.name, email: s.email }))} seatsLeft={p.seatsLeft} action={addStudentAction} />;
   }
-  if (sheet === EDIT_TIMINGS && p.canEdit) return <EditTimingsSheet uni={uni} batchId={batch.id} slots={p.schedule.slots} startDate={batch.startDate} endDate={batch.endDate} action={updateBatchAction} />;
+  if (sheet === EDIT_TIMINGS && p.canEdit)
+    return (
+      <EditTimingsSheet
+        uni={uni}
+        batchId={batch.id}
+        slots={p.schedule.slots}
+        startDate={batch.startDate}
+        endDate={batch.endDate}
+        changeFrom={await timingsChangeDay(actor, batch.id)}
+        action={updateBatchAction}
+      />
+    );
   if (sheet === BATCH_LINK && p.canEdit) return <BatchLinkSheet uni={uni} batchId={batch.id} meetingUrl={batch.meetingUrl} action={updateBatchAction} />;
   if (sheet === ADD_TEACHER && p.canStaff) {
     const staff = await teachersForDepartment(actor, batch.departmentId);
