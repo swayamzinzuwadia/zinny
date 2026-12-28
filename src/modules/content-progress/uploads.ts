@@ -8,13 +8,14 @@
  * The real file type is read from the first bytes; the browser's claim is never trusted.
  * Every step checks `content.manage` on the lesson's course again.
  */
+import { randomUUID } from "node:crypto";
 import { and, eq, lt, sql } from "drizzle-orm";
 import { assertCan, audit, courseTarget, storage, withTenant, type Actor } from "@/server/core";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "@/server/errors";
 import { isUuid, loadLesson, uni } from "./internal";
 import { MAX_BYTES, PART_SIZE, formatBytes, partCount, partLength, safeFileName, sniffType, type UploadKind } from "./lib/files";
 import { contentUploads } from "./schema";
-import { afterCommit, storeContent, type AfterCommit } from "./service";
+import { afterCommit, storeContent, unusedKeys, type AfterCommit } from "./service";
 
 const partKey = (universityId: string, uploadId: string, n: number) => `${universityId}/content-progress/uploads/${uploadId}/part-${n}`;
 
@@ -115,7 +116,9 @@ export async function finishUpload(actor: Actor, uploadId: string) {
   }
   if (sniffType(u.kind, file.subarray(0, 16)) !== u.contentType) throw new ValidationError("This file's type changed while it uploaded. Start again.");
 
-  const key = `${uni(actor)}/content-progress/lessons/${u.lessonId}/${u.id.slice(0, 8)}-${u.fileName}`;
+  // A name of this call's own, never the upload's: two finishes of one upload at the same
+  // moment (a double click, a retry) must not write, and then clean up, the same file.
+  const key = `${uni(actor)}/content-progress/lessons/${u.lessonId}/${randomUUID().slice(0, 8)}-${u.fileName}`;
   await s.put({ key, body: file, contentType: u.contentType });
 
   const content =
@@ -128,11 +131,17 @@ export async function finishUpload(actor: Actor, uploadId: string) {
       // Lock the upload so a double "finish" stores the file once.
       const [row] = await tx.select().from(contentUploads).where(eq(contentUploads.id, u.id)).for("update");
       if (!row) throw new ConflictError("This upload has already finished.", "finished");
+      // storeContent locks the lesson's row before it reads the file being replaced (after the
+      // course's progress rows, the order every curriculum change uses), so a second upload
+      // finishing for the same lesson waits here and replaces the first one's file, not the
+      // file both of them saw before. It hands back only files no lesson plays after the swap.
       await storeContent(actor, u.lessonId, { expect: u.kind, content, action: u.kind === "pdf" ? "content.lesson_pdf" : "content.lesson_video_upload", tx, later });
       await tx.delete(contentUploads).where(eq(contentUploads.id, u.id));
     });
   } catch (e) {
-    await s.delete(key).catch(() => {});
+    // Nothing points at this call's file, so it goes. If the check can't run, the file stays.
+    const orphans = await withTenant(actor, (tx) => unusedKeys(tx, [key])).catch(() => []);
+    for (const k of orphans) await s.delete(k).catch(() => {});
     throw e;
   }
   await afterCommit(uni(actor), later);

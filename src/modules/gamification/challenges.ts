@@ -62,12 +62,43 @@ export function scopeLabel(dir: Directory, c: Pick<Challenge, "scope" | "batchId
 
 /* ───────────────────────────── Standings ───────────────────────────── */
 
-export type StandingRow = { userId: string; name: string; value: number; reachedAt: Date | null; position: number | null };
+export type StandingRow = {
+  userId: string;
+  name: string;
+  value: number;
+  reachedAt: Date | null;
+  /** 1 = first to reach the target. Finishers who got there at the same instant share it. */
+  position: number | null;
+  /** Someone else holds the same position. */
+  tied: boolean;
+};
+
+/** "joint 1st" for a shared place, "1st" otherwise. */
+export function placeLabel(r: { position: number; tied: boolean }): string {
+  return `${r.tied ? "joint " : ""}${ordinal(r.position)}`;
+}
+
+/**
+ * Two rows share a place: finishers who reached the target at the same instant, or two
+ * students still going who have counted the same so far.
+ */
+export function samePlace(a: Pick<StandingRow, "value" | "reachedAt">, b: Pick<StandingRow, "value" | "reachedAt">): boolean {
+  if (a.reachedAt || b.reachedAt) return !!a.reachedAt && !!b.reachedAt && a.reachedAt.getTime() === b.reachedAt.getTime();
+  return a.value === b.value;
+}
+
+/** The first `limit` rows, plus everyone who shares the last place shown, so a tie never hides someone by name. */
+export function topWithTies<T extends Pick<StandingRow, "value" | "reachedAt">>(rows: readonly T[], limit: number): T[] {
+  const last = rows[limit - 1];
+  return rows.filter((r, i) => i < limit || (last && samePlace(r, last))).slice(0, limit * 2);
+}
 
 /**
  * Every student in the batch or course (plus anyone with progress there), finishers
- * first in the order they finished. Once a challenge is closed, its frozen winners are
- * the finishers; progress that arrived later doesn't change them.
+ * first in the order they finished. Finishers who reached the target at the same instant
+ * share the place and the next one skips it ("1, 1, 3"), the way leaderboards count;
+ * within a tie, rows are listed by name. Once a challenge is closed, its frozen winners
+ * are the finishers; progress that arrived later doesn't change them.
  */
 export async function standings(tx: Tx, c: Challenge, dir: Directory, names: NameDisplay | "staff"): Promise<StandingRow[]> {
   const scope = scopeOf(c);
@@ -96,6 +127,7 @@ export async function standings(tx: Tx, c: Challenge, dir: Directory, names: Nam
       value: w ? Math.max(w.value, pr?.value ?? 0) : (pr?.value ?? 0),
       reachedAt: winners ? (w?.reachedAt ?? null) : (pr?.reachedAt ?? null),
       position: null as number | null,
+      tied: false,
     };
   });
   rows.sort(
@@ -105,8 +137,20 @@ export async function standings(tx: Tx, c: Challenge, dir: Directory, names: Nam
       b.value - a.value ||
       a.name.localeCompare(b.name),
   );
+  // Finishers sort first, so a finisher's index is the number of people ahead of them.
   let pos = 0;
-  for (const r of rows) if (r.reachedAt) r.position = ++pos;
+  let prev: number | null = null;
+  const holders = new Map<number, number>();
+  rows.forEach((r, i) => {
+    if (!r.reachedAt) return;
+    if (r.reachedAt.getTime() !== prev) {
+      pos = i + 1;
+      prev = r.reachedAt.getTime();
+    }
+    r.position = pos;
+    holders.set(pos, (holders.get(pos) ?? 0) + 1);
+  });
+  for (const r of rows) r.tied = r.position !== null && holders.get(r.position)! > 1;
   return rows;
 }
 
@@ -140,7 +184,8 @@ export async function listChallenges(actor: Actor) {
           scopeName: scopeLabel(dir, c),
           members,
           finished: rows.filter((r) => r.reachedAt).length,
-          leader: rows[0] && rows[0].value > 0 ? rows[0] : null,
+          // Whoever is ahead; several when they share the place.
+          leaders: rows[0] && rows[0].value > 0 ? rows.filter((r) => samePlace(r, rows[0])) : [],
           daysLeft: status === "active" ? daysBetween(today, c.endDate) : null,
           canManage: can(actor, "leaderboard.manage", challengeTarget(u, dir, c)),
         };
@@ -296,7 +341,7 @@ export async function closeEndedChallenges(actor: Actor): Promise<{ closed: numb
         await notify(tx, u, [r.userId], {
           kind: "gamification.challenge_won",
           title: `You finished the ${c.title} challenge`,
-          body: `You were ${ordinal(r.position!)} of ${finished.length} to ${challengeGoal(c).charAt(0).toLowerCase()}${challengeGoal(c).slice(1)}.`,
+          body: `You were ${placeLabel({ position: r.position!, tied: r.tied })} of ${finished.length} to ${challengeGoal(c).charAt(0).toLowerCase()}${challengeGoal(c).slice(1)}.`,
           data: { challengeId: c.id, position: r.position },
         });
       }

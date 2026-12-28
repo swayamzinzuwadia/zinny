@@ -404,7 +404,8 @@ export async function clearLessonContent(actor: Actor, lessonId: string) {
 /**
  * Stores new content for a lesson (and optionally a new kind), keeps `ready` in step,
  * deletes the replaced file after commit and recounts progress if the lesson now
- * counts (or stops counting) toward the percentage. Used by uploads too.
+ * counts (or stops counting) toward the percentage, for everyone or only for learners
+ * in the recorded batch (a lesson made a live class, or no longer one). Used by uploads too.
  */
 export async function storeContent(
   actor: Actor,
@@ -427,7 +428,10 @@ export async function storeContent(
       .returning();
     if (oldKey && oldKey !== newKey) later.deleteKeys.push(oldKey);
     await audit(tx, actor, input.action, "lesson", l.id, { courseId: l.courseId, kind, ready, ...(kind !== l.kind && { from: l.kind }) });
-    await resyncIf(tx, actor, l.courseId, later, countsTowardProgress(l) !== countsTowardProgress(after));
+    // A lesson that counts before and after still moves percentages when it becomes a live
+    // class (or stops being one): learners who bought recordings only don't count live lessons.
+    const liveChanged = countsTowardProgress(after) && (l.kind === "live") !== (after.kind === "live");
+    await resyncIf(tx, actor, l.courseId, later, countsTowardProgress(l) !== countsTowardProgress(after) || liveChanged);
     return after;
   };
   if (input.tx && input.later) {
@@ -453,4 +457,4 @@ function swap<T extends { id: string }>(rows: T[], id: string, direction: "up" |
 }
 
 export type { AfterCommit };
-export { afterCommit, editTarget };
+export { afterCommit, editTarget, unusedKeys };

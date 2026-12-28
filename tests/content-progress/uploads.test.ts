@@ -1,5 +1,7 @@
+import { readdirSync } from "node:fs";
+import { basename, join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { closeDb, systemDb } from "@/db/client";
 import { courses } from "@/db/schema";
 import { storage } from "@/server/core";
@@ -22,6 +24,28 @@ afterAll(async () => {
   restore();
   await closeDb();
 });
+
+/**
+ * Starts `calls` while the lesson's row is held locked, waits until `waiting` of them are
+ * queued behind a lock (so they have all stored their file and reached the swap), then lets
+ * them go. This makes "at the same moment" certain instead of likely.
+ */
+async function atTheSameMoment<T>(lessonId: string, waiting: number, calls: () => Promise<T>[]): Promise<PromiseSettledResult<T>[]> {
+  let running: Promise<PromiseSettledResult<T>[]> | undefined;
+  await systemDb().transaction(async (tx) => {
+    await tx.execute(sql`select id from content_lessons where id = ${lessonId} for update`);
+    running = Promise.allSettled(calls());
+    for (let i = 0; i < 100; i++) {
+      const [{ n }] = (await tx.execute(
+        sql`select count(*)::int as n from pg_locks l join pg_stat_activity a on a.pid = l.pid where not l.granted and a.datname = current_database()`,
+      )) as unknown as { n: number }[];
+      if (n >= waiting) return;
+      await new Promise((r) => setTimeout(r, 50));
+    }
+    throw new Error("the calls never reached the lesson's lock");
+  });
+  return running!;
+}
 
 const mp4 = (size: number) => {
   const b = Buffer.alloc(size, 7);
@@ -91,6 +115,54 @@ describe("lesson file uploads", () => {
     await systemDb().delete(contentLessons).where(eq(contentLessons.id, copy.id));
     await send("Third");
     expect(await storage().get(second)).toBeNull();
+  });
+
+  it("two uploads finishing at the same moment for one lesson leave the lesson's file in place and remove only the other", async () => {
+    const ctx = await setupLearning({ name: "Upload Race U", lessons: [{ title: "Notes", kind: "pdf" }] });
+    const lessonId = ctx.lessons[0].id;
+    const ready = async (title: string) => {
+      const body = makePdf(title, [{ text: title }]);
+      const u = await startUpload(ctx.hod, { lessonId, fileName: `${title}.pdf`, size: body.length });
+      await uploadPart(ctx.hod, u.uploadId, 0, body);
+      return u.uploadId;
+    };
+    const [one, two] = [await ready("One"), await ready("Two")];
+    const results = await atTheSameMoment(lessonId, 2, () => [finishUpload(ctx.hod, one), finishUpload(ctx.hod, two)]);
+    expect(results.map((r) => r.status)).toEqual(["fulfilled", "fulfilled"]);
+    const keys = results.map((r) => (r as PromiseFulfilledResult<{ key: string }>).value.key);
+    const [lesson] = await systemDb().select().from(contentLessons).where(eq(contentLessons.id, lessonId));
+    const current = (lesson.content as { key: string }).key;
+    expect(keys).toContain(current);
+    expect(lesson.ready).toBe(true);
+    // The lesson's file is there; the one it replaced (and only that one) is gone.
+    expect(await storage().get(current)).not.toBeNull();
+    const kept = await Promise.all(keys.map(async (k) => (await storage().get(k)) !== null));
+    expect(kept.filter(Boolean)).toHaveLength(1);
+    expect(await systemDb().select().from(contentUploads).where(eq(contentUploads.lessonId, lessonId))).toEqual([]);
+  });
+
+  it("finishing the same upload twice at the same moment stores the file once and keeps it", async () => {
+    const ctx = await setupLearning({ name: "Double Finish U", lessons: [{ title: "Notes", kind: "pdf" }] });
+    const lessonId = ctx.lessons[0].id;
+    const body = makePdf("Notes", [{ text: "Once" }]);
+    const u = await startUpload(ctx.hod, { lessonId, fileName: "notes.pdf", size: body.length });
+    await uploadPart(ctx.hod, u.uploadId, 0, body);
+    // A double click, or a retry while the first request is still running.
+    const results = await atTheSameMoment(lessonId, 2, () => [finishUpload(ctx.hod, u.uploadId), finishUpload(ctx.hod, u.uploadId)]);
+    expect(results.map((r) => r.status).sort()).toEqual(["fulfilled", "rejected"]);
+    expect(String((results.find((r) => r.status === "rejected") as PromiseRejectedResult).reason)).toMatch(/already finished/);
+    const done = (results.find((r) => r.status === "fulfilled") as PromiseFulfilledResult<{ key: string }>).value;
+    const [lesson] = await systemDb().select().from(contentLessons).where(eq(contentLessons.id, lessonId));
+    expect(lesson.content).toMatchObject({ key: done.key, fileName: "notes.pdf" });
+    // The call that lost must not take the stored file with it.
+    const stored = await storage().get(done.key);
+    expect(stored).not.toBeNull();
+    expect(Buffer.compare(stored!.body, body)).toBe(0);
+    // Nothing else is left behind for this lesson: one file, no parts, no upload record.
+    const folder = join(process.env.STORAGE_DIR!, ctx.uni.id, "content-progress", "lessons", lessonId);
+    expect(readdirSync(folder).filter((f) => !f.endsWith(".meta.json"))).toEqual([basename(done.key)]);
+    expect(await storage().get(`${ctx.uni.id}/content-progress/uploads/${u.uploadId}/part-0`)).toBeNull();
+    expect(await systemDb().select().from(contentUploads).where(eq(contentUploads.id, u.uploadId))).toEqual([]);
   });
 
   it("checks the real file type, the size and each part's length", async () => {

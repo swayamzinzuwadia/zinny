@@ -14,6 +14,7 @@ import {
   hasReach,
   loadTest,
   poolKeyToDepartment,
+  studentBatchIds,
   testBatchIds,
   testFor,
   testForManager,
@@ -483,13 +484,14 @@ export async function setPublished(actor: Actor, testId: string, publish: boolea
   });
 }
 
-/** Tells the students of the test's batches that it's there. */
+/** Tells the students of the test's batches that it's there; for a test in a series, only the batches the series reaches too. */
 async function announce(tx: Tx, actor: Actor, test: TestRow) {
+  let series: TestRow | null = null;
   if (test.seriesId) {
-    const [series] = await tx.select().from(assessTests).where(eq(assessTests.id, test.seriesId));
+    [series = null] = await tx.select().from(assessTests).where(eq(assessTests.id, test.seriesId));
     if (!series || series.status !== "published") return; // they'll hear when the series is published
   }
-  const batchIds = await testBatchIds(tx, test);
+  const batchIds = await studentBatchIds(tx, test, series);
   const students = (await Promise.all(batchIds.map((b) => batchStudentIds(tx, b)))).flat();
   if (students.length === 0) return;
   const { timezone } = await universityLite(tx);

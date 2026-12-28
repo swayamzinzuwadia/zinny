@@ -1,7 +1,7 @@
 import { afterAll, describe, expect, it } from "vitest";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { closeDb, systemDb } from "@/db/client";
-import { courses } from "@/db/schema";
+import { courses, notifications } from "@/db/schema";
 import { assessAttemptItems, assessAttempts, assessProctorEvents, assessTests } from "@/modules/assessments/schema";
 import {
   attemptResult,
@@ -16,7 +16,8 @@ import {
 } from "@/modules/assessments/attempts";
 import { myResults, myTests } from "@/modules/assessments/learner";
 import { staffAttempt, testResults } from "@/modules/assessments/results";
-import { createTest, setPublished, updateProctoring, updateSettings } from "@/modules/assessments/manage";
+import { addQuestionsToTest, addToSeries, createTest, setPublished, updateProctoring, updateSettings } from "@/modules/assessments/manage";
+import { createQuestion } from "@/modules/assessments/pool";
 import { systemActorFor } from "@/server/actor";
 import { drainEvents, eventsOfType } from "../helpers/events";
 import { expectTenantIsolated } from "../helpers/isolation";
@@ -197,6 +198,61 @@ describe("assessments integrity: students only see their own batches' tests", ()
     // Not in the course at all.
     expect((await myTests(w.outsider)).tests).toEqual([]);
     await expect(startAttempt(w.outsider, courseWide.id)).rejects.toThrow(/Test not found/);
+  });
+
+  it("a test in a series is only for the batches the series reaches", async () => {
+    const w = await world("Integrity Series U");
+    // The series is for the evening batch only; the test inside it is set for the whole course.
+    const series = await createTest(w.hod, { kind: "series", title: "Evening series", courseId: w.course.id, allBatches: false, batchIds: [w.evening.id] });
+    const { test: part1 } = await quiz(w, [single("Series question one")], { title: "Part 1" });
+    await addToSeries(w.hod, series.id, part1.id);
+    await setPublished(w.hod, series.id, true);
+
+    // Allow: Tara's batch is one the series reaches.
+    const taras = await myTests(w.tara);
+    expect(taras.series.map((x) => [x.title, x.tests.map((t) => t.title)])).toEqual([["Evening series", ["Part 1"]]]);
+    await expect(startAttempt(w.tara, part1.id)).resolves.toMatchObject({ resumed: false });
+
+    // Deny: Riya's batch is in the course (the test alone would reach her), but not in the series.
+    const riyas = await myTests(w.riya);
+    expect(riyas.tests).toEqual([]);
+    expect(riyas.series).toEqual([]);
+    await expect(startAttempt(w.riya, part1.id)).rejects.toThrow(/part of a test series that isn't for your batch/);
+    expect(await systemDb().select().from(assessAttempts).where(and(eq(assessAttempts.testId, part1.id), eq(assessAttempts.userId, w.riya.userId)))).toEqual([]);
+    // Someone outside the course still learns nothing about it.
+    await expect(startAttempt(w.outsider, part1.id)).rejects.toThrow(/Test not found/);
+  });
+
+  it("a test published inside a series is announced only to the batches the series reaches", async () => {
+    const w = await world("Announce Series U");
+    const told = async (who: World["riya"], testId: string) =>
+      (
+        await systemDb()
+          .select()
+          .from(notifications)
+          .where(and(eq(notifications.userId, who.userId), eq(notifications.kind, "assess.test.published")))
+      ).filter((n) => (n.data as { testId?: string }).testId === testId).length;
+    const series = await createTest(w.hod, { kind: "series", title: "Evening series", courseId: w.course.id, allBatches: false, batchIds: [w.evening.id] });
+    const { test: part1 } = await quiz(w, [single("Announce one")], { title: "Part 1" });
+    await addToSeries(w.hod, series.id, part1.id);
+    await setPublished(w.hod, series.id, true);
+    // The series itself goes to its own batches.
+    expect([await told(w.tara, series.id), await told(w.riya, series.id)]).toEqual([1, 0]);
+
+    // A draft test for the whole course joins the published series and is then published.
+    const q = await createQuestion(w.hod, w.dept.id, single("Announce two"));
+    const part2 = await createTest(w.hod, { kind: "quiz", title: "Part 2", courseId: w.course.id, allBatches: true, batchIds: [] });
+    await addQuestionsToTest(w.hod, part2.id, [q.id]);
+    await updateProctoring(w.hod, part2.id, PROCTOR);
+    await addToSeries(w.hod, series.id, part2.id);
+    await setPublished(w.hod, part2.id, true);
+    expect([await told(w.tara, part2.id), await told(w.riya, part2.id), await told(w.kabir, part2.id)]).toEqual([1, 0, 0]);
+
+    // A test already published on its own (everyone heard then) joins the series: only the series' batches hear again.
+    const { test: part3 } = await quiz(w, [single("Announce three")], { title: "Part 3" });
+    expect([await told(w.tara, part3.id), await told(w.riya, part3.id)]).toEqual([1, 1]);
+    await addToSeries(w.hod, series.id, part3.id);
+    expect([await told(w.tara, part3.id), await told(w.riya, part3.id)]).toEqual([2, 1]);
   });
 
   it("drafts are invisible to students", async () => {

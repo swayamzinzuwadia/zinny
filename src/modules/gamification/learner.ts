@@ -8,7 +8,7 @@ import type { Tx } from "@/db/client";
 import { assertCan, studentEnrolments, todayFor, withTenant, type Actor, type StudentEnrolment } from "@/server/core";
 import { ForbiddenError } from "@/server/errors";
 import { asPeriod, METRICS, type Period } from "./catalog";
-import { challengeGoal, challengeStatus, scopeLabel, standings, type StandingRow } from "./challenges";
+import { challengeGoal, challengeStatus, scopeLabel, standings, topWithTies, type StandingRow } from "./challenges";
 import { criterion } from "./badges";
 import { rankedBoard, scopeTitle, type BoardRow, type BoardScope } from "./leaderboards";
 import { metricValueFor } from "./metrics";
@@ -78,6 +78,8 @@ export type MyChallenge = {
   value: number;
   finished: boolean;
   position: number | null;
+  /** I share that position with someone who finished at the same instant. */
+  tied: boolean;
   finishers: number;
   members: number;
   daysLeft: number | null;
@@ -111,11 +113,12 @@ async function myChallenges(tx: Tx, actor: Actor, enrolments: StudentEnrolment[]
       value: me?.value ?? 0,
       finished: !!me?.reachedAt,
       position: me?.position ?? null,
+      tied: me?.tied ?? false,
       finishers: rows.filter((r) => r.reachedAt).length,
       members: rows.length,
       daysLeft: status === "active" ? daysBetween(today, c.endDate) : null,
       daysToStart: status === "upcoming" ? daysBetween(today, c.startDate) : null,
-      leaders: rows.filter((r) => r.value > 0).slice(0, 3),
+      leaders: topWithTies(rows.filter((r) => r.value > 0), 3),
     });
   }
   const order = { active: 0, upcoming: 1, ended: 2 };
