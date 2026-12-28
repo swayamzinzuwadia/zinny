@@ -1,6 +1,6 @@
 # Test catalogue
 
-Every automated test in the repository on 26 Dec 2026, by area and file: 306 files and 3,146 test titles. A title written once can run many times with different inputs (`it.each`), which is why `npm test` reports more tests than there are titles here.
+Every automated test in the repository on 28 Dec 2026, by area and file: 309 files and 3,219 test titles. A title written once can run many times with different inputs (`it.each`), which is why `npm test` reports more tests than there are titles here.
 
 This file is generated from the test files. To find a test, search this page for a word, then open the file named above it.
 
@@ -8,41 +8,41 @@ This file is generated from the test files. To find a test, search this page for
 
 | Area | Files | Test titles |
 |---|---|---|
-| [admin-areas](#admin-areas) | 5 | 45 |
-| [assessments](#assessments) | 7 | 81 |
+| [admin-areas](#admin-areas) | 5 | 50 |
+| [assessments](#assessments) | 7 | 83 |
 | [assignments-polls](#assignments-polls) | 8 | 83 |
 | [batch-plan](#batch-plan) | 3 | 67 |
-| [calendar](#calendar) | 3 | 53 |
-| [certificates](#certificates) | 10 | 69 |
+| [calendar](#calendar) | 4 | 68 |
+| [certificates](#certificates) | 10 | 71 |
 | [components](#components) | 11 | 105 |
-| [connect](#connect) | 5 | 74 |
-| [content-progress](#content-progress) | 6 | 82 |
+| [connect](#connect) | 5 | 77 |
+| [content-progress](#content-progress) | 6 | 85 |
 | [core](#core) | 29 | 264 |
-| [core (top level)](#core-top-level) | 15 | 197 |
+| [core (top level)](#core-top-level) | 15 | 205 |
 | [courses](#courses) | 3 | 28 |
 | [dailyflows](#dailyflows) | 4 | 32 |
 | [data-console](#data-console) | 1 | 16 |
 | [fees](#fees) | 4 | 53 |
-| [gamification](#gamification) | 10 | 85 |
-| [identity](#identity) | 11 | 157 |
+| [gamification](#gamification) | 10 | 91 |
+| [identity](#identity) | 11 | 160 |
 | [integration](#integration) | 3 | 3 |
-| [live-classes](#live-classes) | 10 | 156 |
+| [live-classes](#live-classes) | 10 | 162 |
 | [marketing](#marketing) | 1 | 4 |
 | [marketplace](#marketplace) | 10 | 127 |
 | [marketplace-access](#marketplace-access) | 13 | 118 |
 | [notifications-delivery](#notifications-delivery) | 6 | 79 |
-| [onboarding](#onboarding) | 6 | 53 |
-| [payments](#payments) | 13 | 136 |
+| [onboarding](#onboarding) | 7 | 56 |
+| [payments](#payments) | 13 | 141 |
 | [platform-ui](#platform-ui) | 4 | 18 |
-| [privacy](#privacy) | 7 | 43 |
+| [privacy](#privacy) | 7 | 47 |
 | [quickstart](#quickstart) | 3 | 37 |
 | [reports-board](#reports-board) | 6 | 70 |
-| [security](#security) | 23 | 186 |
+| [security](#security) | 23 | 188 |
 | [shell](#shell) | 11 | 68 |
 | [site](#site) | 9 | 156 |
 | [students](#students) | 5 | 43 |
 | [ui](#ui) | 10 | 98 |
-| [website-builder](#website-builder) | 10 | 61 |
+| [website-builder](#website-builder) | 11 | 67 |
 | [zinny-team-panel](#zinny-team-panel) | 21 | 199 |
 
 ## admin-areas
@@ -67,7 +67,7 @@ Finance completed (admin redesign part 12b): the Overview's money by channel add
 - sends refunds as before: finance.refund only, and the queue moves it to Recent
 - shows a failed refund with what went wrong, and offers to send it again while something is left
 
-### `tests/admin-areas/people.test.ts` (22)
+### `tests/admin-areas/people.test.ts` (27)
 
 People completed (admin redesign part 12a): a staff role changes in one step and never leaves anyone with no role, a role's end date changes, staff are one list, announcements are kept in the new core table `announcements`, Admissions' queues add up to the People badge, and the student page's tabs come from the modules through adminStudentTabs.
 
@@ -82,6 +82,17 @@ People completed (admin redesign part 12a): a staff role changes in one step and
 **setRoleEnd**
 
 - sets a visiting teacher's last day; a HOD of another department, and a missing date, are refused
+
+**a role's last day is a day in the institute's own time zone**
+
+- works out the end of a day where the institute is, whatever the season
+- ends access at the end of the chosen day where the institute is, and reads back as that day
+- has no end without a day, and refuses something that isn't a day
+- shows the chosen day wherever a visiting teacher's last day is read
+
+**the fill-in for last days kept as the end of the day in India**
+
+- moves them to the end of the same day where the institute is, once, and leaves India and other times alone
 
 **Staff**
 
@@ -173,7 +184,7 @@ The student page's Results and XP tabs read through their modules' services (rul
 
 ## assessments
 
-### `tests/assessments/attempts.test.ts` (27)
+### `tests/assessments/attempts.test.ts` (29)
 
 
 **assessments integrity: correct answers never reach the browser early**
@@ -197,6 +208,8 @@ The student page's Results and XP tabs read through their modules' services (rul
 **assessments integrity: students only see their own batches' tests**
 
 - a student never sees or starts a test for a batch they aren't in
+- a test in a series is only for the batches the series reaches
+- a test published inside a series is announced only to the batches the series reaches
 - drafts are invisible to students
 - a student can't read, answer or submit someone else's attempt
 - only learners take tests (self.take_test allow and deny)
@@ -774,6 +787,41 @@ Joining a batch, by every path, puts it on both calendars at once: the student's
 - shows the batches a faculty member teaches, and nothing to someone who teaches none
 - is in the menu only for people who teach batches
 
+### `tests/calendar/timings-from-a-date.test.ts` (15)
+
+A running batch's weekly timings change from a chosen day. Classes before that day keep the times they had, so the attendance taken in them stays attached to them. Before this, saving new timings rewrote every past class, and their attendance was left pointing at class times that no longer existed.
+
+
+**new weekly timings start on a chosen day**
+
+- classes before that day keep their times, and classes from it have the new ones
+- attendance taken before the change still counts after it
+- with no day chosen they start today, or tomorrow once today's class has started
+- a day in the past is refused, and so is today once today's class has started
+- a batch that hasn't begun has its timings replaced outright
+- a second change before the first has started replaces it
+- saving the same timings again changes nothing
+- students are told the day the new timings start
+
+**a running batch's dates can't leave a held class outside them**
+
+- the start can't move past classes already held, and the end can't move before them
+- a batch that hasn't begun can move its dates freely
+
+**clashes follow the timings in force on each date**
+
+- slotsOn and timingSpans read the stretches in order
+- a batch that met at the old time, and ended before the change, is no clash with the new time; one that runs on is
+- a change that would put a student in two classes at once is still refused
+
+**who may change timings from a day**
+
+- the HOD may, and faculty and students may not
+
+**tenant isolation**
+
+- batch_past_slots is isolated per university
+
 ## certificates
 
 ### `tests/certificates/expiry.test.ts` (5)
@@ -796,7 +844,7 @@ Joining a batch, by every path, puts it on both calendars at once: the student's
 - cert_rules
 - cert_certificates
 
-### `tests/certificates/issue.test.ts` (12)
+### `tests/certificates/issue.test.ts` (14)
 
 
 **automatic issue on enrolment.completed**
@@ -812,6 +860,8 @@ Joining a batch, by every path, puts it on both calendars at once: the student's
 
 - Admin and the course's HOD may issue; other HODs, faculty, board and students may not
 - Admin and the course's HOD may revoke; other HODs, faculty, board and the student may not
+- dates a certificate by the day it was issued where the institute is, not the UTC day
+- gives the day a certificate was revoked as the day it was where the institute is
 - a reason is required for both
 - refuses a second certificate while one is valid; after revoking, a new one follows the old
 - renews only when the certificate has expired or is close to expiry
@@ -1119,7 +1169,7 @@ Joining a batch, by every path, puts it on both calendars at once: the student's
 
 ## connect
 
-### `tests/connect/api.test.ts` (37)
+### `tests/connect/api.test.ts` (39)
 
 The website connection (v2 first release, step 2, parts 1 and 2): the four calls an institute's website makes, the courses that match themselves, and the rule that places a student or leaves them waiting with one reason.
 
@@ -1178,6 +1228,8 @@ The website connection (v2 first release, step 2, parts 1 and 2): the four calls
 
 - masks personal details in the payload it keeps
 - keeps no name or contact in the row, and follows the student record's name
+- D8: a website ID is masked only when it looks like an email or a mobile
+- D8: a student ID that is an email or a mobile is never kept in the log or the audit trail, and still finds the student
 - stops keeping refusals from a website stuck in a loop
 - is for whoever manages the connection, and old sentences are cleared
 
@@ -1236,7 +1288,7 @@ The student's first visit (v2 first release, step 2, part 4): a student who arri
 
 - only a student with a website ID, and never someone looking as them
 
-### `tests/connect/import.test.ts` (6)
+### `tests/connect/import.test.ts` (7)
 
 Loading earlier students (v2 first release, step 2, part 4): the CSV import's optional columns for the website's student ID and for one order paid on the website.
 
@@ -1244,6 +1296,7 @@ Loading earlier students (v2 first release, step 2, part 4): the CSV import's op
 **CSV import: students from before the website was connected**
 
 - keeps the website's ID, records the order, and gives the seat when the batch is of that course
+- keeps order_paid_on as that day in the institute's own time zone
 - without a batch, or with a batch of another course, the order waits in Arrivals
 - gives the seat in a batch that is closed to new sign-ups, as staff placing a student may
 - checks every row first: nothing is saved unless all are right
@@ -1311,7 +1364,7 @@ The sample institute website (/sample-website): it calls the real keyed API exac
 - content_sections
 - content_lessons
 
-### `tests/content-progress/learn.test.ts` (20)
+### `tests/content-progress/learn.test.ts` (21)
 
 
 **who can open lessons**
@@ -1332,6 +1385,7 @@ The sample institute website (/sample-website): it calls the real keyed API exac
 - completion fires exactly once even when the last two lessons complete at the same moment
 - curriculum changes recount progress: removing the last required lesson completes students who did the rest
 - adding a required lesson lowers active students' percentage
+- making a required lesson a live class recounts learners who bought recordings only
 - progress belongs to the learner: re-enrolling later counts lessons already done
 
 **video progress**
@@ -1444,7 +1498,7 @@ The sample institute website (/sample-website): it calls the real keyed API exac
 - content_lesson_progress
 - content_course_progress
 
-### `tests/content-progress/uploads.test.ts` (8)
+### `tests/content-progress/uploads.test.ts` (10)
 
 
 **lesson file uploads**
@@ -1452,6 +1506,8 @@ The sample institute website (/sample-website): it calls the real keyed API exac
 - uploads a video in parts, joins them and points the lesson at the file
 - replacing a file deletes the old one; changing the lesson type deletes it too
 - replacing a file keeps the old one while another lesson still plays it (a lecture sold on the marketplace)
+- two uploads finishing at the same moment for one lesson leave the lesson's file in place and remove only the other
+- finishing the same upload twice at the same moment stores the file once and keeps it
 - checks the real file type, the size and each part's length
 - only people who edit the course upload, and only to their own upload
 - works through the route handlers, which refuse other sites
@@ -2485,7 +2541,7 @@ withPlatformRead (admin redesign 3.4 c): the one way module code reads across in
 
 - drops today's classes once they have ended, and keeps the one in progress
 
-### `tests/users.test.ts` (7)
+### `tests/users.test.ts` (15)
 
 
 **PRD page 7: bulk import by CSV**
@@ -2494,12 +2550,23 @@ withPlatformRead (admin redesign 3.4 c): the one way module code reads across in
 - imports a clean file into the right groups
 - re-importing the same file doesn't duplicate anyone
 - departments show their HOD
+- ends access at the end of access_ends in the institute's own time zone
+- refuses an access_ends that isn't a day
 - only admins can bulk import
 
 **PRD page 7: alumni and parents**
 
 - graduation keeps standalone courses but removes program courses
 - a linked parent sees their child's timetable and nobody else's
+
+**C3: custom roles with the import or the parent-link right**
+
+- a custom role with the import right imports students and parents
+- the same role is refused every staff role in a file, by row, and then nothing is saved
+- a custom role with the parent-link right links a parent
+- each right opens its own job only, and neither gives roles any other way
+- a custom role with neither right is refused both jobs
+- an Institute Admin still imports every role and links parents, as before
 
 ## courses
 
@@ -2831,7 +2898,7 @@ Fee rules (v2 fees, part 1): every number, list and schedule fees follow is data
 - replays past events through the same path: awards once, within caps, and runs again safely
 - refuses a rule that is off, and a HOD can't apply a university-wide rule
 
-### `tests/gamification/badges.test.ts` (10)
+### `tests/gamification/badges.test.ts` (11)
 
 
 **badges**
@@ -2843,6 +2910,10 @@ Fee rules (v2 fees, part 1): every number, list and schedule fees follow is data
 - for a department count only that department's activity
 - lowering a target or turning a badge back on awards newly qualifying students; nothing is taken back
 
+**a badge reads New for seven days, counted in the institute's own days**
+
+- goes by the day it was earned where the institute is, not the UTC day
+
 **badges: permissions**
 
 - a HOD can't create a university-wide badge but can for their department
@@ -2850,7 +2921,7 @@ Fee rules (v2 fees, part 1): every number, list and schedule fees follow is data
 - faculty can view badges, read only
 - explains what is wrong with a badge
 
-### `tests/gamification/challenges.test.ts` (9)
+### `tests/gamification/challenges.test.ts` (12)
 
 
 **challenges: who may set them**
@@ -2864,9 +2935,15 @@ Fee rules (v2 fees, part 1): every number, list and schedule fees follow is data
 
 - show live progress for every student, finishers first in the order they finished
 - freeze winners when they end, tell them once, and ignore later activity
+- finishers who reach the target at the same instant share the place, and the next one skips it
 - can be cancelled before they end, by the people who manage them
 - are visible to staff only within their reach
 - are closed by the hourly job
+
+**challenges: shared places in words and in the short list**
+
+- says joint for a shared place only
+- keeps everyone who shares the last place shown
 
 ### `tests/gamification/isolation.test.ts` (8)
 
@@ -2906,12 +2983,16 @@ Fee rules (v2 fees, part 1): every number, list and schedule fees follow is data
 - adds up total, this week and this month, and ranks every batch
 - is only for students
 
-### `tests/gamification/pure.test.ts` (11)
+### `tests/gamification/pure.test.ts` (13)
 
 
 **name display**
 
 - shows first name and initial, or the full name
+
+**a badge reads New for seven days**
+
+- counts the days where the institute is, not in UTC
 
 **ranking**
 
@@ -2928,6 +3009,10 @@ Fee rules (v2 fees, part 1): every number, list and schedule fees follow is data
 
 - counts weeks in a row with every marked class attended
 - an absence or a week with no class breaks the run
+
+**an attended class counts on the class's own day**
+
+- keeps the class's date where the institute is, whatever the UTC day it was marked on
 
 **reading events**
 
@@ -3178,7 +3263,7 @@ Demo mode (ZINNY_DEMO=1): a demo site has no email or SMS provider, so the reset
 - a shared family phone asks which account is signing in
 - rejects malformed references and codes
 
-### `tests/identity/profile.test.ts` (14)
+### `tests/identity/profile.test.ts` (17)
 
 
 **profile (self.profile): allowed for every university role, on your own profile**
@@ -3196,6 +3281,9 @@ Demo mode (ZINNY_DEMO=1): a demo site has no email or SMS provider, so the reset
 
 - is saved only after the code sent to the new number is entered
 - caps attempts at 5 per code, and can be cancelled
+- D5: Cancel doesn't end the 30 second wait before another code
+- D5: a number confirmed with its code doesn't hold up the next change
+- D5: codes to confirm a mobile number count against the network, on the same count as sign-in codes
 - refuses bad numbers and the number you already have; can be removed
 
 **photo**
@@ -3355,7 +3443,7 @@ Cross-module flow (wave 1 integration): paid enrolment. The student pays through
 - the home card shows a class starting within two hours, with Join only inside the window
 - the home card is for students only
 
-### `tests/live-classes/live-fixes.test.ts` (21)
+### `tests/live-classes/live-fixes.test.ts` (26)
 
 Live classes, part 6's fixes from the build check: classes moved or added after a batch's last day, where faculty land, the week grid's lanes and chips, a batch's days and times, Needs attention's actions, one primary button on Today, Add an extra class staying in Live classes, the old timetable address, a cancel's way back, and the timetable's CSV download.
 
@@ -3364,6 +3452,11 @@ Live classes, part 6's fixes from the build check: classes moved or added after 
 
 - still show in the week they fall in, for the admin and for faculty's Only my classes
 - carry their facts into the List and the CSV, and show on Today on their day
+- count in every attendance total: the student's own, the batch's, the course tab's and the batches list's
+- show ahead on the batch's attendance and the course tab until they are held
+- count for Live classes › Attendance, Needs attention and the weekly alert, the week they are held and the week after
+- are in the attendance report, for the batch's whole run and for the week they fall in
+- an extra class before a batch's first day counts too, everywhere
 - are in the CSV download itself
 
 **the timetable's CSV download**
@@ -3417,7 +3510,7 @@ Live classes, part 6's fixes from the build check: classes moved or added after 
 
 - returns to Live classes › Today for from=live, and to Home for anything else
 
-### `tests/live-classes/live-space.test.ts` (21)
+### `tests/live-classes/live-space.test.ts` (22)
 
 Live classes, step 1 (admin redesign, part 6): the whole institute's timetable and batches (core `instituteTimetable` and `instituteBatches`), Today's reads, the New batch sheet's service, the area in the menus, and the old timetable address. Each read is checked for who may and may not see it; nothing here adds a table.
 
@@ -3439,6 +3532,7 @@ Live classes, step 1 (admin redesign, part 6): the whole institute's timetable a
 - reaches like the timetable, and says how full each batch is
 - filters by search, status, department, course and teacher
 - finds batches about to lose their last teacher, for Today's Needs attention
+- names the last day of a visiting teacher's access as a day where the institute is
 
 **Today**
 
@@ -4476,6 +4570,17 @@ Student KYC: the PAN encrypted and masked, only the last 4 Aadhaar digits, conse
 - refuses a bad PAN, a full Aadhaar or no consent, and stores nothing
 - updates in place
 
+### `tests/onboarding/plan-payment.test.ts` (3)
+
+Paying for a Zinny plan is one step: the licence, its invoice, the invoice marked paid and the order marked paid are saved together or not at all, and the same payment confirmed twice makes one licence and one invoice.
+
+
+**paying for a plan**
+
+- the same payment confirmed twice at once makes one licence and one invoice
+- a failure part-way saves nothing, and trying again finishes the job once
+- a frozen institute that paid is active again, even when the first confirmation stopped before unfreezing
+
 ### `tests/onboarding/review.test.ts` (6)
 
 /platform/signups: the Zinny team reviews documents and extends trials.
@@ -4571,7 +4676,7 @@ Institute documents: the last part joins the file in its own request (serverless
 
 ## payments
 
-### `tests/payments/bundles.test.ts` (11)
+### `tests/payments/bundles.test.ts` (15)
 
 
 **one payment for several orders**
@@ -4585,6 +4690,13 @@ Institute documents: the last part joins the file in its own request (serverless
 - settles a replaced checkout from the webhook too, instead of ignoring the payment
 - closing a replaced checkout doesn't release the orders the newer one is paying for
 - the hourly safety net confirms a cart payment that the browser and the webhook both missed
+
+**refunds of a cart payment**
+
+- a refund Zinny started for one order of a cart is completed by its webhook, at either institute
+- the whole cart refunded from the Razorpay dashboard refunds every order in it
+- part of a cart refunded from the dashboard can't be matched to an order, so Accounts at each institute are told
+- a refund on some other payment is ignored
 
 **test mode**
 
@@ -4719,7 +4831,7 @@ GST is optional per institute ("Charge GST on fees", Finance → Sales → Setti
 - pay_manual_invoices
 - pay_manual_invoice_lines
 
-### `tests/payments/manual-invoices.test.ts` (16)
+### `tests/payments/manual-invoices.test.ts` (17)
 
 Invoices the institute raises itself (Finance → Invoices): numbering shared with order invoices, GST and place of supply, statuses, editing, permissions, the PDF, the learner's view and the list with its totals.
 
@@ -4740,6 +4852,7 @@ Invoices the institute raises itself (Finance → Invoices): numbering shared wi
 **status**
 
 - unpaid → paid → unpaid → cancelled, each step audited
+- gives the day it was cancelled in the institute's time zone, not in UTC
 - an unpaid invoice can be edited: lines, discount, dates and notes, with before and after in the audit log
 - is overdue once unpaid past its due date
 
@@ -4940,7 +5053,7 @@ Consent: each purpose on its own, recorded with the notice version and a hashed 
 - won't let someone withdraw another person's consent
 - refuses sign-up consents for an account that isn't brand new
 
-### `tests/privacy/erasure.test.ts` (6)
+### `tests/privacy/erasure.test.ts` (10)
 
 Download my data (PAN masked), and erasure: personal fields anonymised, KYC deleted, invoices kept.
 
@@ -4954,6 +5067,10 @@ Download my data (PAN masked), and erasure: personal fields anonymised, KYC dele
 - anonymises personal fields and deletes KYC, but keeps invoices and the consent log
 - clears the institute's own copy of their details too, and keeps the student ID
 - keeps the shared sign-in when the person still studies at another institute
+- D7: clears the name, email and message kept in the person's join requests
+- D7: a login that stays (another institute) keeps its requests elsewhere; only this institute's are cleared
+- D7: when the login itself is erased, requests at every institute are cleared and a waiting one is withdrawn
+- D7: Zinny erasing a learner it holds clears the requests they sent to institutes
 - a refusal needs a reason, and closed requests stay closed
 - one open request of a kind at a time
 
@@ -5609,7 +5726,7 @@ Production secrets: the app refuses to serve in production until the secrets it 
 - needs AUTH_SECRET and CRON_SECRET, at least 32 characters each
 - needs a 32-byte KYC_ENCRYPTION_KEY, except on a demo deployment
 - needs RAZORPAY_WEBHOOK_SECRET once live Razorpay keys are set
-- checks APP_URL when it is set (without it, Vercel's addresses are Zinny's own)
+- needs APP_URL wherever the host doesn't give the app's address itself, and checks it when it is set
 - checks SITE_FALLBACK_DOMAIN when it is set: a bare domain without the word zinny (without it, no institute can be made white label)
 - never echoes a secret's value
 - applies only to a production server
@@ -5673,7 +5790,7 @@ Cross-site request forgery: writes from another site are refused before any rout
 - answers a cross-site write with 403 and a plain explanation
 - passes a same-origin server action on to Next.js
 
-### `tests/security/web-rate-limit.test.ts` (9)
+### `tests/security/web-rate-limit.test.ts` (11)
 
 Rate limits: the in-memory sliding window (public searches) and the Postgres-backed guard against guessing joining codes (/signup?code=, /join?code= and the join form).
 
@@ -5688,6 +5805,8 @@ Rate limits: the in-memory sliding window (public searches) and the Postgres-bac
 **Marketplace search limit in the proxy**
 
 - answers 429 with Retry-After once a network has searched 60 times in a minute
+- C6: a caller who writes a new first X-Forwarded-For entry on every search is still limited
+- C6: the search limit counts hops the way sign-in does (TRUSTED_PROXY_HOPS)
 
 **Joining-code guard (Postgres)**
 
@@ -6669,6 +6788,20 @@ The tokens in src/app/globals.css meet the contrast the redesign promises (secti
 - statuses, assignee and notes build a history; the assignee is notified
 - only people who manage the website can be assigned an enquiry
 - allow and deny: website managers work the inbox; others can't see it
+
+### `tests/website-builder/faculty-left.test.ts` (6)
+
+A teacher who has left (no active staff role any more) comes off the public Faculty section and their profile page, unless the institute chooses to keep showing them.
+
+
+**website: a teacher who has left**
+
+- comes off the Faculty section and their profile page once they hold no staff role
+- stays when the institute keeps showing them, and comes off again when it stops
+- comes back by itself when they rejoin the staff
+- being only a student here doesn't count as being on staff
+- the admin's list says who is no longer on staff and whether they are kept
+- only someone who manages the website can keep a profile showing
 
 ### `tests/website-builder/isolation.test.ts` (13)
 

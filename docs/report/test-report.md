@@ -1,15 +1,15 @@
 # Test report, December 2026
 
-**In one line:** all 3,607 automated tests pass, the type check is clean, lint has no errors, and all 837 pages reached by the 12 demo accounts open without a fault. 17 known defects are open, none of them high; real payments, real message delivery and other browsers still need a person (section 4).
+**In one line:** all 3,680 automated tests pass, the type check is clean, lint has no errors, and all 843 pages reached by the 12 demo accounts open without a fault. 45 of the 46 defects found this month are fixed; the one left is a one-off that could not be made to happen again. Real payments, real message delivery and other browsers still need a person (section 4).
 
 This report has three parts: how to run every check yourself, how to test the product by hand, and what the automated tests already cover.
 
-| Check | Result on 26 Dec 2026 |
+| Check | Result on 28 Dec 2026 |
 |---|---|
-| Automated tests (`npm test`) | **Passed.** 306 files, 3,607 tests, 0 failed, in about 11 minutes |
+| Automated tests (`npm test`) | **Passed.** 309 files, 3,680 tests, 0 failed, in about 7 minutes |
 | Type check (`npm run typecheck`) | **Passed.** No errors |
 | Lint (`npm run lint`) | **Passed.** 0 errors, 1,107 warnings, the same as the recorded count, which may only go down |
-| The running app, opened as each demo role | **Passed.** 12 accounts, 837 pages, on a production build. Details in the bug hunt report, section 5 |
+| The running app, opened as each demo role | **Passed.** 12 accounts, 843 pages, on a production build. Two admin pages were flagged on the first pass because of a stale cache on the test machine, and passed when walked again. Details in the bug hunt report, section 5 |
 
 The full list of test titles, file by file, is in [`test-catalogue.md`](./test-catalogue.md). The defects found and fixed this month are in [`bug-hunt-2026-12.md`](./bug-hunt-2026-12.md).
 
@@ -69,7 +69,7 @@ npx next build
 APP_URL=http://localhost:3100 AUTH_SECRET=$(openssl rand -hex 32) CRON_SECRET=$(openssl rand -hex 32) ZINNY_DEMO=1 npm start
 ```
 
-The server answers 503 without `AUTH_SECRET` and `CRON_SECRET`; that is on purpose. `ZINNY_DEMO=1` switches the demo accounts on. Then run the crawler as above.
+The server answers 503 without `AUTH_SECRET`, `CRON_SECRET` and, outside Vercel, `APP_URL`; that is on purpose. `ZINNY_DEMO=1` switches the demo accounts on. Then run the crawler as above.
 
 ## 2. Test it by hand
 
@@ -180,42 +180,58 @@ Each one is a short path with what you should see at the end. Learner steps are 
 1. Open `http://sunrise.localhost:3100/`.
 2. Expect: the institute's own name, colours and sign-in page. The word Zinny does not appear.
 
+**17. Change a running batch's timings** (asha)
+1. Live classes → Batches. Open a batch that has already held classes and choose Change timings.
+2. Change the times. "New timings start on" offers today, or tomorrow if today's class has begun. Pick a later day if you like, and save.
+3. Expect: classes before that day keep their old times and their attendance; classes from that day on show the new times; students get a message naming the day. A day that would leave a held class behind is refused.
+
+**18. A teacher who has left** (asha, then signed out)
+1. People → Staff: end a teacher's role, for one who has an approved profile on the website.
+2. Signed out: open the institute's public site. The teacher is gone from the Faculty section.
+3. As asha: Website → Faculty profiles. The profile says "No longer on staff". Press "Keep showing on website".
+4. Expect: the teacher is back on the public site, and "Stop showing on website" takes them off again.
+
+**19. A custom role that imports students** (asha, then that role)
+1. People → Roles and permissions: make a custom role with "import people" and give it to a staff member.
+2. As that person: import a CSV of students, then try a row with a staff role.
+3. Expect: the students are created. The staff row is refused.
+
 ## 3. What the automated tests already cover
 
-There are 306 test files. A run reports 3,607 tests; the files hold 3,146 written titles, and the difference is titles that run once for each role or each table. The table below counts written titles and is ordered by size. Every title is in [`test-catalogue.md`](./test-catalogue.md).
+There are 309 test files. A run reports 3,680 tests; the files hold 3,219 written titles, and the difference is titles that run once for each role or each table. The table below counts written titles and is ordered by size. Every title is in [`test-catalogue.md`](./test-catalogue.md).
 
 Every area tests three things as a rule: **the rule itself** (the right answer for the right input), **who may do it** (one allowed role and one refused role for each permission), and **separation** (one institute can never read or change another's rows; every table has this test).
 
 | Area | Files | Tests | Use cases covered |
 |---|---|---|---|
 | Core (`tests/core`) | 29 | 264 | Row-level security on every table, API keys and the keyed API (one error shape, test keys, safe retries, rate limits), the core API other modules call, seats and their rules, events, jobs, and the load order of every route. |
+| Roles, seats and schedule (`tests/*.test.ts`) | 15 | 205 | The permission engine with an allow and a deny for each role, custom roles and what can never be given, the roles grid, enrolment and batch switches, the schedule, the dashboard counts. |
 | Zinny team panel (`tests/zinny-team-panel`) | 21 | 199 | Institutes and licences, billing and renewal, reminders, review queues, support mode and its log, team roles, finding any account, platform analytics. |
-| Roles, seats and schedule (`tests/*.test.ts`) | 15 | 197 | The permission engine with an allow and a deny for each role, custom roles and what can never be given, the roles grid, enrolment and batch switches, the schedule, the dashboard counts. |
-| Security (`tests/security`) | 23 | 186 | Twenty-three files of attack cases: guessing codes, forged addresses, demo shortcuts on a production build, support mode that can't be made permanent, phone-code sessions, sign-up fields that would give a role, masked KYC, an audit trail that can't be rewritten. |
-| Sign-in and accounts (`tests/identity`) | 11 | 157 | Invitations, setting and resetting a password, phone codes, joining codes, sessions, signing in on an institute's own address, "sign in as", where each person lands. |
-| Live classes and attendance (`tests/live-classes`) | 10 | 156 | Joining a class and when the window opens, the register, percentages and alerts, the week and month timetables, extra classes, cancelling and its way back, the CSV downloads, what each role sees. |
+| Security (`tests/security`) | 23 | 188 | Twenty-three files of attack cases: guessing codes, forged addresses, demo shortcuts on a production build, support mode that can't be made permanent, phone-code sessions, sign-up fields that would give a role, masked KYC, an audit trail that can't be rewritten. |
+| Live classes and attendance (`tests/live-classes`) | 10 | 162 | Joining a class and when the window opens, the register, percentages and alerts, the week and month timetables, extra classes, cancelling and its way back, the CSV downloads, what each role sees. |
+| Sign-in and accounts (`tests/identity`) | 11 | 160 | Invitations, setting and resetting a password, phone codes, joining codes, sessions, signing in on an institute's own address, "sign in as", where each person lands. |
 | Addresses and white label (`tests/site`) | 9 | 156 | An institute's own web addresses, resolving a host, links that stay on the right address, the keyed API on an institute's address, error pages, the cookie notice. |
-| Payments (`tests/payments`) | 13 | 136 | Checkout with Razorpay and with the test gateway, real signature checks, webhooks, refunds, GST on and off, invoice amounts and the invoice PDF, one payment for several orders, who may download an invoice. |
+| Payments (`tests/payments`) | 13 | 141 | Checkout with Razorpay and with the test gateway, real signature checks, webhooks, refunds, GST on and off, invoice amounts and the invoice PDF, one payment for several orders, who may download an invoice. |
 | Marketplace (`tests/marketplace`) | 10 | 127 | Listings, combos and discount codes, the cart and one payment for several sellers, refunds, analytics that agree with Finance, the public pages, clashes when buying a live batch. |
 | Selling on the marketplace (`tests/marketplace-access`) | 13 | 118 | Applying to sell, Zinny's decision, paused and removed sellers and what buyers then see, who may list, tenant isolation. |
 | Shared components (`tests/components`) | 11 | 105 | Calendar and clock fields, charts, the command palette, tables, typed confirmation, filters, menus, sheets, paging. |
 | Design rules (`tests/ui`) | 10 | 98 | Money, dates and times in one format, the component kit, the learner tab bar, and lint counts that may only go down. |
-| XP and leaderboards (`tests/gamification`) | 10 | 85 | XP from events, applying a rule to past activity, badges, challenges and their winners, leaderboards and who sees which, streaks, name display. |
+| XP and leaderboards (`tests/gamification`) | 10 | 91 | XP from events, applying a rule to past activity, badges, challenges and their winners, leaderboards and who sees which, streaks, name display. |
+| Lessons and progress (`tests/content-progress`) | 6 | 85 | Sections and lessons, who edits, who can open a lesson, video and text lessons, sanitised HTML, watched parts of a video, drip, the course percentage, uploads, and what staff see. |
+| Tests (`tests/assessments`) | 7 | 83 | Correct answers never reach the page before the test is over. The server's end time, the attempt limit, resuming and shuffling. Students see only their own attempts; faculty see and grade only their batches. Marking, grading, proctoring events, the question pool, CSV import. |
 | Assignments and polls (`tests/assignments-polls`) | 8 | 83 | Creating, submitting with files, grading, editing and deleting assignments. Who sees what, upload limits, file access, batch switches, the daily reminder. Creating polls, voting once, results, and the list of polls across courses. |
-| Lessons and progress (`tests/content-progress`) | 6 | 82 | Sections and lessons, who edits, who can open a lesson, video and text lessons, sanitised HTML, watched parts of a video, drip, the course percentage, uploads, and what staff see. |
-| Tests (`tests/assessments`) | 7 | 81 | Correct answers never reach the page before the test is over. The server's end time, the attempt limit, resuming and shuffling. Students see only their own attempts; faculty see and grade only their batches. Marking, grading, proctoring events, the question pool, CSV import. |
 | Messages (`tests/notifications-delivery`) | 6 | 79 | Channels from admin defaults and personal choices, quiet hours, never sending twice, retries, templates, test sends, unsubscribe links, the email and SMS transports. |
-| Website connection (`tests/connect`) | 5 | 74 | The four calls an institute's website makes: send a student, send an order, list courses, get a sign-in link. Courses that match themselves, who is waiting and what is suggested, placing them, the student's first visit, importing students from before. |
+| Website connection (`tests/connect`) | 5 | 77 | The four calls an institute's website makes: send a student, send an order, list courses, get a sign-in link. Courses that match themselves, who is waiting and what is suggested, placing them, the student's first visit, importing students from before. |
+| Certificates (`tests/certificates`) | 10 | 71 | Issued automatically when a course is completed, by hand, and revoked. Templates, codes, validity and expiry, the PDF, the public verification page, and refusing to fetch a logo from inside Zinny's network. |
 | Reports and Insights (`tests/reports-board`) | 6 | 70 | Who can open them, the enrolments and transactions reports, faculty load, CSV and XLSX downloads guarded against formula injection, activity log labels. |
-| Certificates (`tests/certificates`) | 10 | 69 | Issued automatically when a course is completed, by hand, and revoked. Templates, codes, validity and expiry, the PDF, the public verification page, and refusing to fetch a logo from inside Zinny's network. |
+| Calendar and clashes (`tests/calendar`) | 4 | 68 | Weekly and one-off clashes, no student in two classes at once, changing a batch's timings from a chosen day so past classes keep their attendance, a class moved or cancelled and taking that back, marketplace clashes across institutes. |
 | Menus and navigation (`tests/shell`) | 11 | 68 | What each role's menu holds, page guards, area tabs, banners, every Create item, breadcrumbs, search for a student or record. |
 | Batch plan (`tests/batch-plan`) | 3 | 67 | Sections, a section's faculty, the incharge, the dated timetable, "Day N is the Nth class date", copying a plan from another batch, and telling students once per save. |
-| Institute website (`tests/website-builder`) | 10 | 61 | The home page builder, profile, blog, gallery, testimonials, the enquiry form and inbox, image uploads, drafts that never show in public, sanitised blog HTML. |
-| Calendar and clashes (`tests/calendar`) | 3 | 53 | Weekly and one-off clashes, no student in two classes at once, changing a batch's timings, a class moved or cancelled and taking that back, marketplace clashes across institutes. |
+| Institute website (`tests/website-builder`) | 11 | 67 | The home page builder, profile, blog, gallery, testimonials, the enquiry form and inbox, image uploads, drafts that never show in public, a teacher who left coming off the Faculty section, sanitised blog HTML. |
+| Sign-up, trial and licence (`tests/onboarding`) | 7 | 56 | The sign-up form, documents and KYC (PAN encrypted, Aadhaar masked), reviewing a sign-up, the trial, the freeze job, renewing, paying for a plan. |
 | Fees (`tests/fees`) | 4 | 53 | Dues created when a seat is given, paying, waiving, reminding and undoing, concessions, instalment templates, late fees, the daily run, and rules held as data at two levels. |
-| Sign-up, trial and licence (`tests/onboarding`) | 6 | 53 | The sign-up form, documents and KYC (PAN encrypted, Aadhaar masked), reviewing a sign-up, the trial, the freeze job, renewing, paying for a plan. |
-| Admin areas (`tests/admin-areas`) | 5 | 45 | Finance overview and refunds, and that Collected and Revenue mean one thing everywhere. Changing a staff role, ending it, removing staff, keeping the last Institute Admin. Announcements, Admissions, Parents, the Activity log, and old addresses that still lead somewhere. |
-| Privacy (`tests/privacy`) | 7 | 43 | Age declaration and parental consent, consent records, download my data, erasure, retention, breach and request deadlines. |
+| Admin areas (`tests/admin-areas`) | 5 | 50 | Finance overview and refunds, and that Collected and Revenue mean one thing everywhere. Changing a staff role, ending it, removing staff, keeping the last Institute Admin. Announcements, Admissions, Parents, the Activity log, and old addresses that still lead somewhere. |
+| Privacy (`tests/privacy`) | 7 | 47 | Age declaration and parental consent, consent records, download my data, erasure, retention, breach and request deadlines. |
 | Students (`tests/students`) | 5 | 43 | Editing details, sending a sign-in link, signing out everywhere, moving and removing from a batch, marking as left, the student ID format, the list with fees and attendance, the student page. |
 | Quick course setup (`tests/quickstart`) | 3 | 37 | A course, batch and timetable in one go, in an empty institute, with the right permissions, and the setup checklist. |
 | Daily tasks (`tests/dailyflows`) | 4 | 32 | Sending an announcement, marking everyone present, recording a fee at the desk, reminding overdue fees, adding students to a batch, importing a CSV into a batch. |
@@ -224,7 +240,7 @@ Every area tests three things as a rule: **the rule itself** (the right answer f
 | Zinny data console (`tests/data-console`) | 1 | 16 | Who may use it, reading and changing rows, refused deletes, hidden secrets, injection attempts. |
 | Public landing (`tests/marketing`) | 1 | 4 | The landing page and its not-found page. |
 | Whole flows (`tests/integration`) | 3 | 3 | Paid enrolment, class attendance and course completion, each run across every module it touches. |
-| **All** | **306** | **3,146** | |
+| **All** | **309** | **3,219** | |
 
 ### Flows tested across modules
 
@@ -238,7 +254,7 @@ Three tests run a whole flow through several modules at once, the way a real day
 
 ### Added this month
 
-82 tests were added this month: 38 with the bug hunt (one or more for each defect fixed, each failing before its fix), and the rest with the Courses work in section 5.
+155 tests were added this month: 38 with the bug hunt and 73 with the second pass on the defects left open (one or more for each defect fixed, each failing before its fix), and the rest with the Courses work in section 5.
 
 | Area | New tests cover |
 |---|---|
@@ -258,6 +274,20 @@ Three tests run a whole flow through several modules at once, the way a real day
 | Polls | The list of polls across courses, and who sees which. |
 | Activity log | The new course actions read as sentences. |
 
+The second pass added:
+
+| Area | New tests cover |
+|---|---|
+| Batch timings | New timings from a chosen day; earlier classes keep their times and attendance; the day offered; days refused; a second change; clashes checked against each stretch of timings; the message to students. |
+| Attendance | A class moved or added outside the batch's dates counts in every total. |
+| Payments | A dashboard refund on a cart payment: one order, the whole cart, an amount that cannot be split, and a refund for another payment. A cancelled invoice's day in the institute's time zone. |
+| Plan payments | A failure part-way leaves nothing half saved, and a second confirmation changes nothing. |
+| Roles | A custom role with "import people" or "link parents" creates students and parents and is refused a staff role. A role's last day is a day in the institute's time zone. |
+| Sign-in and privacy | Mobile-change codes limited per network address, with a wait that survives Cancel. Erasure clears join requests and the notification's name. A website reference that is an email or mobile is masked in the log. |
+| Security | The search rate limit ignores an address the caller made up. A production server outside Vercel refuses to start without `APP_URL`. |
+| Learning | Tied challenge finishers share a place. A lesson made live recounts recordings-only learners. A series test is refused from a batch outside the series. Finishing one upload twice keeps the file. A revoked date and a badge's "New" flag in the institute's time zone. |
+| Institute website | A teacher with no active role leaves the public Faculty section, and "Keep showing" brings them back. |
+
 ## 4. What is not covered by automated tests
 
 Say these out loud before a release; each needs a person or a real account.
@@ -270,7 +300,8 @@ Say these out loud before a release; each needs a person or a real account.
 | Browsers other than Chromium | The crawler uses Chromium. | Open the learner app in Safari on a phone. |
 | Load | No load test exists. | Not needed for a pilot; plan one before a large institute goes live. |
 | Zinny team pages past the first 220 | The Super Admin walk stops at 220 pages. | Run `ROLES=superadmin MAX_PAGES=600 node scripts/demo-crawl.cjs`. |
-| The 17 open defects | Listed in the bug hunt report. | None is high. Decide on A2 and C3 before a pilot with custom roles or changing timetables. |
+| The one open defect (G5) | A one-off page mismatch on the development server, not reproduced. | Nothing to do unless it shows again. |
+| Institutes outside India | Every institute is in India today. Four screens still write dates in Indian time whatever the institute's time zone (bug hunt report, section 3). | Fix those before the first institute in another time zone. |
 
 ## 5. Built this month: Courses
 

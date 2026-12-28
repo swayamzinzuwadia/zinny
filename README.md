@@ -74,7 +74,7 @@ npm run typecheck && npm run lint
 node scripts/demo-crawl.cjs   # with the app running: signs in as every demo role and opens every page it can reach
 ```
 
-306 test files and about 3,600 tests, all against a real Postgres. They cover the page 3 matrix and custom roles, row-level security for every table (cross-institute reads and writes are refused by the database itself), support mode, the seat race, holds and late payments, clashes, the timetable, batch switching, imports, payments and invoices, fees, tests and grading, attendance, lessons and progress, certificates, notifications, the marketplace, the website connection, privacy, and the Zinny team panel. The full list, with how to check each flow by hand, is in [`docs/report/test-report.md`](docs/report/test-report.md).
+309 test files and about 3,700 tests, all against a real Postgres. They cover the page 3 matrix and custom roles, row-level security for every table (cross-institute reads and writes are refused by the database itself), support mode, the seat race, holds and late payments, clashes, the timetable, batch switching, imports, payments and invoices, fees, tests and grading, attendance, lessons and progress, certificates, notifications, the marketplace, the website connection, privacy, and the Zinny team panel. The full list, with how to check each flow by hand, is in [`docs/report/test-report.md`](docs/report/test-report.md).
 
 ## Finding code: the graph
 
