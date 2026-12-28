@@ -5,7 +5,7 @@
  */
 import { assertCan, batchLite, can, courseTarget, getCourseLite, peopleLite, reach, scheduledBatches, withTenant, type Actor, type BatchLite, type PersonLite } from "@/server/core";
 import { NotFoundError } from "@/server/errors";
-import { clockFor, evaluateBatches, liveRowFor, meetingLinkFor, sessionKey, tallyStudents, thresholdFor, rowsFor, type EvaluatedSession, type StudentTally } from "./engine";
+import { classSpan, clockFor, evaluateBatches, firstClassDay, liveRowFor, meetsBetween, meetingLinkFor, sessionKey, tallyStudents, thresholdFor, rowsFor, type EvaluatedSession, type StudentTally } from "./engine";
 import { batchesInReach, reachesAboveBatch, reachesAny, uniOf, type ScopedBatch } from "./scope";
 import { addDays, isUuid, MIN_CLASSES_FOR_ALERT, minDate, startable, weekStart } from "./time";
 import { eq } from "drizzle-orm";
@@ -45,8 +45,9 @@ export async function batchAttendance(actor: Actor, batchId: string, now = new D
     const [sched] = await scheduledBatches(tx, [batchId]);
     const clock = await clockFor(tx, now);
     const threshold = await thresholdFor(tx);
-    const to = minDate(addDays(clock.today, 14), sched.endDate);
-    const { sessions, rosters } = await evaluateBatches(tx, [sched], sched.startDate, to, clock);
+    // From the batch's first class to its last, one moved or added outside its own dates included.
+    const span = classSpan(sched);
+    const { sessions, rosters } = await evaluateBatches(tx, [sched], span.from, minDate(addDays(clock.today, 14), span.to), clock);
     const past = sessions.filter((s) => s.state === "ended" || s.state === "live").reverse();
     const upcoming = sessions.filter((s) => s.state === "upcoming" || s.state === "open").slice(0, 5);
     const roster = rosters.get(batchId) ?? [];
@@ -110,7 +111,8 @@ export async function courseLive(actor: Actor, courseId: string, now = new Date(
     const out: CourseBatchLive[] = [];
     for (const b of list) {
       const sched = scheds.find((s) => s.batchId === b.id)!;
-      const { sessions, rosters } = await evaluateBatches(tx, [sched], sched.startDate, minDate(addDays(clock.today, 14), sched.endDate), clock);
+      const span = classSpan(sched);
+      const { sessions, rosters } = await evaluateBatches(tx, [sched], span.from, minDate(addDays(clock.today, 14), span.to), clock);
       const { live } = await rowsFor(tx, [b.id], clock.today, addDays(clock.today, 14));
       const tallies = tallyStudents(sessions, (rosters.get(b.id) ?? []).map((m) => m.userId));
       const current = new Set((rosters.get(b.id) ?? []).map((m) => m.userId));
@@ -270,8 +272,8 @@ export async function liveAttention(actor: Actor, now = new Date()): Promise<Liv
     const label = new Map(list.map((b) => [b.id, `${b.courseTitle}, ${b.name}`]));
     const scheds = await scheduledBatches(tx, list.map((b) => b.id));
     // Running batches from their first class, so percentages are the batch's whole picture.
-    const earliest = list.reduce((d, b) => (b.startDate < d ? b.startDate : d), from);
-    const { sessions, rosters } = await evaluateBatches(tx, scheds, earliest, ahead, clock);
+    const { sessions, rosters } = await evaluateBatches(tx, scheds, firstClassDay(scheds, from), ahead, clock);
+    const spanOf = new Map(scheds.map((s) => [s.batchId, classSpan(s)]));
     const joinUrl = new Map(scheds.map((s) => [s.batchId, s.joinUrl ?? null]));
     const items: AttentionItem[] = [];
     const push = (kind: AttentionItem["kind"], picked: EvaluatedSession[], extra: Partial<AttentionItem> = {}) => {
@@ -289,10 +291,12 @@ export async function liveAttention(actor: Actor, now = new Date()): Promise<Liv
     );
     push("no_recording", recent.filter((s) => s.recorded && !s.live?.recordingUrl?.trim()));
 
-    // Students below the threshold, batch by batch, in batches running today.
+    // Students below the threshold, batch by batch, in batches running today: from a batch's
+    // first class to its last, wherever a moved or extra class put them.
     const below: { batchId: string; count: number }[] = [];
     for (const b of list) {
-      if (b.startDate > clock.today || b.endDate < clock.today) continue;
+      const span = spanOf.get(b.id);
+      if (!span || span.from > clock.today || span.to < clock.today) continue;
       const current = new Set((rosters.get(b.id) ?? []).map((m) => m.userId));
       const tallies = tallyStudents(sessions.filter((s) => s.batchId === b.id && s.date <= clock.today));
       const n = [...tallies.values()].filter((t) => current.has(t.userId) && t.percent !== null && t.held >= MIN_CLASSES_FOR_ALERT && t.percent < threshold).length;
@@ -316,11 +320,13 @@ export async function batchRates(actor: Actor, now = new Date()): Promise<{ thre
     const rates = new Map<string, BatchRate>();
     if (!reachesAny(actor, "attendance.view")) return { threshold, rates };
     const clock = await clockFor(tx, now);
-    const list = (await batchesInReach(tx, actor, "attendance.view")).filter((b) => b.startDate <= clock.today);
+    // Batches that have had a class by now: one added before a batch's first day counts.
+    const all = await batchesInReach(tx, actor, "attendance.view");
+    const scheds = (await scheduledBatches(tx, all.map((b) => b.id))).filter((s) => classSpan(s).from <= clock.today);
+    const started = new Set(scheds.map((s) => s.batchId));
+    const list = all.filter((b) => started.has(b.id));
     if (list.length === 0) return { threshold, rates };
-    const scheds = await scheduledBatches(tx, list.map((b) => b.id));
-    const earliest = list.reduce((d, b) => (b.startDate < d ? b.startDate : d), clock.today);
-    const { sessions, rosters } = await evaluateBatches(tx, scheds, earliest, clock.today, clock);
+    const { sessions, rosters } = await evaluateBatches(tx, scheds, firstClassDay(scheds, clock.today), clock.today, clock);
     for (const b of list) {
       const own = sessions.filter((s) => s.batchId === b.id);
       const counted = own.filter((s) => s.counts);
@@ -372,14 +378,16 @@ export async function instituteAttendance(actor: Actor, now = new Date()): Promi
     const week = weekStart(clock.today);
     const empty: InstituteAttendance = { today: clock.today, threshold, overall: null, recorded: 0, notRecorded: 0, unlocked: 0, below: [], batches: [], recent: [], week, alerts: [] };
     if (!reachesAny(actor, "attendance.view")) return empty;
-    // Running batches, and those that ended in the last week (as the weekly alert takes them).
-    const list = (await batchesInReach(tx, actor, "attendance.view")).filter((b) => b.startDate <= clock.today && b.endDate >= addDays(clock.today, -7));
+    // Running batches, and those that ended in the last week (as the weekly alert takes them):
+    // a class moved or added after a batch's last day, or before its first, keeps it here.
+    const lastWeek = { from: addDays(clock.today, -7), to: clock.today };
+    const reached = await batchesInReach(tx, actor, "attendance.view", { meetsIn: lastWeek });
+    const scheds = (await scheduledBatches(tx, reached.map((b) => b.id))).filter((s) => meetsBetween(s, lastWeek.from, lastWeek.to));
+    const list = reached.filter((b) => scheds.some((s) => s.batchId === b.id));
     const label = new Map(list.map((b) => [b.id, `${b.courseTitle}, ${b.name}`]));
     const out = { ...empty };
     if (list.length > 0) {
-      const scheds = await scheduledBatches(tx, list.map((b) => b.id));
-      const earliest = list.reduce((d, b) => (b.startDate < d ? b.startDate : d), clock.today);
-      const { sessions, rosters } = await evaluateBatches(tx, scheds, earliest, clock.today, clock);
+      const { sessions, rosters } = await evaluateBatches(tx, scheds, firstClassDay(scheds, clock.today), clock.today, clock);
       const counted = sessions.filter((s) => s.counts);
       const attended = counted.reduce((n, s) => n + s.present + s.late, 0);
       const marked = counted.reduce((n, s) => n + s.present + s.late + s.absent, 0);
