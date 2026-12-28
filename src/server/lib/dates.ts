@@ -5,6 +5,47 @@ export function todayIn(timezone: string, now = new Date()): string {
   return new Intl.DateTimeFormat("en-CA", { timeZone: timezone, year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
 }
 
+/** A time zone's offset from UTC at a moment, in ms (+5:30 for Asia/Kolkata, −5:00 for New York in winter). */
+function offsetMs(timezone: string, at: Date): number {
+  const parts = new Intl.DateTimeFormat("en-GB", { timeZone: timezone, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" }).formatToParts(at);
+  const n = (type: string) => Number(parts.find((p) => p.type === type)?.value ?? 0);
+  const asUtc = Date.UTC(n("year"), n("month") - 1, n("day"), n("hour") % 24, n("minute"), n("second"));
+  return asUtc - Math.floor(at.getTime() / 1000) * 1000;
+}
+
+/**
+ * The moment a calendar date and time of day happen in a time zone:
+ * ("2027-01-05", "23:59:59", "America/New_York") → 2027-01-06T04:59:59Z. An invalid date or
+ * time gives an invalid Date, for the caller to refuse.
+ */
+export function instantIn(date: string, time: string, timezone: string): Date {
+  const d = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
+  const t = /^(\d{1,2}):(\d{2})(?::(\d{2}))?$/.exec(time);
+  if (!d || !t) return new Date(Number.NaN);
+  const guess = Date.UTC(+d[1], +d[2] - 1, +d[3], +t[1], +t[2], +(t[3] ?? 0));
+  // "2027-02-30" is not a day, and "25:00" is not a time.
+  if (new Date(guess).toISOString().slice(0, 10) !== date || +t[1] > 23 || +t[2] > 59 || +(t[3] ?? 0) > 59) return new Date(Number.NaN);
+  const first = guess - offsetMs(timezone, new Date(guess));
+  // Once more, in case the offset differs at the corrected moment (a daylight-saving change).
+  return new Date(guess - offsetMs(timezone, new Date(first)));
+}
+
+/**
+ * The last second of a calendar day in a time zone. Access given "until 5 Jan" ends here: at
+ * the end of 5 Jan where the institute is, and `todayIn(timezone, …)` of it is 5 Jan again.
+ */
+export function endOfDayIn(date: string, timezone: string): Date {
+  return instantIn(date, "23:59:59", timezone);
+}
+
+/**
+ * Noon of a calendar day in a time zone: the moment kept for something known only by its day
+ * (an order "paid on 15 Jun"), so it reads as that day where the institute is.
+ */
+export function noonIn(date: string, timezone: string): Date {
+  return instantIn(date, "12:00", timezone);
+}
+
 export function addDays(date: string, days: number): string {
   const d = new Date(`${date}T00:00:00Z`);
   d.setUTCDate(d.getUTCDate() + days);

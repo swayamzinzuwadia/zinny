@@ -934,6 +934,7 @@ export async function facultyExpiryAlerts(actor: Actor, withinDays = 14) {
   return withTenant(actor, async (tx) => {
     const now = new Date();
     const horizon = new Date(now.getTime() + withinDays * 86_400_000);
+    const [u] = await tx.select({ tz: universities.timezone }).from(universities).where(eq(universities.id, uni(actor)));
     const open = await tx.select().from(batches).where(inArray(batches.status, ["open", "closed"]));
     const alerts: { batchId: string; batchName: string; lastAccessEnds: Date }[] = [];
     // One query for every batch's faculty, instead of one per batch.
@@ -949,7 +950,9 @@ export async function facultyExpiryAlerts(actor: Actor, withinDays = 14) {
       const fac = (facultyOf.get(b.id) ?? []).filter((a) => !a.endsAt || a.endsAt > now);
       if (fac.length === 0 || fac.some((a) => !a.endsAt || a.endsAt > horizon)) continue;
       const last = new Date(Math.max(...fac.map((a) => a.endsAt!.getTime())));
-      if (b.endDate < last.toISOString().slice(0, 10)) continue; // batch ends first — fine
+      // The last day of access is a day where the institute is, like the batch's own dates.
+      const lastDay = todayIn(u?.tz ?? "Asia/Kolkata", last);
+      if (b.endDate < lastDay) continue; // batch ends first — fine
       alerts.push({ batchId: b.id, batchName: b.name, lastAccessEnds: last });
       // Remind at most once a week per batch.
       const [recent] = await tx
@@ -968,7 +971,7 @@ export async function facultyExpiryAlerts(actor: Actor, withinDays = 14) {
       await notify(tx, uni(actor), await hodsOf(tx, b.departmentId), {
         kind: "batch.faculty_expiring",
         title: `${course.title}: ${b.name} needs a new faculty member`,
-        body: `Visiting faculty access ends on ${formatDate(last.toISOString().slice(0, 10))}, before the batch ends on ${formatDate(b.endDate)}.`,
+        body: `Visiting faculty access ends on ${formatDate(lastDay)}, before the batch ends on ${formatDate(b.endDate)}.`,
         data: { batchId: b.id },
       });
     }
@@ -984,6 +987,8 @@ export async function getBatchDetail(actor: Actor, batchId: string) {
     const [course] = await tx.select().from(courses).where(eq(courses.id, batch.courseId));
     const [sched] = await scheduledBatches(tx, [batchId]);
     const now = new Date();
+    const [u] = await tx.select({ tz: universities.timezone }).from(universities).where(eq(universities.id, uni(actor)));
+    // `endsOn`: the last day of a teacher's access (visiting faculty), as a day where the institute is.
     const faculty = (
       await tx
         .select({ userId: users.id, name: users.name, role: roleAssignments.role, endsAt: roleAssignments.endsAt })
@@ -991,7 +996,9 @@ export async function getBatchDetail(actor: Actor, batchId: string) {
         .innerJoin(users, eq(users.id, roleAssignments.userId))
         .where(and(eq(roleAssignments.batchId, batchId), isNull(roleAssignments.revokedAt)))
         .orderBy(asc(users.name))
-    ).filter((f) => !f.endsAt || f.endsAt > now);
+    )
+      .filter((f) => !f.endsAt || f.endsAt > now)
+      .map((f) => ({ ...f, endsOn: f.endsAt ? todayIn(u?.tz ?? "Asia/Kolkata", f.endsAt) : null }));
     const taken = await seatsTaken(tx, batchId);
     const [incharge] = batch.inchargeUserId ? await tx.select({ userId: users.id, name: users.name }).from(users).where(eq(users.id, batch.inchargeUserId)) : [];
     return { batch, course, schedule: sched, faculty, seatsTaken: taken, target, incharge: incharge ?? null };

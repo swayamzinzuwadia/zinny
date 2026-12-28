@@ -292,7 +292,7 @@ export default async function BatchWorkspace({ params, searchParams }: { params:
                       <span className="font-medium">{f.name}</span>
                       <span className="block text-meta text-muted">
                         {ROLE_LABELS[f.role]}
-                        {f.endsAt ? `, until ${formatDate(f.endsAt)}` : ""}
+                        {f.endsOn ? `, until ${formatDate(f.endsOn)}` : ""}
                       </span>
                     </li>
                   ))
@@ -742,7 +742,7 @@ async function SettingsBody({
                   <span className="font-medium">{f.name}</span>
                   <span className="block text-meta text-muted">
                     {ROLE_LABELS[f.role]}
-                    {f.endsAt ? `, until ${formatDate(f.endsAt)}` : ""}
+                    {f.endsOn ? `, until ${formatDate(f.endsOn)}` : ""}
                   </span>
                 </span>
                 {canStaff && faculty.length > 1 && (
@@ -907,7 +907,7 @@ async function WorkspaceSheets(p: {
     const staff = await teachersForDepartment(actor, batch.departmentId);
     const choices = staff
       .filter((t) => !p.faculty.some((f) => f.userId === t.id))
-      .map((t) => ({ id: t.id, name: t.name, visiting: t.role === "visiting_faculty", endsOn: t.endsAt ? t.endsAt.toISOString().slice(0, 10) : null }));
+      .map((t) => ({ id: t.id, name: t.name, visiting: t.role === "visiting_faculty", endsOn: t.endsOn }));
     // One row per person: a HOD who is also visiting elsewhere shows once, as their strongest role.
     const unique = [...new Map(choices.sort((a, b) => Number(a.visiting) - Number(b.visiting)).map((c) => [c.id, c])).values()].sort((a, b) => a.name.localeCompare(b.name));
     return <AddTeacherSheet uni={uni} batchId={batch.id} choices={unique} action={addFacultyAction} />;

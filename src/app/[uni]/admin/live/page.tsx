@@ -66,7 +66,7 @@ export default async function LiveToday({ params, searchParams }: { params: Prom
     state: s.state,
     href: s.opens ? classHref(base, s) : null,
   }));
-  const ending = endingAccess(batches.batches, today);
+  const ending = endingAccess(batches.batches, today, new Date(), 14, university.timezone);
   const needs = attention.items.length + ending.length + clashes.length;
   const nextDay = week.sessions.find((s) => s.date > week.today);
 

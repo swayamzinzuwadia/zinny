@@ -6,7 +6,7 @@
 import Link from "next/link";
 import { AttentionList, AttentionRow } from "@/components/attention-row";
 import type { FormAction } from "@/components/forms";
-import { formatDate, formatRange } from "@/components/format";
+import { DEFAULT_TIME_ZONE, formatDate, formatRange, todayIn } from "@/components/format";
 import { statusTone } from "@/components/status";
 import { ActionIcon, ActionLink, Badge, Card, cx } from "@/components/ui";
 import { can, type Actor, type InstituteBatch, type TeacherClash } from "@/server/core";
@@ -151,8 +151,12 @@ export function ClassGroup({
  */
 export type EndingAccess = { batch: InstituteBatch; endsOn: string | null };
 
-/** Batches with no teacher now, or about to lose their last one: every teacher's access ends within `days`, before the batch ends. */
-export function endingAccess(batches: InstituteBatch[], today: string, now = new Date(), days = 14): EndingAccess[] {
+/**
+ * Batches with no teacher now, or about to lose their last one: every teacher's access ends
+ * within `days`, before the batch ends. `endsOn` is the last day of access in `timeZone`, the
+ * institute's, like `today` and the batch's own dates.
+ */
+export function endingAccess(batches: InstituteBatch[], today: string, now = new Date(), days = 14, timeZone: string = DEFAULT_TIME_ZONE): EndingAccess[] {
   const horizon = now.getTime() + days * 86_400_000;
   const out: EndingAccess[] = [];
   for (const b of batches) {
@@ -163,7 +167,7 @@ export function endingAccess(batches: InstituteBatch[], today: string, now = new
     }
     if (b.teachers.some((t) => !t.endsAt || t.endsAt.getTime() > horizon)) continue;
     const last = new Date(Math.max(...b.teachers.map((t) => t.endsAt!.getTime())));
-    const endsOn = last.toISOString().slice(0, 10);
+    const endsOn = todayIn(timeZone, last);
     if (b.endDate < endsOn || endsOn < today) continue;
     out.push({ batch: b, endsOn });
   }
