@@ -7,7 +7,7 @@ import { and, desc, eq, gte, ilike, inArray, isNotNull, lt, lte, or, sql, type S
 import { enrolments } from "@/db/schema";
 import { assertCan, audit, can, courseTarget, getCourseLite, listCourseBatches, peopleLite, storage, todayFor, universityLite, withTenant, type Actor } from "@/server/core";
 import { ConflictError, ForbiddenError, NotFoundError } from "@/server/errors";
-import { addDays, downloadName, effectiveStatus, formatCode, monthStart, normalizeCode, verifyPath, verifyUrl, type EffectiveStatus } from "../lib";
+import { addDays, dateIn, downloadName, effectiveStatus, formatCode, monthStart, normalizeCode, verifyPath, verifyUrl, type EffectiveStatus } from "../lib";
 import { renderCertificatePdf, renderCertificateSvg } from "../render";
 import { certCertificates } from "../schema";
 import { buildContent } from "./content";
@@ -341,6 +341,8 @@ export type CertificateDetail = {
   issuedByName: string | null;
   revokedByName: string | null;
   revokedAt: Date | null;
+  /** The day it was revoked, in the institute's time zone like `issuedOn`. */
+  revokedOn: string | null;
   pdfBytes: number;
   pdfSha256: string;
   canIssue: boolean;
@@ -351,7 +353,8 @@ export async function certificateDetail(actor: Actor, id: string): Promise<Certi
   return withTenant(actor, async (tx) => {
     const [c] = await tx.select().from(certCertificates).where(eq(certCertificates.id, id));
     if (!c || !can(actor, "cert.view", certificateTarget(c))) throw new NotFoundError("Certificate");
-    const today = await todayFor(tx);
+    const { timezone } = await universityLite(tx);
+    const today = dateIn(timezone);
     const chain = await tx.select().from(certCertificates).where(eq(certCertificates.enrolmentId, c.enrolmentId)).orderBy(certCertificates.createdAt);
     const replaced = replacements(chain);
     const people = new Map((await peopleLite(tx, [c.issuedBy, c.revokedBy].filter((x): x is string => !!x))).map((p) => [p.id, p.name]));
@@ -362,6 +365,7 @@ export async function certificateDetail(actor: Actor, id: string): Promise<Certi
       issuedByName: c.issuedBy ? (people.get(c.issuedBy) ?? "A former staff member") : null,
       revokedByName: c.revokedBy ? (people.get(c.revokedBy) ?? "A former staff member") : c.revokedAt ? "Zinny system" : null,
       revokedAt: c.revokedAt,
+      revokedOn: c.revokedAt ? dateIn(timezone, c.revokedAt) : null,
       pdfBytes: c.pdfBytes,
       pdfSha256: c.pdfSha256,
       canIssue: can(actor, "cert.issue", certificateTarget(c)),

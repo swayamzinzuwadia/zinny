@@ -1,8 +1,9 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { and, eq } from "drizzle-orm";
 import { closeDb, systemDb } from "@/db/client";
-import { notifications } from "@/db/schema";
+import { notifications, universities } from "@/db/schema";
 import { createBadge, listBadges, setBadgeActive, updateBadge } from "@/modules/gamification/badges";
+import { myXpPage } from "@/modules/gamification/learner";
 import { createRule } from "@/modules/gamification/rules";
 import { gamBadgeAwards } from "@/modules/gamification/schema";
 import { addDays, weekStart } from "@/modules/gamification/util";
@@ -113,6 +114,30 @@ describe("badges", () => {
     expect(await awardsOf(s.id, badge.id)).toHaveLength(1);
     await updateBadge(w.admin, badge.id, { name: "Four lessons", icon: "book", threshold: 40 });
     expect(await awardsOf(s.id, badge.id)).toHaveLength(1);
+  });
+});
+
+describe("a badge reads New for seven days, counted in the institute's own days", () => {
+  it("goes by the day it was earned where the institute is, not the UTC day", async () => {
+    // A time zone whose date is not the UTC date right now: a day ahead (UTC+14), or a day behind (UTC−12).
+    const ahead = new Date().getUTCHours() >= 10;
+    const timezone = ahead ? "Etc/GMT-14" : "Etc/GMT+12";
+    const z = await world("Badges Zone University");
+    await systemDb().update(universities).set({ timezone }).where(eq(universities.id, z.uni.id));
+    const s = await z.enrolled("Zone Zara", [z.batch.id]);
+    await z.send("lesson.completed", { userId: s.id, courseId: z.course.id, lessonId: fakeId() });
+    await z.drain();
+    const { badge } = await createBadge(z.admin, { name: "Zone lesson", icon: "book", metric: "lessons_completed", threshold: 1 });
+    const isNew = async (daysAgo: number) => {
+      await systemDb().update(gamBadgeAwards).set({ awardedAt: new Date(Date.now() - daysAgo * 86_400_000) }).where(and(eq(gamBadgeAwards.userId, s.id), eq(gamBadgeAwards.badgeId, badge.id)));
+      return (await myXpPage(s.actor)).badges.find((b) => b.id === badge.id)?.isNew;
+    };
+    // Earned this very hour seven days ago: the seventh day back there, so still new. Eight days ago: not.
+    // Where the institute is a day ahead, the UTC day of "seven days ago" is eight days back; where it
+    // is a day behind, the UTC day of "eight days ago" is only seven back.
+    expect(await isNew(0)).toBe(true);
+    expect(await isNew(7)).toBe(true);
+    expect(await isNew(8)).toBe(false);
   });
 });
 
